@@ -29,7 +29,8 @@ if str(AGENT_ROOT) not in sys.path:
     sys.path.insert(0, str(AGENT_ROOT))
 
 from syncoj_agent.config import AgentConfig  # noqa: E402
-from syncoj_agent.main import SCAN_MISSING_MAX, Agent, build_tick_payload  # noqa: E402
+from syncoj_agent.constants import SCAN_MISSING_MAX  # noqa: E402
+from syncoj_agent.main import Agent, build_tick_payload  # noqa: E402
 from syncoj_agent.state import declared_xdg_desktop, detect_desktop  # noqa: E402
 
 
@@ -265,7 +266,7 @@ def test_只有写成功才碰_mtime(
     config: AgentConfig, monkeypatch: pytest.MonkeyPatch, workdir: Path
 ) -> None:
     """跳过（内容已一致）与失败都不碰 —— 没有新文件要显示。"""
-    import syncoj_agent.main as main_module
+    import syncoj_agent.transfer as transfer_module
 
     agent = make_agent(config)
     nudged = []
@@ -283,7 +284,7 @@ def test_只有写成功才碰_mtime(
             disk_full=False,
         )
 
-    monkeypatch.setattr(main_module, "download_asset", fake_download)
+    monkeypatch.setattr(transfer_module, "download_asset", fake_download)
 
     agent._download([{"status": "skipped", "dest": "a.txt"}])
     assert nudged == [], "内容已一致、没有新文件，不该碰 mtime"

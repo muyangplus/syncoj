@@ -243,7 +243,7 @@ def test_testdata_name_from_manifest_is_cleaned(client: TestClient, contest: dic
 
 
 def test_attachment_header_drops_control_characters() -> None:
-    from syncoj_server.api.admin import _attachment_header
+    from syncoj_server.api.admin_files import _attachment_header
 
     header = _attachment_header('a\r\nX-Evil: 1\x00"\\.zip')
     assert header.startswith('attachment; filename="a__X-Evil: 1___.zip"; filename*=UTF-8\'\'')

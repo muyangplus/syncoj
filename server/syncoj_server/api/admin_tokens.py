@@ -17,7 +17,8 @@ from ..models import AccessToken, AccessTokenContest, Contest, EventLog, utcnow
 from ..schemas import AccessTokenIn, AccessTokenIssuedOut, AccessTokenOut, Page, WorkbenchSettings
 from ..security import hash_token
 from ..services import access_tokens, workbench
-from .admin import AdminIdentity, _iso, page_of, require_admin
+from ..schemas import page_of
+from .admin import AdminIdentity, _iso, require_admin
 from .deps import PageParams, get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])

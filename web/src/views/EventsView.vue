@@ -37,7 +37,7 @@ const LEVELS = ['info', 'warning', 'error']
  * 可以用来筛选/清空的分类。
  *
  * 这里列的是**服务端真的会写进 `EventLog.category` 的那些值**（对着
- * `api/admin.py`、`services/`、`tasks/` 里的 `category=` 抄的），不是凭印象编的 ——
+ * `api/`、`services/`、`tasks/` 里的 `category=` 抄的），不是凭印象编的 ——
  * 下拉里给一个永远不会出现的分类，看起来像功能，实际是误导。
  */
 const CATEGORIES = [

@@ -29,6 +29,7 @@ if str(AGENT_ROOT) not in sys.path:
     sys.path.insert(0, str(AGENT_ROOT))
 
 import syncoj_agent.main as main_module  # noqa: E402
+import syncoj_agent.watchdog as watchdog_module  # noqa: E402
 from syncoj_agent.config import AgentConfig  # noqa: E402
 from syncoj_agent.main import (  # noqa: E402
     Agent,
@@ -71,7 +72,7 @@ class FakeSignal:
 
 
 def test_没有_sigalrm_的平台上不装也不报错(monkeypatch) -> None:
-    monkeypatch.delattr(main_module.signal, "setitimer", raising=False)
+    monkeypatch.delattr(watchdog_module.signal, "setitimer", raising=False)
 
     assert watchdog_supported() is False
     assert arm_watchdog(10) is False
@@ -80,10 +81,10 @@ def test_没有_sigalrm_的平台上不装也不报错(monkeypatch) -> None:
 
 def test_装闹钟时显式钉好秒数(monkeypatch) -> None:
     fake = FakeSignal()
-    monkeypatch.setattr(main_module, "signal", fake)
+    monkeypatch.setattr(watchdog_module, "signal", fake)
 
     assert arm_watchdog(42.5) is True
-    assert ("handler", FakeSignal.SIGALRM, main_module._watchdog_handler) in fake.calls
+    assert ("handler", FakeSignal.SIGALRM, watchdog_module._watchdog_handler) in fake.calls
     assert ("timer", FakeSignal.ITIMER_REAL, 42.5) in fake.calls
 
     disarm_watchdog()
@@ -93,7 +94,7 @@ def test_装闹钟时显式钉好秒数(monkeypatch) -> None:
 def test_升级那一段临时放宽看门狗(agent: Agent, monkeypatch) -> None:
     """``activate_release`` + 重启是刻意长时间的，拿"单轮 N 秒"去掐它是误伤。"""
     fake = FakeSignal()
-    monkeypatch.setattr(main_module, "signal", fake)
+    monkeypatch.setattr(watchdog_module, "signal", fake)
     agent._watchdog_active = True
 
     with agent._watchdog_paused():

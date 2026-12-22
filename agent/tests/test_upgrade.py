@@ -27,7 +27,7 @@ for candidate in (AGENT_DIR, SERVER_DIR):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from syncoj_agent import main as main_module  # noqa: E402
+from syncoj_agent import selfupdate as selfupdate_module  # noqa: E402
 from syncoj_agent.rsa import RSAPublicKey  # noqa: E402
 from syncoj_agent.upgrade import (  # noqa: E402
     BUNDLE_SHA_MARKER_FILENAME,
@@ -762,7 +762,7 @@ def drive_upgrade(monkeypatch, agent, info: dict, bundle: Path) -> dict:
         calls["verify"].append(str(path))
 
     monkeypatch.setattr(agent.client, "download_to_file", fake_download)
-    monkeypatch.setattr(main_module, "verify_bundle", fake_verify)
+    monkeypatch.setattr(selfupdate_module, "verify_bundle", fake_verify)
     agent._handle_upgrade(info)
     return calls
 
@@ -782,7 +782,7 @@ def test_同版本内容不同时照样升级(workdir: Path, monkeypatch) -> Non
     stage_release(install_root, version, old)
     assert (install_root / "releases" / version / "main.py").read_text(encoding="utf-8") == "old"
 
-    monkeypatch.setattr(main_module, "current_release", lambda root: version)
+    monkeypatch.setattr(selfupdate_module, "current_release", lambda root: version)
 
     calls = drive_upgrade(monkeypatch, agent, manifest_info(version, new), new)
 
@@ -827,7 +827,7 @@ def test_同版本内容相同则真的无操作(workdir: Path, monkeypatch) -> 
 
     probe = install_root / "releases" / version / "main.py"
     os.utime(str(probe), (946684800, 946684800))
-    monkeypatch.setattr(main_module, "current_release", lambda root: version)
+    monkeypatch.setattr(selfupdate_module, "current_release", lambda root: version)
 
     calls = drive_upgrade(monkeypatch, agent, manifest_info(version, bundle), bundle)
 
@@ -845,7 +845,7 @@ def test_更低版本仍然被拒绝(workdir: Path, monkeypatch) -> None:
     install_root = agent.config.install_root
     current = make_tar(workdir / "cur.tar.gz", [("main.py", "2.0.0", "file")])
     stage_release(install_root, "2.0.0", current)
-    monkeypatch.setattr(main_module, "current_release", lambda root: "2.0.0")
+    monkeypatch.setattr(selfupdate_module, "current_release", lambda root: "2.0.0")
 
     older = make_tar(workdir / "older.tar.gz", [("main.py", "1.0.0", "file")])
     calls = drive_upgrade(monkeypatch, agent, manifest_info("1.0.0", older), older)
@@ -866,7 +866,7 @@ def test_更低版本优先于内容指纹(workdir: Path, monkeypatch) -> None:
     current = make_tar(workdir / "cur.tar.gz", [("main.py", "2.0.0", "file")])
     stage_release(install_root, "2.0.0", current)
     assert read_release_fingerprint(install_root, "2.0.0") == sha256_of(current)
-    monkeypatch.setattr(main_module, "current_release", lambda root: "2.0.0")
+    monkeypatch.setattr(selfupdate_module, "current_release", lambda root: "2.0.0")
 
     different = make_tar(workdir / "different.tar.gz", [("main.py", "x", "file")])
     assert sha256_of(different) != sha256_of(current)
@@ -954,7 +954,7 @@ def drive_same_version_replace(workdir: Path, monkeypatch, agent):
     old = make_tar(workdir / "old.tar.gz", [("main.py", "old", "file")])
     new = make_tar(workdir / "new.tar.gz", [("main.py", "new", "file")])
     stage_release(install_root, version, old)
-    monkeypatch.setattr(main_module, "current_release", lambda root: version)
+    monkeypatch.setattr(selfupdate_module, "current_release", lambda root: version)
     drive_upgrade(monkeypatch, agent, manifest_info(version, new), new)
     return version, install_root
 

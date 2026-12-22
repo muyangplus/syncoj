@@ -1,6 +1,6 @@
 """管理端：自带评测（§12）—— 题目评测配置、数据包、排任务与进度、评测机令牌。
 
-``api/admin.py`` 已经很长，评测相关的接口单独放在这里，路径仍在 ``/api/v1/admin`` 下。
+评测相关的管理端接口，路径在 ``/api/v1/admin`` 下。
 """
 
 from __future__ import annotations
@@ -60,17 +60,9 @@ from ..security import hash_token, new_token
 from ..storage import BlobTooLarge
 from ..services import builtin_judge, disk, judge_dist, judge_workers, smart_judge
 from ..services.judge import SCAN_LOCK, scan_contest_results
-from .admin import (
-    AdminIdentity,
-    FlagFilter,
-    flag_condition,
-    _iso,
-    _problem_out,
-    _reclaim_blobs,
-    _result_details,
-    require_admin,
-    require_confirm,
-)
+from .admin import AdminIdentity, _iso, _reclaim_blobs, require_admin, require_confirm
+from .admin_problems import _problem_out
+from .admin_scores import FlagFilter, flag_condition, _result_details
 from .deps import PageParams, get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])

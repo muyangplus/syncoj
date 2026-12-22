@@ -179,7 +179,7 @@ run_user =
 # syncoj-agent-enroll.service（root 身份跑一次，把凭据写进 state_dir）。
 # 留在这里是为了：root 直接跑 Agent 时能自己注册，以及排查时能手工触发。
 #
-# 绝对不要把密钥**内容**写进这个文件：agent.ini 的属主是选手账号，
+# 绝对不要把密钥**内容**写进这个文件：agent.ini 对选手账号可读，
 # 学生读得到里面的每一个字节，而那把钥匙能注册整间机房。
 bootstrap_key_file = /etc/syncoj/bootstrap.key
 # 状态目录：存放凭据、哈希缓存、日志、未完成的下载

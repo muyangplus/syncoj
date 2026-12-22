@@ -61,7 +61,7 @@ ca_file = {ca_file}
 ; 按 root 的家解析会得到 /root/桌面/...，那台机器上不存在。
 run_user = {run_user}
 ; 统一注册密钥文件（整间机房一份），**root 只读**。
-; 密钥的**内容**绝不写进本文件：agent.ini 的属主是选手账号，
+; 密钥的**内容**绝不写进本文件：agent.ini 对选手账号可读，
 ; 学生读得到里面的每一个字节，而那把钥匙能注册整间机房。
 ; 真正干活的是 {enroll_unit}（以 root 身份跑一次注册）。
 bootstrap_key_file = {bootstrap_key_file}

@@ -45,12 +45,9 @@ class ConfigSteps:
                 existing_values, _ = self._parse_ini_text(existing_text)
                 self.effective_upgrade_mode = existing_values.get("upgrade.mode")
                 self.effective_upgrade_mode_origin = "配置文件里现有的值"
-                # **内容一个字不改，但属主/权限必须跟当前运行账号对齐。**
-                # 运行账号可能换了（旧的专用 syncoj → 跑安装的那个人，或反过来），
-                # 而这份文件当初是 chown 给**上一个**账号的 0600 —— 不重设的话新账号
-                # 读不到自己的配置，服务里就是一个
-                # `PermissionError: '/etc/syncoj/agent.ini'` 然后无限重启。
-                self._restrict_config_to_run_user()
+                # **内容一个字不改，但属主 / 权限照样收回来**：老安装把它 0600 交给了
+                # 当时的运行账号，不改的话选手仍能改它，换了运行账号还会读不到。
+                self._protect_config_file()
                 return
 
         server_url, origin = self.resolve_server_url(version)
@@ -115,8 +112,8 @@ class ConfigSteps:
 
         if content != existing_text:
             self._service_stale = True
-        self._write_config_file(self.config_path, content)
-        self._restrict_config_to_run_user()
+        self._write_config_file(self.config_path, content, 0o644)
+        self._protect_config_file()
         self._write_config_snapshot(content)
         self.report.action("已写入 %s" % self.config_path)
         if existing_text is None or self.options.force_config:
@@ -125,14 +122,13 @@ class ConfigSteps:
                 "（见 config_policy）"
             )
 
-    def _write_config_file(self, path: Path, content: str) -> None:
-        """原子写入 + 0600。``newline="\\n"`` 必须在（目标机是 Linux）。"""
+    def _write_config_file(self, path: Path, content: str, mode: int = 0o600) -> None:
+        """原子写入，权限默认 0600。``newline="\\n"`` 必须在（目标机是 Linux）。"""
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.name + ".tmp")
         with tmp.open("w", encoding="utf-8", newline="\n") as _handle:
             _handle.write(content)
-        # 临时文件先给 0600，避免在 replace 之前有一瞬间是宽权限
-        os.chmod(str(tmp), 0o600)
+        os.chmod(str(tmp), mode)
         os.replace(str(tmp), str(path))
 
     def _write_config_snapshot(self, content: str) -> None:
@@ -446,36 +442,25 @@ class ConfigSteps:
         self.report.note("它是信任锚，随安装包一起来的 —— 不需要手工从服务端拷")
         return _posix(target)
 
-    def _restrict_config_to_run_user(self) -> None:
-        """把配置文件交给**运行 Agent 的那个用户**，别人（包括 root 之外的所有人）读不到。
+    def _protect_config_file(self) -> None:
+        """``agent.ini`` 归 root、0644：运行账号**读得到、改不了**。
 
-        这里必须 chown，不能只 chmod：安装器是 root 跑的，文件默认属主是 root，
-        `0640` 给的是 **root 组**的读权限。而 systemd 单元里写的是
-        `User=<选手登录用户>` —— 那个用户既不是 root 也不在 root 组，
-        结果是 **Agent 读不到自己的配置，装完起不来**。
+        注册单元以 root 读这份文件，再把统一注册密钥发给里面写的 ``server.url`` ——
+        属主是选手的话，把地址改成自己的就能骗走那把钥匙。Agent 从不写它。
 
-        `0600` 而不是 `0640`：这份文件里没有密钥（密钥在单独一份 root 只读的文件
-        里），但也没有任何其他账号需要读它 —— 收紧权限没有代价。
-
-        由此推出一条必须记住的性质：**`agent.ini` 对选手登录账号是可读的**。
-        所以共享密钥、长期有效的凭据这类东西，绝不该放在这个文件里 ——
-        学生账号能读到镜像里的每一个文件。
+        由此推出一条必须记住的性质：**这份文件对机器上的所有账号可读**，
+        密钥、长期有效的凭据绝不该放进来。
         """
         if self.report.dry_run:  # pragma: no cover - dry_run 在上面就 return 了
             return
         try:
-            shutil.chown(str(self.config_path), user=self.run_user)
+            # 先放开读权限：下一步 chown 失败时，运行账号至少还读得到自己的配置
+            os.chmod(str(self.config_path), 0o644)
+            shutil.chown(str(self.config_path), user="root", group="root")
         except (OSError, LookupError) as exc:
-            # 用户不存在（--skip-user）或没有权限时不致命，但必须说出来：
-            # 静默跳过会让"装完起不来"变成一道需要现场排查的谜题
+            # 不致命（非 root 演练时必然失败），但必须说出来：静默跳过等于选手仍能改配置
             self.report.warn(
-                "无法把 %s 的属主改为 %s：%s\n"
-                "  Agent 以该用户运行，读不到配置就会启动失败。"
-                "请手工执行：chown %s %s"
-                % (self.config_path, self.run_user, exc, self.run_user, self.config_path)
+                "无法把 %s 设成 root 所有、0644：%s\n"
+                "  请手工执行：chown root:root %s && chmod 0644 %s"
+                % (self.config_path, exc, self.config_path, self.config_path)
             )
-            return
-        try:
-            os.chmod(str(self.config_path), 0o600)
-        except OSError as exc:
-            self.report.warn("无法收紧 %s 的权限：%s" % (self.config_path, exc))

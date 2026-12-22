@@ -18,7 +18,7 @@
 ## 后果
 
 - 注册单元以 root 跑也解析到运行账号的桌面，绝不落到 `/root`。
-- 状态目录属主跟随运行账号（`agent.ini` 与状态目录文件都 chown 给它）；漏 chown 表现为"装完起不来"或"一直重新注册"（报权限错），安装器检查并告警。
+- 状态目录属主跟随运行账号（`agent.ini` 不跟随：root:root 0644，只给它读）；漏 chown 表现为"装完起不来"或"一直重新注册"（报权限错），安装器检查并告警。
 - 安装器**必须**写入 `run_user`，否则 root 注册单元退回 `/root`。
 - 单元不设 `ProtectHome=read-only`（[ADR-0008](ADR-0008-systemd-unit-hardening.md)）：Agent 要往桌面写配对码。
 

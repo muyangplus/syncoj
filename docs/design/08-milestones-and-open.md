@@ -110,7 +110,7 @@
 
 **还没做**：
 
-* **按 uuid 认回已配对机器**需原机离线或出示旧 token（与还原卡场景、注册重试窗口对齐），可由 root 管理单元持有凭据；`agent.ini` 改 `root:root 0644`；删 `config_policy` 逐键合并器；注册单元不再以 root 执行发布目录里的代码。
+* **按 uuid 认回已配对机器**需原机离线或出示旧 token（与还原卡场景、注册重试窗口对齐），可由 root 管理单元持有凭据；删 `config_policy` 逐键合并器；注册单元不再以 root 执行发布目录里的代码。
 * **安装器**（已拆成 `syncoj_install/` 包 + zip 单文件分发）：先 plan 后 apply；届时测试宿主沙箱（`conftest._installer_never_touches_the_host`）可收回（现在留作安全网）。
 * 小项：选手删掉的文件在 `source/` 里仍留着、照样被评测（要不要清待定）。
 

@@ -339,14 +339,13 @@ def test_状态目录已有内容的属主也交给运行账号(
     assert (credential.name, 4321) in inner, inner
 
 
-def test_已有配置的属主也会跟运行账号对齐(
+def test_已有配置重跑时收回给_root(
     installer_module, workdir: Path, monkeypatch
 ) -> None:
-    """现场：旧安装（专用 syncoj）留下的 ``agent.ini`` 是 0600 属 syncoj 的；
-    单元已改成以 ``noi`` 运行 → 服务一直
-    ``PermissionError: '/etc/syncoj/agent.ini'`` 然后无限重启。
+    """旧安装把 ``agent.ini`` 0600 交给了当时的运行账号：选手能改服务端地址，换了
+    运行账号又读不到（``PermissionError`` 然后无限重启）。
 
-    重跑安装器**不动内容**（教师的手工修改要保住），但属主必须交给新账号。
+    重跑安装器**不动内容**（教师的手工修改要保住），但属主收回 root、放开读。
     """
     etc = workdir / "etc"
     etc.mkdir()
@@ -365,11 +364,15 @@ def test_已有配置的属主也会跟运行账号对齐(
         "chown",
         lambda path, user=None, group=None: chowns.append((str(path), user)),
     )
-    monkeypatch.setattr(installer_module.os, "chmod", lambda path, mode: None)
+    chmods = []
+    monkeypatch.setattr(
+        installer_module.os, "chmod", lambda path, mode: chmods.append((str(path), mode))
+    )
 
     instance.write_config("1.0.0")
 
-    assert (str(config_path), "noi") in chowns, chowns
+    assert (str(config_path), "root") in chowns, chowns
+    assert (str(config_path), 0o644) in chmods, chmods
     assert config_path.read_text(encoding="utf-8") == original, "内容被改了"
 
 

@@ -4,7 +4,7 @@
 - 本页键清单 = `agent/config.example.ini` = `server/syncoj_server/services/install_policy.py::CONFIG_POLICY_KEYS`。
 - 对账测试：`server/tests/test_docs.py`（本页 ⇄ 示例文件、本页 ⇄ `CONFIG_POLICY_KEYS`）、`test_install_policy.py`（示例文件 ⇄ `CONFIG_POLICY_KEYS`）。
 - 本页的键 = 发布「高级选项」里逐键策略（`config_policy`）可覆盖的全部键。
-- 默认路径：`/etc/syncoj/agent.ini`，属主 = 运行账号，权限 `0600`。
+- 默认路径：`/etc/syncoj/agent.ini`，属主 root，权限 `0644`（运行账号可读不可改）。
 
 ## 逐键
 

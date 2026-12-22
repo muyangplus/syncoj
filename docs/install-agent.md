@@ -164,7 +164,7 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh \
 |---|---|---|
 | `HTTP 403 bootstrap_key_revoked` / `bootstrap_key_invalid` | 服务端不认机器上的密钥（已吊销 / 换库 / 换服务器） | 「机器配对 → 装机设置」重新签发 → 覆盖 `/etc/syncoj/bootstrap.key`（0600、属主 root；安装器默认不替换已有密钥）→ 重跑注册单元 |
 | `HTTP 403 pairing_required` | 凭据有效，未绑人 | 「机器配对」→ 该机器行「配对」 |
-| `Permission denied: '/etc/syncoj/agent.ini'` | 配置属主不是运行账号 | 重跑安装器（会改属主）→ 清限流状态 |
+| `Permission denied: '/etc/syncoj/agent.ini'` | 老安装留下的 0600 配置，属主不是现在的运行账号 | 重跑安装器（改成 root:root 0644）→ 清限流状态 |
 | `注册被限速（… 秒后可重试）` | 多台同时注册触发服务端限速 | 等待提示的秒数 |
 | `扫描目录的父目录不存在: /root/...` | 旧版注册单元按 root 的家目录展开路径 | 升级；临时：`sudo HOME=/home/<运行账号> … run_agent.py --provision` |
 | 服务在跑、日志安静、服务端无 tick | 无凭据，等待注册 | 查 `syncoj-agent-enroll.service` |
@@ -178,7 +178,8 @@ Agent 以 `--user` 指定的选手登录账号运行 → 见 [`design/03-agent.m
 | `ProtectHome` | 不设 |
 | `ReadWritePaths=` | `-/home/<运行账号> <状态目录> …`，每条带 `-`，家目录安装时解析为绝对路径 → 见 [ADR-0007](decisions/ADR-0007-unit-path-whitelist.md) |
 | `ProtectSystem` | `strict` |
-| `agent.ini`、状态目录文件 | 属主运行账号，0600；安装器检查并告警 |
+| `agent.ini` | root:root，0644：运行账号可读不可改 |
+| 状态目录文件 | 属主运行账号，0600；安装器检查并告警 |
 
 ## 目录约定
 

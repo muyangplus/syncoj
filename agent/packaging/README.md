@@ -8,7 +8,7 @@
 | 项 | 值 |
 |---|---|
 | 注册方式 | 唯一一种：镜像内置的统一注册密钥；每台机器首次开机各自换回本机凭据 |
-| 密钥位置 | `/etc/syncoj/bootstrap.key`，0600、属主 root；不得写进 `agent.ini`（该文件 chown 给选手账号） |
+| 密钥位置 | `/etc/syncoj/bootstrap.key`，0600、属主 root；不得写进 `agent.ini`（选手账号可读） |
 | 换凭据 | root 一次性单元 `syncoj-agent-enroll.service` 运行 `run_agent.py --provision`，凭据 chown 给运行账号；Agent 本体只读凭据，不读密钥 |
 | 配对 | 机器在桌面写「配对码.txt」（六位）；教师在「机器配对」绑定到名单条目（人）；配对永久，换场次只需新场次应用同一份名单 |
 | 已删除的方式 | 每选手注册码（`--enroll-code`）；`agent.ini` 中残留的 `enroll_code =` 被静默忽略 |
@@ -94,7 +94,8 @@ Agent 以 `--user` 指定的选手登录账号运行。
 | `ProtectHome` | 不设（`read-only` 会使家目录只读，Agent 无法写入） |
 | `ReadWritePaths=` | `-/home/<运行账号> <安装根> <状态目录>`，每条带 `-`，家目录为安装时解析的绝对路径 → 见 [ADR-0007](../../docs/decisions/ADR-0007-unit-path-whitelist.md) |
 | `ProtectSystem` | `strict`（`/usr`、`/etc`、`/boot` 等只读） |
-| `agent.ini`、状态目录文件 | 属主运行账号，0600；属主错误表现为"装完起不来"或"一直重新注册"，安装器检查并告警 |
+| `agent.ini` | root:root，0644：运行账号可读不可改（注册单元会把统一密钥发给其中的服务端地址） |
+| 状态目录文件 | 属主运行账号，0600；属主错误表现为"装完起不来"或"一直重新注册"，安装器检查并告警 |
 
 ## 目录约定
 

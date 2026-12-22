@@ -577,7 +577,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 | 文件 | 内容 |
 |---|---|
-| `/etc/syncoj/agent.ini` | 配置，`0600`，属主 = 运行账号；逐键说明见 `docs/reference/config-keys.md` |
+| `/etc/syncoj/agent.ini` | 配置，`0644`，属主 root；逐键说明见 `docs/reference/config-keys.md` |
 | `/etc/syncoj/bootstrap.key` | 统一注册密钥，root 只读 |
 | `/etc/syncoj/machine_uuid` | 权威机器 UUID；读不到时退回 `<state_dir>/machine_uuid` |
 | `<state_dir>/credential.json` | token 与身份 |

@@ -20,9 +20,9 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 装机硬规则（有回归测试）：
 
-1. **`bootstrap.key` 不写进 `agent.ini`**：后者 chown 给选手账号。
+1. **`bootstrap.key` 不写进 `agent.ini`**：后者选手账号可读。
 2. **写文件显式用 LF**：Windows 上 `Path.write_text()` 写出 `\r\n`，systemd 解析 unit 失败且报错不指向行尾符。
-3. **写完 chown 给运行账号**：否则 Agent 读不到自己的配置，只报"权限不足"。
+3. **`agent.ini` 是 root:root 0644**：运行账号要读得到，但不能改 —— 注册单元以 root 把统一注册密钥发给其中的 `server.url`，选手改掉地址就能骗走密钥。
 
 ### 7.1 密钥从哪来：`.key/`
 

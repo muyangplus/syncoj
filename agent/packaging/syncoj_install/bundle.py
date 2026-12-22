@@ -13,6 +13,7 @@ from .constants import (
     BUNDLE_SHA_MARKER_FILENAME, CURRENT_LINK, EXPECTED_TOP_LEVEL, MAX_EXTRACTED_BYTES,
     MAX_MEMBERS,
 )
+from .filelist import directory_entries
 from .report import InstallError
 
 
@@ -155,26 +156,27 @@ def _sha256_file(path: Path) -> str:
 
 
 def _sha256_tree(root: Path) -> str:
-    """对一棵目录树做**确定性**摘要，用于 ``--from-dir`` 的内容指纹。
+    """一个 Agent 目录的**确定性**摘要，用于 ``--from-dir`` 的内容指纹。
 
     ``--from-dir`` 没有 tar 包可算 sha256，但"同版本重建的目录"同样需要能触发
-    覆盖安装，所以按"相对路径 + 文件内容"算。按路径排序，结果与遍历顺序无关；
-    符号链接跳过（安装包本来也不允许链接，且要防止成环）。
+    覆盖安装，所以按"相对路径 + 文件内容"算，只算真正会装上去的那些文件
+    （:func:`.filelist.directory_entries`，已排序，与遍历顺序无关）。
     """
-    items = [entry for entry in root.rglob("*") if not entry.is_symlink()]
     digest = hashlib.sha256()
-    for entry in sorted(items, key=lambda item: item.relative_to(root).as_posix()):
-        digest.update(entry.relative_to(root).as_posix().encode("utf-8"))
+    for name, path in directory_entries(root):
+        digest.update(name.encode("utf-8"))
         digest.update(b"\0")
-        if entry.is_file():
-            with open(str(entry), "rb") as handle:
-                while True:
-                    chunk = handle.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    digest.update(chunk)
+        digest.update(_sha256_file(path).encode("ascii"))
         digest.update(b"\0")
     return digest.hexdigest()
+
+
+def copy_directory(root: Path, dest: Path) -> None:
+    """把 Agent 目录里该装的文件复制到 ``dest``；源目录里的别的东西不带过去。"""
+    for name, path in directory_entries(root):
+        target = dest / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(str(path), str(target))
 
 
 def _read_release_marker(release_dir: Path) -> Optional[str]:

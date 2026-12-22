@@ -8,8 +8,8 @@ import shutil
 from pathlib import Path
 
 from .bundle import (
-    _read_release_marker, _sha256_file, _sha256_tree, _write_release_marker, current_version,
-    read_bundle_version, safe_extract,
+    _read_release_marker, _sha256_file, _sha256_tree, _write_release_marker, copy_directory,
+    current_version, read_bundle_version, safe_extract,
 )
 from .constants import CURRENT_LINK, EXPECTED_TOP_LEVEL, LAUNCHER_NAME, RELEASES_DIR, SERVICE_NAME
 from .report import InstallError
@@ -56,7 +56,7 @@ class ReleaseSteps:
           成 ``.old-<pid>``、staging rename 上去，成功后才删老目录；被换的正是
           当前激活版本时先停服务（后面"启动服务"那一步会再拉起来）。
 
-        ``--from-dir`` 没有 tar 包，指纹按目录树算（:func:`_sha256_tree`）。
+        ``--from-dir`` 没有 tar 包，指纹按目录里会装上去的文件算（:func:`_sha256_tree`）。
         """
         self.report.section("安装 Agent")
         bundle = Path(source)
@@ -70,7 +70,7 @@ class ReleaseSteps:
             staging = self._staging_dir()
             shutil.rmtree(str(staging), ignore_errors=True)
             try:
-                shutil.copytree(str(bundle), str(staging))
+                copy_directory(bundle, staging)
                 return self._finish_release(staging, version, fingerprint)
             finally:
                 # 覆盖那条路已把 staging rename 走（这里是无害的空操作）；

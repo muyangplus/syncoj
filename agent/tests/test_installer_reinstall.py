@@ -291,6 +291,11 @@ def test_from_dir_内容变了也要覆盖(installer_module, workdir: Path) -> N
     assert again.install_release(source) == version
     assert main_of(again, version).read_text(encoding="utf-8") == NEW_MAIN
 
+    # 不分发的东西（测试、缓存、仓库里的别的目录）既不装上去，也不影响指纹
+    for name in ("syncoj_agent/__pycache__/main.cpython-38.pyc", "tests/test_x.py", "notes.txt"):
+        (source / name).parent.mkdir(parents=True, exist_ok=True)
+        (source / name).write_text("x", encoding="utf-8")
+
     # 内容不变 → 跳过，且不重写
     probe = main_of(again, version)
     os.utime(str(probe), (946684800, 946684800))
@@ -298,6 +303,15 @@ def test_from_dir_内容变了也要覆盖(installer_module, workdir: Path) -> N
     assert third.install_release(source) == version
     assert int(probe.stat().st_mtime) == 946684800
     assert leftovers(third) == []
+
+    # 真要重装时也只装清单里的
+    (source / "syncoj_agent" / "main.py").write_text(OLD_MAIN, encoding="utf-8")
+    assert third.install_release(source) == version
+    installed = {
+        path.relative_to(probe.parents[1]).as_posix()
+        for path in probe.parents[1].rglob("*") if path.is_file()
+    }
+    assert installed == {"syncoj_agent/__init__.py", "syncoj_agent/main.py", ".syncoj-bundle-sha256"}
 
 
 # --------------------------------------------------------------------------- #

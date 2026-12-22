@@ -222,6 +222,7 @@ def _item_out(bundle: ProblemBundle, existing: Dict[str, Problem], summary: Opti
         judge_mode=bundle.judge_mode,
         time_limit_ms=bundle.time_limit_ms,
         memory_limit_mb=bundle.memory_limit_mb,
+        stack_limit_mb=bundle.stack_limit_mb,
         io_mode=bundle.io_mode,
         input_file=bundle.input_file,
         output_file=bundle.output_file,
@@ -488,6 +489,7 @@ def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext, actor:
                     row.title = bundle.title
                 row.time_limit_ms = bundle.time_limit_ms
                 row.memory_limit_mb = bundle.memory_limit_mb
+                row.stack_limit_mb = bundle.stack_limit_mb
                 row.io_mode = bundle.io_mode
                 row.input_file, row.output_file = _effective_io(bundle, ident)
                 row.compile_flags = bundle.compile_flags
@@ -546,6 +548,7 @@ def _snapshot(row: Problem, settings: Settings) -> ExportProblem:
         judge_mode=row.judge_mode or "external",
         time_limit_ms=row.time_limit_ms,
         memory_limit_mb=row.memory_limit_mb,
+        stack_limit_mb=row.stack_limit_mb,
         io_mode=row.io_mode or "stdio",
         input_file=row.input_file or None,
         output_file=row.output_file or None,

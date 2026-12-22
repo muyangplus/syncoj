@@ -80,6 +80,8 @@ class ProblemBundle:
     #: None = 评测时按 1000 ms / 256 MB（与题目列的 NULL 同义；外来格式一律填具体值）
     time_limit_ms: Optional[int] = None
     memory_limit_mb: Optional[int] = None
+    #: 栈限制；None = 不单独限制
+    stack_limit_mb: Optional[int] = None
     #: "stdio" | "file" | "auto"
     io_mode: str = "stdio"
     #: 文件 IO 的文件名；None = <ident>.in / <ident>.out。框架会把等于默认名的值规整成 None
@@ -168,6 +170,8 @@ class ExportProblem:
     judge_mode: str = "external"
     time_limit_ms: Optional[int] = None
     memory_limit_mb: Optional[int] = None
+    #: 栈限制；None = 不单独限制
+    stack_limit_mb: Optional[int] = None
     io_mode: str = "stdio"
     input_file: Optional[str] = None
     output_file: Optional[str] = None

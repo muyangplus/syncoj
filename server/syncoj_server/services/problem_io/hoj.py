@@ -516,7 +516,7 @@ def _export_one(problem: ExportProblem, k: int, open_blob: OpenBlob, zf: Any) ->
         "judgeCaseMode": "subtask_lowest" if testdata.subtasks else "default",
         "timeLimit": problem.effective_time_limit_ms,
         "memoryLimit": memory,
-        "stackLimit": memory,
+        "stackLimit": problem.stack_limit_mb or memory,
         "isFileIO": problem.io_mode in ("file", "auto"),
         "isRemoveEndBlank": problem.compare_mode != "strict",
         "ioScore": total,

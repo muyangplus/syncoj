@@ -5131,6 +5131,7 @@ def _problem_out(row: Problem, settings: Settings) -> ProblemOut:
         judge_mode=row.judge_mode or "external",
         time_limit_ms=row.time_limit_ms,
         memory_limit_mb=row.memory_limit_mb,
+        stack_limit_mb=row.stack_limit_mb,
         io_mode=row.io_mode or "stdio",
         input_file=row.input_file or None,
         output_file=row.output_file or None,

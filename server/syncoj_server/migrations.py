@@ -898,6 +898,13 @@ def _migration_028_player_extra_minutes(engine: Engine) -> None:
     _add_column(engine, "player", "extra_minutes", "INTEGER")
 
 
+def _migration_029_stack_limit(engine: Engine) -> None:
+    """题目加单独的栈空间限制。NULL = 不单独限制，老题目行为不变。"""
+    if "problem" not in _tables(engine):
+        return
+    _add_column(engine, "problem", "stack_limit_mb", "INTEGER")
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     (1, "统一密钥注册 + 名单库所需的结构", _migration_001_enrollment),
     (2, "机器永久绑定名单条目；去掉注册码链路", _migration_002_roster_binding),
@@ -1022,6 +1029,11 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
         28,
         "选手可单独延时",
         _migration_028_player_extra_minutes,
+    ),
+    (
+        29,
+        "题目可单独限制栈空间",
+        _migration_029_stack_limit,
     ),
 ]
 

@@ -185,6 +185,7 @@ syncoj-problems.json
 | `requires` | 含义 |
 |---|---|
 | `subtask_rules` | 数据包的 `config.json` 用了子任务的 `scoring`（`min` 以外）或 `depends`，写法见 [`judge-result.md`](judge-result.md) |
+| `stack_limit` | 有题目写了 `stack_limit_mb`：选手程序的栈上限，4–4096 MB；不写 = 不单独限制 |
 
 每题字段：
 
@@ -193,6 +194,7 @@ syncoj-problems.json
 | `ident`、`title`、`order_index`、`note` | 题目列原值 |
 | `file_patterns` | 库里原值；`null` = 服务端默认模式 |
 | `judge_mode`、`time_limit_ms`、`memory_limit_mb`、`io_mode`、`input_file`、`output_file`、`compile_flags` | 题目列原值 |
+| `stack_limit_mb` | 栈限制（版本 3 起；没有就不写） |
 | `problem_type`、`compare_mode` | 题型与比较方式（版本 2 起；缺省 `traditional` / `both`）；内层 zip 按题型过 `parse_testdata` |
 | `testdata` | `{path, name, sha256, size}`；没有数据包时省略。导入时 `name` 只取基本名、去掉控制字符、截到 255 字符，为空用 `<ident>.zip` |
 
@@ -203,7 +205,7 @@ syncoj-problems.json
 ### HOJ
 
 * `problem_<k>.json` + `problem_<k>/<i>.in|.out`，k、i 从 1 起。
-* `problemId = ident.upper()`，`type=1`，`stackLimit = memoryLimit`，`ioScore` = 满分，`isRemoveEndBlank=true`，题面字段空串。
+* `problemId = ident.upper()`，`type=1`，`stackLimit` = 栈限制（没设就等于 `memoryLimit`），`ioScore` = 满分，`isRemoveEndBlank=true`，题面字段空串。
 * 有 checker：`judgeMode=spj`（顶层与 `problem` 内各一份）、`spjCode`、`spjLanguage="C++"`；testlib.h 以外的 `.h` 写进 `judgeExtraFile`（`hoj_extra_headers`）。
 * 有子任务：`judgeCaseMode=subtask_lowest`，组内每点 score = 子任务分，`groupNum` = 子任务序号；散点各自成组。
 * `languages`：`C`、`C With O2`、`C++`、`C++ With O2`；编译参数带 `-std=c++17`、`-std=c++2a` 或 `-std=c++20` 时加 `C++ 17` 两项，`-std=c++2a` / `-std=c++20` 再加 `C++ 20` 两项。其余参数（含 `-O2`、`-std=c++14`）→ `flags_dropped`。
@@ -320,7 +322,8 @@ syncoj-problems.json
 | `scores_missing` | 未给分值，按 100 分平分 |
 | `flags_dropped` | 编译参数 {flags} 已丢弃 |
 | `languages_mapped` | 编译参数取 {flags} |
-| `stack_limit_dropped` | 栈限制 {mb} MB 已丢弃 |
+| `stack_limit_clamped` | 栈限制超出范围，已改为 {mb} MB |
+| `stack_limit_dropped` | 栈限制 {mb} MB 已丢弃（导出到 LemonLime、Hydro 时也用） |
 | `judge_mode_mismatch` | 两处评测方式不一致，按 {mode} 导入 |
 | `checker_not_testlib` | checker 未使用 testlib，退出码 0 以外均判 WA |
 | `extra_files_dropped` | 附加文件 {files} 已丢弃 |
@@ -370,4 +373,4 @@ syncoj-problems.json
 
 ## 9. 不做的事
 
-逐点 / 逐组时限内存、从外来格式导入子任务依赖与 sum / max 策略（原生格式支持，见第 5 节）、小数分、checker 部分分（退出码 7）、栈限制、交互 / 通信 / 提交答案题、QDUOJ 与 FPS 导出。理由见 ADR-0017。
+逐点 / 逐组时限内存、从外来格式导入子任务依赖与 sum / max 策略（原生格式支持，见第 5 节）、小数分、checker 部分分（退出码 7）、从外来格式导入栈限制、交互 / 通信 / 提交答案题、QDUOJ 与 FPS 导出。理由见 ADR-0017。

@@ -165,7 +165,7 @@ MIGRATION_ADDED_COLUMNS = {
         #: 文件 IO 的自定义输入/输出文件名（迁移 019）
         "input_file", "output_file",
         #: 题型与比较方式（迁移 026）
-        "problem_type", "compare_mode",
+        "problem_type", "compare_mode", "stack_limit_mb",
     },
     #: 单独延时的分钟数（迁移 028），NULL = 不延时
     "player": {"extra_minutes"},
@@ -889,6 +889,19 @@ def test_027_老库补上热路径与外键索引_与新库一致(workdir: Path)
     upgraded = {t: {ix["name"] for ix in inspect(engine).get_indexes(t)} for t in tables}
     engine.dispose()
     assert upgraded == expected
+
+
+def test_029_老库的题目加上栈限制_默认不限(workdir: Path) -> None:
+    engine = make_engine(workdir / "v28.db")
+    migrations.migrate(engine)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE problem DROP COLUMN stack_limit_mb"))
+        conn.execute(text("PRAGMA user_version = 28"))
+    applied = migrations.migrate(engine)
+    columns = {c["name"]: c for c in inspect(engine).get_columns("problem")}
+    engine.dispose()
+    assert any(step.startswith("029 ") for step in applied)
+    assert columns["stack_limit_mb"]["nullable"] and columns["stack_limit_mb"]["default"] is None
 
 
 def test_行数会涨的子表_外键列都有索引() -> None:

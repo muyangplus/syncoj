@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import logging
 import re
@@ -39,6 +40,7 @@ __all__ = [
     "parse_version",
     "release_signing_message",
     "validate_release_version",
+    "verify_signature",
     "write_public_key_json",
     "b64url_encode",
     "b64url_decode",
@@ -318,6 +320,22 @@ def _expected_encoded_message(byte_length: int, message: bytes) -> bytes:
     if padding_length < 8:
         raise DerError("模数太短，容不下 PKCS#1 v1.5 填充")
     return b"\x00\x01" + b"\xff" * padding_length + b"\x00" + digest_info
+
+
+def verify_signature(public_key: Dict[str, Any], message: bytes, signature: bytes) -> bool:
+    """用 :meth:`SigningKey.public_key_dict` 形状的公钥验签。
+
+    整体重建编码块再比较，不去解析签名里的填充：宽松解析正是 PKCS#1 v1.5 历次伪造的来源。
+    """
+    n = int.from_bytes(b64url_decode(str(public_key["n"])), "big")
+    e = int.from_bytes(b64url_decode(str(public_key["e"])), "big")
+    length = (n.bit_length() + 7) // 8
+    value = int.from_bytes(signature, "big")
+    if n.bit_length() < MIN_KEY_BITS or e < 3 or len(signature) != length or value >= n:
+        return False
+    return hmac.compare_digest(
+        pow(value, e, n).to_bytes(length, "big"), _expected_encoded_message(length, message)
+    )
 
 
 def _key_id_for(n: int) -> str:

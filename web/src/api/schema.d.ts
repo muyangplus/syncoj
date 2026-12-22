@@ -2613,6 +2613,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/support-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Support Info
+         * @description 报问题用的诊断信息：版本、环境、设置与计数，不含人名、场次名与地址。
+         */
+        get: operations["get_support_info_api_v1_admin_support_info_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/update": {
         parameters: {
             query?: never;
@@ -7450,6 +7470,12 @@ export interface components {
          */
         SelfUpdateSettings: {
             /**
+             * Channel
+             * @default stable
+             * @enum {string}
+             */
+            channel: "stable" | "beta";
+            /**
              * During Contest
              * @default false
              */
@@ -7564,6 +7590,11 @@ export interface components {
              * @default 0
              */
             tasks: number;
+        };
+        /** SupportInfoOut */
+        SupportInfoOut: {
+            /** Text */
+            text: string;
         };
         /** TestdataWarningOut */
         TestdataWarningOut: {
@@ -12122,6 +12153,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_support_info_api_v1_admin_support_info_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportInfoOut"];
                 };
             };
         };

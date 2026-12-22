@@ -12,13 +12,14 @@ import asyncio
 import contextlib
 import json
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import __version__, errors
 from .api import admin as admin_api
@@ -78,6 +79,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                     await task
             # 本机评测机（§12.10）随服务端一起停
             await asyncio.get_running_loop().run_in_executor(None, ctx.local_judge.shutdown)
+            ctx.tick_executor.shutdown()
+            ctx.upload_executor.shutdown()
             ctx.db.dispose()
             log.info("SyncOJ 已停止")
 
@@ -112,6 +115,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(judge_api.router)
     app.include_router(judge_dist_api.router)
 
+    # 下面三个中间件都写成纯 ASGI，不用 @app.middleware("http")：后者给**每个请求**
+    # 各套一层任务组与内存流，而心跳本来就只有几毫秒
     _install_public_port_gate(app)
     _install_agent_body_limits(app)
     _remember_public_url(app, ctx)
@@ -167,24 +172,45 @@ def _remember_public_url(app: FastAPI, ctx: AppContext) -> None:
     有线）之后，**新的那个**才是对的。
     """
 
-    @app.middleware("http")
-    async def _capture_host(request: Request, call_next):
-        response = await call_next(request)
-        if response.status_code < 400 and getattr(request.state, "admin_authenticated", False):
-            host = (request.headers.get("host") or "").strip()
-            if host and not _is_loopback_host(host):
-                new_hint = "http://%s" % host
-                if new_hint != ctx.public_url_hint:
-                    ctx.public_url_hint = new_hint
-                    # **把算出来的地址直接打出来**：现场第一个问题永远是"这台服务端
-                    # 认为自己是哪个地址"，而它只在第一次从局域网打开界面之后才有值。
-                    # 顺带印出来源 —— 来源决定了这个地址有多可信，也决定了要不要改用
-                    # SYNCOJ_PUBLIC_URL 固定下来。变了才打，避免每翻一页刷一行。
-                    url, source = discovery.advertised_url_with_source(
-                        ctx, request.client.host if request.client else None
-                    )
-                    log.info("对外地址: %s（来源：%s）", url or "还没有", source)
-        return response
+    def learn(request: Request) -> None:
+        host = (request.headers.get("host") or "").strip()
+        if not host or _is_loopback_host(host):
+            return
+        new_hint = "http://%s" % host
+        if new_hint == ctx.public_url_hint:
+            return
+        ctx.public_url_hint = new_hint
+        # **把算出来的地址直接打出来**：现场第一个问题永远是"这台服务端
+        # 认为自己是哪个地址"，而它只在第一次从局域网打开界面之后才有值。
+        # 顺带印出来源 —— 来源决定了这个地址有多可信，也决定了要不要改用
+        # SYNCOJ_PUBLIC_URL 固定下来。变了才打，避免每翻一页刷一行。
+        url, source = discovery.advertised_url_with_source(
+            ctx, request.client.host if request.client else None
+        )
+        log.info("对外地址: %s（来源：%s）", url or "还没有", source)
+
+    def capture_host(app: ASGIApp) -> ASGIApp:
+        async def middleware(scope: Scope, receive: Receive, send: Send) -> None:
+            if scope["type"] != "http":
+                await app(scope, receive, send)
+                return
+            # require_admin 往 request.state 上打的标记落在这同一个 dict 里
+            state = scope.setdefault("state", {})
+
+            async def watch(message: Message) -> None:
+                if (
+                    message["type"] == "http.response.start"
+                    and message["status"] < 400
+                    and state.get("admin_authenticated")
+                ):
+                    learn(Request(scope))
+                await send(message)
+
+            await app(scope, receive, watch)
+
+        return middleware
+
+    app.add_middleware(capture_host)
 
 
 def _is_loopback_host(host: str) -> bool:
@@ -266,13 +292,22 @@ def _install_public_port_gate(app: FastAPI) -> None:
     去挂的那条。
     """
 
-    @app.middleware("http")
-    async def _hide_admin_on_public_port(request: Request, call_next):
-        if _public_port_of(request) and request.url.path.startswith(_PUBLIC_PORT_HIDDEN):
-            # 回 404 而不是 403：这个端口上**没有**这个接口，不是"你不配"。
-            # 后者等于告诉你"管理接口在别处，去另一个端口试试"。
-            return errors.error_response(404, "not_found", "Not Found")
-        return await call_next(request)
+    def hide_admin(app: ASGIApp) -> ASGIApp:
+        async def middleware(scope: Scope, receive: Receive, send: Send) -> None:
+            if (
+                scope["type"] == "http"
+                and _public_port_of(Request(scope))
+                and scope["path"].startswith(_PUBLIC_PORT_HIDDEN)
+            ):
+                # 回 404 而不是 403：这个端口上**没有**这个接口，不是"你不配"。
+                # 后者等于告诉你"管理接口在别处，去另一个端口试试"。
+                await errors.error_response(404, "not_found", "Not Found")(scope, receive, send)
+                return
+            await app(scope, receive, send)
+
+        return middleware
+
+    app.add_middleware(hide_admin)
 
 
 def _resign_releases(ctx: AppContext) -> None:
@@ -323,21 +358,32 @@ def _install_agent_body_limits(app: FastAPI) -> None:
         "/api/v1/agent/tick": "max_tick_request_bytes",
     }
 
-    @app.middleware("http")
-    async def _limit_agent_bodies(request: Request, call_next):
-        key = limits.get(request.url.path) if request.method == "POST" else None
-        if key is not None:
-            limit = int(getattr(request.app.state.ctx.settings, key))
-            raw = request.headers.get("content-length")
-            if raw is None or not raw.isdigit():
-                return errors.error_response(
-                    411, "bad_request", "请求必须带 Content-Length"
-                )
-            if int(raw) > limit:
-                return errors.error_response(
-                    413, "payload_too_large", "请求体 %s 字节，超过上限 %d" % (raw, limit)
-                )
-        return await call_next(request)
+    def limit_bodies(app: ASGIApp) -> ASGIApp:
+        async def middleware(scope: Scope, receive: Receive, send: Send) -> None:
+            key = (
+                limits.get(scope["path"])
+                if scope["type"] == "http" and scope["method"] == "POST"
+                else None
+            )
+            if key is not None:
+                request = Request(scope)
+                limit = int(getattr(request.app.state.ctx.settings, key))
+                raw = request.headers.get("content-length")
+                if raw is None or not raw.isdigit():
+                    refused = errors.error_response(411, "bad_request", "请求必须带 Content-Length")
+                    await refused(scope, receive, send)
+                    return
+                if int(raw) > limit:
+                    refused = errors.error_response(
+                        413, "payload_too_large", "请求体 %s 字节，超过上限 %d" % (raw, limit)
+                    )
+                    await refused(scope, receive, send)
+                    return
+            await app(scope, receive, send)
+
+        return middleware
+
+    app.add_middleware(limit_bodies)
 
 
 # --------------------------------------------------------------------------- #
@@ -347,6 +393,18 @@ def _install_agent_body_limits(app: FastAPI) -> None:
 #: 这些前缀下的路径由 API 自己处理，绝不能被 SPA 兜底吞掉。
 #: 不加这道排除的话，打错一个接口路径会返回一段 HTML，排查起来很费劲。
 _API_PREFIXES = ("api/", "docs", "redoc", "openapi.json", "healthz")
+
+
+class _HashedAssets(StaticFiles):
+    """构建产物目录：文件名带内容哈希，内容变了名字就变，浏览器可以一直用缓存。
+
+    不带这个头时，每次打开页面都要为每个 JS / CSS 各回源问一次 304。
+    """
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
 
 def _frontend_enabled(settings: Settings) -> bool:
@@ -370,7 +428,7 @@ def _mount_frontend(app: FastAPI, settings: Settings) -> None:
 
     assets = dist / "assets"
     if assets.is_dir():
-        app.mount("/assets", StaticFiles(directory=str(assets)), name="assets")
+        app.mount("/assets", _HashedAssets(directory=str(assets)), name="assets")
 
     index_file = dist / "index.html"
 

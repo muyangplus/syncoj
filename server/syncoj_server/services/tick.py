@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..context import AppContext
-from ..models import Agent, AgentRelease, Contest, EventLog, Problem, utcnow
+from ..models import Agent, AgentRelease, Contest, EventLog, Player, Problem, utcnow
 from ..policy import build_policy
 from ..schemas import DeployJob, TickRequest, UpgradeInfo
 from . import enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
@@ -90,7 +90,9 @@ def run(
         # 只在上传端点 409 —— 于是开考前每台机器每 2 秒把全部文件整包传一遍再被
         # 拒（multipart 在进入处理函数前已经整包收下），结束之后的修改还会改写
         # 台账上的"最近一次扫描"。
-        outside_window = upload.window_violation(session.get(Contest, identity.contest_id), now)
+        outside_window = upload.window_violation(
+            session.get(Contest, identity.contest_id), now, session.get(Player, identity.player_id)
+        )
         if foreign_scan or outside_window is not None:
             collect = CollectResult()
         if foreign_scan:

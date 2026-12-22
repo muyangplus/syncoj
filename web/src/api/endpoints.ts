@@ -81,6 +81,7 @@ export const paths = {
   /** 清空选手名单。体里要带场次 `slug`。 */
   contestPlayersClear: (contestId: number) => `${ADMIN}/contests/${contestId}/players/clear`,
   player: (playerId: number) => `${ADMIN}/players/${playerId}`,
+  playerExtension: (playerId: number) => `${ADMIN}/players/${playerId}/extension`,
 
   // ---- 机器配对 ----
   machinesPending: () => `${ADMIN}/machines/pending`,

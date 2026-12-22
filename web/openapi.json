@@ -1974,6 +1974,11 @@
             ],
             "title": "Ends At"
           },
+          "extended_count": {
+            "default": 0,
+            "title": "Extended Count",
+            "type": "integer"
+          },
           "has_player_password": {
             "default": false,
             "title": "Has Player Password",
@@ -1982,6 +1987,17 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "last_ends_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ends At"
           },
           "name": {
             "title": "Name",
@@ -6693,6 +6709,11 @@
             ],
             "title": "Ends At"
           },
+          "extra_minutes": {
+            "default": 0,
+            "title": "Extra Minutes",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -6739,6 +6760,13 @@
           "contest": {
             "$ref": "#/components/schemas/PlayerContestOut"
           },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
           "matched_by": {
             "title": "Matched By",
             "type": "string"
@@ -6768,6 +6796,54 @@
           "server_time"
         ],
         "title": "PlayerContextOut",
+        "type": "object"
+      },
+      "PlayerExtensionIn": {
+        "additionalProperties": false,
+        "description": "设置一名选手的单独延时。是**总数**而不是增量：重复提交不会越加越多。",
+        "properties": {
+          "extra_minutes": {
+            "maximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Extra Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "extra_minutes"
+        ],
+        "title": "PlayerExtensionIn",
+        "type": "object"
+      },
+      "PlayerFileOut": {
+        "additionalProperties": false,
+        "description": "考生页「已收到的代码」里的一行：只有位置、大小、收到时间。\n\n**不含内容、不含指纹、不含成绩**：这一页按来源 IP 就能打开，给出的只够选手\n自己核对\"文件放对地方了没、最新一版收上去了没\"。",
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "size": {
+            "default": 0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "PlayerFileOut",
         "type": "object"
       },
       "PlayerImportOut": {
@@ -6871,6 +6947,11 @@
         "properties": {
           "contest_id": {
             "title": "Contest Id",
+            "type": "integer"
+          },
+          "extra_minutes": {
+            "default": 0,
+            "title": "Extra Minutes",
             "type": "integer"
           },
           "file_count": {
@@ -15753,6 +15834,59 @@
           }
         },
         "summary": "Update Player",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/players/{player_id}/extension": {
+      "put": {
+        "description": "给一名选手单独延时（机器故障后补时）；``0`` 取消。\n\n只影响他自己：上传、心跳对账、考生页倒计时按他自己的结束时间算，其他人到点照常停收。\n场次等最后一名延时的选手到点才自动结束。\n\n场次**已经到点自动结束**之后才来补时也可以：把场次重新置为进行中（别人都过了自己的\n结束时间，不会因此多交）。提前手动结束的场次不会被重新打开 —— 那会让全场恢复收代码，\n只能由教师自己去改状态。",
+        "operationId": "set_player_extension_api_v1_admin_players__player_id__extension_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "player_id",
+            "required": true,
+            "schema": {
+              "title": "Player Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerExtensionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Player Extension",
         "tags": [
           "admin"
         ]

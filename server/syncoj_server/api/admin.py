@@ -67,6 +67,7 @@ from ..models import (
     SourceFile,
     SourceVersion,
     iso_utc,
+    local_clock,
     utcnow,
 )
 from ..judging.precheck import LEVEL_RISK, level_of
@@ -117,6 +118,7 @@ from ..schemas import (
     Page,
     PendingMachineOut,
     PlayerClearIn,
+    PlayerExtensionIn,
     PlayerImportOut,
     PlayerOut,
     PlayerProgressOut,
@@ -161,6 +163,7 @@ from ..security import (
 )
 from ..services import (
     access_tokens,
+    contest_time,
     discovery,
     enrollment,
     install_policy,
@@ -491,6 +494,7 @@ def list_contests(
         if caller.contest_ids is not None:
             stmt = stmt.where(Contest.id.in_(caller.contest_ids))
         contests = list(session.execute(stmt).scalars())
+        extended = contest_time.extensions(session, [contest.id for contest in contests])
         result = []
         for contest in contests:
             online = sum(1 for a in ctx.registry.all(contest.id) if a.online)
@@ -500,6 +504,7 @@ def list_contests(
                     counts.get(contest.id, 0),
                     online,
                     roster=rosters.get(contest.default_roster_id),
+                    extension=extended.get(contest.id),
                 )
             )
         return slice_page(result, page)
@@ -576,7 +581,13 @@ def update_contest(
             select(func.count(Player.id)).where(Player.contest_id == contest_id)
         ).scalar_one()
         online = sum(1 for a in ctx.registry.all(contest_id) if a.online)
-        return _contest_out(contest, player_count, online, roster=roster)
+        return _contest_out(
+            contest,
+            player_count,
+            online,
+            roster=roster,
+            extension=contest_time.extensions(session, [contest_id]).get(contest_id),
+        )
 
 
 def _resolve_roster(session, roster_id: Optional[int]) -> Optional[Roster]:
@@ -593,7 +604,10 @@ def _contest_out(
     player_count: int,
     online_count: int,
     roster: Optional[Roster] = None,
+    extension: Optional[Tuple[int, int]] = None,
 ) -> ContestOut:
+    """``extension`` = ``contest_time.extensions`` 里这一场的 (延时人数, 最长分钟数)。"""
+    extended_count, longest = extension or (0, 0)
     return ContestOut(
         id=contest.id,
         slug=contest.slug,
@@ -609,6 +623,8 @@ def _contest_out(
         # 不回显的话他会重新填一遍，而且永远不知道自己有没有填上。
         starts_at=_iso(contest.starts_at),
         ends_at=_iso(contest.ends_at),
+        extended_count=extended_count,
+        last_ends_at=_iso(contest.ends_at + timedelta(minutes=longest) if contest.ends_at else None),
         auto_judge=contest.auto_judge or "off",
         auto_judge_delay=60 if contest.auto_judge_delay is None else contest.auto_judge_delay,
         has_player_password=bool(contest.player_password_hash),
@@ -1838,7 +1854,96 @@ def _player_out(
         online=online,
         file_count=file_count,
         last_tick_at=_iso(last_tick),
+        extra_minutes=int(player.extra_minutes or 0),
     )
+
+
+def _player_row(ctx: AppContext, session, player: Player) -> PlayerOut:
+    """单个选手的完整一行（机器、在线、代码数现查）。"""
+    file_count = session.execute(
+        select(func.count(SourceFile.id)).where(
+            SourceFile.player_id == player.id, SourceFile.deleted_at.is_(None)
+        )
+    ).scalar_one()
+    runtime = next(
+        (a for a in ctx.registry.all(player.contest_id) if a.player_id == player.id), None
+    )
+    return _player_out(
+        player,
+        has_agent=bool(_machines_for_player(session, player)),
+        online=bool(runtime and runtime.online),
+        file_count=int(file_count),
+        last_tick=runtime.last_tick_at if runtime else None,
+    )
+
+
+@router.put("/players/{player_id}/extension", response_model=PlayerOut)
+def set_player_extension(
+    player_id: int,
+    payload: PlayerExtensionIn,
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> PlayerOut:
+    """给一名选手单独延时（机器故障后补时）；``0`` 取消。
+
+    只影响他自己：上传、心跳对账、考生页倒计时按他自己的结束时间算，其他人到点照常停收。
+    场次等最后一名延时的选手到点才自动结束。
+
+    场次**已经到点自动结束**之后才来补时也可以：把场次重新置为进行中（别人都过了自己的
+    结束时间，不会因此多交）。提前手动结束的场次不会被重新打开 —— 那会让全场恢复收代码，
+    只能由教师自己去改状态。
+    """
+    with ctx.db.session() as session:
+        player = session.get(Player, player_id)
+        if player is None:
+            raise HTTPException(status_code=404, detail="选手不存在")
+        contest = session.get(Contest, player.contest_id)
+        minutes = payload.extra_minutes
+        reopened = False
+        if minutes:
+            now = utcnow()
+            if contest.is_archived:
+                raise ApiError(409, "contest_archived", "场次已归档，不能延时")
+            if contest.ends_at is None:
+                raise HTTPException(status_code=409, detail="本场没有设结束时间，不需要延时")
+            if contest.ends_at + timedelta(minutes=minutes) <= now:
+                needed = int((now - contest.ends_at).total_seconds() // 60) + 1
+                raise HTTPException(
+                    status_code=409,
+                    detail="延时 %d 分钟后仍早于现在，至少要 %d 分钟" % (minutes, needed),
+                )
+            if contest.status == ContestStatus.CLOSED:
+                if contest.ends_at > now:
+                    raise HTTPException(
+                        status_code=409, detail="场次已提前结束，先在「场次管理」改回进行中再延时"
+                    )
+                contest.status = ContestStatus.RUNNING
+                reopened = True
+
+        previous = int(player.extra_minutes or 0)
+        player.extra_minutes = minutes or None
+        if previous != minutes or reopened:
+            if minutes:
+                message = "选手 %s 延时 %d 分钟，到 %s 结束" % (
+                    player.player_no,
+                    minutes,
+                    local_clock(contest_time.player_ends_at(contest, player)),
+                )
+                if reopened:
+                    message += "；场次重新置为进行中"
+            else:
+                message = "取消选手 %s 的延时（原 %d 分钟）" % (player.player_no, previous)
+            session.add(
+                EventLog(
+                    level="info",
+                    category="player_extension",
+                    contest_id=contest.id,
+                    player_id=player.id,
+                    message=message,
+                )
+            )
+        session.flush()
+        return _player_row(ctx, session, player)
 
 
 @router.patch("/players/{player_id}", response_model=PlayerOut)
@@ -1887,22 +1992,7 @@ def update_player(
         player.group_name = payload.group_name
         session.flush()
 
-        machine_count = _machines_for_player(session, player)
-        file_count = session.execute(
-            select(func.count(SourceFile.id)).where(
-                SourceFile.player_id == player_id, SourceFile.deleted_at.is_(None)
-            )
-        ).scalar_one()
-        runtime = next(
-            (a for a in ctx.registry.all(player.contest_id) if a.player_id == player_id), None
-        )
-        return _player_out(
-            player,
-            has_agent=bool(machine_count),
-            online=bool(runtime and runtime.online),
-            file_count=int(file_count),
-            last_tick=runtime.last_tick_at if runtime else None,
-        )
+        return _player_row(ctx, session, player)
 
 
 @router.delete("/players/{player_id}", response_model=SimpleAck)

@@ -597,6 +597,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clone Contest
+         * @description 复制场次：题目、评测设置、数据包、名单与选手。新场次是「筹备中」。
+         */
+        post: operations["clone_contest_api_v1_admin_contests__contest_id__clone_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/deploys": {
         parameters: {
             query?: never;
@@ -4061,6 +4081,25 @@ export interface components {
         ConfirmIn: {
             /** Confirm */
             confirm: string;
+        };
+        /**
+         * ContestCloneIn
+         * @description 复制场次（§4.10）。时间不沿用原场次：不传就是不限制。
+         */
+        ContestCloneIn: {
+            /**
+             * Copy Players
+             * @default true
+             */
+            copy_players: boolean;
+            /** Ends At */
+            ends_at?: string | null;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug?: string | null;
+            /** Starts At */
+            starts_at?: string | null;
         };
         /** ContestCreate */
         ContestCreate: {
@@ -8452,6 +8491,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetZipPasswordSavedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clone_contest_api_v1_admin_contests__contest_id__clone_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContestCloneIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContestOut"];
                 };
             };
             /** @description Validation Error */

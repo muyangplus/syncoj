@@ -125,6 +125,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   self_update_settings: '修改更新设置',
   // 场次与选手
   contest_delete: '删除场次',
+  contest_clone: '复制场次',
   contest_archive: '归档场次',
   contest_unarchive: '取消归档',
   contest_auto_closed: '到点结束场次',

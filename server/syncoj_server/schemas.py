@@ -509,6 +509,18 @@ class ContestOut(_Base):
     has_player_password: bool = False
 
 
+class ContestCloneIn(_Base):
+    """复制场次（§4.10）。时间不沿用原场次：不传就是不限制。"""
+
+    name: str = Field(min_length=1, max_length=200)
+    #: 不传则取 ``<原标识>-copy``，被占用时往后编号
+    slug: Optional[str] = Field(default=None, max_length=64)
+    starts_at: Optional[str] = Field(default=None, max_length=32)
+    ends_at: Optional[str] = Field(default=None, max_length=32)
+    #: 连同选手表一起复制（默认名单总是沿用）
+    copy_players: bool = True
+
+
 class ContestUpdate(_Base):
     """场次的可改字段。全部可选 —— 只改传了的。
 

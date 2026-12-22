@@ -1586,6 +1586,64 @@
         "title": "ConfirmIn",
         "type": "object"
       },
+      "ContestCloneIn": {
+        "additionalProperties": false,
+        "description": "复制场次（§4.10）。时间不沿用原场次：不传就是不限制。",
+        "properties": {
+          "copy_players": {
+            "default": true,
+            "title": "Copy Players",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ContestCloneIn",
+        "type": "object"
+      },
       "ContestCreate": {
         "additionalProperties": false,
         "properties": {
@@ -11045,6 +11103,59 @@
           }
         },
         "summary": "Set Asset Zip Password",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/clone": {
+      "post": {
+        "description": "复制场次：题目、评测设置、数据包、名单与选手。新场次是「筹备中」。",
+        "operationId": "clone_contest_api_v1_admin_contests__contest_id__clone_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContestCloneIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clone Contest",
         "tags": [
           "admin"
         ]

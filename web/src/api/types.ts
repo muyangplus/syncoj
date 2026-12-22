@@ -18,6 +18,7 @@ export type LoginResponse = S['LoginResponse']
 
 export type ContestOut = S['ContestOut']
 export type ContestCreate = S['ContestCreate']
+export type ContestCloneIn = S['ContestCloneIn']
 export type ContestUpdate = S['ContestUpdate']
 export type PlayerOut = S['PlayerOut']
 export type PlayerUpsert = S['PlayerUpsert']

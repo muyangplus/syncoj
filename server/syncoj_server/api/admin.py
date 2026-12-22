@@ -38,6 +38,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session, defer
 
 from ..services import bindings as agent_bindings
+from ..services import code_restore
 from ..services.player_no import player_no_problem
 from ..services.ratelimit import RateLimitExceeded
 from .. import keys
@@ -53,6 +54,7 @@ from ..models import (
     AgentRelease,
     Asset,
     BootstrapKey,
+    CodeRestore,
     Contest,
     ContestStatus,
     DeployStatus,
@@ -98,6 +100,7 @@ from ..schemas import (
     BindMachineIn,
     BindResultOut,
     CloneAlertOut,
+    CodeRestoreOut,
     ConfirmIn,
     ContestCreate,
     ContestOut,
@@ -1808,6 +1811,7 @@ def list_players(
             page_ids,
             SourceFile.deleted_at.is_(None),
         )
+        restores = code_restore.summaries(session, page_ids)
 
     # 在线状态走内存注册表，不查库
     runtime_by_player = {a.player_id: a for a in ctx.registry.all(contest_id)}
@@ -1822,6 +1826,7 @@ def list_players(
                 online=bool(runtime and runtime.online),
                 file_count=file_counts.get(player.id, 0),
                 last_tick=runtime.last_tick_at if runtime else None,
+                restore=restores.get(player.id),
             )
         )
     return page_of(result, total, page)
@@ -1843,6 +1848,7 @@ def _player_out(
     online: bool,
     file_count: int,
     last_tick,
+    restore: Optional[CodeRestoreOut] = None,
 ) -> PlayerOut:
     return PlayerOut(
         id=player.id,
@@ -1855,6 +1861,7 @@ def _player_out(
         online=online,
         file_count=file_count,
         last_tick_at=_iso(last_tick),
+        code_restore=restore,
         extra_minutes=int(player.extra_minutes or 0),
     )
 
@@ -1875,6 +1882,7 @@ def _player_row(ctx: AppContext, session, player: Player) -> PlayerOut:
         online=bool(runtime and runtime.online),
         file_count=int(file_count),
         last_tick=runtime.last_tick_at if runtime else None,
+        restore=code_restore.summary(session.get(CodeRestore, player.id)),
     )
 
 

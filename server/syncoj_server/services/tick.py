@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 from ..context import AppContext
 from ..models import Agent, AgentRelease, Contest, EventLog, Player, Problem, utcnow
 from ..policy import build_policy
-from ..schemas import DeployJob, TickRequest, UpgradeInfo
-from . import enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
+from ..schemas import DeployJob, RestoreFile, TickRequest, UpgradeInfo
+from . import code_restore, enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
 from .collect import CollectResult, reconcile_scan, record_events
 from .contest_time import player_ends_at
 from .deploy import apply_deploy_reports, collect_deploy_jobs
@@ -57,6 +57,7 @@ class TickOutcome:
     bound: bool
     need_upload: List[str] = field(default_factory=list)
     deploy_jobs: List[DeployJob] = field(default_factory=list)
+    code_restore: List[RestoreFile] = field(default_factory=list)
     upgrade: Optional[UpgradeInfo] = None
     uninstall_token: Optional[str] = None
     diagnostics_request: bool = False
@@ -116,6 +117,7 @@ def run(
         # 只在上传端点 409 —— 于是开考前每台机器每 2 秒把全部文件整包传一遍再被
         # 拒（multipart 在进入处理函数前已经整包收下），结束之后的修改还会改写
         # 台账上的"最近一次扫描"。
+        restore = code_restore.RestoreView()
         contest = session.get(Contest, identity.contest_id)
         player = session.get(Player, identity.player_id)
         outside_window = upload.window_violation(contest, now, player)
@@ -140,6 +142,11 @@ def run(
         elif outside_window is None:
             # 「严格按题目预设回收」：只有**这一场配了题目**时才拿模式去过滤，
             # 一场都没配就照旧全收（理由见 services/collect.reconcile_scan 的 docstring）
+            # 先看是不是换了机器：要恢复的文件这一轮不参与对账（§4.11）
+            restore = code_restore.observe(
+                session, identity, payload.scan, payload.restore_report, now,
+                oversize=payload.stats.scan_oversize,
+            )
             rules = problem_rules.rules_of(problems, ctx.settings)
             collect = reconcile_scan(
                 session,
@@ -148,6 +155,7 @@ def run(
                 ctx.settings,
                 scan_complete=payload.scan_complete,
                 rules=rules,
+                held=restore.held,
                 oversize=payload.stats.scan_oversize,
             )
             collect.need_upload = upload.reuse_stored(ctx, session, identity, collect.need_upload, now)
@@ -225,7 +233,7 @@ def run(
 
     # 自适应周期：有活干就收紧，没活干就放宽。两个值都是**运行参数**（上面会话里
     # 现读的那一份）—— 教师改完下一轮就按新节奏走，不用重启服务端
-    active = bool(collect.need_upload or jobs or collect.deleted)
+    active = bool(collect.need_upload or jobs or collect.deleted or restore.active)
     next_tick = live.tick_active_seconds if active else live.tick_idle_seconds
     next_tick = tick_before_end(next_tick, ends_at, now, identity.agent_id)
 
@@ -234,6 +242,7 @@ def run(
         next_tick_seconds=next_tick,
         need_upload=collect.need_upload[:MAX_NEED_UPLOAD],
         deploy_jobs=jobs,
+        code_restore=restore.jobs,
         upgrade=upgrade,
         uninstall_token=uninstall_token,
         diagnostics_request=diagnostics_request,

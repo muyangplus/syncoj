@@ -1838,6 +1838,69 @@
         "title": "CloneAlertOut",
         "type": "object"
       },
+      "CodeRestoreIn": {
+        "additionalProperties": false,
+        "properties": {
+          "include_deleted": {
+            "default": false,
+            "title": "Include Deleted",
+            "type": "boolean"
+          }
+        },
+        "title": "CodeRestoreIn",
+        "type": "object"
+      },
+      "CodeRestoreOut": {
+        "additionalProperties": false,
+        "description": "最近一次恢复代码的进展（§4.11）。",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failed": {
+            "default": 0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "kept": {
+            "default": 0,
+            "title": "Kept",
+            "type": "integer"
+          },
+          "restored": {
+            "default": 0,
+            "title": "Restored",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "trigger",
+          "total"
+        ],
+        "title": "CodeRestoreOut",
+        "type": "object"
+      },
       "ConfirmIn": {
         "additionalProperties": false,
         "description": "批量清空的确认体。\n\n\"清空\"删的是一**批**对象，没有单个名字可以打，所以确认内容是**范围的名字**：\n场次范围内的清空用场次 ``slug``、名单范围内用名单 ``name``；\n范围本身是\"全部\"的（审计日志、待配对机器）用固定字面量 ``all``。\n\n为什么要走请求体而不是 query：清空是破坏性动作，把确认值放在 JSON 体里，\n浏览器、curl、前端都更不容易在一个 copy-paste 里把它丢掉。",
@@ -7096,6 +7159,16 @@
       "PlayerOut": {
         "additionalProperties": false,
         "properties": {
+          "code_restore": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CodeRestoreOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "contest_id": {
             "title": "Contest Id",
             "type": "integer"
@@ -8484,6 +8557,75 @@
           }
         },
         "title": "ReleaseUpdate",
+        "type": "object"
+      },
+      "RestoreFile": {
+        "additionalProperties": false,
+        "description": "要写回本机的一个代码文件（§4.11）。内容从 ``/api/v1/agent/code/{sha256}`` 取。",
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "size"
+        ],
+        "title": "RestoreFile",
+        "type": "object"
+      },
+      "RestoreReport": {
+        "additionalProperties": false,
+        "description": "一个恢复作业（§4.11）的结果。只在服务端派过恢复作业之后才会上报。",
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "path": {
+            "maxLength": 1024,
+            "title": "Path",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "ok"
+        ],
+        "title": "RestoreReport",
         "type": "object"
       },
       "RosterCreate": {
@@ -10251,6 +10393,14 @@
             "title": "Release Public Key",
             "type": "boolean"
           },
+          "restore_report": {
+            "items": {
+              "$ref": "#/components/schemas/RestoreReport"
+            },
+            "maxItems": 1000,
+            "title": "Restore Report",
+            "type": "array"
+          },
           "scan": {
             "items": {
               "$ref": "#/components/schemas/ScanEntry"
@@ -10314,6 +10464,13 @@
             "default": true,
             "title": "Claimed",
             "type": "boolean"
+          },
+          "code_restore": {
+            "items": {
+              "$ref": "#/components/schemas/RestoreFile"
+            },
+            "title": "Code Restore",
+            "type": "array"
           },
           "config": {
             "additionalProperties": true,
@@ -16703,6 +16860,59 @@
         ]
       }
     },
+    "/api/v1/admin/players/{player_id}/restore-code": {
+      "post": {
+        "description": "把这名选手已回收的最新代码发到他现在的机器；机器下一次心跳时开始。\n\n只补缺的和旧的：机器上改过的同名文件保留。场次时间窗之外不收也不发代码，409。",
+        "operationId": "restore_code_api_v1_admin_players__player_id__restore_code_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "player_id",
+            "required": true,
+            "schema": {
+              "title": "Player Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRestoreIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeRestoreOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Code",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/problems/{problem_id}": {
       "delete": {
         "description": "删除题目登记。\n\n只删\"清单里的一条\"，**不动已有的成绩记录** —— 已经收到的评测结果不该因为\n清单调整而消失。那些成绩会以\"未登记\"的形式继续显示在矩阵里。",
@@ -18265,6 +18475,47 @@
           }
         },
         "summary": "Download Asset",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/code/{sha256}": {
+      "get": {
+        "description": "换机恢复时取回自己的代码（§4.11）。只给**此刻正要发给这台机器**的那几份内容 ——\n否则知道一个 sha256 就能拖走别人的代码。",
+        "operationId": "download_code_api_v1_agent_code__sha256__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "title": "Sha256",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Code",
         "tags": [
           "agent"
         ]

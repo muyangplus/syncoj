@@ -148,6 +148,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   files_clear: '清理台账',
   file_deleted: '文件消失',
   file_restored: '文件恢复',
+  code_restore: '恢复代码',
   // 下发与题目
   deploy_created: '下发创建',
   deploy_cancelled: '下发取消',

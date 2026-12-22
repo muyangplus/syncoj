@@ -15,7 +15,8 @@
 
 内容共用一份，所以每天一次只多出当天新增的文件。备份目录与数据在同一块盘上时，``blobs/`` 里的
 内容直接硬链接，不占额外空间：blob 按内容寻址、从不原地改写，删掉的只是那边的名字。
-``judge_result/`` 会被评测器原地改写，一律拷贝。
+``source/`` 与 ``judge_result/`` 可能被评测器或教师就地改，一律拷贝；0.6.0 及以前的 blob 还与
+``source/`` 硬链接着（链接数大于 1），也拷贝。
 
 恢复只在命令行做，而且服务端必须停着（``syncoj-server backup restore``）。先把整份备份校验完、
 在数据目录里拼好，再改名换入；原来的数据挪进 ``before-restore-<时间>/``，一个文件都不删。
@@ -363,7 +364,6 @@ def _create(
     schema = _snapshot_db(settings.db_path, partial / DB_NAME)
 
     blobs: Dict[str, int] = {}
-    inodes: Dict[Tuple[int, int], str] = {}
     for path in _walk(settings.blob_root):
         sha256 = path.name
         if not _SHA256.match(sha256):
@@ -371,7 +371,7 @@ def _create(
         try:
             info = path.stat()
             pool.check(0)
-            if not pool.has(sha256, info.st_size) and not pool.link(path, sha256):
+            if not pool.has(sha256, info.st_size) and not (info.st_nlink == 1 and pool.link(path, sha256)):
                 actual, _size = pool.copy(path)
                 if actual != sha256:
                     problems.append("blobs/%s/%s 内容已损坏" % (sha256[:2], sha256))
@@ -379,7 +379,6 @@ def _create(
         except FileNotFoundError:
             continue  # 备份途中被删掉的
         blobs[sha256] = info.st_size
-        inodes[(info.st_dev, info.st_ino)] = sha256
 
     files: Dict[str, List[List[Any]]] = {}
     for tree in TREES:
@@ -388,12 +387,10 @@ def _create(
         for path in _walk(base):
             try:
                 info = path.stat()
-                sha256 = inodes.get((info.st_dev, info.st_ino)) if tree == "source" else None
-                size = info.st_size
-                if sha256 is None:
-                    sha256 = _hash(path)
-                    if not pool.has(sha256, size):
-                        sha256, size = pool.copy(path)
+                pool.check(0)
+                sha256, size = _hash(path), info.st_size
+                if not pool.has(sha256, size):
+                    sha256, size = pool.copy(path)
             except FileNotFoundError:
                 continue
             entries.append([path.relative_to(base).as_posix(), sha256, size, int(info.st_mtime)])
@@ -648,23 +645,17 @@ def _stage(snapshot: Path, manifest: Dict[str, Any], staging: Path, skip: Frozen
             raise BackupError("备份里的内容已损坏：%s" % pool.path_for(sha256))
 
     (staging / "blobs").mkdir()
-    blobs = {}
     for sha256, size in manifest["blobs"]:
-        if sha256 in skip:
-            continue
-        blobs[sha256] = staging / "blobs" / sha256[:2] / sha256
-        place(sha256, size, blobs[sha256], pool.path_for(sha256))
+        if sha256 not in skip:
+            place(sha256, size, staging / "blobs" / sha256[:2] / sha256, pool.path_for(sha256))
     for tree in TREES:
         (staging / tree).mkdir()
         for name, sha256, size, mtime in manifest["trees"][tree]:
             if sha256 in skip:
                 continue
             target = staging / tree / _safe_relative(name)
-            # source/ 里的文件本来就是 blob 的硬链接；judge_result/ 会被原地改写，不能链
-            link_from = blobs.get(sha256) if tree == "source" else None
-            place(sha256, size, target, link_from)
-            if link_from is None:
-                os.utime(str(target), (mtime, mtime))
+            place(sha256, size, target, None)  # 会被就地改，不能与备份或 blobs/ 是同一份
+            os.utime(str(target), (mtime, mtime))
     _copy(snapshot / DB_NAME, staging / DB_NAME)
     os.chmod(str(staging / DB_NAME), 0o600)
     for name, path in (

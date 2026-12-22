@@ -46,6 +46,29 @@ def test_场次结束后不再挂在注册表里_也不报离线(client, enrolle
     assert offline == []
 
 
+def test_下载大文件期间不判离线(monkeypatch) -> None:
+    from datetime import timedelta
+
+    from syncoj_server import registry as module
+
+    start = module.utcnow()
+    clock = {"now": start}
+    monkeypatch.setattr(module, "utcnow", lambda: clock["now"])
+    registry = AgentRegistry()
+    registry.upsert_identity(7, 1, 10, "S001", None, "mock-1", "m")
+    registry.note_tick(7)
+
+    registry.note_download(7)
+    clock["now"] = start + timedelta(seconds=200)
+    assert registry.sweep_offline(90) == []
+
+    registry.note_download(7, done=True)  # 下完了：从这一刻起按普通规则算
+    clock["now"] = start + timedelta(seconds=280)
+    assert registry.sweep_offline(90) == []
+    clock["now"] = start + timedelta(seconds=300)
+    assert [a.agent_id for a in registry.sweep_offline(90)] == [7]
+
+
 def test_扫描不完整只在状态变化时记一条(client, enrolled, app) -> None:
     from syncoj_server.models import EventLog
 

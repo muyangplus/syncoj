@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from syncoj_server.models import AccessToken, Admin, Contest, EventLog, utcnow
+from syncoj_server.models import AccessToken, Admin, Contest, ContestStatus, EventLog, utcnow
 from syncoj_server.security import hash_token
 
 from problem_io_fixtures import make_native_zip, native_problem
@@ -200,7 +200,7 @@ def test_进行中覆盖要确认_新建不用(client, admin_headers, contest, a
     ("draft", None, None, False),
     ("draft", 1, 5, False),      # 备赛：时间定好了、还没开考
     ("draft", -1, 1, True),      # 已经在时间窗里
-    ("finished", -5, -1, False),
+    ("closed", -5, -1, False),
     ("frozen", None, None, True),
 ])
 def test_什么算进行中(client, admin_headers, app, status, starts, ends, blocked) -> None:
@@ -257,3 +257,8 @@ def test_文档写全了对外接口(app) -> None:
     for code in ("access_token_invalid", "access_token_expired", "access_token_scope", "forbidden",
                  "contest_in_progress", "import_token_expired", "ident_conflict", "validation_error"):
         assert "`%s`" % code in text, code
+
+
+def test_文档里的场次状态与代码一致() -> None:
+    (line,) = [row for row in DOC.read_text(encoding="utf-8").splitlines() if row.startswith("- `status`：")]
+    assert tuple(re.findall(r"`(\w+)`", line)[1:]) == ContestStatus.ALL

@@ -19,6 +19,7 @@ from syncoj_server.config import Settings
 from syncoj_server.main import create_app
 from syncoj_server.models import Contest, EventLog, utcnow
 from syncoj_server.services import backup, disk
+from syncoj_server.storage import materialize
 
 CODE = b"int main() { return 0; }\n"
 GIB = 1024 ** 3
@@ -32,8 +33,7 @@ def site(app, settings: Settings, isolated_key_dir: Path):
     ctx = app.state.ctx
     sha, _ = ctx.blobs.put_bytes(CODE)
     code = settings.source_root / "mock-1" / "S001" / "a" / "a.cpp"
-    code.parent.mkdir(parents=True)
-    os.link(str(ctx.blobs.path_for(sha)), str(code))
+    materialize(ctx.blobs.path_for(sha), code)
     result = settings.judge_result_root / "mock-1" / "S001.json"
     result.parent.mkdir(parents=True)
     result.write_text('{"a": 100}', encoding="utf-8")
@@ -107,13 +107,29 @@ def test_备份再恢复_代码成绩密钥与数据库都回到当时(site, set
     revived.db.dispose()
 
 
-def test_恢复后原地改写成绩不会改坏备份(site, settings) -> None:
+def test_老版本硬链接到代码目录的内容要拷贝(site, settings) -> None:
+    """就地改 source/ 会连带改坏 blob；备份不能也是同一份。"""
+    blob = next(p for p in settings.blob_root.rglob("*") if p.is_file())
+    code = settings.source_root / "mock-1" / "S001" / "a" / "a.cpp"
+    code.unlink()
+    os.link(str(blob), str(code))
+    snapshot = make(settings)
+    with code.open("r+b") as handle:
+        handle.write(b"XXXX")
+    assert backup.verify(snapshot)[1] == []
+
+
+def test_恢复后就地改写代码与成绩不会改坏备份(site, settings) -> None:
     snapshot = make(settings)
     manifest, _ = backup.verify(snapshot)
     site.db.dispose()
     backup.restore(settings, snapshot, manifest)
-    with (settings.judge_result_root / "mock-1" / "S001.json").open("r+", encoding="utf-8") as handle:
-        handle.write("XXXX")
+    for path in (
+        settings.judge_result_root / "mock-1" / "S001.json",
+        settings.source_root / "mock-1" / "S001" / "a" / "a.cpp",
+    ):
+        with path.open("r+b") as handle:
+            handle.write(b"XXXX")
     assert backup.verify(snapshot)[1] == []
 
 

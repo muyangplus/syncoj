@@ -130,26 +130,30 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 ### 7.5 发布（CD）：打标签即发版
 
-`.github/workflows/release.yml`：推 `v<版本号>` 标签触发；或在 Actions 页手动运行（填版本号），在 `main` 当前提交上跑完下面四步后由工作流打标签（标签已存在则拒绝）。
+`.github/workflows/release.yml`：推 `v<版本号>` 标签触发；或在 Actions 页手动运行（填版本号），在 `main` 当前提交上跑完下面各步后由工作流打标签（标签已存在则拒绝）。
 
-1. **版本号对账**（`scripts/release.py versions --tag`）：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json` 四处一致，标签恰为 `v<版本号>`；带 `a/b/rc/dev` 的发成预发布。日常 `check.py` 也跑"四处一致"。
+1. **版本号对账**（`scripts/release.py versions --tag`）：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json` 四处一致，标签恰为 `v<版本号>`；带 `-alpha1` / `-beta1` / `-rc1` 后缀的发成预发布（后缀里不能有点）。日常 `check.py` 也跑"四处一致"。
 2. **全量检查**：以 `workflow_call` 复用 `check.yml`（py38 / 最新 Python + 前端 / root / systemd 245 冒烟），任一路不过不发。
 3. **构建**（`scripts/release.py build`）：`syncoj-<版本>.tar.gz`（`git archive` + 预构建 `web/dist`，解开后 `pip install -e server`）、`syncoj-agent-<版本>.tar.gz`（可复现的 Agent 离线包）、独立的 `install.py` 与 `bootstrap.sh`、`SHA256SUMS`。产物 mtime 取提交时间，同一提交逐字节相同。
-4. **发布**：`gh release create`；说明 = `CHANGELOG.md` 里这一版的一节 + 分界线 `<!-- syncoj:deploy -->` + 部署命令 + 自动生成的变更列表。对账时没有这一节就不发。
+4. **升级演练**（`scripts/rehearse_update.py`）：装上一个正式版，建库、写数据，用它自己的「系统更新」升到刚打好的包，再确认版本号与数据。上一版没有自更新时把新包改成 0.0.1 当旧版本。`check.yml` 里也自己升自己跑一次。
+5. **签名清单**（`scripts/release.py sign`）：`release.signed.json`，私钥取自 secret `SYNCOJ_UPDATE_SIGNING_KEY`，公钥在 `server/syncoj_server/release_keys.json`。仓库里有公钥而没给私钥、或两者对不上时不发。
+6. **发布**：`gh release create`；说明 = `CHANGELOG.md` 里这一版的一节 + 分界线 `<!-- syncoj:deploy -->` + 部署命令 + 自动生成的变更列表。对账时没有这一节就不发。
 
-- 决定：**CI 不持有发布私钥，Release 里的 Agent 包不带公钥与服务端地址**；信任锚是每台服务端自己的私钥（§7.1）。否决 CI 统一签名：一把所有学校共用的私钥泄露一次即可给所有机房推包。
+- 决定：**CI 不持有 Agent 的发布私钥，Release 里的 Agent 包不带公钥与服务端地址**；信任锚是每台服务端自己的私钥（§7.1）。否决 CI 统一签名：一把所有学校共用的私钥泄露一次即可给所有机房推包。
 - Release 是**服务端**的分发渠道；机房 Agent 从自己的服务端升级（「发布当前版本」，或「上传新版本」上传该离线包，由服务端签名铺开）。
 
 ### 7.6 服务端自更新
 
 取舍见 [ADR-0020](../decisions/ADR-0020-server-self-update.md)；操作见 [`../operate.md`](../operate.md)「系统更新」。代码在 `services/self_update.py`，设置存 `runtime_setting.self_update`，状态只在内存里。
 
-1. **检查**：后台循环每分钟醒一次，距上次检查满 24 小时（上次失败则 6 小时）才联网（启动一分钟后第一次）。读发布列表，取版本号最高的正式版；比当前新的各版说明一并带回。
+1. **检查**：后台循环每分钟醒一次，距上次检查满 24 小时（上次失败则 6 小时）才联网（启动一分钟后第一次）。官方来源取签名清单 `release.signed.json`（正式版从 `releases/latest/download/`，测试通道先读发布列表定标签），按代理源的线路逐条试，验签后才用；其他来源直连读发布列表，取通道内版本号最高的。比当前新的各版说明一并带回。
 2. **暂停**：场次进行中 / 封榜，或草稿场次两小时内开考时整轮跳过（`during_contest` 可改）；有评测任务在运行时先下载、不安装。
-3. **下载**：安装包 `syncoj-<版本>.tar.gz` 按 sha256（发布接口的 `digest`，没有则取 `SHA256SUMS`）校验，按代理源的线路逐条试，留在 `<程序目录>/.syncoj-update/package.tar.gz`；重启后 sha256 对得上就不重下。安装前解到同目录的 `new`，拒绝链接、越界路径与 `.key`、`runtime` 等同名项。自动安装在下载完后再确认一次没有场次开始。
+3. **下载**：安装包 `syncoj-<版本>.tar.gz` 按 sha256（签名清单里的；其他来源取发布接口的 `digest`，没有则取 `SHA256SUMS`）校验，按代理源的线路逐条试，留在 `<程序目录>/.syncoj-update/package.tar.gz`；重启后 sha256 对得上就不重下。安装前解到同目录的 `new`，拒绝链接、越界路径与 `.key`、`runtime` 等同名项。自动安装在下载完后再确认一次没有场次开始。
 4. **安装**：请 uvicorn 退出，逐个顶层目录改名换入，旧的留在 `.syncoj-update/old`；`server/pyproject.toml` 除版本号外有变化才 `pip install -e`；子进程确认新版本能载入。任何一步失败换回旧文件。
 5. **重启**：同样的参数 `exec` 自己。更新前在跑的本机评测机重新拉起；失败记审计。
 
+- 签名对象是 `syncoj-server-release-v1\n` + 清单原文，RSA PKCS#1 v1.5 (SHA-256)，与 Agent 安装包的签名格式不同名、不同密钥。
+- 「复制诊断信息」（`GET /api/v1/admin/support-info`）给报问题用：版本、环境、更新设置与各类计数；不含人名、场次名、机器名与地址，最近的错误只给时间与类别。
 - 同一版本安装失败后不再自动重试，可手动再装；下载失败等下一次检查。
 - `.key/`、数据目录、`.venv` 不在包里，不受影响。对程序目录里源码的改动会被换掉（旧文件在 `.syncoj-update/old`，留到下一次更新）。
 
@@ -164,7 +168,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 ```
 
 - **先库后文件**：内容总是先落盘再记进库，所以先做数据库快照（SQLite 在线备份），快照引用的内容此刻都在盘上。快照过不了 `quick_check` 就算失败，不挤掉旧备份。
-- **同盘硬链接、异盘拷贝**：blob 从不原地改写，可以链接；`judge_result/` 会被评测器原地改写，一律拷贝。
+- **同盘硬链接、异盘拷贝**：blob 从不原地改写，可以链接；`source/`、`judge_result/` 会被就地改，一律拷贝（内容相同的仍只存一份）。
 - **做完才改名**：先写 `.partial/`，完整后改名；没有备份引用的内容随后清掉，有一份清单读不出来就不清。
 - **节奏**：每分钟看一次。到点且没有场次进行（`contest_reason`，与自更新同一判据）才跑；场次结束后立即补一份；最多推迟 24 小时，防止忘了结束的场次让备份停掉。失败每小时重试，同一原因只记一条审计。
 - **恢复**：命令行、服务端停着（`serve` 期间持有 `<数据目录>/.serve.lock`）。逐个文件核对 sha256 → 在 `.restore-new/` 拼好 → 旧数据改名进 `before-restore-<时间>/` → 新数据改名换入；任一步失败全部换回。清单里的路径按不可信处理。

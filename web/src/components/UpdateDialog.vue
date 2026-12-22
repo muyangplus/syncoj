@@ -34,6 +34,7 @@ const loadError = ref<string | null>(null)
 const loading = ref(false)
 const form = reactive<SelfUpdateSettings>({
   mode: 'auto',
+  channel: 'stable',
   during_contest: false,
   source: '',
   proxy_mode: 'auto',
@@ -262,6 +263,12 @@ onBeforeUnmount(stopFollowing)
                   <el-radio-button value="auto">自动安装</el-radio-button>
                   <el-radio-button value="download">只下载</el-radio-button>
                   <el-radio-button value="off">关闭</el-radio-button>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item label="更新通道">
+                <el-radio-group v-model="form.channel">
+                  <el-radio-button value="stable">正式版</el-radio-button>
+                  <el-radio-button value="beta">测试版</el-radio-button>
                 </el-radio-group>
               </el-form-item>
               <el-form-item v-if="form.mode !== 'off'" label="比赛过程中">

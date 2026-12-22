@@ -104,6 +104,18 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '成绩' },
       },
       {
+        path: 'scores/stats',
+        name: 'scores-stats',
+        component: () => import('@/views/ScoreStatsView.vue'),
+        meta: { title: '成绩 · 统计与排名' },
+      },
+      {
+        path: 'scores/similarity',
+        name: 'scores-similarity',
+        component: () => import('@/views/SimilarityView.vue'),
+        meta: { title: '成绩 · 代码相似度' },
+      },
+      {
         path: 'events',
         name: 'events',
         component: () => import('@/views/EventsView.vue'),
@@ -145,7 +157,9 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
   if (to.name === 'login' && auth.isAuthenticated) {
-    return { name: 'overview' }
+    // 服务端重启那一刻刷新会先落到登录页；恢复之后回到原来那一页
+    const redirect = to.query.redirect
+    return typeof redirect === 'string' ? redirect : { name: 'overview' }
   }
   return true
 })

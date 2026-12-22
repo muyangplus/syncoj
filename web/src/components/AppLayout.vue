@@ -8,6 +8,7 @@ import type { DiskOut } from '@/api/types'
 import AboutDialog from '@/components/AboutDialog.vue'
 import BackupDialog from '@/components/BackupDialog.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
+import SupportInfoDialog from '@/components/SupportInfoDialog.vue'
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
 import { usePolling } from '@/composables/usePolling'
@@ -52,6 +53,7 @@ const updateOpen = ref(false)
 const backupOpen = ref(false)
 const disks = ref<DiskOut[]>([])
 const lowDisks = computed(() => disks.value.filter((disk) => disk.level !== 'ok'))
+const supportOpen = ref(false)
 /** 有新版本时头像上亮一个点。服务端自己定时检查，这里只读它的结果。 */
 const newVersion = ref<string | null>(null)
 
@@ -134,6 +136,10 @@ async function handleUser(command: string): Promise<void> {
   }
   if (command === 'update') {
     updateOpen.value = true
+    return
+  }
+  if (command === 'support') {
+    supportOpen.value = true
     return
   }
   if (command === 'logout') {
@@ -358,6 +364,9 @@ onMounted(async () => {
                 <el-dropdown-item command="backup">
                   <el-icon><Coin /></el-icon>数据备份
                 </el-dropdown-item>
+                <el-dropdown-item command="support">
+                  <el-icon><DocumentCopy /></el-icon>复制诊断信息
+                </el-dropdown-item>
                 <el-dropdown-item command="about">
                   <el-icon><InfoFilled /></el-icon>关于与许可
                 </el-dropdown-item>
@@ -406,6 +415,7 @@ onMounted(async () => {
     <CommandPalette ref="palette" />
     <AboutDialog v-model="aboutOpen" />
     <BackupDialog v-model="backupOpen" :disks="disks" />
+    <SupportInfoDialog v-model="supportOpen" />
     <UpdateDialog v-model="updateOpen" @loaded="(value) => (newVersion = value.latest_version ?? null)" />
   </div>
 </template>

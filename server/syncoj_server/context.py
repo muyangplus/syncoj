@@ -21,6 +21,7 @@ from .services.ratelimit import RateLimiter
 from .services.self_update import Updater
 from .services.server_id import load_or_create_server_uuid
 from .services.signing import DerError, SigningKey, load_signing_key
+from .services.similarity_jobs import SimilarityJobs
 from .services.uninstall import PendingUninstalls
 from .storage import BlobStore
 
@@ -99,6 +100,8 @@ class AppContext:
     #: 整站备份（§7.7）与磁盘余量提醒（§7.8）的运行状态
     backup: Any = field(default_factory=lambda: _new_backup_runner())
     disk_watch: DiskWatch = field(default_factory=DiskWatch)
+    #: 代码相似度比对（§13.2）：正在算的子进程与各场的结果，只在内存里
+    similarity: SimilarityJobs = field(default_factory=SimilarityJobs)
     #: 自带评测刚交回结果的场次 id。后台成绩扫描平时跳过已结束（closed）的场次，
     #: 但考后评测（智能模式「已结束」、手动重测）的结果要进矩阵：在这里的场次照扫一次
     judge_dirty_contests: Set[int] = field(default_factory=set)

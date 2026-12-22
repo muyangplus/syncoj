@@ -5660,6 +5660,9 @@ def rescan_judge_results(
         if contest is None:
             raise HTTPException(status_code=404, detail="场次不存在")
         report = scan_contest_results(session, ctx.settings, contest, force=True)
+        if report.unsettled:
+            # 有结果文件刚写过、可能没写完：让后台下一轮再读一遍（已结束的场次平时不扫）
+            ctx.judge_dirty_contests.add(contest_id)
         return JudgeScanOut(
             parsed=report.parsed,
             unparsed=report.unparsed,

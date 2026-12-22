@@ -24,6 +24,7 @@ from typing import Any, Dict, Iterator, List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from sqlalchemy import select
+from starlette.background import BackgroundTask
 
 from ..context import AppContext
 from ..errors import ApiError
@@ -561,7 +562,12 @@ def download_asset(
     if expected_size and blob_path.stat().st_size != expected_size:
         raise HTTPException(status_code=500, detail="资源内容损坏，大小与台账不符")
 
-    return _range_response(blob_path, request)
+    response = _range_response(blob_path, request)
+    if response.status_code < 400:
+        # 下载期间 Agent 不发心跳：先记下"正忙"，发完再记一次，免得大文件下到一半被判离线
+        ctx.registry.note_download(identity.agent_id)
+        response.background = BackgroundTask(ctx.registry.note_download, identity.agent_id, done=True)
+    return response
 
 
 def _range_response(file_path: Path, request: Request) -> Response:

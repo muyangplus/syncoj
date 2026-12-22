@@ -16,11 +16,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..context import AppContext
-from ..models import Agent, AgentRelease, Contest, EventLog, Problem, utcnow
+from ..models import Agent, AgentRelease, Contest, EventLog, Player, Problem, utcnow
 from ..policy import build_policy
 from ..schemas import DeployJob, TickRequest, UpgradeInfo
 from . import enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
 from .collect import CollectResult, reconcile_scan, record_events
+from .contest_time import player_ends_at
 from .deploy import apply_deploy_reports, collect_deploy_jobs
 
 if TYPE_CHECKING:  # pragma: no cover - 只给类型标注用，services 不在运行时依赖 api
@@ -116,8 +117,9 @@ def run(
         # 拒（multipart 在进入处理函数前已经整包收下），结束之后的修改还会改写
         # 台账上的"最近一次扫描"。
         contest = session.get(Contest, identity.contest_id)
-        outside_window = upload.window_violation(contest, now)
-        ends_at = contest.ends_at if contest is not None else None
+        player = session.get(Player, identity.player_id)
+        outside_window = upload.window_violation(contest, now, player)
+        ends_at = player_ends_at(contest, player) if contest is not None else None
         if foreign_scan or outside_window is not None:
             collect = CollectResult()
         if foreign_scan:

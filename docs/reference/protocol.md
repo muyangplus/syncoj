@@ -300,7 +300,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 #### 对账规则
 
 - `scanned_for` 与服务端当前身份不同 → 整份不对账：台账不动、`need_upload` 为空、记事件 `scan_identity_mismatch`；响应带新身份。Agent 发现身份变化后重算扫描根、清哈希缓存，本轮不上传不下载。
-- 场次设了时间窗时，`[starts_at, ends_at)` 之外的 tick 不对账：台账不动、`need_upload` 为空、按空闲节奏回 `next_tick_seconds`；下发与在线状态照常。
+- 场次设了时间窗时，`[starts_at, ends_at)` 之外的 tick 不对账（`ends_at` 是**该选手自己的**结束时间，含单独延时，见 [`design/04-server.md §4.10`](../design/04-server.md)）：台账不动、`need_upload` 为空、按空闲节奏回 `next_tick_seconds`；下发与在线状态照常。
 - 服务端只认与资产当前内容一致的 `deploy_done`。
 - 连续 5 次 `deploy_failed` → 目标判 `failed`、不再派发，原因显示在管理端；内容变更、手工重试、`deploy_progress` 比上次长时计数清零。
 
@@ -412,7 +412,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | 情况 | 结果 |
 |---|---|
 | 路径不在台账 | `409 upload_not_requested`，`details.reason="not_requested"`，不落盘 |
-| 场次时间窗之外 | `409 contest_not_started` / `contest_ended`，`details` = `{reason, starts_at, ends_at}`，不落盘 |
+| 场次时间窗之外 | `409 contest_not_started` / `contest_ended`，`details` = `{reason, starts_at, ends_at}`（`ends_at` 含该选手的单独延时），不落盘 |
 | 与已存下的同一份内容 | `200`，幂等，`revision` 不变 |
 | `sha256` ≠ 最近一次扫描到的版本 | `409 stale_upload`，`details` = `{reason: "stale", expected: <最近一次扫描到的 sha256>}` |
 | 内容与声明的 `sha256` 不符 | `400` |

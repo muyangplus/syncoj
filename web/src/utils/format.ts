@@ -130,6 +130,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   contest_auto_closed: '到点结束场次',
   roster_apply: '应用名单',
   player_delete: '删除选手',
+  player_extension: '选手延时',
   players_clear: '清空选手',
   // 代码台账
   files_clear: '清理台账',

@@ -19,7 +19,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from conftest import agent_headers, do_tick as tick, scan_entry as entry, sha256_of
-from syncoj_server.models import Contest, SourceFile, utcnow
+from syncoj_server.models import Contest, Player, SourceFile, utcnow
 from syncoj_server.services import tick as tick_service
 from syncoj_server.services import upload as upload_service
 
@@ -86,6 +86,18 @@ def test_临近结束时下一次心跳落在结束之前(client, enrolled, app)
 
     body = tick(client, enrolled["token"], [], machine_id=enrolled["machine_id"])
 
+    assert 5 <= body["next_tick_seconds"] <= 19
+
+
+def test_延时的选手按自己的结束时间提前心跳(client, enrolled, app) -> None:
+    with app.state.ctx.db.session() as session:
+        contest = session.execute(select(Contest)).scalars().first()
+        contest.ends_at = utcnow() - timedelta(seconds=35)
+        session.execute(select(Player)).scalars().first().extra_minutes = 1  # 还剩 25 秒
+
+    body = tick(client, enrolled["token"], [entry(PATH, CODE)], machine_id=enrolled["machine_id"])
+    assert body["need_upload"] == [PATH]
+    body = tick(client, enrolled["token"], [], machine_id=enrolled["machine_id"], scan_complete=False)
     assert 5 <= body["next_tick_seconds"] <= 19
 
 

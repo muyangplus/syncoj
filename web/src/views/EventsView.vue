@@ -70,6 +70,7 @@ const CATEGORIES = [
   'contest_delete',
   'roster_apply',
   'player_delete',
+  'player_extension',
   'players_clear',
   // 下发
   'deploy_created',

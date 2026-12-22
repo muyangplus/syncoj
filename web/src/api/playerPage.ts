@@ -27,6 +27,8 @@ type S = components['schemas']
 
 /** 台账里的一行下发文件：下发了什么、该落在哪、到没到。 */
 export type PlayerAssetOut = S['PlayerAssetOut']
+/** 已收到的一份代码：路径、大小、收到时间（没有内容）。 */
+export type PlayerFileOut = S['PlayerFileOut']
 /** 本场的考场公告：正文取自下发给本人的那份 `NOTICE.md`，没有就是 null。 */
 export type PlayerNoticeOut = S['PlayerNoticeOut']
 /** 整页需要的一切，一次取回。 */

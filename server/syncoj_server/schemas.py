@@ -2279,6 +2279,20 @@ class PlayerAssetOut(_Base):
     finished_at: Optional[str] = None
 
 
+class PlayerFileOut(_Base):
+    """考生页「已收到的代码」里的一行：只有位置、大小、收到时间。
+
+    **不含内容、不含指纹、不含成绩**：这一页按来源 IP 就能打开，给出的只够选手
+    自己核对"文件放对地方了没、最新一版收上去了没"。
+    """
+
+    #: 上报路径（含目录）。放错目录正是要让选手自己看出来的事，所以不只给文件名
+    path: str
+    size: int = 0
+    #: 服务端收到**这一版内容**的时刻
+    received_at: Optional[str] = None
+
+
 class PlayerNoticeOut(_Base):
     """下发给选手的**考场公告文件**。
 
@@ -2321,6 +2335,8 @@ class PlayerContextOut(_Base):
     #: 空对象会让页面显示一个"有公告、但内容是空的"的框，而事实是压根没有。
     notice: Optional[PlayerNoticeOut] = None
     assets: List[PlayerAssetOut] = Field(default_factory=list)
+    #: 服务端已收到的**本人**的代码，按路径排序
+    files: List[PlayerFileOut] = Field(default_factory=list)
     #: ``machine`` / ``token``，见类说明
     matched_by: str
     #: 服务端的 Unix 秒。时钟不一致时页面上还能显示"服务端现在几点"，

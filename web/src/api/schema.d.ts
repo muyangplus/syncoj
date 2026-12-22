@@ -6256,12 +6256,32 @@ export interface components {
             /** Assets */
             assets?: components["schemas"]["PlayerAssetOut"][];
             contest: components["schemas"]["PlayerContestOut"];
+            /** Files */
+            files?: components["schemas"]["PlayerFileOut"][];
             /** Matched By */
             matched_by: string;
             notice?: components["schemas"]["PlayerNoticeOut"] | null;
             player: components["schemas"]["PlayerProfileOut"];
             /** Server Time */
             server_time: number;
+        };
+        /**
+         * PlayerFileOut
+         * @description 考生页「已收到的代码」里的一行：只有位置、大小、收到时间。
+         *
+         *     **不含内容、不含指纹、不含成绩**：这一页按来源 IP 就能打开，给出的只够选手
+         *     自己核对"文件放对地方了没、最新一版收上去了没"。
+         */
+        PlayerFileOut: {
+            /** Path */
+            path: string;
+            /** Received At */
+            received_at?: string | null;
+            /**
+             * Size
+             * @default 0
+             */
+            size: number;
         };
         /**
          * PlayerImportOut

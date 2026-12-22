@@ -39,9 +39,11 @@ from syncoj_server.security import hash_password
 
 from conftest import (
     bind_by_code,
+    declared_upload,
     do_tick as tick,
     enroll_machine,
     make_roster,
+    scan_entry,
     sha256_of,
 )
 
@@ -490,7 +492,7 @@ def test_不鉴权(client, contest, player):
     assert fetch(client, headers={"Authorization": "Bearer nonsense"}).status_code == 200
 
 
-def test_响应里没有代码与成绩字段(client, contest, admin_headers, player):
+def test_响应里没有代码内容与成绩字段(client, contest, admin_headers, player):
     """边界靠**响应形状**守住，不靠前端不显示。
 
     字段集用的是等号：以后谁往模型里加一个 ``files`` / ``score``，
@@ -505,6 +507,7 @@ def test_响应里没有代码与成绩字段(client, contest, admin_headers, pl
         "player",
         "notice",
         "assets",
+        "files",
         "matched_by",
         "server_time",
     }
@@ -522,9 +525,40 @@ def test_响应里没有代码与成绩字段(client, contest, admin_headers, pl
         "finished_at",
     }
 
-    forbidden = {"files", "source_files", "submissions", "scores", "judge_runs", "results", "code"}
+    forbidden = {"source_files", "submissions", "scores", "judge_runs", "results", "code"}
     assert not (set(body) & forbidden)
     assert isinstance(body["server_time"], int)
+
+
+def test_已收到的代码只列本人的_路径大小时间(client, contest, admin_headers, player, enrolled):
+    """只给三个字段，且别人的代码不出现；没传上来的不算收到。"""
+    others = add_players(client, admin_headers, contest, [{"player_no": "S777", "name": "旁人"}])
+    old, new = b"int main(){}", b"int main(){return 0;}"
+    assert declared_upload(client, enrolled, "p1/p1.cpp", old).status_code == 200
+
+    files = fetch(client).json()["files"]
+    assert [set(item) for item in files] == [{"path", "size", "received_at"}]
+    assert (files[0]["path"], files[0]["size"]) == ("p1/p1.cpp", len(old))
+    assert files[0]["received_at"].endswith("Z")
+
+    # 改过但还没传上来：显示的仍是已收到的那一版；新文件只声明、没上传，不出现
+    tick(
+        client, enrolled["token"],
+        [scan_entry("p1/p1.cpp", new), scan_entry("p2/p2.cpp", b"x")],
+        machine_id=enrolled["machine_id"],
+    )
+    after = fetch(client).json()["files"]
+    assert after == files
+
+    # 同一场的另一个人看不到
+    assert others
+    assert fetch(client, player_no="S777").json()["files"] == []
+
+
+def test_选手删掉的代码不再显示(client, contest, player, enrolled):
+    assert declared_upload(client, enrolled, "p1/p1.cpp", b"int main(){}").status_code == 200
+    tick(client, enrolled["token"], [], machine_id=enrolled["machine_id"])
+    assert fetch(client).json()["files"] == []
 
 
 def test_页面上能看见开考与结束时间(client, contest, admin_headers, player):

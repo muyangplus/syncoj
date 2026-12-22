@@ -30,8 +30,9 @@
   不区分"考号不存在"和"密码错"（否则一个循环就能试出哪些考号存在），并按 IP 限速。
 * 返回的只有这个选手自己的东西：下发给他的资产台账（按 ``DeployTarget.player_id``
   过滤）、**从他自己的下发目标里认出来的公告**（文件名 ``NOTICE.md``，见
-  ``_notice_for``）、以及他自己的考号/姓名/座位/分组。代码（``SourceFile``）、
-  成绩（``JudgeRun``）、别的选手一律**不进模型**。前端不显示不是边界，
+  ``_notice_for``）、服务端已收到的他自己的代码的**路径、大小、收到时间**（见
+  ``_files_for``），以及他自己的考号/姓名/座位/分组。代码内容、成绩
+  （``JudgeRun``）、别的选手一律**不进模型**。前端不显示不是边界，
   服务端不返回才是。
 * 网页下载（``GET /assets/{id}``）只给**确实下发给这个人、且没取消**的资产。
 * 来源 IP 只用来缩小"打开这一页的是哪台机器"的范围，它**不是身份依据**
@@ -56,7 +57,7 @@ from typing import List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from ..services.ratelimit import RateLimitExceeded
@@ -71,12 +72,15 @@ from ..models import (
     DeployTarget,
     DeployTask,
     Player,
+    SourceFile,
+    SourceVersion,
     utcnow,
 )
 from ..schemas import (
     PlayerAssetOut,
     PlayerContextOut,
     PlayerContestOut,
+    PlayerFileOut,
     PlayerLoginIn,
     PlayerLoginOut,
     PlayerNoticeOut,
@@ -103,6 +107,9 @@ TOKEN_HEADER = "X-Player-Token"
 #: 一次最多回多少条下发目标。契约里定的上限：清单是给人看的，超过 200 行时
 #: 真正的问题不是"还有多少条没显示"，而是这个场次的下发配置出了别的事。
 MAX_ASSETS = 200
+
+#: 「已收到的代码」最多回多少行。正常选手是个位数；超过它说明题目的代码路径配得太宽。
+MAX_FILES = 200
 
 #: 降级预览最多列几场。同时在考的场次本来就是个位数。
 MAX_PREVIEW_CONTESTS = 20
@@ -470,6 +477,7 @@ def _build_context(
         # 不需要分辨"{} 和 null 哪个是没公告"。
         notice=notice,
         assets=assets,
+        files=_files_for(session, player.id),
         matched_by=matched_by,
         server_time=_unix(now),
     )
@@ -518,6 +526,52 @@ def _assets_for(
             else None,
         )
         for target, task, asset in rows
+    ]
+
+
+def _files_for(session: Session, player_id: int) -> List[PlayerFileOut]:
+    """服务端**已经收到**的这个选手的代码：路径、大小、收到时间。
+
+    ``SourceFile.player_id == player_id`` 是边界，同 :func:`_assets_for`（``Player``
+    按场次物化，所以它同时限定了场次）。
+
+    只列内容已存下、且还在选手机器上的：没传上来的不能显示成"已收到"，选手自己删掉的
+    也不该还挂着。大小与时间取**已存下的那一版**的版本记录 —— ``SourceFile.size`` 跟着
+    扫描走，选手刚改完、新内容还没传上来时，它已经是新文件的大小了。
+    """
+    latest = (
+        select(
+            SourceVersion.rel_path,
+            SourceVersion.sha256,
+            func.max(SourceVersion.received_at).label("received_at"),
+            func.max(SourceVersion.size).label("size"),
+        )
+        .where(SourceVersion.player_id == player_id)
+        .group_by(SourceVersion.rel_path, SourceVersion.sha256)
+        .subquery()
+    )
+    rows = session.execute(
+        select(SourceFile, latest.c.received_at, latest.c.size)
+        .outerjoin(
+            latest,
+            and_(latest.c.rel_path == SourceFile.rel_path, latest.c.sha256 == SourceFile.sha256),
+        )
+        .where(
+            SourceFile.player_id == player_id,
+            SourceFile.content_stored.is_(True),
+            SourceFile.deleted_at.is_(None),
+        )
+        .order_by(SourceFile.rel_path)
+        .limit(MAX_FILES)
+    ).all()
+    return [
+        PlayerFileOut(
+            path=row.rel_path,
+            size=int(row.size if size is None else size),
+            # 没有版本记录的只有极老的数据：时间不知道就如实空着
+            received_at=_iso(received_at),
+        )
+        for row, received_at, size in rows
     ]
 
 

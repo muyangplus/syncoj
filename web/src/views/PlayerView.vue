@@ -219,6 +219,7 @@ async function downloadAsset(row: PlayerAssetOut): Promise<void> {
 // ---- 显示 ----
 
 const assets = computed(() => context.value?.assets ?? [])
+const files = computed(() => context.value?.files ?? [])
 
 /** 当前卡片上的场次：个人上下文优先，否则是降级预览里选中的那一场。 */
 const shownContest = computed(() => context.value?.contest ?? previewContest.value)
@@ -409,7 +410,7 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
         </template>
 
         <template v-if="shownContest">
-          <!-- 顺序：场次卡 → 考场公告 → 下发文件 / 以选手身份查看 -->
+          <!-- 顺序：场次卡 → 考场公告 → 下发文件 → 已收到的代码 / 以选手身份查看 -->
           <section class="panel block contest-card">
             <div class="contest-main">
               <div class="contest-title-row">
@@ -562,6 +563,31 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
             </el-table>
 
             <el-empty v-else :image-size="72" description="无下发文件" />
+          </section>
+
+          <section v-if="context" class="panel block panel-flush">
+            <div class="panel-head padded">
+              <h2 class="block-title">已收到的代码</h2>
+              <span class="muted">{{ files.length }} 个</span>
+            </div>
+
+            <el-table v-if="files.length" :data="files">
+              <el-table-column label="文件" min-width="220">
+                <template #default="{ row }">
+                  <span class="mono file-name">{{ row.path }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="大小" width="96" align="right">
+                <template #default="{ row }">{{ formatBytes(row.size) }}</template>
+              </el-table-column>
+              <el-table-column label="收到时间" width="166">
+                <template #default="{ row }">
+                  <span class="cell-sub">{{ formatTime(row.received_at) }}</span>
+                </template>
+              </el-table-column>
+            </el-table>
+
+            <el-empty v-else :image-size="72" description="还没有收到代码" />
           </section>
         </template>
       </div>

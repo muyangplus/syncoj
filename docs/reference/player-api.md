@@ -61,7 +61,8 @@
 
 - 带 `X-Player-Token` → 令牌身份；不带 → 本机自动匹配。
 - 自动匹配失败：404 `not_found`（机器没注册）/ 403 `pairing_required`、`no_active_contest` / 409 `ambiguous_contest`、`contest_missing`、`contest_player_missing`。页面据此退到降级预览。
-- 响应：`contest`、`player`（考号 / 姓名 / 座位 / 分组）、`notice`（发给本人、没取消的 `NOTICE.md`）、`assets`（发给本人的下发台账，每行带资产 `id`）、`matched_by`、`server_time`。不含代码、成绩、其他选手。
+- 响应：`contest`、`player`（考号 / 姓名 / 座位 / 分组）、`notice`（发给本人、没取消的 `NOTICE.md`）、`assets`（发给本人的下发台账，每行带资产 `id`）、`files`（服务端已收到的本人代码：`path`、`size`、`received_at`，最多 200 行）、`matched_by`、`server_time`。不含代码内容、成绩、其他选手。
+- `files` 只列内容已存下、且选手机器上还在的文件；选手刚改完、新版本还没传上来时，大小与时间仍是已收到的那一版。
 
 旧的 `?contest=&player_no=` 免密码查找已删除：参数被忽略，等同于本机自动匹配。
 

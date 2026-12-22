@@ -102,6 +102,21 @@ def test_超时_超内存_运行错误(judge) -> None:
     assert judge("int main(){return 3;}\n").status == "RE"
 
 
+@pytest.mark.parametrize("cgroups", [False, True] if CGROUPS else [False])
+def test_清空后不带上一次运行的时间与内存(cgroups: bool) -> None:
+    box = sandbox.IsolateSandbox(box_id=7, cgroups=cgroups)
+    try:
+        limits = sandbox.Limits(cpu_seconds=5, wall_seconds=10, memory_bytes=256 << 20)
+        burn = 'BEGIN{s="x";while(length(s)<50000000)s=s s;for(i=0;i<8000000;i++)n+=i}'
+        first = box.run(["awk", burn], limits)
+        assert first.status == "OK" and first.cpu_seconds > 0.2 and first.memory_bytes > 40 << 20, first
+        box.clean()
+        second = box.run(["true"], limits)
+        assert second.status == "OK" and second.cpu_seconds < 0.1 and second.memory_bytes < 20 << 20, (first, second)
+    finally:
+        box.close()
+
+
 def test_沙箱里看不到宿主目录(tmp_path) -> None:
     box = sandbox.IsolateSandbox(box_id=7)
     try:

@@ -580,6 +580,11 @@ class IsolateSandbox(Sandbox):
         #: 评测侧 box 的编号（默认 box_id + 500；同机各 worker 的号段不能重叠）
         self.trusted_box_id = box_id + TRUSTED_BOX_OFFSET if trusted_box_id is None else trusted_box_id
         self._base = [binary, "--box-id=%d" % box_id] + (["--cg"] if cgroups else [])
+        self._init_box()
+        self._meta_dir = Path(tempfile.mkdtemp(prefix="syncoj-isolate-meta-"))
+        self._spawned = 0
+
+    def _init_box(self) -> None:
         subprocess.run(self._base + ["--cleanup"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         result = subprocess.run(
             self._base + ["--init"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -589,8 +594,14 @@ class IsolateSandbox(Sandbox):
             raise SandboxError("isolate --init 失败：%s" % (result.stderr or result.stdout).strip()[:500])
         self.box = Path(result.stdout.strip().splitlines()[-1])
         self.workdir = self.box / "box"
-        self._meta_dir = Path(tempfile.mkdtemp(prefix="syncoj-isolate-meta-"))
-        self._spawned = 0
+
+    def clean(self, keep: Sequence[str] = ()) -> None:
+        """``--cg`` 时整个重建 box：cgroup 从 ``--init`` 起累计 CPU 与内存峰值，不重建的话编译和
+        前面测试点用掉的都会算到下一次运行头上（testlib 编译要好几秒，interactor 一起来就超时）。"""
+        if self.cgroups and not keep:
+            self._init_box()
+        else:
+            super().clean(keep)
 
     def _command(self, argv, limits, stdin, stdout, stderr, meta: Path) -> List[str]:
         command = self._base + [

@@ -35,7 +35,7 @@ from . import precheck as pc
 from . import sandbox as sb
 from . import verdict as vd
 from .sandbox_win import describe_exit_code
-from .testdata import TESTLIB_NAME, Case, Testdata, builtin_testlib, parse_testdata, read_member
+from .testdata import TESTLIB_NAME, Case, Testdata, builtin_testlib, parse_testdata, read_member, subtask_order
 
 __all__ = [
     "ProblemConfig", "judge", "judge_answers", "io_file_names", "compare_text", "compare_outputs",
@@ -735,8 +735,9 @@ def _interactive_case(box, trusted: _Trusted, archive, data: Testdata, case: Cas
 
 
 def _score(data: Testdata, cases: List[CaseResult], isolated: bool, risks: List[RiskEvent]) -> JudgeOutcome:
-    """每点得分 = floor(比例 × 分值)；子任务得分 = floor(子任务分 × 子任务内最小比例)，有点
-    没过（不是 AC / PA）就是 0。"""
+    """每点得分 = floor(比例 × 分值)；子任务得分 = floor(子任务分 × 子任务的比例)，没过（不是
+    AC / PA）的点比例是 0。子任务的比例按 ``scoring`` 取各点的最小 / 最大 / 平均值；依赖的子任务
+    没有全部得满时记 0 分（``blocked``），各点照常评、结果照常给。"""
     for item in cases:
         if item.status not in (AC, PA):
             item.ratio = 0.0
@@ -744,18 +745,37 @@ def _score(data: Testdata, cases: List[CaseResult], isolated: bool, risks: List[
             item.ratio = 1.0
         item.score = _ratio_score(item.ratio, item.max_score)
     by_name = {item.name: item for item in cases}
-    subtask_results = []
+    results: Dict[int, Dict[str, object]] = {}
+    full = set()  # 得满的子任务（按比例判，0 分的子任务也能当依赖）
     in_subtask = set()
-    for index, sub in enumerate(data.subtasks, 1):
-        members = [by_name[name] for name in sub.cases]
-        ratio = min(item.ratio or 0.0 for item in members) if members else 0.0
-        subtask_results.append({"index": index, "score": _ratio_score(ratio, sub.score), "max_score": sub.score,
-                                "cases": sub.cases})
+    for index in subtask_order(data.subtasks):
+        sub = data.subtasks[index - 1]
+        ratios = [by_name[name].ratio or 0.0 for name in sub.cases]
+        if sub.scoring == "max":
+            ratio = max(ratios)
+        elif sub.scoring == "sum":
+            ratio = math.fsum(ratios) / len(ratios)
+        else:
+            ratio = min(ratios)
+        blocked = not full.issuperset(sub.depends)
+        if blocked:
+            ratio = 0.0
+        elif ratio >= 1 - 1e-9:
+            full.add(index)
+        result = {"index": index, "score": _ratio_score(ratio, sub.score), "max_score": sub.score,
+                  "cases": sub.cases}  # type: Dict[str, object]
+        if sub.scoring != "min":
+            result["scoring"] = sub.scoring
+        if sub.depends:
+            result["depends"] = sub.depends
+            result["blocked"] = blocked
+        results[index] = result
         in_subtask.update(sub.cases)
+    subtask_results = [results[index] for index in sorted(results)]
     for item in cases:
         if item.name in in_subtask:
             item.score = 0  # 捆绑测试：分算在子任务上
-    score = sum(item.score for item in cases) + sum(int(s["score"]) for s in subtask_results)
+    score = sum(item.score for item in cases) + sum(int(str(s["score"])) for s in subtask_results)
     return JudgeOutcome(
         score, data.total_score, worst([item.status for item in cases]), cases=cases,
         subtasks=subtask_results, isolated=isolated,

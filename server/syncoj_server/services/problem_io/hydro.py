@@ -894,6 +894,8 @@ def _export_one(problem: ExportProblem, open_blob: OpenBlob, zf: Any) -> List[No
         warnings.append(notice("flags_dropped", flags=problem.compile_flags))
     prefix = "%s/%s/" % (folder, TESTDATA_DIR)
     with open_testdata(problem, open_blob) as (zf_in, testdata):
+        if testdata.subtask_rules:
+            warnings.append(notice("subtask_rules_dropped"))
         flat = flat_case_names([case.name for case in testdata.cases])
         for case in testdata.cases:
             _copy(zf_in, case.input, zf, prefix + flat[case.name] + ".in")

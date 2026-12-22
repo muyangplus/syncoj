@@ -48,7 +48,8 @@
 - **维护循环**：`tasks/flush.py` 每 `flush_interval_seconds`（默认 5s）做离线判定与到点结束场次。在线状态**不落库**（`agent_status` 表无人读，迁移 017 已删）。
 - **其余写逐请求提交**：每次 tick 开一个会话（`db.py` 的 `Database.session()`，退出时 commit），对账台账、写审计、收下发回执、更新 `agent.last_seen_at` 都在其中；上传、注册、管理操作同理。连接来自 SQLAlchemy 默认连接池、`check_same_thread=False`，写锁由 SQLite 排队。
 - SQLite 参数（`db.py:_install_pragmas`）：`journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000`、`foreign_keys=ON`、`temp_store=MEMORY`；连接另有 30s 超时。写锁争抢由 WAL + `busy_timeout` 兜住。
-- 否决写串行化：高频写已收敛，剩余写都低频（详见 `db.py` 模块说明）；"单写线程 + 队列"在单场次超过 500 台时再议。
+- **外键列必须有索引**（行数会涨的子表）：SQLite 删父行时按外键列找子行，缺一列就是每删一行扫一遍子表。补齐前删一场 200 人的旧场次要 22s，期间写锁不放、心跳写不进库；补齐后 0.15s（迁移 027，`test_migrations.py` 看守）。
+- 否决写串行化（数据库层的单写连接）：高频写已收敛，剩余写都低频（详见 `db.py` 模块说明）；"单写线程 + 队列"在单场次超过 500 台时再议。
 
 ### 4.4 评测结果回写
 

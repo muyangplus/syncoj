@@ -916,7 +916,7 @@ class EventLog(Base):
 
 
 class RuntimeSetting(Base):
-    """一项**运行参数**（心跳节奏、离线判定）。
+    """一项**运行参数**（心跳节奏、离线判定；云控配置整份占一格 JSON）。
 
     为什么是 key-value 而不是"每个参数一列"：这三项是同一类东西（都是秒数、都由
     同一个对话框改、都在同一个地方校验），而它们以后还会长（教师可能还要调
@@ -932,7 +932,7 @@ class RuntimeSetting(Base):
     __tablename__ = "runtime_setting"
 
     key = Column(String(64), primary_key=True)
-    value = Column(String(64), nullable=False)
+    value = Column(Text, nullable=False)
     updated_at = Column(DateTime, default=utcnow, nullable=False)
 
 

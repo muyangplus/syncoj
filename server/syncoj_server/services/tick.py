@@ -18,7 +18,7 @@ from ..context import AppContext
 from ..models import Agent, AgentRelease, Contest, EventLog, Problem, utcnow
 from ..policy import build_policy
 from ..schemas import DeployJob, TickRequest, UpgradeInfo
-from . import enrollment, problem_rules, runtime_settings, scan_missing, uninstall, upload
+from . import enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
 from .collect import CollectResult, reconcile_scan, record_events
 from .deploy import apply_deploy_reports, collect_deploy_jobs
 
@@ -339,9 +339,10 @@ def agent_config(
     if settings is None:
         settings = current_settings(ctx)
     extra: List[str] = []
-    if contest_id is not None:
-        # 场次里有提交答案题：答案文件（.out 之类）也要扫描（§12.13）
-        with ctx.db.session() as session:
+    with ctx.db.session() as session:
+        machine = machine_config.load(session)
+        if contest_id is not None:
+            # 场次里有提交答案题：答案文件（.out 之类）也要扫描（§12.13）
             extra = problem_rules.answer_extensions(
                 session.execute(select(Problem).where(Problem.contest_id == contest_id)).scalars()
             )
@@ -353,6 +354,8 @@ def agent_config(
     )
     cfg["tick_idle_seconds"] = settings.tick_idle_seconds
     cfg["tick_active_seconds"] = settings.tick_active_seconds
+    # 云控配置：只含设过的键，没设的机器用自己 agent.ini 里的
+    cfg["machine"] = machine
     return cfg
 
 

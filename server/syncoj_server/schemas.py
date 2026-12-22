@@ -2138,6 +2138,24 @@ class RuntimeSettingsUpdate(_Base):
     offline_after_seconds: Optional[int] = Field(default=None, ge=10, le=86400)
 
 
+class MachineConfig(_Base):
+    """云控配置。每一项 ``null`` = 不管，机器用自己 ``agent.ini`` 里的值。
+
+    读与写同一个形状，``PUT`` 是**整份替换**。取值规则见 ``services/machine_config.py``。
+    """
+
+    #: 回收目录，可用占位符 ``{desktop}`` / ``{home}`` / ``{player_no}`` / ``{contest_slug}``
+    scan_roots: Optional[List[str]] = None
+    #: 上报路径前缀：``none`` / ``auto`` / 字面量
+    scan_prefix: Optional[str] = None
+    #: 下发文件的落地目录，以 ``{desktop}`` 或 ``{home}`` 开头
+    deploy_root: Optional[str] = None
+    pairing_show_on_desktop: Optional[bool] = None
+    pairing_file_name: Optional[str] = None
+    log_level: Optional[Literal["DEBUG", "INFO", "WARNING", "ERROR"]] = None
+    upgrade_mode: Optional[Literal["apply", "stage", "off"]] = None
+
+
 class MetaOut(_Base):
     """全站共用的运行时元信息（免登录）。
 

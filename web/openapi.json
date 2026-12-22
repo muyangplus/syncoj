@@ -5418,6 +5418,105 @@
         "title": "LoginResponse",
         "type": "object"
       },
+      "MachineConfig": {
+        "additionalProperties": false,
+        "description": "云控配置。每一项 ``null`` = 不管，机器用自己 ``agent.ini`` 里的值。\n\n读与写同一个形状，``PUT`` 是**整份替换**。取值规则见 ``services/machine_config.py``。",
+        "properties": {
+          "deploy_root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deploy Root"
+          },
+          "log_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DEBUG",
+                  "INFO",
+                  "WARNING",
+                  "ERROR"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Level"
+          },
+          "pairing_file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairing File Name"
+          },
+          "pairing_show_on_desktop": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairing Show On Desktop"
+          },
+          "scan_prefix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scan Prefix"
+          },
+          "scan_roots": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scan Roots"
+          },
+          "upgrade_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "apply",
+                  "stage",
+                  "off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upgrade Mode"
+          }
+        },
+        "title": "MachineConfig",
+        "type": "object"
+      },
       "ManualScoreIn": {
         "additionalProperties": false,
         "description": "教师手工录入 / 修正成绩。\n\n未解析的文件靠它兜底 —— 我们无法覆盖所有评测器格式，但绝不能因此让教师\n只能干瞪眼。",
@@ -15830,6 +15929,68 @@
           }
         },
         "summary": "Preview Roster Match",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/machine": {
+      "get": {
+        "description": "云控配置的当前值；``null`` 的项由每台机器自己的 ``agent.ini`` 决定。",
+        "operationId": "get_machine_config_api_v1_admin_settings_machine_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Machine Config",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "改云控配置（整份替换）。机器下一次心跳时生效，不用发版、重装或重启。",
+        "operationId": "update_machine_config_api_v1_admin_settings_machine_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MachineConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Machine Config",
         "tags": [
           "admin"
         ]

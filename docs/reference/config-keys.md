@@ -44,6 +44,10 @@
 - 注册完成后，启动日志打印最终展开的目录。
 - `{desktop}` / `{home}` 按运行账号展开 → 见 [`ADR-0010`](../decisions/ADR-0010-run-user-owns-path-templates.md)。
 
+## 云控配置
+
+「机器配对」→「云控配置」里设过的键覆盖本文件的值，下一次心跳生效；清掉就还原。可云控的键：`scan.roots`、`scan.prefix`、`agent.deploy_root`、`pairing.show_on_desktop`、`pairing.file_name`、`log.level`、`upgrade.mode`。取值规则见 [`protocol.md`](protocol.md) 第 7 节，取舍见 [`ADR-0019`](../decisions/ADR-0019-cloud-machine-config.md)。
+
 ## 环境变量覆盖
 
 | 环境变量 | 覆盖 |

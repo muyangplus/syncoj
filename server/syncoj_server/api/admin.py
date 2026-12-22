@@ -131,6 +131,7 @@ from ..schemas import (
     ReleaseOut,
     ReleaseSourceOut,
     ReleaseUpdate,
+    MachineConfig,
     RuntimeSettingsOut,
     RuntimeSettingsUpdate,
     RebindAgentIn,
@@ -166,6 +167,7 @@ from ..services import (
     packaging,
     problem_rules,
     rosters,
+    machine_config,
     runtime_settings,
     scan_missing,
     smart_judge,
@@ -1450,6 +1452,57 @@ def update_runtime_settings(
                 )
             )
         return RuntimeSettingsOut(**after.as_dict())
+
+
+@router.get("/settings/machine", response_model=MachineConfig)
+def get_machine_config(
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> MachineConfig:
+    """云控配置的当前值；``null`` 的项由每台机器自己的 ``agent.ini`` 决定。"""
+    with ctx.db.session() as session:
+        return MachineConfig(**machine_config.load(session))
+
+
+@router.put("/settings/machine", response_model=MachineConfig)
+def update_machine_config(
+    payload: MachineConfig,
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> MachineConfig:
+    """改云控配置（整份替换）。机器下一次心跳时生效，不用发版、重装或重启。"""
+    with ctx.db.session() as session:
+        before = machine_config.load(session)
+        try:
+            after = machine_config.save(session, payload.model_dump())
+        except machine_config.MachineConfigError as exc:
+            raise ApiError(400, "bad_request", exc.detail)
+        changed = [key for key in machine_config.KEYS if before.get(key) != after.get(key)]
+        if changed:
+            session.add(
+                EventLog(
+                    level="warning",
+                    category="machine_config",
+                    message="修改云控配置（%s）：%s" % (
+                        admin.username,
+                        "；".join(
+                            "%s：%s → %s" % (
+                                key,
+                                *(
+                                    "（机器自己的）" if values.get(key) is None
+                                    else json.dumps(values[key], ensure_ascii=False)
+                                    for values in (before, after)
+                                ),
+                            )
+                            for key in changed
+                        ),
+                    ),
+                    meta_json=json.dumps(
+                        {"by": admin.username, "before": before, "after": after}, ensure_ascii=False
+                    ),
+                )
+            )
+        return MachineConfig(**after)
 
 
 # --------------------------------------------------------------------------- #

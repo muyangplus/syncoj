@@ -10,7 +10,7 @@
 
 import { request } from './client'
 import { paths } from './endpoints'
-import type { RuntimeSettingsOut, RuntimeSettingsUpdate } from './types'
+import type { MachineConfig, RuntimeSettingsOut, RuntimeSettingsUpdate } from './types'
 
 export const settingsApi = {
   runtime: (signal?: AbortSignal) =>
@@ -22,4 +22,12 @@ export const settingsApi = {
    */
   saveRuntime: (payload: RuntimeSettingsUpdate) =>
     request<RuntimeSettingsOut>(paths.runtimeSettings(), { method: 'PUT', body: payload }),
+
+  /** 云控配置。`null` 的项由每台机器自己的 agent.ini 决定。 */
+  machineConfig: (signal?: AbortSignal) =>
+    request<MachineConfig>(paths.machineConfig(), { signal }),
+
+  /** 整份替换；机器下一次心跳时生效。 */
+  saveMachineConfig: (payload: MachineConfig) =>
+    request<MachineConfig>(paths.machineConfig(), { method: 'PUT', body: payload }),
 }

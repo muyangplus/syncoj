@@ -551,7 +551,8 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
   "max_files": 5000,
   "policy_version": 1,
   "tick_idle_seconds": 30,
-  "tick_active_seconds": 2
+  "tick_active_seconds": 2,
+  "machine": { "scan_roots": ["{desktop}/{player_no}"], "log_level": "DEBUG" }
 }
 ```
 
@@ -566,6 +567,23 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `policy_version` | `1` |
 | `tick_idle_seconds` / `tick_active_seconds` | 运行参数（默认 30 / 2） |
 
+| `machine` | `{}`；云控配置，只含管理端设过的键 |
+
+`machine` 的键（`GET` / `PUT /api/v1/admin/settings/machine`，`null` = 机器用自己 `agent.ini` 里的）：
+
+| 键 | 取值 |
+|---|---|
+| `scan_roots` | 字符串数组，1–10 个；绝对路径或以 `{desktop}` / `{home}` 开头，可含 `{player_no}` / `{contest_slug}` |
+| `scan_prefix` | `none` / `auto` / 字面量相对路径 |
+| `deploy_root` | 以 `{desktop}` / `{home}` 开头，只能在运行账号家目录里 |
+| `pairing_show_on_desktop` | 布尔 |
+| `pairing_file_name` | 文件名，不含路径 |
+| `log_level` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
+| `upgrade_mode` | `apply` / `stage` / `off`；本机没有发布公钥时只接受 `off` |
+
+- 键缺失 = 还原成 `agent.ini` 的值；整段缺失（旧服务端）= 维持现状。
+- Agent 重新校验每一项：不合法的那项用本机的并报 `cloud_config_rejected` 事件；套用后报 `cloud_config_applied`。
+- 扫描目录、前缀或下发目录变了时，本轮余下的上传与下载跳过，下一轮按新目录重扫。
 - Agent 逐键校验合并：某键不合法只回退该键。
 - `extensions` 会随场次追加：场次里有提交答案题（§12.13）时，服务端在默认后缀之后追加它们的答案扩展名（如 `.out`）；字段与默认值不变，回收时仍按题目代码路径模式过滤。
 
@@ -583,6 +601,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `<state_dir>/credential.json` | token 与身份 |
 | `<state_dir>/hash_cache.json` | 哈希缓存 |
 | `<state_dir>/server_uuid` | 上次 tick 成功的服务端实例 ID，`0600`；缺失 = 发现与通告只验签 |
+| `<state_dir>/cloud_config.json` | 上次收到的云控配置（第 7 节 `machine`）；重启后先按它跑 |
 | `<state_dir>/agent.log` | 日志（`log.file` 留空时） |
 | `<deploy_root>/.syncoj-parts/<sha256>.part` | 未完成的下载分片 |
 

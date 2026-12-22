@@ -2456,6 +2456,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/machine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Machine Config
+         * @description 云控配置的当前值；``null`` 的项由每台机器自己的 ``agent.ini`` 决定。
+         */
+        get: operations["get_machine_config_api_v1_admin_settings_machine_get"];
+        /**
+         * Update Machine Config
+         * @description 改云控配置（整份替换）。机器下一次心跳时生效，不用发版、重装或重启。
+         */
+        put: operations["update_machine_config_api_v1_admin_settings_machine_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/runtime": {
         parameters: {
             query?: never;
@@ -5537,6 +5561,28 @@ export interface components {
             token: string;
             /** Username */
             username: string;
+        };
+        /**
+         * MachineConfig
+         * @description 云控配置。每一项 ``null`` = 不管，机器用自己 ``agent.ini`` 里的值。
+         *
+         *     读与写同一个形状，``PUT`` 是**整份替换**。取值规则见 ``services/machine_config.py``。
+         */
+        MachineConfig: {
+            /** Deploy Root */
+            deploy_root?: string | null;
+            /** Log Level */
+            log_level?: ("DEBUG" | "INFO" | "WARNING" | "ERROR") | null;
+            /** Pairing File Name */
+            pairing_file_name?: string | null;
+            /** Pairing Show On Desktop */
+            pairing_show_on_desktop?: boolean | null;
+            /** Scan Prefix */
+            scan_prefix?: string | null;
+            /** Scan Roots */
+            scan_roots?: string[] | null;
+            /** Upgrade Mode */
+            upgrade_mode?: ("apply" | "stage" | "off") | null;
         };
         /**
          * ManualScoreIn
@@ -11359,6 +11405,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RosterMatchPreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_machine_config_api_v1_admin_settings_machine_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineConfig"];
+                };
+            };
+        };
+    };
+    update_machine_config_api_v1_admin_settings_machine_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MachineConfig"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineConfig"];
                 };
             };
             /** @description Validation Error */

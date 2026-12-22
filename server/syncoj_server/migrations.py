@@ -905,6 +905,16 @@ def _migration_029_stack_limit(engine: Engine) -> None:
     _add_column(engine, "problem", "stack_limit_mb", "INTEGER")
 
 
+def _migration_030_deploy_target_machine(engine: Engine) -> None:
+    """下发目标记下是哪台机器收到的，换机后据此补发。
+
+    老行为 NULL：下一次心跳时认下当时那台机器，不补发 —— 分不清它是不是换过。
+    """
+    if "deploy_target" not in _tables(engine):
+        return
+    _add_column(engine, "deploy_target", "machine_key", "VARCHAR(96)")
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     (1, "统一密钥注册 + 名单库所需的结构", _migration_001_enrollment),
     (2, "机器永久绑定名单条目；去掉注册码链路", _migration_002_roster_binding),
@@ -1034,6 +1044,11 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
         29,
         "题目可单独限制栈空间",
         _migration_029_stack_limit,
+    ),
+    (
+        30,
+        "下发目标记下是哪台机器收到的",
+        _migration_030_deploy_target_machine,
     ),
 ]
 

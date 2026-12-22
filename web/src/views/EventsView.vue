@@ -77,6 +77,7 @@ const CATEGORIES = [
   'players_clear',
   // 下发
   'deploy_created',
+  'deploy_reissued',
   'deploy_cancelled',
   'deploy_scheduled',
   'deploy_schedule_cancelled',

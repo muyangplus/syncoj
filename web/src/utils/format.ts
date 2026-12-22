@@ -170,6 +170,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   code_restore: '恢复代码',
   // 下发与题目
   deploy_created: '下发创建',
+  deploy_reissued: '换机补发',
   deploy_cancelled: '下发取消',
   deploy_scheduled: '排定时下发',
   deploy_schedule_cancelled: '撤销定时下发',

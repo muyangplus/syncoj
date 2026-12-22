@@ -19,6 +19,7 @@
 | `contest` | 场次（draft/running/frozen/closed/archived；归档见 §4.9） |
 | `player` | `(contest_id, player_no, name, seat)`。**不随机器出现自动创建**，教师应用名单才产生 |
 | `roster` / `roster_entry` | 全局可复用的名单（人）；机器永久绑 `roster_entry` |
+| `problem` | 场次里的题目：标识、标题、代码路径模式、评测方式与时空限制（§12） |
 | `bootstrap_key` | 镜像内置的统一注册密钥（只存哈希、可吊销、带过期） |
 | `agent` | 每机 Token 哈希、`machine_uuid`、指纹、可选 `contest_id`、配对码哈希、吊销状态 |
 | `agent_binding` | 机器 ↔ 名单条目 `(agent_id, roster_entry_id, roster_id)`；唯一约束 `(agent_id, roster_id)` 与 `(roster_entry_id)`（一机可绑多份名单，见 §4.6） |
@@ -28,7 +29,9 @@
 | `asset` | 内容寻址的下发文件 |
 | `deploy_task` / `deploy_target` | 下发任务与逐选手进度（含 `bytes_done`） |
 | `judge_run` | 成绩回写 |
+| `judge_worker` / `judge_task` | 自带评测的评测机与评测任务（§12、§12.10） |
 | `event_log` | 审计事件 |
+| `runtime_setting` | 管理端可改的运行参数（心跳节奏、离线判定、「评测服务」开关） |
 | `agent_release` | Agent 版本与签名 |
 | `admin` / `admin_session` | 管理员账号与会话 |
 

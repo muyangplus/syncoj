@@ -1,6 +1,6 @@
 ## 7. 运维与装机
 
-决定：安装器**幂等、多入口、同一份逻辑**。只有一个 `agent/packaging/install.py`（无 `install.sh`、无 `--mode`），入口由安装包来源决定：
+决定：安装器**幂等、多入口、同一份逻辑**。只有一个 `install.py`（源码是 `agent/packaging/syncoj_install/` 包，由其中 `pack.py` 打成单文件：装机入口、发布产物、管理单元用的都是这一个；无 `install.sh`、无 `--mode`），入口由安装包来源决定：
 
 ```bash
 python3 install.py --from-server --server http://<服务端>   # 从服务端拿已铺开的版本
@@ -20,9 +20,9 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 装机硬规则（有回归测试）：
 
-1. **`bootstrap.key` 不写进 `agent.ini`**：后者 chown 给选手账号。
+1. **`bootstrap.key` 不写进 `agent.ini`**：后者选手账号可读。
 2. **写文件显式用 LF**：Windows 上 `Path.write_text()` 写出 `\r\n`，systemd 解析 unit 失败且报错不指向行尾符。
-3. **写完 chown 给运行账号**：否则 Agent 读不到自己的配置，只报"权限不足"。
+3. **`agent.ini` 是 root:root 0644**：运行账号要读得到，但不能改 —— 注册单元以 root 把统一注册密钥发给其中的 `server.url`，选手改掉地址就能骗走密钥。
 
 ### 7.1 密钥从哪来：`.key/`
 
@@ -71,22 +71,17 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 - **审计**：每次构建一条 `event_log`（`category=release_built`），记版本号、sha256 前 12 位、操作人（`EventLog` 无管理员外键，操作人写 `meta_json.by`）。仅管理员可触发。
 - **测试**：`server/tests/test_release_build.py` 跑全链：构建 → 签发 → 铺开 → 从**面向 Agent 的接口**下载 → Agent 自己的 `verify_bundle` 验签验摘要 → `safe_extract_tar` 解开，信任锚取**包内嵌的那份**。「`.key/` 那对文件是否配套」「公钥是否真的内嵌」「签名对象是否为 `release_signing_message` 文本」任一出错即红。
 
-#### 7.2.1 安装策略：随包带下去的三条
+#### 7.2.1 安装策略：随包带下去的两条
 
-发版时决定**机器上已有的内容是否随之改动**。位于「Agent 发布」→「发布当前版本」卡片的「高级选项」，随包（及装机台账、升级清单）带下去，字段名冻结：
+发版时决定**机器上已有的内容是否随之改动**。位于「Agent 发布」→「发布当前版本」卡片的「高级选项」，随包（及装机台账）带下去，字段名冻结：
 
 | 字段 | 取值 | 默认 | 管什么 |
 |---|---|---|---|
 | `bootstrap_key_policy` | `keep` / `replace` | **随包内有没有密钥**：带 → `replace`，不带 → 忽略 | 机器上已有的**统一注册密钥**是否被包内那把覆盖 |
-| `config_policy` | `{"<section>.<key>": "keep"｜"default"｜"force"}` | 全部 `keep` | 机器上 `agent.ini` 的**逐键**更新策略 |
 | `upgrade_mode` | `apply` / `stage` / `off` | `apply` | 拿到新版本后：自动切换重启 / 只下载验签 / 不动 |
 
 * **`bootstrap_key_policy` 带密钥时默认 `replace`**：否则机器上已吊销的旧钥会让包内新钥用不上、永远注册不上。替换前备份旧钥（`bootstrap.key.replaced-<时间戳>`，0600 root），回执写明备份路径与旧钥指纹；显式 `--bootstrap-key` 永远最优先。
-* **`config_policy` 默认全 `keep`**：扫描根、下发根、服务端地址是现场数据，默认不动；按键逐个放开。
-  * `keep`：一个字节都不动（缺的键也不补）；
-  * `default`：**只更新没人动过的键**——机器上缺这个键，或值等于安装器上次写下的值（快照 `agent.ini.syncoj-default`，0600、不含秘密）才写新值；快照缺失（老机器）按"人可能改过"保留；
-  * `force`：无条件写新值。
-  状态与凭据文件（`credential.json` / `machine_uuid` / `machine_id` / 缓存）**永不在作用域内**，不留策略位。
+* **`agent.ini` 不随包更新**：机器上已有的一个字节都不动；统一改配置走云控（[ADR-0019](../decisions/ADR-0019-cloud-machine-config.md)）。
 * **`upgrade_mode` 默认 `apply`**（产品决定：默认自动更新、切换、重启）。例外：**镜像/包里无发布公钥时降级为 `off` 并提示**（否则 `validate()` 报错、服务起不来、整批机器失联）。显式写 `apply` 而无公钥是**硬错误**。
 * **优先级**：显式 CLI 参数 > 服务端台账 > 包内 `install_policy.json` > 模板默认。台账高于包内：台账反映服务端当前状态，包可能是早先打的。
 * **生效时机**：装机，以及经 root 管理单元的升级（`--admin-handoff` 走安装器同一个 `run()`，读暂存包内的 `install_policy.json`；交接请求不带台账）。Agent 进程本身不改 `agent.ini`、不碰注册密钥（root 只读）。

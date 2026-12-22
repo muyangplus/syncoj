@@ -45,6 +45,7 @@ from .client import (
     StaleUpload,
     UnboundError,
 )
+from .cloudconfig import CloudConfig
 from .config import (
     PREFIX_AUTO,
     PREFIX_NONE,
@@ -442,6 +443,9 @@ class Agent:
         )
         self.cache = HashCache.load(config.hash_cache_path)
         self.policy: Dict[str, object] = dict(DEFAULT_POLICY)
+        self.cloud = CloudConfig(config)
+        for problem in self.cloud.load_saved():
+            log.warning("上次的云控配置有一项不能用：%s", problem)
 
         self._stop = False
         self._backoff = 0.0
@@ -930,6 +934,38 @@ class Agent:
             message = reason.strip() or "已配对，但当前没有包含本人的场次"
             self._emit("info", "pairing_wait", message)
         return state
+
+    def _apply_cloud_config(self, remote_config: Dict[str, object]) -> bool:
+        """套用服务端下发的云控配置；扫描或下发目录变了时返回 True（本轮余下的事跳过）。"""
+        remote = remote_config.get("machine")
+        if not isinstance(remote, dict):
+            return False  # 旧服务端不发这一段：维持现状
+        # 先按新值算一遍有没有变：提示文件要趁还知道旧位置时删掉
+        values, _ = self.cloud.resolve(remote)
+        if any(
+            getattr(self.config, name) != values[name]
+            for name in ("deploy_root", "pairing_file_name", "pairing_show_on_desktop")
+        ):
+            self.clear_pair_code_file()
+            self.clear_waiting_file()
+            self._last_state = None  # 下次按新位置重新写
+        changed, problems = self.cloud.apply(remote)
+        self.cloud.save(remote)
+        self._emit_on_change(
+            "warning", "cloud_config_rejected", "\n".join(problems) if problems else None,
+            "云控配置有 %d 项不能用，已用本机的值：%s" % (len(problems), "；".join(problems)),
+        )
+        if not changed:
+            return False
+        log.info("云控配置已生效：%s", "、".join(changed))
+        self._emit("info", "cloud_config_applied", "云控配置已生效：%s" % "、".join(changed))
+        if not {"scan_roots", "scan_prefix", "deploy_root"} & set(changed):
+            return False
+        self._roots_ready = False
+        self._roots = []
+        self._roots_identity = None
+        self._local_paths = {}
+        return True
 
     def _identity_changed(self, tick: Dict[str, object]) -> bool:
         """服务端解析出的身份与扫描根所用的身份不同 → 重置扫描根，跳过本轮余下的事。
@@ -1858,6 +1894,7 @@ class Agent:
         remote_config = tick.get("config")
         if isinstance(remote_config, dict):
             self.policy = merge_policy(remote_config)
+            self._apply_cloud_config(remote_config)
 
         # 管理端授权的卸载：**未配对的机器也要接** —— 装错了、不该装的那台恰恰多半
         # 还没配对。以前只有正常路径读这个字段，未配对的机器收到令牌也一直不动
@@ -2037,6 +2074,9 @@ class Agent:
         remote_config = tick.get("config")
         if isinstance(remote_config, dict):
             self.policy = merge_policy(remote_config)
+            if self._apply_cloud_config(remote_config):
+                # 这一轮是按旧目录扫的，need_upload 对不上新目录；下一轮重新扫
+                return self._clamp_wait(tick.get("next_tick_seconds"))
 
         # 管理端授权的一次性卸载：本地验签 + 执行成功就直接退出（exit 0，
         # 单元是 Restart=on-failure 所以不会被再拉起来）。放在下载/上传之前 ——
@@ -2545,7 +2585,15 @@ def _run_provision(args, config: AgentConfig, agent: "Agent") -> int:
     except (AgentError, ConfigError) as exc:
         log.error("注册失败：%s", exc)
         print("注册失败：%s" % exc, file=sys.stderr)
-        _print_provision_hint(config)
+        if getattr(exc, "code", "") == "machine_online":
+            # 配置没问题，别把人引去查 agent.ini
+            print(
+                "下一步：原机重装的话等它离线（默认 90 秒）会自动重试；这台是克隆机的话，"
+                "删掉 /etc/syncoj/machine_uuid 与 %s 后重跑安装器。" % (config.state_dir / "machine_uuid"),
+                file=sys.stderr,
+            )
+        else:
+            _print_provision_hint(config)
         return 1
     finally:
         agent.client.close()

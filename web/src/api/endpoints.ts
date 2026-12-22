@@ -108,6 +108,7 @@ export const paths = {
   contestAgents: (contestId: number) => `${ADMIN}/contests/${contestId}/agents`,
   /** 运行参数：心跳节奏与离线判定。整间机房生效。 */
   runtimeSettings: () => `${ADMIN}/settings/runtime`,
+  machineConfig: () => `${ADMIN}/settings/machine`,
 
   // ---- 统一注册密钥 ----
   bootstrapKeys: () => `${ADMIN}/bootstrap-keys`,

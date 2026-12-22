@@ -149,7 +149,7 @@ export interface paths {
          *     **机器不在线时什么也不会发生**：标记会一直等着，直到它下一次心跳。
          *     机器一直不上线就让教师再点一次。
          *
-         *     标记一次性：tick 把它取走的同时清空（见 ``api/agent.py`` 的
+         *     标记一次性：tick 把它取走的同时清空（见 ``services/tick.py`` 的
          *     ``_take_diagnostics_request``），服务端不会在后续心跳里重发 ——
          *     "没收到"由教师重点一次表达，而不是由服务端猜。
          *
@@ -990,6 +990,8 @@ export interface paths {
          *
          *     标识用**考号**：教师是在成绩矩阵上指着那一行操作的，矩阵行首显示的就是考号；
          *     题目标识已经在这个请求的 `problem` 参数里了，再要求拼一遍只会让人打错。
+         *
+         *     清掉之后恢复自动扫描；已结束的场次平时不扫，所以标记它补扫一次。
          */
         delete: operations["clear_judge_score_api_v1_admin_contests__contest_id__judge_score_delete"];
         options?: never;
@@ -2454,6 +2456,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/machine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Machine Config
+         * @description 云控配置的当前值；``null`` 的项由每台机器自己的 ``agent.ini`` 决定。
+         */
+        get: operations["get_machine_config_api_v1_admin_settings_machine_get"];
+        /**
+         * Update Machine Config
+         * @description 改云控配置（整份替换）。机器下一次心跳时生效，不用发版、重装或重启。
+         */
+        put: operations["update_machine_config_api_v1_admin_settings_machine_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/runtime": {
         parameters: {
             query?: never;
@@ -2853,6 +2879,7 @@ export interface paths {
         /**
          * Poll
          * @description 自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。
+         *     ``running`` 里仍在它名下的任务续租 15 分钟。
          *
          *     有命令（``stop`` / ``restart``）时不发任务：评测机要做的是评完手上的然后退出。
          *     暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。
@@ -4407,10 +4434,6 @@ export interface components {
             bootstrap_key_policy: string;
             /** Bundle */
             bundle: string;
-            /** Config Policy */
-            config_policy?: {
-                [key: string]: string;
-            };
             /** Installer */
             installer: string;
             /** Key Id */
@@ -4760,6 +4783,8 @@ export interface components {
              * @default 5
              */
             poll_seconds: number;
+            /** Running */
+            running?: number[] | null;
             /**
              * Slots
              * @default 1
@@ -5532,6 +5557,28 @@ export interface components {
             token: string;
             /** Username */
             username: string;
+        };
+        /**
+         * MachineConfig
+         * @description 云控配置。每一项 ``null`` = 不管，机器用自己 ``agent.ini`` 里的值。
+         *
+         *     读与写同一个形状，``PUT`` 是**整份替换**。取值规则见 ``services/machine_config.py``。
+         */
+        MachineConfig: {
+            /** Deploy Root */
+            deploy_root?: string | null;
+            /** Log Level */
+            log_level?: ("DEBUG" | "INFO" | "WARNING" | "ERROR") | null;
+            /** Pairing File Name */
+            pairing_file_name?: string | null;
+            /** Pairing Show On Desktop */
+            pairing_show_on_desktop?: boolean | null;
+            /** Scan Prefix */
+            scan_prefix?: string | null;
+            /** Scan Roots */
+            scan_roots?: string[] | null;
+            /** Upgrade Mode */
+            upgrade_mode?: ("apply" | "stage" | "off") | null;
         };
         /**
          * ManualScoreIn
@@ -6540,10 +6587,6 @@ export interface components {
              * @default stable
              */
             channel: string;
-            /** Config Policy */
-            config_policy?: {
-                [key: string]: string;
-            } | null;
             /**
              * Include Bootstrap Key
              * @default false
@@ -6574,10 +6617,6 @@ export interface components {
             bootstrap_key_revoked: boolean;
             /** Channel */
             channel: string;
-            /** Config Policy */
-            config_policy?: {
-                [key: string]: string;
-            };
             /** Created At */
             created_at: string;
             /** Id */
@@ -6620,23 +6659,12 @@ export interface components {
          *     ``public_url`` 是会被内嵌进包里的服务端地址。装 50 台机器时机器就靠它找
          *     服务端，所以它要在这里露出来：教师需要知道这个包"能不能自己找到服务器"，
          *     而不是装完 50 台之后才发现每台都得手填一次。
-         *
-         *     ``config_policy_keys`` / ``config_policy_defaults`` 是逐键策略的**规范清单**
-         *     与默认值，由服务端给而不是前端自己抄一份：界面要能列出"可以逐键覆盖哪些键"，
-         *     而抄一份清单的后果是两边漂 —— 漂的那一天教师配了一条**服务端不认识**的键，
-         *     表现是"策略没生效"（甚至报错），而界面上看不出哪里不对。
          */
         ReleaseSourceOut: {
             /** Agent Root */
             agent_root?: string | null;
             /** Available */
             available: boolean;
-            /** Config Policy Defaults */
-            config_policy_defaults?: {
-                [key: string]: string;
-            };
-            /** Config Policy Keys */
-            config_policy_keys?: string[];
             /** Public Key */
             public_key?: string | null;
             /** Public Url */
@@ -11354,6 +11382,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RosterMatchPreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_machine_config_api_v1_admin_settings_machine_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineConfig"];
+                };
+            };
+        };
+    };
+    update_machine_config_api_v1_admin_settings_machine_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MachineConfig"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineConfig"];
                 };
             };
             /** @description Validation Error */

@@ -68,7 +68,7 @@ bootstrap.key ──换凭据──▶   桌面「配对码.txt」 ──读码/
 
 - 第二行不按"注册失败"处理：否则 Agent 反复重注册，每次注册换新配对码，教师刚读到的码失效。
 - 未配对收到 `403` 不清 token、不重注册（凭据有效、无归属）；只有 `401` 表示凭据失效。
-- `bootstrap.key` 只给 root 读（`/etc/syncoj/bootstrap.key`，0600）；不放 `agent.ini`（chown 给选手账号，泄露即无限注册）。Agent 本体只读凭据，不读密钥。
+- `bootstrap.key` 只给 root 读（`/etc/syncoj/bootstrap.key`，0600）；不放 `agent.ini`（选手账号可读，泄露即无限注册）。Agent 本体只读凭据，不读密钥。
 
 ### 3.5 systemd unit
 

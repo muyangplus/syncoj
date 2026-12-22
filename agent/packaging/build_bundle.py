@@ -22,11 +22,16 @@ import json
 import sys
 import tarfile
 from pathlib import Path
-from typing import Iterable, List, Optional, Tuple
+from typing import List, Optional, Tuple
+
+# 被按路径加载时（测试里）脚本目录不在 sys.path 上
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from syncoj_install.filelist import LAUNCHER_NAME, PACKAGE_NAME, package_files  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AGENT_ROOT = REPO_ROOT / "agent"
-PACKAGE_NAME = "syncoj_agent"
 
 #: 升级签名公钥在包里的名字（放在包目录**之外**、与启动器同级）。
 #:
@@ -46,18 +51,11 @@ SERVER_URL_NAME = "server.json"
 #: 这一项的格式版本，与发现协议（``syncoj_server.services.discovery``）同号。
 SERVER_URL_FORMAT = 1
 
-#: 放在发布根目录（包目录之外）的启动器。
-#:
-#: ``syncoj_agent/main.py`` 用包内相对导入，**不能当脚本直接跑**。而 systemd 必须
-#: 用 ``-E -s`` 启动以隔离选手的 Python 环境，可 ``-E`` 又会忽略 PYTHONPATH ——
-#: 所以只能靠一个显式设置 sys.path 的启动器。systemd 的 ExecStart 指向它。
-LAUNCHER_NAME = "run_agent.py"
-
-#: 明确不打进去的
-EXCLUDE_DIRS = frozenset({
-    "__pycache__", "tests", "tools", "packaging", ".pytest_cache", ".mypy_cache",
-})
-EXCLUDE_SUFFIXES = (".pyc", ".pyo", ".pyd")
+# 放在发布根目录（包目录之外）的启动器 ``run_agent.py``：
+#
+# ``syncoj_agent/main.py`` 用包内相对导入，**不能当脚本直接跑**。而 systemd 必须
+# 用 ``-E -s`` 启动以隔离选手的 Python 环境，可 ``-E`` 又会忽略 PYTHONPATH ——
+# 所以只能靠一个显式设置 sys.path 的启动器。systemd 的 ExecStart 指向它。
 
 
 def collect_files(agent_root: Path) -> List[Path]:
@@ -65,19 +63,7 @@ def collect_files(agent_root: Path) -> List[Path]:
     if not package.is_dir():
         raise SystemExit("找不到 %s 目录: %s" % (PACKAGE_NAME, package))
 
-    files: List[Path] = []
-    for path in sorted(package.rglob("*")):
-        if not path.is_file():
-            continue
-        parts = set(path.relative_to(package).parts)
-        if parts & EXCLUDE_DIRS:
-            continue
-        if path.suffix in EXCLUDE_SUFFIXES:
-            continue
-        if path.name.startswith("."):
-            continue
-        files.append(path)
-    return files
+    return package_files(agent_root)
 
 
 def launcher_path(agent_root: Path) -> Path:

@@ -602,7 +602,7 @@ def test_已结束场次_自带评测交回结果后照扫一次(app, client, ad
 
     scan_all_contests(ctx)
     assert cell().get("score") != 42  # 平时不扫已结束的场次
-    ctx.judge_dirty_contests.add(contest["id"])  # builtin_judge.complete 交结果时会这样标记
+    ctx.judge_dirty_contests.add(contest["id"])  # builtin_judge.apply_result 写结果时会这样标记
     scan_all_contests(ctx)
     assert cell().get("score") == 42
     assert not ctx.judge_dirty_contests

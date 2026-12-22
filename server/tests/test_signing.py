@@ -392,17 +392,15 @@ def test_release_version_shape_matches_agent(version: str) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_release_signing_message_matches_agent_and_installer() -> None:
-    import importlib.util
+def test_release_signing_message_matches_agent_and_installer(monkeypatch) -> None:
+    import importlib
     from pathlib import Path
 
     from syncoj_agent.upgrade import release_signing_message as agent_message
     from syncoj_server.services.signing import release_signing_message
 
-    installer_path = Path(__file__).resolve().parents[2] / "agent" / "packaging" / "install.py"
-    spec = importlib.util.spec_from_file_location("syncoj_install_for_parity", str(installer_path))
-    installer = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(installer)  # type: ignore[union-attr]
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "agent" / "packaging"))
+    installer = importlib.import_module("syncoj_install.rsa")
 
     digest = "ab" * 32
     for version, size in [("0.1.0", 1), ("1.2.3-rc1", 123456), ("2.0.0+build.7", 99)]:

@@ -17,8 +17,7 @@
 3. **相对链接存在**：`[文本](路径)` 指到不存在的东西。
 4. **`README.md` ≤ 40 行、`DESIGN.md` ≤ 60 行**：这两份是入口与映射表，
    一旦重新长回来，就等于重建没做。
-5. **`config-keys.md` 与代码对账**：文档是"逐键策略"的第三方，
-   必须与 `CONFIG_POLICY_KEYS` 和 `config.example.ini` 三方一致。
+5. **`config-keys.md` 与代码对账**：键清单必须与 `config.example.ini` 一致。
 """
 
 from __future__ import annotations
@@ -675,23 +674,11 @@ def example_ini_keys() -> List[str]:
     )
 
 
-def policy_keys() -> List[str]:
-    """`CONFIG_POLICY_KEYS` —— 逐键策略认得的所有键。"""
-    import sys
-
-    server_root = str(REPO_ROOT / "server")
-    if server_root not in sys.path:
-        sys.path.insert(0, server_root)
-    from syncoj_server.services import install_policy
-
-    return sorted(install_policy.CONFIG_POLICY_KEYS)
-
-
 def test_config_keys_doc_matches_the_example_ini() -> None:
     """文档的键清单必须与 `agent/config.example.ini` 一模一样。
 
     多一个：文档里有一条**安装器不会写**的键，教师照着配了、机器上什么都没发生。
-    少一个：某个键在文档里根本不存在，谁也不知道它能不能被逐键策略覆盖。
+    少一个：某个键在文档里根本不存在，没人知道有它。
     """
     documented = documented_config_keys()
     actual = example_ini_keys()
@@ -705,30 +692,10 @@ def test_config_keys_doc_matches_the_example_ini() -> None:
     )
 
 
-def test_config_keys_doc_matches_the_policy_keys() -> None:
-    """文档的键清单必须与 `CONFIG_POLICY_KEYS` 一模一样。
-
-    这一条与上一条是**两个方向**：上一条管"示例文件里有的键都要写到文档里"，
-    这一条管"**逐键策略认得**的键都要写到文档里"。两者现在一致，
-    但将来 `install_policy.py` 里加一个键而示例文件没跟上时，
-    这个测试先红，指出的位置比契约测试更靠前。
-    """
-    documented = documented_config_keys()
-    declared = policy_keys()
-
-    assert declared, "CONFIG_POLICY_KEYS 是空的，说明导入的方式变了"
-    assert documented == declared, (
-        "config-keys.md 与 CONFIG_POLICY_KEYS 对不上：\n"
-        "  文档里多出来的：%s\n"
-        "  策略清单里有、文档里没有的：%s"
-        % (sorted(set(documented) - set(declared)), sorted(set(declared) - set(documented)))
-    )
-
-
 def test_key_table_parser_actually_reads_the_table() -> None:
     """自证：键名表格确实被解析出 20 条，而且说明列里的反引号没被误当成键。
 
-    `credential.json` / `machine_uuid` / `agent.ini.syncoj-default` 这些都出现在
+    `credential.json` / `machine_uuid` 这些都出现在
     说明列里并且带着反引号 —— 解析器若扫整行而不是只看第一个单元格，
     它们会被算成"多出来的键"，这条检查就会以另一种方式恒红/恒绿。
     """

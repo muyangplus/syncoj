@@ -1,14 +1,14 @@
-"""发布版本时的「高级选项」：随包带下去的三条安装策略。
+"""发布版本时的「高级选项」：随包带下去的两条安装策略。
 
 这份测试盯的是一件事：**同一份策略能不能在三个地方读到同样的东西**。
 
-策略本身很简单（三个字段），出事的地方全在"三处各写一遍"上：
+策略本身很简单（两个字段），出事的地方全在"三处各写一遍"上：
 
 * 装机台账说 ``replace``、包内 ``install_policy.json`` 说 ``keep`` —— 机器离线装机
   时按包里那份走、联网时按台账走，同一个包在两种装机方式下行为不同；
 * 升级清单里少一个字段 —— 机器升级时只能拿默认值，教师配的那条静默失效。
 
-三条策略的字段名与取值是**冻结的接口**（机器侧 ``agent/packaging/install.py``
+两条策略的字段名与取值是**冻结的接口**（机器侧 ``agent/packaging/syncoj_install/constants.py``
 按同样的名字读），所以这里也逐字断言名字，而不是只断言"字段存在"。
 """
 
@@ -70,9 +70,9 @@ BUILD_URL = "/api/v1/admin/releases/build"
 SOURCE_URL = "/api/v1/admin/releases/source"
 LEDGER_URL = "/api/v1/agent/install.json"
 
-#: 三条策略的字段名。**写死**：这份清单就是冻结的接口本身，
+#: 两条策略的字段名。**写死**：这份清单就是冻结的接口本身，
 #: 从被测代码里取常量再比对，等于什么也没验。
-POLICY_FIELDS = {"bootstrap_key_policy", "config_policy", "upgrade_mode"}
+POLICY_FIELDS = {"bootstrap_key_policy", "upgrade_mode"}
 
 
 @pytest.fixture()
@@ -187,91 +187,43 @@ def rollout(env: SimpleNamespace, release: dict) -> None:
     assert response.status_code == 200, response.text
 
 
-# --------------------------------------------------------------------------- #
-# 规范清单：与 agent/config.example.ini 逐键对账
-# --------------------------------------------------------------------------- #
-
-
-def agent_config_keys() -> list:
-    """``agent/config.example.ini`` 里真正被赋值的键，形如 ``<段>.<键>``。"""
-    import configparser
-
-    path = REPO_ROOT / "agent" / "config.example.ini"
-    parser = configparser.ConfigParser()
-    parser.read(path, encoding="utf-8")
-    return sorted(
-        "%s.%s" % (section, key)
-        for section in parser.sections()
-        for key in parser.options(section)
-    )
-
-
-def test_逐键策略清单与配置示例逐键对账() -> None:
-    """``CONFIG_POLICY_KEYS`` 必须与 ``agent/config.example.ini`` 一模一样。
-
-    多一个：教师能配一条**安装器不会写**的键 —— 界面显示配好了，机器上什么都没
-    发生。少一个：某个键永远没法被逐键覆盖，而没有任何地方会提示这件事。
-
-    这条对账是"逐键策略"这个功能能不能用的前提，所以它比别的用例更值得存在。
-    """
-    declared = sorted(install_policy.CONFIG_POLICY_KEYS)
-    actual = agent_config_keys()
-
-    assert declared == actual, (
-        "CONFIG_POLICY_KEYS 与 agent/config.example.ini 对不上：\n"
-        "  清单里多出来的：%s\n"
-        "  示例里有、清单里没有的：%s"
-        % (sorted(set(declared) - set(actual)), sorted(set(actual) - set(declared)))
-    )
-
-
-def test_键名写法统一是_段点键() -> None:
-    """规范写法只有一种：``<段>.<键>``。混一个简写进来，机器侧就找不到那个键。"""
-    assert all("." in key and key.count(".") == 1 for key in install_policy.CONFIG_POLICY_KEYS)
-
-
 def test_包内策略文件名与机器侧读的那个一致() -> None:
     """名字猜错的表现是"策略静默不生效" —— 而两台机器上看起来一切正常。
 
-    机器侧的常量在 ``agent/packaging/install.py``（那个文件属另一半，这里只读它、
+    机器侧的常量在 ``agent/packaging/syncoj_install/constants.py``（那个文件属另一半，这里只读它、
     不改它）。两边共用一个字面量是刻意的：契约要有第二个人看着。
     """
-    source = (REPO_ROOT / "agent" / "packaging" / "install.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "agent" / "packaging" / "syncoj_install" / "constants.py").read_text(encoding="utf-8")
 
     assert 'POLICY_JSON_FILENAME = "%s"' % install_policy.POLICY_JSON_NAME in source
 
 
-def test_三条策略的字段名与机器侧声明的一致() -> None:
-    """机器侧把这三个名字写在常量里。**逐字**对一遍 —— 字段名漂了，
+def test_两条策略的字段名与机器侧声明的一致() -> None:
+    """机器侧把这两个名字写在常量里。**逐字**对一遍 —— 字段名漂了，
     下发过去的策略没人读，而两边都不会报错。"""
-    source = (REPO_ROOT / "agent" / "packaging" / "install.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "agent" / "packaging" / "syncoj_install" / "constants.py").read_text(encoding="utf-8")
 
     for field in sorted(POLICY_FIELDS):
         assert '"%s"' % field in source, "机器侧没有声明 %s" % field
 
 
 # --------------------------------------------------------------------------- #
-# 三条策略进发布记录
+# 两条策略进发布记录
 # --------------------------------------------------------------------------- #
 
 
 @requires_source
-def test_三条策略都存进发布记录(env: SimpleNamespace) -> None:
+def test_两条策略都存进发布记录(env: SimpleNamespace) -> None:
     release = build(
         env,
         include_bootstrap_key=True,
         bootstrap_key_policy="replace",
-        config_policy={"scan.roots": "force", "log.level": "default"},
         upgrade_mode="stage",
     )
 
     row = stored_release(env, release["version"])
     assert row.bootstrap_key_policy == "replace"
     assert row.upgrade_mode == "stage"
-    assert json.loads(row.config_policy_json) == {
-        "scan.roots": "force",
-        "log.level": "default",
-    }
 
 
 @requires_source
@@ -285,12 +237,11 @@ def test_勾了附带密钥时默认覆盖(env: SimpleNamespace) -> None:
 
 @requires_source
 def test_没勾附带密钥时不带策略也不报错(env: SimpleNamespace) -> None:
-    """没勾附带时这一项无从谈起，按 keep 记；其余两项仍是各自默认值。"""
+    """没勾附带时这一项无从谈起，按 keep 记；升级模式仍是默认值。"""
     release = build(env)
 
     assert release["bootstrap_key_policy"] == "keep"
     assert release["upgrade_mode"] == "apply"
-    assert stored_release(env, release["version"]).config_policy_json is None
 
 
 @requires_source
@@ -315,7 +266,6 @@ def test_台账与包内清单逐字相同_升级清单不带策略(env: SimpleN
     """
     release = build(
         env,
-        config_policy={"scan.roots": "force"},
         upgrade_mode="stage",
     )
     rollout(env, release)
@@ -329,73 +279,11 @@ def test_台账与包内清单逐字相同_升级清单不带策略(env: SimpleN
 
     # 具体值也钉一遍，免得"两处都很一致地什么都不对"
     assert from_bundle["upgrade_mode"] == "stage"
-    assert from_bundle["config_policy"]["scan.roots"] == "force"
-
-
-@requires_source
-def test_台账里的逐键策略是补全过的完整映射(env: SimpleNamespace) -> None:
-    """没提到的键按"不改"处理。**补全放在服务端**：让界面自己推默认值，
-    等于把"默认是不改"这条规矩抄进第二个地方。"""
-    release = build(env, config_policy={"scan.roots": "force"})
-    rollout(env, release)
-
-    policy = ledger(env)["config_policy"]
-
-    assert set(policy) == set(install_policy.CONFIG_POLICY_KEYS)
-    assert policy["scan.roots"] == "force"
-    assert all(
-        value == install_policy.CONFIG_POLICY_KEEP
-        for key, value in policy.items()
-        if key != "scan.roots"
-    )
-
-
-@requires_source
-def test_source_接口给出逐键清单与默认值(env: SimpleNamespace) -> None:
-    """界面靠它列出"可以逐键覆盖哪些键"，而不是自己抄一份清单。"""
-    body = env.client.get(SOURCE_URL, headers=env.headers).json()
-
-    assert body["config_policy_keys"] == list(install_policy.CONFIG_POLICY_KEYS)
-    assert set(body["config_policy_defaults"]) == set(install_policy.CONFIG_POLICY_KEYS)
-    assert set(body["config_policy_defaults"].values()) == {install_policy.CONFIG_POLICY_KEEP}
 
 
 # --------------------------------------------------------------------------- #
 # 取值校验：非法一律 400，不静默丢
 # --------------------------------------------------------------------------- #
-
-
-@requires_source
-def test_未知的逐键策略键会被拒(env: SimpleNamespace) -> None:
-    """静默丢弃是最坏的失败方式：教师以为配好了，机器上什么都没发生。"""
-    response = env.client.post(
-        BUILD_URL,
-        json={
-            "version": packaging.source_version(),
-            "config_policy": {"scan.不存在": "force"},
-        },
-        headers=env.headers,
-    )
-
-    assert response.status_code == 400, response.text
-    body = response.json()
-    assert body["code"] == "bad_request"
-    assert "scan.不存在" in body["detail"]
-
-
-@requires_source
-def test_逐键策略的取值非法会被拒(env: SimpleNamespace) -> None:
-    response = env.client.post(
-        BUILD_URL,
-        json={
-            "version": packaging.source_version(),
-            "config_policy": {"scan.roots": "覆盖"},
-        },
-        headers=env.headers,
-    )
-
-    assert response.status_code == 400, response.text
-    assert "scan.roots" in response.json()["detail"]
 
 
 @requires_source
@@ -484,7 +372,6 @@ def test_上传那条路不带策略也不猜(workdir: Path, isolated_key_dir: P
         row = stored_release(SimpleNamespace(ctx=app.state.ctx), "1.2.3")
 
     assert row.bootstrap_key_policy is None
-    assert row.config_policy_json is None
     assert row.upgrade_mode is None
 
     body = response.json()
@@ -530,7 +417,6 @@ def _plant_legacy(
                 size=size,
                 bootstrap_key_id=bundled_key_id,
                 bootstrap_key_policy=None,
-                config_policy_json=None,
                 upgrade_mode=None,
                 published_at=utcnow(),
             )

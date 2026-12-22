@@ -195,6 +195,44 @@ def test_自动入队只排自带评测且有数据包的题(client, admin_heade
 # --------------------------------------------------------------------------- #
 
 
+def test_已结束场次_复用的结果也进矩阵_清除手工分后恢复扫描(
+    client, admin_headers, contest, problem, enrolled, player, worker_token
+) -> None:
+    from syncoj_server.models import Contest, ContestStatus
+    from syncoj_server.tasks.judge import scan_all_contests
+
+    ctx = client.app.state.ctx
+
+    def cell():
+        rows = client.get(url(contest, "scores"), headers=admin_headers).json()["rows"]
+        return next((item for item in rows[0]["cells"] if item["score"] is not None), None)
+
+    # 先评一遍 AB，再交 WA 评一遍，最后换回 AB：结束后重测时 AB 直接复用
+    for code, score in ((AB, 100), (WA, 0)):
+        submit(client, enrolled, {"ab/ab.cpp": code})
+        queue(client, admin_headers, contest)
+        finish(client, worker_token, lease(client, worker_token), score)
+    scan_all_contests(ctx)
+    assert cell()["score"] == 0
+    submit(client, enrolled, {"ab/ab.cpp": AB})
+    with ctx.db.session() as session:
+        session.get(Contest, contest["id"]).status = ContestStatus.CLOSED
+    queue(client, admin_headers, contest)
+    assert lease(client, worker_token) is None, "复用结果，不占评测机"
+    scan_all_contests(ctx)
+    assert cell()["score"] == 100
+
+    response = client.put(url(contest, "judge/score"), headers=admin_headers,
+                          json={"player_id": player["id"], "problem": "ab", "score": 7})
+    assert response.status_code == 200, response.text
+    assert cell()["score"] == 7
+    response = client.delete(url(contest, "judge/score"), headers=admin_headers,
+                             params={"player_id": player["id"], "problem": "ab", "confirm": player["player_no"]})
+    assert response.status_code == 200, response.text
+    scan_all_contests(ctx)
+    assert cell()["score"] == 100
+
+
 def test_相同数据包配置代码复用结果_rerun_真跑(
     client, admin_headers, contest, problem, enrolled, player, worker_token
 ) -> None:

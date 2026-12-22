@@ -28,7 +28,7 @@
 | [`reference/protocol.md`](reference/protocol.md) | Agent ⇄ Server 协议：`enroll` / `tick` / `files` / `assets` / `events` 字段与三态 |
 | [`reference/api-conventions.md`](reference/api-conventions.md) | 管理端 API 约定：列表信封、错误体、命名、删除语义 |
 | [`reference/judge-result.md`](reference/judge-result.md) | 成绩目录与格式、三条解析规则、自带评测数据包与评测机接口 |
-| [`reference/config-keys.md`](reference/config-keys.md) | `agent.ini` 逐键说明（与 `CONFIG_POLICY_KEYS` 对账） |
+| [`reference/config-keys.md`](reference/config-keys.md) | `agent.ini` 逐键说明（与 `agent/config.example.ini` 对账） |
 | [`reference/player-api.md`](reference/player-api.md) | 考生页接口：降级预览、准考证号 + 密码登录与令牌、本人上下文、网页下载 |
 | [`reference/problem-formats.md`](reference/problem-formats.md) | 题目配置导入导出：识别顺序、各格式映射、原生格式、提示代码、上限 |
 
@@ -73,6 +73,7 @@
 | [`decisions/ADR-0016-builtin-judge.md`](decisions/ADR-0016-builtin-judge.md) | 自带评测：写 `judge_result/`、独立评测机、isolate 沙箱 |
 | [`decisions/ADR-0017-problem-format-import.md`](decisions/ADR-0017-problem-format-import.md) | 题目配置导入导出：折算成现有数据包、只加 IO 文件名两列 |
 | [`decisions/ADR-0018-multi-roster-binding.md`](decisions/ADR-0018-multi-roster-binding.md) | 一机绑多份名单：按场次名单取人、同名建议 |
+| [`decisions/ADR-0019-cloud-machine-config.md`](decisions/ADR-0019-cloud-machine-config.md) | 机器配置由管理端云控：随心跳下发、不随包更新 |
 
 ## 文档之间的关系
 
@@ -100,7 +101,7 @@ SyncOJ/
 │   └── tests/
 ├── agent/                    Agent（Python 3.8 零依赖）
 │   ├── syncoj_agent/
-│   ├── packaging/            install.py / build_bundle.py / bootstrap.sh
+│   ├── packaging/            install.py（入口）/ syncoj_install/（安装器）/ build_bundle.py / bootstrap.sh
 │   ├── tools/                py38 门禁、协议 fixture 生成
 │   └── tests/
 ├── scripts/                  check.py（检查步骤）、check.sh / check.ps1、release.py、smoke_systemd245.py

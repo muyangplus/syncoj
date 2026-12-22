@@ -131,6 +131,7 @@ from ..schemas import (
     ReleaseOut,
     ReleaseSourceOut,
     ReleaseUpdate,
+    MachineConfig,
     RuntimeSettingsOut,
     RuntimeSettingsUpdate,
     RebindAgentIn,
@@ -166,6 +167,7 @@ from ..services import (
     packaging,
     problem_rules,
     rosters,
+    machine_config,
     runtime_settings,
     scan_missing,
     smart_judge,
@@ -1452,6 +1454,57 @@ def update_runtime_settings(
         return RuntimeSettingsOut(**after.as_dict())
 
 
+@router.get("/settings/machine", response_model=MachineConfig)
+def get_machine_config(
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> MachineConfig:
+    """云控配置的当前值；``null`` 的项由每台机器自己的 ``agent.ini`` 决定。"""
+    with ctx.db.session() as session:
+        return MachineConfig(**machine_config.load(session))
+
+
+@router.put("/settings/machine", response_model=MachineConfig)
+def update_machine_config(
+    payload: MachineConfig,
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> MachineConfig:
+    """改云控配置（整份替换）。机器下一次心跳时生效，不用发版、重装或重启。"""
+    with ctx.db.session() as session:
+        before = machine_config.load(session)
+        try:
+            after = machine_config.save(session, payload.model_dump())
+        except machine_config.MachineConfigError as exc:
+            raise ApiError(400, "bad_request", exc.detail)
+        changed = [key for key in machine_config.KEYS if before.get(key) != after.get(key)]
+        if changed:
+            session.add(
+                EventLog(
+                    level="warning",
+                    category="machine_config",
+                    message="修改云控配置（%s）：%s" % (
+                        admin.username,
+                        "；".join(
+                            "%s：%s → %s" % (
+                                key,
+                                *(
+                                    "（机器自己的）" if values.get(key) is None
+                                    else json.dumps(values[key], ensure_ascii=False)
+                                    for values in (before, after)
+                                ),
+                            )
+                            for key in changed
+                        ),
+                    ),
+                    meta_json=json.dumps(
+                        {"by": admin.username, "before": before, "after": after}, ensure_ascii=False
+                    ),
+                )
+            )
+        return MachineConfig(**after)
+
+
 # --------------------------------------------------------------------------- #
 # 统一注册密钥
 # --------------------------------------------------------------------------- #
@@ -2327,7 +2380,7 @@ def request_agent_diagnostics(
     **机器不在线时什么也不会发生**：标记会一直等着，直到它下一次心跳。
     机器一直不上线就让教师再点一次。
 
-    标记一次性：tick 把它取走的同时清空（见 ``api/agent.py`` 的
+    标记一次性：tick 把它取走的同时清空（见 ``services/tick.py`` 的
     ``_take_diagnostics_request``），服务端不会在后续心跳里重发 ——
     "没收到"由教师重点一次表达，而不是由服务端猜。
 
@@ -3657,6 +3710,8 @@ def _requeue_done_targets(session: Session, asset_id: int) -> int:
     永远校验不过的文件。还没落地（``pending``/``ready``）的目标不动 —— 它们本来
     就等着领作业，顺手清零等于让一台下到一半的机器从头发一遍。
 
+    已取消的下发不重排：tick 不发它，排回去只会永远挂在 ``pending``，回执里的台数也虚高。
+
     这个函数被"在线改正文"与"zip 打密码/改密码"共用：两处各写一遍的话，
     迟早有一处忘了清零偏移，而那种坏文件要到选手解压时才会被发现。
     """
@@ -3666,6 +3721,7 @@ def _requeue_done_targets(session: Session, asset_id: int) -> int:
         .join(DeployTask, DeployTarget.task_id == DeployTask.id)
         .where(
             DeployTask.asset_id == asset_id,
+            DeployTask.cancelled_at.is_(None),
             # 失败过的也给一次新机会：失败的可能正是旧内容（比如旧 zip 坏了）
             DeployTarget.status.in_((DeployStatus.DONE, DeployStatus.FAILED)),
         )
@@ -5540,6 +5596,8 @@ def clear_judge_score(
 
     标识用**考号**：教师是在成绩矩阵上指着那一行操作的，矩阵行首显示的就是考号；
     题目标识已经在这个请求的 `problem` 参数里了，再要求拼一遍只会让人打错。
+
+    清掉之后恢复自动扫描；已结束的场次平时不扫，所以标记它补扫一次。
     """
     with ctx.db.session() as session:
         run = session.execute(
@@ -5554,6 +5612,7 @@ def clear_judge_score(
         player = session.get(Player, player_id)
         require_confirm(player.player_no if player else None, confirm, "考号")
         session.delete(run)
+    ctx.judge_dirty_contests.add(contest_id)
     return SimpleAck(ok=True, detail="已清除")
 
 
@@ -5679,13 +5738,12 @@ def _release_out(
             # 报 ``#id`` 而不是空字符串：界面上要能回答"这个包附带过密钥吗"。
             label = "#%d" % key_id
     # 策略按同一份 helper 展开：界面上要显示"这一版发出去的是什么"，而库里
-    # 只存教师改过的那些键（``config_policy`` 因此被补成完整映射）。
+    # 没配过的列是 NULL，按默认值补。
     #
     # ``has_bundled_key`` 用 ``bootstrap_key_id``：迁移之前建的记录没有策略列，
     # 但"这个包夹带过密钥"记在这一列上 —— 不给它，老记录会显示成"不覆盖"。
     policy = install_policy.build_install_policy(
         bootstrap_key_policy=row.bootstrap_key_policy,
-        config_policy=install_policy.load_config_policy(row.config_policy_json),
         upgrade_mode=row.upgrade_mode,
         has_bundled_key=row.bootstrap_key_id is not None,
     )
@@ -5704,7 +5762,6 @@ def _release_out(
         bootstrap_key_label=label,
         bootstrap_key_revoked=revoked,
         bootstrap_key_policy=policy["bootstrap_key_policy"],
-        config_policy=policy["config_policy"],
         upgrade_mode=policy["upgrade_mode"],
     )
 
@@ -5789,9 +5846,6 @@ def _store_release(
             # 构建出来的策略抹成默认值 —— 那个包还在外面，机器会照着它行动。
             if policy is not None:
                 existing.bootstrap_key_policy = policy.bootstrap_key_policy
-                existing.config_policy_json = install_policy.dump_config_policy(
-                    policy.config_policy
-                )
                 existing.upgrade_mode = policy.upgrade_mode
             session.flush()
             row = existing
@@ -5805,9 +5859,6 @@ def _store_release(
                 notes=notes or None,
                 bootstrap_key_id=bootstrap_key_id,
                 bootstrap_key_policy=policy.bootstrap_key_policy if policy else None,
-                config_policy_json=(
-                    install_policy.dump_config_policy(policy.config_policy) if policy else None
-                ),
                 upgrade_mode=policy.upgrade_mode if policy else None,
             )
             session.add(row)
@@ -5888,10 +5939,6 @@ def release_source(
         public_key=probe.public_key,
         public_url=probe.public_url,
         reason=probe.reason,
-        config_policy_keys=list(install_policy.CONFIG_POLICY_KEYS),
-        # 默认值按"没夹带密钥"算 —— 它只是给界面看的起点（全部"不改"）；
-        # 真正要不要覆盖由每一版自己的 bootstrap_key_id 决定。
-        config_policy_defaults=install_policy.config_policy_payload({}),
     )
 
 
@@ -5958,7 +6005,7 @@ def build_release(
             {"source_version": probe.version, "given": version},
         )
 
-    # 三条安装策略在这里**先校验再动手**：非法就当场 400，而不是打出一个包之后
+    # 两条安装策略在这里**先校验再动手**：非法就当场 400，而不是打出一个包之后
     # 才在半路发现问题（那时临时文件、可能还有一把刚签发的密钥都已经产生了）。
     # 校验放在版本号之后：先说清"你这个版本号不对"，比先说"upgrade_mode 拼错了"
     # 更贴近提交者眼前那件要改的事。
@@ -5966,7 +6013,6 @@ def build_release(
         policy = install_policy.resolve_policy(
             include_bootstrap_key=payload.include_bootstrap_key,
             bootstrap_key_policy=payload.bootstrap_key_policy,
-            config_policy=payload.config_policy,
             upgrade_mode=payload.upgrade_mode,
         )
     except install_policy.UpgradePolicyError as exc:
@@ -6027,7 +6073,7 @@ def build_release(
         # （没人从局域网打开过界面、也没配 public_url）时不写，机器那边还有
         # 局域网发现兜着 —— 但**绝不退化成 127.0.0.1**，那会让 50 台机器各自找自己。
         #
-        # 三条策略也一起写进包内 ``install_policy.json``：离线装机时机器读的是它，
+        # 两条策略也一起写进包内 ``install_policy.json``：离线装机时机器读的是它，
         # 而不是台账（那时它可能连不上服务端）。传的是同一个 helper 的产物 ——
         # 台账与升级清单里那三条因此与包里逐字相同。
         built_version, size, sha256 = packaging.build_agent_bundle(

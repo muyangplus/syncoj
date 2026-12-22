@@ -37,7 +37,7 @@ python3 /opt/syncoj/current/run_agent.py --config /etc/syncoj/agent.ini --pair-c
 
 | 情况 | 服务端行为 |
 |---|---|
-| 状态目录被还原、`machine_uuid` 仍在 | 按 `machine_uuid` 认回，保留配对 |
+| 状态目录被还原、`machine_uuid` 仍在 | 按 `machine_uuid` 认回，保留配对；原机最后一次心跳后要满离线阈值（默认 90 秒），注册单元会自动重试 |
 | `machine_uuid` 也没了、原机当前离线 | 按硬件指纹（SMBIOS UUID）认回，保留配对 |
 | 同指纹、原机仍在心跳 | 进待配对，「机器配对」页显示克隆告警 |
 
@@ -134,7 +134,7 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh \
 
 | 单元 | 身份 | 作用 |
 |---|---|---|
-| `syncoj-agent-enroll.service` | root，oneshot；安装时 enable 并立即运行一次 | 运行 `run_agent.py --provision`：读 `/etc/syncoj/bootstrap.key` 换本机凭据，写入状态目录并 chown 给运行账号；失败最多重试 5 次、间隔 30 秒 |
+| `syncoj-agent-enroll.service` | root，oneshot；安装时 enable 并立即运行一次 | 运行 `/usr/lib/syncoj/install.py --provision`（安装器自带的 Agent 代码，不执行发布目录里的）：读 `/etc/syncoj/bootstrap.key` 换本机凭据，写入状态目录并 chown 给运行账号；失败最多重试 5 次、间隔 30 秒 |
 | `syncoj-agent.service` | 运行账号 | 只读凭据；无凭据时等待，不读密钥 |
 | `syncoj-agent-admin.path` / `.service` | root | 处理升级切换与远程卸载请求 |
 
@@ -164,7 +164,7 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh \
 |---|---|---|
 | `HTTP 403 bootstrap_key_revoked` / `bootstrap_key_invalid` | 服务端不认机器上的密钥（已吊销 / 换库 / 换服务器） | 「机器配对 → 装机设置」重新签发 → 覆盖 `/etc/syncoj/bootstrap.key`（0600、属主 root；安装器默认不替换已有密钥）→ 重跑注册单元 |
 | `HTTP 403 pairing_required` | 凭据有效，未绑人 | 「机器配对」→ 该机器行「配对」 |
-| `Permission denied: '/etc/syncoj/agent.ini'` | 配置属主不是运行账号 | 重跑安装器（会改属主）→ 清限流状态 |
+| `Permission denied: '/etc/syncoj/agent.ini'` | 老安装留下的 0600 配置，属主不是现在的运行账号 | 重跑安装器（改成 root:root 0644）→ 清限流状态 |
 | `注册被限速（… 秒后可重试）` | 多台同时注册触发服务端限速 | 等待提示的秒数 |
 | `扫描目录的父目录不存在: /root/...` | 旧版注册单元按 root 的家目录展开路径 | 升级；临时：`sudo HOME=/home/<运行账号> … run_agent.py --provision` |
 | 服务在跑、日志安静、服务端无 tick | 无凭据，等待注册 | 查 `syncoj-agent-enroll.service` |
@@ -178,7 +178,8 @@ Agent 以 `--user` 指定的选手登录账号运行 → 见 [`design/03-agent.m
 | `ProtectHome` | 不设 |
 | `ReadWritePaths=` | `-/home/<运行账号> <状态目录> …`，每条带 `-`，家目录安装时解析为绝对路径 → 见 [ADR-0007](decisions/ADR-0007-unit-path-whitelist.md) |
 | `ProtectSystem` | `strict` |
-| `agent.ini`、状态目录文件 | 属主运行账号，0600；安装器检查并告警 |
+| `agent.ini` | root:root，0644：运行账号可读不可改 |
+| 状态目录文件 | 属主运行账号，0600；安装器检查并告警 |
 
 ## 目录约定
 
@@ -274,17 +275,16 @@ python3 build_bundle.py --verify-signature /etc/syncoj/release-key.pem   # 另�
 
 ## 发布时的「高级选项」
 
-随包下发，写进装机台账与升级清单：
+随包下发，写进装机台账：
 
 | 选项 | 默认 | 取值 |
 |---|---|---|
 | 覆盖机器上已有的注册密钥 | 勾「附带密钥」时覆盖 | 旧密钥备份为 `bootstrap.key.replaced-<时间戳>`，回执写明路径 |
 | 升级模式 | `apply` | `apply`：下载→验签→切换→自动重启；`stage`：只下载验签；`off`：不升级 |
-| 更新机器上的 `agent.ini` | 全部「不改」 | 逐键：`不改` / `仅更新默认配置`（缺该键或值仍是上次安装器写的）/ `强制覆盖`；状态与凭据文件不动 |
 
 | 边界 | 处理 |
 |---|---|
-| 自升级只换程序，不改配置与注册密钥 | 改密钥 / 配置需重跑安装器 |
+| 自升级只换程序，不改配置与注册密钥 | 改配置用「机器配对」→「云控配置」；改密钥需重跑安装器 |
 | 镜像无发布公钥 | 默认 `apply` 降级为 `off` 并报出；显式 `apply` 无公钥报错 → 把 `.key/release-key.pub.json` 打进镜像 |
 
 ## 重装与卸载

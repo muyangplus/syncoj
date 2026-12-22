@@ -557,10 +557,12 @@ def _notice_for(
 ) -> Optional[PlayerNoticeOut]:
     """在这一场发给**这个选手**的资产里找考场公告，找不到返回 ``None``。
 
-    **过滤条件与清单完全一致**（``DeployTarget.player_id`` + ``DeployTask.contest_id``），
+    **范围与清单完全一致**（``DeployTarget.player_id`` + ``DeployTask.contest_id``），
     这一点是整段的边界：少了任何一半，选手页上就会出现**别人的公告**或者**别的场次的
     公告** —— 页面照样正常渲染，现场没人会发现，而公告是老师要全场看的话，
     发错人比看不到更糟。
+
+    取消了的下发不算：教师撤回的公告不能还挂在页面最上面（与降级预览、网页下载同一判据）。
 
     多个候选（教师误发了两次 NOTICE.md）时取**最后下发**的那一个（下发任务 id 最大），
     并记一条 warning：那是配置失误，但不该因此让页面空着 —— 选手更需要看到公告。
@@ -576,6 +578,7 @@ def _notice_for(
         .where(
             DeployTarget.player_id == player_id,
             DeployTask.contest_id == contest_id,
+            DeployTask.cancelled_at.is_(None),
         )
         .order_by(DeployTask.id.desc())
     ).all()

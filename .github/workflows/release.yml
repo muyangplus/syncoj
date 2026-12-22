@@ -1,7 +1,8 @@
 # 发布（CD）：推一个 v<版本号> 标签 → 全量检查（含 systemd 245 冒烟）→ 构建产物 → GitHub Release。
 #
 #   1. 改四处版本号（server/pyproject.toml、server/syncoj_server/__init__.py、
-#      agent/syncoj_agent/__init__.py、web/package.json），提交并合进 main
+#      agent/syncoj_agent/__init__.py、web/package.json），把 CHANGELOG.md 的「未发布」
+#      改成「## <版本号>（<日期>）」，提交并合进 main
 #   2. 二选一：
 #      a. git tag v0.2.0 && git push origin v0.2.0
 #      b. Actions →「release」→ Run workflow，填版本号 0.2.0：在 main 当前提交上检查、构建，
@@ -111,7 +112,11 @@ jobs:
           VERSION: ${{ needs.versions.outputs.version }}
           PRERELEASE: ${{ needs.versions.outputs.prerelease }}
         run: |
-          cat > notes.md <<NOTES
+          python3 scripts/release.py notes --tag "$TAG" > notes.md
+          # 分界线之后不在管理端「系统更新」里显示（services/self_update.py 的 DEPLOY_MARKER）
+          cat >> notes.md <<NOTES
+
+          <!-- syncoj:deploy -->
           ## 部署
 
           \`\`\`bash

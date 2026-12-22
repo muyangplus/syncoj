@@ -540,6 +540,18 @@ class ContestOut(_Base):
     has_player_password: bool = False
 
 
+class ContestCloneIn(_Base):
+    """复制场次（§4.12）。时间不沿用原场次：不传就是不限制。"""
+
+    name: str = Field(min_length=1, max_length=200)
+    #: 不传则取 ``<原标识>-copy``，被占用时往后编号
+    slug: Optional[str] = Field(default=None, max_length=64)
+    starts_at: Optional[str] = Field(default=None, max_length=32)
+    ends_at: Optional[str] = Field(default=None, max_length=32)
+    #: 连同选手表一起复制（默认名单总是沿用）
+    copy_players: bool = True
+
+
 class ContestUpdate(_Base):
     """场次的可改字段。全部可选 —— 只改传了的。
 
@@ -1867,6 +1879,39 @@ class DeployCreate(_Base):
     target_group: Optional[str] = Field(default=None, max_length=64)
     dest_dir: str = Field(default="", max_length=512)
     mode: str = Field(default="overwrite", max_length=16)
+
+
+class DeployScheduleCreate(DeployCreate):
+    """定时下发（§5.8）。"""
+
+    #: ``start`` = 开考后 ``offset_minutes`` 分钟，跟着场次的开考时间走；``at`` = 固定在 ``release_at``
+    anchor: Literal["start", "at"]
+    offset_minutes: int = Field(default=0, ge=0, le=1440)
+    release_at: Optional[str] = Field(default=None, max_length=32)
+    #: 固定时间早于开考时必须原样输入场次标识，否则 ``409 release_before_start``
+    confirm_before_start: Optional[str] = Field(default=None, max_length=200)
+
+
+class DeployScheduleOut(_Base):
+    id: int
+    contest_id: int
+    asset_id: int
+    filename: str
+    size: int
+    target_kind: str
+    #: 给人看的目标：全员 / 分组「…」/ 指定 N 人
+    target_desc: str
+    dest_dir: str
+    mode: str
+    anchor: str
+    offset_minutes: int
+    #: **实际**会发出的时刻：场次推迟开考时跟着往后推；场次没有开考时间可依据时为空
+    release_at: Optional[str] = None
+    #: 教师确认过早于开考发
+    before_start: bool = False
+    #: 到点了却没发的原因；没到点或没有阻碍时为空
+    hold_reason: Optional[str] = None
+    created_at: str
 
 
 class DeployTargetOut(_Base):

@@ -37,4 +37,4 @@ def test_不信客户端自己写的_x_forwarded_proto(client, app, admin_header
 def test_管理端探活要登录(client, admin_headers) -> None:
     assert client.get("/api/v1/admin/health").status_code == 401
     body = client.get("/api/v1/admin/health", headers=admin_headers).json()
-    assert set(body) == {"ok", "agents_total", "agents_online", "data_root"}
+    assert set(body) == {"ok", "agents_total", "agents_online", "data_root", "disks"}

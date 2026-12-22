@@ -275,6 +275,13 @@
             "title": "Data Root",
             "type": "string"
           },
+          "disks": {
+            "items": {
+              "$ref": "#/components/schemas/DiskOut"
+            },
+            "title": "Disks",
+            "type": "array"
+          },
           "ok": {
             "title": "Ok",
             "type": "boolean"
@@ -956,6 +963,167 @@
           "password_asset"
         ],
         "title": "AssetZipPasswordSavedOut",
+        "type": "object"
+      },
+      "BackupItemOut": {
+        "additionalProperties": false,
+        "properties": {
+          "added_bytes": {
+            "title": "Added Bytes",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "has_keys": {
+            "title": "Has Keys",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          },
+          "trigger": {
+            "enum": [
+              "auto",
+              "manual"
+            ],
+            "title": "Trigger",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "created_at",
+          "trigger",
+          "version",
+          "total_bytes",
+          "added_bytes",
+          "files",
+          "has_keys"
+        ],
+        "title": "BackupItemOut",
+        "type": "object"
+      },
+      "BackupSettings": {
+        "additionalProperties": false,
+        "description": "整站备份设置（§7.7）。读与写同一个形状，``PUT`` 是整份替换。",
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "hour": {
+            "default": 3,
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Hour",
+            "type": "integer"
+          },
+          "include_keys": {
+            "default": true,
+            "title": "Include Keys",
+            "type": "boolean"
+          },
+          "keep": {
+            "default": 7,
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Keep",
+            "type": "integer"
+          }
+        },
+        "title": "BackupSettings",
+        "type": "object"
+      },
+      "BackupsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "title": "Directory",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BackupItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "same_disk": {
+            "title": "Same Disk",
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BackupSettings"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting"
+          }
+        },
+        "required": [
+          "settings",
+          "directory",
+          "same_disk",
+          "running",
+          "items"
+        ],
+        "title": "BackupsOut",
         "type": "object"
       },
       "BindByCodeIn": {
@@ -2845,6 +3013,40 @@
           "received_at"
         ],
         "title": "DiagnosticsUploadOut",
+        "type": "object"
+      },
+      "DiskOut": {
+        "additionalProperties": false,
+        "properties": {
+          "free_bytes": {
+            "title": "Free Bytes",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "ok",
+              "warning",
+              "critical"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "free_bytes",
+          "total_bytes",
+          "level"
+        ],
+        "title": "DiskOut",
         "type": "object"
       },
       "EnrollRequest": {
@@ -12195,6 +12397,48 @@
         ]
       }
     },
+    "/api/v1/admin/backups": {
+      "get": {
+        "description": "备份列表、进行状态与设置。",
+        "operationId": "list_backups_api_v1_admin_backups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Backups",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "立即备份一次。在后台跑，进度看 ``GET /backups`` 的 ``running``。",
+        "operationId": "create_backup_api_v1_admin_backups_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Create Backup",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/bootstrap-keys": {
       "get": {
         "operationId": "list_bootstrap_keys_api_v1_admin_bootstrap_keys_get",
@@ -18972,6 +19216,48 @@
           }
         },
         "summary": "Preview Roster Match",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/backup": {
+      "put": {
+        "description": "改备份设置（整份替换），立即生效。",
+        "operationId": "save_backup_settings_api_v1_admin_settings_backup_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Backup Settings",
         "tags": [
           "admin"
         ]

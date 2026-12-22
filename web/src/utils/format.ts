@@ -99,7 +99,7 @@ export function percent(done: number, total: number): number {
 const EVENT_CATEGORY_LABELS: Record<string, string> = {
   // 注册与配对
   enroll: '注册',
-  enroll_conflict: '注册冲突（指纹撞在线机器）',
+  enroll_conflict: '注册冲突（原机还在线）',
   enroll_ambiguous: '注册歧义（多台共用指纹）',
   bind: '机器配对',
   agent_rebind: '机器改派',

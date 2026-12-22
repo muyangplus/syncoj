@@ -107,10 +107,10 @@
 * **服务端主动通告**（新想法，已实现）：见 §11（`09-server-announce.md`）。服务端周期通告 + 「召集机器」，Agent 挑战应答验签后切换；Agent 自己探测保留为兜底（ADR-0015）。systemd 245 冒烟里关掉局域网发现、服务端换端口重启，机器靠通告转过去。
 * **系统自带沙箱评测**（新想法，已实现）：见 §12（`10-builtin-judge.md`）。按题选外部评测器 / 自带评测；数据包上传时校验；独立账号的评测机（`syncoj-judge`）经 HTTP 领任务，碰不到私钥与数据库；沙箱 isolate（推荐）/ rlimit（仅开发）；结果写进 `judge_result/` 走现有扫描（ADR-0016）。
 * **结构与安装器小项**：`api/agent.py` 拆出 `services/tick.py`（返回 `TickOutcome`）与 `services/upload.py`；root 对状态目录递归 chown 改为 `fwalk` + `dir_fd` + 不跟随链接（硬链接跳过）；在线安装的临时目录装完即删；安装器拆成 `syncoj_install/` 包，tar 安全解包、RSA 验签、版本号解析各只有一份源码（`agent/tools/vendor_installer.py` 逐字节拷给安装器；路径校验仍是两份独立实现）。
+* **按 uuid 认回要求原机离线**：在线时拒绝注册（`409 machine_online`）并记 `enroll_conflict`；否决"出示旧 token 可立即认回"：手上有有效 token 的机器本来就不会重新注册。
 
 **还没做**：
 
-* **按 uuid 认回已配对机器**需原机离线或出示旧 token（与还原卡场景、注册重试窗口对齐），可由 root 管理单元持有凭据。
 * **安装器**（已拆成 `syncoj_install/` 包 + zip 单文件分发）：先 plan 后 apply；届时测试宿主沙箱（`conftest._installer_never_touches_the_host`）可收回（现在留作安全网）。
 * 小项：选手删掉的文件在 `source/` 里仍留着、照样被评测（要不要清待定）。
 

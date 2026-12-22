@@ -19,6 +19,10 @@
 期间原机器是离线的；而克隆镜像时"母机多半还开着"，一台新机器却报出同样的
 指纹。后者如果把身份拿走了，那个学生的成绩就会被另一台机器的代码污染，
 而且完全静默。所以原机器在线时一律不认回，改走人工配对。
+
+UUID 那条也要原机器离线：镜像在跑过 Agent 的机器上做成时，克隆机带着同一个 UUID，
+直接认回会让两台互相顶掉凭据。但 UUID 有唯一约束，不能像指纹那样当成新机器，
+所以是**拒绝**（:class:`MachineOnline`），等原机离线后重试。
 """
 
 from __future__ import annotations
@@ -41,6 +45,7 @@ __all__ = [
     "BindOutcome",
     "BootstrapRejected",
     "EnrollOutcome",
+    "MachineOnline",
     "bind_machine",
     "enroll_machine",
     "find_unbound_by_pair_code",
@@ -71,6 +76,18 @@ class BootstrapRejected(Exception):
         self.detail = detail
         self.status_code = status_code
         self.code = code
+
+
+class MachineOnline(Exception):
+    """同一个 ``machine_uuid`` 的机器还在心跳，这次注册不认回。
+
+    调用方要**先提交再报错**：审计事件和这次注册在同一个会话里。
+    """
+
+    def __init__(self, detail: str, retry_after: int) -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.retry_after = retry_after
 
 
 @dataclass
@@ -226,6 +243,48 @@ def _is_live(agent: Agent, now, offline_after_seconds: int) -> bool:
     return (now - agent.last_seen_at).total_seconds() < offline_after_seconds
 
 
+def _refuse_if_online(
+    session: Session,
+    agent: Agent,
+    now,
+    offline_after_seconds: int,
+    hostname: Optional[str],
+    client_ip: Optional[str],
+) -> None:
+    """同一 UUID 的原机还在心跳就拒绝，并记一条审计事件。
+
+    只认**注册之后**的心跳：注册本身也会写 ``last_seen_at``，拿它当"在线"的话，
+    响应在路上丢了的那台机器重试时会被自己挡住。
+    """
+    if agent.last_seen_at is None or agent.last_seen_at <= agent.last_enrolled_at:
+        return
+    if not _is_live(agent, now, offline_after_seconds):
+        return
+    message = (
+        "有机器带着 %s 的身份来注册（来自 %s，主机名 %s），而原机还在线，已拒绝。"
+        "若是克隆机，删掉它的 machine_uuid 后重跑注册；若是原机重装，离线后会自动重试。"
+        % (agent.hostname or "机器 #%d" % agent.id, client_ip or "未知地址", hostname or "未知")
+    )
+    # 注册单元会连着重试几次，同一件事只记一条
+    already = session.execute(
+        select(EventLog.id).where(
+            EventLog.category == "enroll_conflict",
+            EventLog.agent_id == agent.id,
+            EventLog.message == message,
+            EventLog.ts > now - timedelta(minutes=10),
+        ).limit(1)
+    ).first()
+    if already is None:
+        session.add(
+            EventLog(level="warning", category="enroll_conflict", agent_id=agent.id, message=message)
+        )
+    waited = (now - agent.last_seen_at).total_seconds()
+    raise MachineOnline(
+        "同一身份的机器还在线，先不换发凭据；原机离线后再注册",
+        retry_after=max(1, int(offline_after_seconds - waited) + 1),
+    )
+
+
 def fingerprint_duplicates(session: Session) -> List[Tuple[str, int]]:
     """找出被多台机器共用的指纹 —— 克隆镜像的告警信号。
 
@@ -260,12 +319,13 @@ def enroll_machine(
     raw_pair_code: str,
     offline_after_seconds: int,
     pair_code_ttl_seconds: Optional[int] = None,
+    client_ip: Optional[str] = None,
 ) -> EnrollOutcome:
     """用统一密钥注册（或重新注册）。
 
     认机器的顺序刻意是 **UUID 优先、指纹兜底**：
 
-    1. UUID 能对上 → 就是它。这是配对之后的常态，一次索引命中
+    1. UUID 能对上 → 就是它，但原机还在心跳时拒绝（:class:`MachineOnline`）
     2. UUID 新（快照还原把它抹了）但指纹对上一台**离线**的机器 → 认回它，
        顺带把新 UUID 记下来
     3. 都对不上 → 新机器，发一个配对码等教师绑人
@@ -278,6 +338,8 @@ def enroll_machine(
 
     agent = _machine_by_uuid(session, machine_uuid)
     matched_by = "uuid" if agent is not None else None
+    if agent is not None:
+        _refuse_if_online(session, agent, now, offline_after_seconds, hostname, client_ip)
 
     if agent is None:
         matches = _machines_by_fingerprint(session, machine_fingerprint)

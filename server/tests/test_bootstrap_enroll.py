@@ -553,6 +553,63 @@ def test_online_machine_cannot_be_taken_over_by_a_lookalike(
     assert fingerprint[:16] in events[0]["message"]
 
 
+def test_同一_uuid_的原机在线时拒绝注册_离线后认回(
+    client: TestClient, admin_headers: dict, bootstrap_key: str, roster: dict, app
+) -> None:
+    """镜像在跑过 Agent 的机器上做成：克隆机带着同一个 UUID，不能顶掉原机的凭据。"""
+    entry = next(e for e in roster["entries"] if e["player_no"] == "S001")
+    original = enroll_machine(client, bootstrap_key)
+    bind_by_code(client, admin_headers, original["pair_code"], entry["id"])
+
+    def beat() -> int:
+        return client.post(
+            "/api/v1/agent/tick",
+            json=tick_payload(machine_id=original["machine_id"]),
+            headers=agent_headers(original["token"]),
+        ).status_code
+
+    def clone():
+        return client.post(
+            "/api/v1/agent/enroll",
+            json={
+                "protocol_version": 2, "bootstrap_key": bootstrap_key, "machine_id": "clone",
+                "machine_uuid": original["machine_uuid"], "hostname": "克隆机",
+            },
+        )
+
+    assert beat() == 200
+    for _ in range(3):  # 注册单元会连着重试
+        refused = clone()
+        assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "machine_online"
+    assert 0 < int(refused.headers["Retry-After"]) <= 91
+    assert beat() == 200, "原机的凭据必须还能用"
+
+    events = global_events(client, admin_headers, category="enroll_conflict")
+    assert len(events) == 1, "要留痕，但同一件事只记一条"
+    assert "克隆机" in events[0]["message"]
+
+    age_agent(app, original["machine_uuid"])
+    # 真实时序里注册早于最后一次心跳
+    from syncoj_server.models import Agent
+
+    with app.state.ctx.db.session() as session:
+        row = session.execute(
+            select(Agent).where(Agent.machine_uuid == original["machine_uuid"])
+        ).scalar_one()
+        row.last_enrolled_at = row.last_seen_at - timedelta(hours=1)
+    back = clone()
+    assert back.status_code == 200, back.text
+    assert back.json()["agent_id"] == original["agent_id"] and back.json()["claimed"] is True
+
+
+def test_注册响应丢了_马上重试不会被自己挡住(client: TestClient, bootstrap_key: str) -> None:
+    """注册也会写最后在线时间；没心跳过就不算原机在线。"""
+    first = enroll_machine(client, bootstrap_key)
+    again = enroll_machine(client, bootstrap_key, machine_uuid=first["machine_uuid"])
+    assert again["agent_id"] == first["agent_id"]
+
+
 def test_unknown_fingerprint_means_a_new_machine(
     client: TestClient, bootstrap_key: str
 ) -> None:

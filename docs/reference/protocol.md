@@ -122,7 +122,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 ### 认机器的顺序（服务端）
 
-1. `machine_uuid` 命中 → 该机器。
+1. `machine_uuid` 命中 → 该机器；原机在线（注册之后有过心跳且未超时）→ 拒绝，`409 machine_online`，事件 `enroll_conflict`。
 2. UUID 未命中，指纹命中一台离线机器 → 认回该机器，记录新 UUID。
 3. 指纹命中在线机器（事件 `enroll_conflict`）或多台机器（事件 `enroll_ambiguous`）→ 不自动认回，按新机器处理。
 4. 均未命中 → 新机器，发六位配对码。
@@ -234,6 +234,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `404` | `bootstrap_key_invalid` | 统一密钥不存在 |
 | `403` | `bootstrap_key_revoked` | 统一密钥已吊销 |
 | `403` | `bootstrap_key_expired` | 统一密钥已过期 |
+| `409` | `machine_online` | 同一 `machine_uuid` 的机器还在线；带 `Retry-After` 与 `details.retry_after`（秒） |
 | `422` | `validation_error` | 报文缺字段 / 字段过长 |
 | `426` | `agent_outdated` | 协议版本过低 |
 | `429` | `rate_limited` | 限速，带 `Retry-After` |
@@ -485,7 +486,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `bulk_rewrite` | 服务端 | 单轮 ≥20 个文件内容变化 |
 | `offline` | 服务端 | 超时未 tick |
 | `enroll` | 服务端 | 注册 / 重新注册 |
-| `enroll_conflict` | 服务端 | 指纹撞上在线机器，拒绝自动认回 |
+| `enroll_conflict` | 服务端 | UUID 或指纹撞上在线机器，拒绝自动认回（同一来源 10 分钟内只记一条） |
 | `enroll_ambiguous` | 服务端 | 多台机器共用同一指纹 |
 | `bind` | 服务端 | 机器被配对到名单条目 |
 

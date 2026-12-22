@@ -37,7 +37,7 @@ python3 /opt/syncoj/current/run_agent.py --config /etc/syncoj/agent.ini --pair-c
 
 | 情况 | 服务端行为 |
 |---|---|
-| 状态目录被还原、`machine_uuid` 仍在 | 按 `machine_uuid` 认回，保留配对 |
+| 状态目录被还原、`machine_uuid` 仍在 | 按 `machine_uuid` 认回，保留配对；原机最后一次心跳后要满离线阈值（默认 90 秒），注册单元会自动重试 |
 | `machine_uuid` 也没了、原机当前离线 | 按硬件指纹（SMBIOS UUID）认回，保留配对 |
 | 同指纹、原机仍在心跳 | 进待配对，「机器配对」页显示克隆告警 |
 

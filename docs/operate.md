@@ -368,6 +368,7 @@ df -h /; systemctl show syncoj-agent -p NRestarts -p ExecMainStatus -p User
 | `统一密钥文件 … 读不出来` + exit 1 | 旧版 Agent 自己读 root 只读密钥 | 升级；新版由 `syncoj-agent-enroll.service` 注册 |
 | `Start request repeated too quickly` | systemd 重启额度用完 | 修根因后 `systemctl reset-failed syncoj-agent && systemctl start syncoj-agent` |
 | 注册单元 `HTTP 403 bootstrap_key_revoked` | 服务端不认机器上的密钥 | 重新签发 → 覆盖 `/etc/syncoj/bootstrap.key`（0600、属主 root）→ 重跑注册单元 |
+| 注册单元 `HTTP 409 machine_online` | 同一 `machine_uuid` 的机器还在线 | 原机重装：等它离线，自动重试；离线阈值调到 120 秒以上时要手工重跑注册单元。克隆机：删掉 `/etc/syncoj/machine_uuid` 与状态目录里的 `credential.json`、`machine_uuid` 后重跑安装器 |
 | 注册单元 `Permission denied: '/etc/syncoj/agent.ini'` | 老安装留下的 0600 配置，属主不是现在的运行账号 | 重跑安装器，再清限流状态 |
 | 服务在跑、日志安静、服务端无 tick | 无凭据，等待注册 | `systemctl status syncoj-agent-enroll` |
 | `activating (auto-restart)` | 起不来或起来就崩 | `journalctl -u syncoj-agent -n 50` |

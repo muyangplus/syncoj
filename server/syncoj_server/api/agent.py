@@ -163,6 +163,13 @@ def enroll(
                 # 必须是同一个数，否则会出现"列表说它离线、注册说它还活着"
                 offline_after_seconds=tick_service.current_settings(ctx).offline_after_seconds,
                 pair_code_ttl_seconds=ctx.settings.pair_code_ttl_seconds,
+                client_ip=request.client.host if request.client else None,
+            )
+        except enrollment.MachineOnline as exc:
+            session.commit()  # 抛错会回滚整个会话，审计事件要先落库
+            raise ApiError(
+                409, "machine_online", exc.detail, {"retry_after": exc.retry_after},
+                headers={"Retry-After": str(exc.retry_after)},
             )
         except enrollment.BootstrapRejected as exc:
             # 码原样透出去：Agent 只对 ``bootstrap_key_*`` 做分支，

@@ -4304,7 +4304,10 @@ def set_asset_zip_password(
 
         old_sha = asset.sha256
         old_filename = asset.filename
+        old_size = asset.size
 
+    # 新包与原来那份差不多大，和上传一样要给选手代码留余量
+    disk.ensure_room(ctx, old_size)
     # 会话在这里已经关掉：大包要算几分钟，不能一直占着一条数据库连接。
     packaged = state is None
     sha256, size = _repack_asset(

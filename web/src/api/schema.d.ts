@@ -7697,6 +7697,8 @@ export interface components {
             queue: number;
             /** Scan Missing */
             scan_missing?: string[];
+            /** Scan Oversize */
+            scan_oversize?: string[];
         };
         /** UpgradeInfo */
         UpgradeInfo: {

@@ -207,6 +207,9 @@ class TickStats(_Base):
     #: 缺省空列表：老版本 Agent 不报这个字段，而"没报"与"没有缺失"在这里正好是
     #: 同一个结论（没有已知的缺失）。
     scan_missing: List[str] = Field(default_factory=list)
+    #: 还在磁盘上、但超过大小上限没收的文件（上报路径）。只用来挡住"没扫到 = 被删了"的
+    #: 误判：台账保留上一版。有才报；老版本 Agent 不报，那时照旧按消失处理。
+    scan_oversize: List[str] = Field(default_factory=list, max_length=1000)
 
 
 class ScanIdentity(_Base):

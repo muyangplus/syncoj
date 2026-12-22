@@ -64,6 +64,7 @@ from ..models import (
     JudgeRun,
     Player,
     Problem,
+    ProblemFile,
     Roster,
     RosterEntry,
     SourceFile,
@@ -2748,6 +2749,8 @@ _BLOB_REFERENCES = (
     (AgentRelease, AgentRelease.sha256),
     #: 自带评测的数据包（§12）
     (Problem, Problem.testdata_sha256),
+    #: 题面与附件（ADR-0021）
+    (ProblemFile, ProblemFile.sha256),
 )
 
 
@@ -2760,6 +2763,13 @@ def _player_code_hashes(session, player_ids) -> List[str]:
         select(SourceVersion.sha256).where(SourceVersion.player_id.in_(player_ids)).distinct()
     ).scalars())
     return sorted(hashes)
+
+
+def _problem_file_hashes(session, problem_ids) -> List[str]:
+    """一批题目的题面与附件的内容指纹：删题目 / 删场次 / 覆盖导入时拿去回收。"""
+    return list(session.execute(
+        select(ProblemFile.sha256).where(ProblemFile.problem_id.in_(problem_ids)).distinct()
+    ).scalars())
 
 
 def _unreferenced(session, hashes) -> List[str]:
@@ -3219,7 +3229,9 @@ def delete_contest(
             select(Asset.sha256).where(Asset.contest_id == contest_id)
         ).scalars()) + [sha for sha in session.execute(
             select(Problem.testdata_sha256).where(Problem.contest_id == contest_id)
-        ).scalars() if sha]
+        ).scalars() if sha] + _problem_file_hashes(
+            session, select(Problem.id).where(Problem.contest_id == contest_id)
+        )
         session.delete(contest)
         session.add(
             EventLog(
@@ -5057,9 +5069,9 @@ def delete_problem(
             return SimpleAck(ok=True, detail="没有该题目")
         require_confirm(row.ident, confirm, "题目标识")
         ident = row.ident
-        testdata = row.testdata_sha256
+        hashes = [row.testdata_sha256] + _problem_file_hashes(session, [row.id])
         session.delete(row)
-    _reclaim_blobs(ctx, [testdata])
+    _reclaim_blobs(ctx, hashes)
     return SimpleAck(ok=True, detail="已删除题目 %s（已有成绩记录保留）" % ident)
 
 
@@ -5095,7 +5107,7 @@ def clear_problems(
 
         rows = list(session.execute(stmt).scalars())
         removed = [row.ident for row in rows]
-        testdata = [row.testdata_sha256 for row in rows]
+        hashes = [row.testdata_sha256 for row in rows] + _problem_file_hashes(session, [row.id for row in rows])
         for row in rows:
             session.delete(row)
 
@@ -5110,7 +5122,7 @@ def clear_problems(
                 )
             )
 
-    _reclaim_blobs(ctx, testdata)
+    _reclaim_blobs(ctx, hashes)
     detail = "已删除 %d 道题的登记" % len(removed)
     if removed:
         detail += "（已有成绩记录保留，会以「未登记」显示在矩阵里）"

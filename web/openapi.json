@@ -4013,6 +4013,11 @@
             "title": "Action",
             "type": "string"
           },
+          "attachments": {
+            "default": 0,
+            "title": "Attachments",
+            "type": "integer"
+          },
           "cases": {
             "default": 0,
             "title": "Cases",
@@ -4132,6 +4137,11 @@
               }
             ],
             "title": "Stack Limit Mb"
+          },
+          "statement_files": {
+            "default": 0,
+            "title": "Statement Files",
+            "type": "integer"
           },
           "subtasks": {
             "default": 0,
@@ -8304,6 +8314,75 @@
           "ident"
         ],
         "title": "ProblemColumnOut",
+        "type": "object"
+      },
+      "ProblemFileListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemFileOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ProblemFileListOut",
+        "type": "object"
+      },
+      "ProblemFileOut": {
+        "description": "题目的一个题面 / 附件文件（ADR-0021）。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "statement",
+              "attachment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "path",
+          "size",
+          "sha256"
+        ],
+        "title": "ProblemFileOut",
         "type": "object"
       },
       "ProblemImportOut": {
@@ -18137,6 +18216,172 @@
           }
         },
         "summary": "Update Problem",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/problems/{problem_id}/files": {
+      "get": {
+        "description": "题目的题面与附件：题面在前，按路径排序。",
+        "operationId": "list_problem_files_api_v1_admin_problems__problem_id__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problem_id",
+            "required": true,
+            "schema": {
+              "title": "Problem Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemFileListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Problem Files",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/problems/{problem_id}/files/{file_id}": {
+      "delete": {
+        "description": "删除一个题面 / 附件文件，不可恢复。",
+        "operationId": "delete_problem_file_api_v1_admin_problems__problem_id__files__file_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problem_id",
+            "required": true,
+            "schema": {
+              "title": "Problem Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Problem File",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "description": "下载一个题面 / 附件文件（字节不变，一律当附件下载，不在浏览器里打开）。",
+        "operationId": "download_problem_file_api_v1_admin_problems__problem_id__files__file_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problem_id",
+            "required": true,
+            "schema": {
+              "title": "Problem Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Problem File",
         "tags": [
           "admin"
         ]

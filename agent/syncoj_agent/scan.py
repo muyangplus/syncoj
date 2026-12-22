@@ -213,10 +213,6 @@ def _handle_entry(
         return
 
     stat = entry.stat(follow_symlinks=False)
-    if stat.st_size > policy.max_file_size:
-        outcome.oversize.append(entry.name)
-        return
-
     raw_rel = _relative_posix(Path(entry.path), base)
     if raw_rel is None:
         outcome.complete = False
@@ -227,6 +223,9 @@ def _handle_entry(
     # 服务端回的是 NFC，Agent 用它查不到本地文件 —— 那个文件永远收不上来、
     # tick 一直停在"有活"的 2 秒节奏。本地仍按真实名字打开（FileEntry.local）。
     rel_path = unicodedata.normalize("NFC", raw_rel)
+    if stat.st_size > policy.max_file_size:
+        outcome.oversize.append(rel_path)
+        return
     if rel_path in seen_paths:
         # 两个磁盘名字归一化后相同（一个 NFC、一个 NFD）：只能收一个，说出来
         outcome.errors.append("归一化后与另一个文件同名，已跳过: %s" % rel_path)

@@ -40,6 +40,7 @@ python -m venv .venv && .venv/bin/pip install -e "server[dev]"
 | 环境变量 | 默认 | 说明 |
 |---|---|---|
 | `SYNCOJ_DATA_ROOT` | `runtime/server` | 数据目录 |
+| `SYNCOJ_BACKUP_DIR` | 数据目录下的 `backups/` | 备份放到这个目录下的 `syncoj-backups/`；目录要已存在且服务端账号可写 → 见「备份与恢复」 |
 | `SYNCOJ_KEY_DIR` | 源码仓库内为 `.key/` | 密钥目录 |
 | `SYNCOJ_RELEASE_KEY` | `<密钥目录>/release-key.pem`（存在才用） | 发布签名私钥，优先于密钥目录 |
 | `SYNCOJ_PUBLIC_URL` | 空 | 对考试机的地址 |
@@ -206,6 +207,74 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 报问题：右上角头像 →「复制诊断信息」，贴进 issue。
 
 更新只换服务端；机器要升级时照「发一个 Agent 版本」铺开。
+
+## 备份与恢复
+
+默认每天 3 点自动备份一次，保留 7 份；服务端当时没开就在启动一分钟后补。场次进行中（或两小时内开考）时推迟，结束后马上补一份；最多推迟一天。右上角头像 →「数据备份」可以立即备份、改时间、改保留份数（定时与手动各算各的）。
+
+| 备份里有 | 备份里没有 |
+|---|---|
+| 数据库（场次、名单、机器配对、成绩、管理员账号） | 日志、缓存、本机评测机的工作目录 |
+| 选手代码与历史版本、下发文件、评测数据包、`judge_result/` | 程序本身：恢复前装好同版本或更新的 SyncOJ |
+| 密钥：发布签名密钥对、统一注册密钥、考生页令牌密钥、服务端实例 ID | 环境变量、systemd 单元 |
+
+### 放在哪
+
+默认在 `<数据目录>/backups/`，与数据同一块盘：防误删，不防磁盘损坏。换到另一块盘：
+
+```bash
+sudo mkdir -p /mnt/backup/syncoj && sudo chown <服务端账号> /mnt/backup/syncoj
+SYNCOJ_BACKUP_DIR=/mnt/backup/syncoj syncoj-server serve …     # systemd 用 Environment=
+```
+
+⚠️ **备份里有密钥**：拿到发布签名私钥就能签出考试机接受的升级包。
+
+- 备份目录是 0700、只有服务端账号能进；密钥与数据库文件是 0600。
+- 盘上收不紧权限时（exFAT / FAT 的 U 盘、部分网络盘）照常备份数据，但不放密钥，界面与审计里会写明。用 ext4、xfs 等有权限位的文件系统。
+- 备份没有加密。要带出机房或放到别人管的存储上时，先关掉「包含密钥」，或自己加密。
+- 拷走时整个目录一起拷，并保留权限：`rsync -a` 或 `cp -a`。各份备份共用 `objects/`，单独一份不能恢复。
+
+### 恢复
+
+```bash
+syncoj-server backup list                          # 列出备份
+syncoj-server backup restore                       # 校验最近一份，不改动任何文件
+syncoj-server backup restore <备份名> --yes         # 停掉服务端后恢复
+```
+
+恢复到新服务器：装好 SyncOJ（不必 `init`），把备份目录拷过去，再：
+
+```bash
+syncoj-server backup restore --from /拷到的位置/syncoj-backups --yes
+```
+
+`--data-root`、`SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` 与 `serve` 用的一致，并用服务端账号运行。
+
+| 恢复之后 | 说明 |
+|---|---|
+| 原来的数据 | 在 `<数据目录>/before-restore-<时间>/`，被换下的密钥在它的 `keys/`；确认无误后自己删 |
+| 考试机 | 照常连接，不用重新配对；备份之后才注册的机器会重新注册，要再配对一次 |
+| 备份之后交的代码 | 场次还在进行时，机器下一次心跳会重新传上来 |
+| 服务端换了 IP | 「机器配对」→「召集机器」 |
+
+| 现象 | 处理 |
+|---|---|
+| 「服务端还在运行」 | 停掉用同一数据目录的 `serve` |
+| 「备份来自更新的 SyncOJ」 | 把程序升级到同一版本或更新 |
+| 「有 N 份内容已损坏或缺失」 | 换一份备份；没有更好的就加 `--skip-damaged` 恢复其余的 |
+| 「数据目录属于另一个账号」 | 用提示里的账号运行 |
+| 「备份目录 … 不存在」 | 磁盘没有挂上 |
+
+## 服务端磁盘空间
+
+管理端顶部出现提醒时：
+
+| 级别 | 剩余空间低于 | 影响 |
+|---|---|---|
+| 偏低 | 总容量的 10%，最少 1 GB、最多 5 GB | 只提醒 |
+| 即将写满 | 总容量的 3%，最少 200 MB、最多 1 GB | 拒收下发文件与数据包（`507 disk_full`），备份失败；选手代码照收 |
+
+腾空间：删掉不要的旧场次与发布版本；减少备份的保留份数，或把备份换到另一块盘（同一块盘上，被备份引用的内容要等那几份备份过期才真正释放）；数据目录里确认不要的 `syncoj.db.bak-*` 与 `before-restore-*`。
 
 ## 发布 SyncOJ（GitHub Release）
 

@@ -311,6 +311,30 @@ export interface paths {
         patch: operations["rename_asset_api_v1_admin_assets__asset_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Backups
+         * @description 备份列表、进行状态与设置。
+         */
+        get: operations["list_backups_api_v1_admin_backups_get"];
+        put?: never;
+        /**
+         * Create Backup
+         * @description 立即备份一次。在后台跑，进度看 ``GET /backups`` 的 ``running``。
+         */
+        post: operations["create_backup_api_v1_admin_backups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/bootstrap-keys": {
         parameters: {
             query?: never;
@@ -2731,6 +2755,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Backup Settings
+         * @description 改备份设置（整份替换），立即生效。
+         */
+        put: operations["save_backup_settings_api_v1_admin_settings_backup_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/machine": {
         parameters: {
             query?: never;
@@ -3689,6 +3733,8 @@ export interface components {
             agents_total: number;
             /** Data Root */
             data_root: string;
+            /** Disks */
+            disks?: components["schemas"]["DiskOut"][];
             /** Ok */
             ok: boolean;
         };
@@ -4033,6 +4079,74 @@ export interface components {
              * @default 0
              */
             requeued: number;
+        };
+        /** BackupItemOut */
+        BackupItemOut: {
+            /** Added Bytes */
+            added_bytes: number;
+            /** Created At */
+            created_at: string;
+            /** Files */
+            files: number;
+            /** Has Keys */
+            has_keys: boolean;
+            /** Name */
+            name: string;
+            /** Problems */
+            problems?: string[];
+            /** Total Bytes */
+            total_bytes: number;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "auto" | "manual";
+            /** Version */
+            version: string;
+        };
+        /**
+         * BackupSettings
+         * @description 整站备份设置（§7.7）。读与写同一个形状，``PUT`` 是整份替换。
+         */
+        BackupSettings: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Hour
+             * @default 3
+             */
+            hour: number;
+            /**
+             * Include Keys
+             * @default true
+             */
+            include_keys: boolean;
+            /**
+             * Keep
+             * @default 7
+             */
+            keep: number;
+        };
+        /** BackupsOut */
+        BackupsOut: {
+            /** Directory */
+            directory: string;
+            /** Error */
+            error?: string | null;
+            /** Items */
+            items: components["schemas"]["BackupItemOut"][];
+            /** Next Run At */
+            next_run_at?: string | null;
+            /** Running */
+            running: boolean;
+            /** Same Disk */
+            same_disk: boolean;
+            settings: components["schemas"]["BackupSettings"];
+            /** Waiting */
+            waiting?: string | null;
         };
         /**
          * BindByCodeIn
@@ -4929,6 +5043,20 @@ export interface components {
             bytes: number;
             /** Received At */
             received_at: string;
+        };
+        /** DiskOut */
+        DiskOut: {
+            /** Free Bytes */
+            free_bytes: number;
+            /** Label */
+            label: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "ok" | "warning" | "critical";
+            /** Total Bytes */
+            total_bytes: number;
         };
         /**
          * EnrollRequest
@@ -9083,6 +9211,46 @@ export interface operations {
             };
         };
     };
+    list_backups_api_v1_admin_backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupsOut"];
+                };
+            };
+        };
+    };
+    create_backup_api_v1_admin_backups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupsOut"];
+                };
+            };
+        };
+    };
     list_bootstrap_keys_api_v1_admin_bootstrap_keys_get: {
         parameters: {
             query?: {
@@ -13208,6 +13376,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RosterMatchPreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_backup_settings_api_v1_admin_settings_backup_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupsOut"];
                 };
             };
             /** @description Validation Error */

@@ -89,6 +89,7 @@
 | 429 | `rate_limited` |
 | 500 | `internal_error` |
 | 503 | `unavailable` |
+| 507 | `disk_full` |
 
 `server/tests/test_errors.py` 静态检查（AST 扫描）：
 

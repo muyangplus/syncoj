@@ -34,7 +34,8 @@ from .models import (
     utcnow,
 )
 from .paths import slugify
-from .services import self_update
+from .services import backup, self_update
+from .services.disk import format_bytes
 from .security import (
     hash_bootstrap_key,
     hash_password,
@@ -757,6 +758,26 @@ def build_parser() -> argparse.ArgumentParser:
     )
     d_reset.set_defaults(func=_cmd_db)
 
+    p_backup = sub.add_parser("backup", help="整站备份与恢复（数据库、代码、下发文件、成绩、密钥）")
+    backup_sub = p_backup.add_subparsers(dest="backup_action", required=True)
+    k_create = backup_sub.add_parser("create", help="立即备份一次（服务端不必停）")
+    k_list = backup_sub.add_parser("list", help="列出备份")
+    k_restore = backup_sub.add_parser(
+        "restore", help="校验一份备份并恢复（先停服务端；不加 --yes 只校验、不改动）"
+    )
+    k_restore.add_argument("name", nargs="?", default="latest", help="备份名，默认最近一份")
+    k_restore.add_argument("--yes", action="store_true", help="确认恢复")
+    k_restore.add_argument(
+        "--skip-damaged", action="store_true", help="跳过备份里已损坏的内容，恢复其余的"
+    )
+    for command in (k_list, k_restore):
+        command.add_argument(
+            "--from", dest="source", default=None,
+            help="备份目录（里面有 objects/ 的那一层），默认用这台服务端自己的",
+        )
+    for command in (k_create, k_list, k_restore):
+        command.set_defaults(func=_cmd_backup)
+
     p_key = sub.add_parser("genkey", help="生成发布签名密钥对（自更新用）")
     p_key.add_argument(
         "--out",
@@ -1111,6 +1132,104 @@ def _cmd_db(args: argparse.Namespace) -> int:
     print("[+] 已重建数据库（删除 %d 个文件）" % removed)
     if not stash:
         print("下一步：syncoj-server init --admin-user admin")
+    return 0
+
+
+def _cmd_backup(args: argparse.Namespace) -> int:
+    """整站备份（§7.7）。恢复不加 ``--yes`` 时只校验并打印计划，与 ``db reset`` 一个约定。"""
+    settings = _build_settings(args)
+    owner_problem = _wrong_account(settings)
+    if owner_problem and args.backup_action != "list":
+        print("错误：%s" % owner_problem, file=sys.stderr)
+        return 2
+    try:
+        if args.backup_action == "create":
+            return _backup_create(settings)
+        root = Path(args.source).expanduser() if args.source else settings.backup_root
+        if args.backup_action == "list":
+            return _backup_list(root)
+        return _backup_restore(settings, root, args)
+    except backup.BackupError as exc:
+        print("错误：%s" % exc.detail, file=sys.stderr)
+        return 1
+
+
+def _wrong_account(settings: Settings) -> Optional[str]:
+    """root 写出来的文件，用专用账号跑的服务端打不开；宁可先拦下来。"""
+    if os.name == "nt" or os.geteuid() != 0 or not settings.data_root.is_dir():
+        return None
+    uid = settings.data_root.stat().st_uid
+    if uid == 0:
+        return None
+    return "数据目录属于另一个账号（uid %d），请用它运行：sudo -u '#%d' …" % (uid, uid)
+
+
+def _backup_create(settings: Settings) -> int:
+    values = dict(backup.DEFAULTS)
+    if settings.db_path.is_file():
+        ctx = AppContext.create(settings)
+        try:
+            with ctx.db.session() as session:
+                values = backup.load_settings(session)
+        finally:
+            ctx.db.dispose()
+    summary = backup.create_backup(settings, "manual", values["keep"], values["include_keys"])
+    print("[+] 已备份: %s" % (settings.backup_root / summary["name"]))
+    print("    %d 个文件，共 %s，新增 %s" % (
+        summary["files"], format_bytes(summary["bytes"] + summary["db_bytes"]), format_bytes(summary["added_bytes"]),
+    ))
+    print("    密钥: %s" % ("、".join(summary["keys"]) or "没有放进去"))
+    for problem in summary["problems"]:
+        print("[!] %s" % problem, file=sys.stderr)
+    if backup.same_disk(settings):
+        print("[!] 备份与数据在同一块磁盘上，用 SYNCOJ_BACKUP_DIR 换到另一块盘", file=sys.stderr)
+    return 0
+
+
+def _backup_list(root: Path) -> int:
+    items = backup.list_backups(root)
+    print("备份目录: %s" % root)
+    if not items:
+        print("还没有备份。")
+        return 0
+    print("%-26s %-8s %10s %8s  %s" % ("名称", "版本", "大小", "文件数", "密钥"))
+    for item in items:
+        print("%-26s %-8s %10s %8d  %s" % (
+            item["name"], item["version"], format_bytes(item["bytes"] + item["db_bytes"]), item["files"],
+            "有" if item["keys"] else "无",
+        ))
+    return 0
+
+
+def _backup_restore(settings: Settings, root: Path, args: argparse.Namespace) -> int:
+    snapshot = backup.find(root, args.name)
+    print("正在校验 %s …" % snapshot, flush=True)
+    manifest, damaged = backup.verify(snapshot)
+    print("备份:     %s（SyncOJ %s，%s）" % (snapshot.name, manifest["version"], manifest["created_at"]))
+    print("内容:     %d 个文件，%s" % (
+        manifest["files"], format_bytes(manifest["bytes"] + manifest["db_bytes"])
+    ))
+    print("密钥:     %s" % ("、".join(manifest["keys"]) or "这份备份里没有"))
+    print("恢复到:   %s" % settings.data_root)
+    if damaged:
+        print("[!] 有 %d 份内容已损坏或缺失，例如 %s" % (len(damaged), damaged[0]), file=sys.stderr)
+        if not args.skip_damaged:
+            print("    跳过它们恢复其余的：加 --skip-damaged", file=sys.stderr)
+            return 1
+    if not args.yes:
+        print()
+        print("校验通过，还没有改动任何文件。停掉服务端后加 --yes 恢复；现有数据会挪到 before-restore-<时间>/。")
+        return 0
+    result = backup.restore(settings, snapshot, manifest, skip=damaged)
+    print("[+] 已恢复。原来的数据在 %s，确认无误后可以删掉" % result["previous"])
+    if result["key_dir"] is not None:
+        print("[+] 密钥目录: %s" % result["key_dir"])
+    elif manifest["keys"]:
+        print(
+            "[!] 不知道密钥该放哪，没有恢复：设 SYNCOJ_KEY_DIR，再从 %s 里拷过去" % (snapshot / "keys"),
+            file=sys.stderr,
+        )
+    print("下一步：启动服务端；数据库结构较旧时会自动升级")
     return 0
 
 

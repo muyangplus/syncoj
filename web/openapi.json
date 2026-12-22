@@ -11839,6 +11839,20 @@
         ],
         "title": "WhoAmIOut",
         "type": "object"
+      },
+      "WorkbenchSettings": {
+        "additionalProperties": false,
+        "description": "「用 OI 工作台出题」入口的设置。",
+        "properties": {
+          "command": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Command",
+            "type": "string"
+          }
+        },
+        "title": "WorkbenchSettings",
+        "type": "object"
       }
     }
   },
@@ -19715,6 +19729,68 @@
           }
         },
         "summary": "Save Update Settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/workbench": {
+      "get": {
+        "description": "「用 OI 工作台出题」里显示的启动命令。",
+        "operationId": "get_workbench_settings_api_v1_admin_settings_workbench_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Workbench Settings",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "改启动命令；留空恢复默认。服务端只显示它，从不执行。",
+        "operationId": "update_workbench_settings_api_v1_admin_settings_workbench_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkbenchSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Workbench Settings",
         "tags": [
           "admin"
         ]

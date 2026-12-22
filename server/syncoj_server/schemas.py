@@ -2564,6 +2564,13 @@ class BackupsOut(_Base):
     items: List[BackupItemOut]
 
 
+class WorkbenchSettings(_Base):
+    """「用 OI 工作台出题」入口的设置。"""
+
+    #: 在出题人自己电脑上运行的启动命令；``PUT`` 时留空 = 恢复默认
+    command: str = Field(default="", max_length=1000)
+
+
 class SelfUpdateSettings(_Base):
     """服务端更新设置（§7.6）。读与写同一个形状，``PUT`` 是整份替换。"""
 

@@ -76,7 +76,9 @@ def _other_disk(left: Path, right: Path) -> bool:
 
 
 def format_bytes(size: int) -> str:
-    return "%.1f GB" % (size / _GIB) if size >= _GIB else "%.0f MB" % (size / _MIB)
+    if size >= _GIB:
+        return "%.1f GB" % (size / _GIB)
+    return "%.0f MB" % (size / _MIB) if size >= _MIB else "%.0f KB" % (size / 1024)
 
 
 def ensure_room(ctx, incoming: Optional[int]) -> None:

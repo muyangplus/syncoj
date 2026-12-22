@@ -1188,6 +1188,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contest Preflight
+         * @description 开考前检查：只列有问题的机器、没有机器的选手和缺数据包的题。只读。
+         */
+        get: operations["contest_preflight_api_v1_admin_contests__contest_id__preflight_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/problems": {
         parameters: {
             query?: never;
@@ -6456,6 +6476,96 @@ export interface components {
             seat?: string | null;
         };
         /**
+         * PreflightMachineOut
+         * @description 开考前检查里的一台机器。``issues``：offline / unpaired / low_disk / outdated。
+         */
+        PreflightMachineOut: {
+            /** Agent Id */
+            agent_id: number;
+            /** Agent Version */
+            agent_version?: string | null;
+            /** Disk Free */
+            disk_free?: number | null;
+            /** Hostname */
+            hostname?: string | null;
+            /** Issues */
+            issues?: ("offline" | "unpaired" | "low_disk" | "outdated")[];
+            /** Last Seen At */
+            last_seen_at?: string | null;
+            /** Machine Id */
+            machine_id: string;
+            /** Online */
+            online: boolean;
+            /** Player Name */
+            player_name?: string | null;
+            /** Player No */
+            player_no?: string | null;
+            /** Seat */
+            seat?: string | null;
+        };
+        /**
+         * PreflightOut
+         * @description 开考前检查（§4.11）。三个列表只含有问题的项；各 ``*_count`` 是台数。
+         */
+        PreflightOut: {
+            /** Checked At */
+            checked_at: string;
+            /** Contest Id */
+            contest_id: number;
+            /** Disk Min Bytes */
+            disk_min_bytes: number;
+            /** Latest Agent Version */
+            latest_agent_version?: string | null;
+            /** Low Disk Count */
+            low_disk_count: number;
+            /** Machine Count */
+            machine_count: number;
+            /** Machines */
+            machines?: components["schemas"]["PreflightMachineOut"][];
+            /** Offline Count */
+            offline_count: number;
+            /** Outdated Count */
+            outdated_count: number;
+            /** Player Count */
+            player_count: number;
+            /** Players Without Machine */
+            players_without_machine?: components["schemas"]["PreflightPlayerOut"][];
+            /** Problem Count */
+            problem_count: number;
+            /** Problems */
+            problems?: components["schemas"]["PreflightProblemOut"][];
+            /** Unpaired Count */
+            unpaired_count: number;
+        };
+        /** PreflightPlayerOut */
+        PreflightPlayerOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name?: string | null;
+            /** Player No */
+            player_no: string;
+            /** Seat */
+            seat?: string | null;
+        };
+        /**
+         * PreflightProblemOut
+         * @description 自带评测的题缺数据包：``missing`` = 没上传，``lost`` = 登记过但文件不在了。
+         */
+        PreflightProblemOut: {
+            /** Id */
+            id: number;
+            /** Ident */
+            ident: string;
+            /**
+             * Issue
+             * @enum {string}
+             */
+            issue: "missing" | "lost";
+            /** Title */
+            title?: string | null;
+        };
+        /**
          * ProblemColumnOut
          * @description 成绩矩阵的一列。
          *
@@ -9476,6 +9586,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimpleAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    contest_preflight_api_v1_admin_contests__contest_id__preflight_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreflightOut"];
                 };
             };
             /** @description Validation Error */

@@ -64,6 +64,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
         match: ['contests-archived'],
       },
       { name: 'rosters', label: '名单库', icon: 'Notebook', group: '考务' },
+      { name: 'preflight', label: '开考前检查', icon: 'CircleCheck', group: '考务' },
       { name: 'overview', label: '选手状态', icon: 'Monitor', group: '考务' },
     ],
   },

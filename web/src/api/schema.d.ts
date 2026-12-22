@@ -3858,6 +3858,8 @@ export interface components {
             agent_version?: string | null;
             /** Bindings */
             bindings?: components["schemas"]["AgentBindingOut"][];
+            /** Clock Offset */
+            clock_offset?: number | null;
             /** Contest Id */
             contest_id: number;
             /**

@@ -168,6 +168,7 @@ ERROR_CODES = {
     "zip_password_missing": "请给一个新密码，或者让服务端生成一个",
     "zip_password_required": "这个包已经有密码了，改密码要先给旧密码",
     "zip_password_wrong": "旧密码不对，这个包没有被改动",
+    "asset_changed": "打包期间这个文件被改过，没有覆盖，请重新操作",
     "zip_password_failed": "重新打包这个 zip 失败",
     #: ``password.txt`` 是系统自己生成的密码文件，**不许再被打成 zip**：
     #: 打包会同步写一份新的 ``password.txt``，于是这个文件能自己滚下去

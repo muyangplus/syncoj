@@ -4,7 +4,7 @@
 
 | 格式 id | 名称 | 导入 | 导出 |
 |---|---|---|---|
-| `syncoj` | SyncOJ 原生 `syncoj-judge/1` | ✅ 无损 | ✅ 无损 |
+| `syncoj` | SyncOJ 原生 `syncoj-judge/1`～`/3` | ✅ 无损 | ✅ 无损 |
 | `hoj` | HOJ（HimitZH/HOJ 后台导入导出 zip） | ✅ | ✅ |
 | `lemonlime` | LemonLime 比赛目录（`.cdf` JSON + `data/`） | ✅ | ✅ |
 | `hydro` | Hydro（含旧 `config.ini`、SYZOJ `data.yml`） | ✅ | ✅ |
@@ -16,7 +16,7 @@
 | 接口 | 作用 |
 |---|---|
 | `POST /contests/{id}/judge-import/preview?format=auto\|<格式 id>` | multipart `file`；暂存、识别、解析、试构建；返回 `token`、逐题预览与本场次已有题目标识 `existing_idents` |
-| `POST /contests/{id}/judge-import/apply` | `{token, items:[{key, ident, action}], set_builtin}`；按暂存包重新解析，只采用回传的 `ident` 与 `action` |
+| `POST /contests/{id}/judge-import/apply` | `{token, items:[{key, ident, action}], set_builtin, confirm_overwrite}`；按暂存包重新解析，只采用回传的 `ident` 与 `action` |
 | `GET /contests/{id}/judge-export/preview?format=…&problem_id=…` | 逐题 `included` 与警告 |
 | `GET /contests/{id}/judge-export?format=…&problem_id=…` | 下载 zip |
 | `GET /problems/{id}/judge-export?format=…` | 单题导出 |
@@ -25,6 +25,8 @@
 * 预览默认动作：有错误 → `skip`；ident 已存在 → `update`；否则 `create`。有错误的题只能 `skip`（否则 400）。界面改 ident 后按 `existing_idents` 在 `create` / `update` 间切换（手选的 `skip` 不动）。
 * 试构建：预览只算摘要，不写出完整数据包（测试点写成空文件的骨架包回读自检，测试数据按成员各解压一遍查损坏，同一成员每次请求只读一遍）；apply 把数据包写到暂存目录下的临时文件再流式入库，原生包的内层 zip 直接从导入包流式入库。
 * apply：token 不存在 / 过期 / 属于别的场次 → 404 `import_token_expired`；同一 token 的 apply 串行，后到的在前一个完成后得 404；本批 ident 重复、`create` 撞已有 ident 或写库时撞唯一约束（别处同时建了同名题）→ 409 `ident_conflict`。
+* 场次进行中（状态进行中 / 封榜，或在考试时间窗内）覆盖已有题目：没带 `confirm_overwrite: true` → 409 `contest_in_progress`，整批不落库；只新建不拦。
+* preview 与 apply 是对外稳定接口，访问令牌也能调 → 见 [`integration-api.md`](integration-api.md)。
 * 新建题目 `judge_mode=builtin`；覆盖已有题目时 `set_builtin=true`（默认）才改成 builtin。覆盖时 `title` 只在包里有值、且不等于来源名或 ident（不分大小写）时覆盖，`file_patterns` 不动（原生格式除外）。
 * 导出不传 `problem_id`：`syncoj` 取全部题目；其他格式取全部带数据包的自带评测题。非原生格式跳过没有数据包或 blob 丢失的题（`included=false`）。
 * 整包级错误：400 `validation_error`，`details.code_detail` = 下表代码；`too_many_problems` 为 413。
@@ -169,31 +171,43 @@
 
 XML：拒绝 DOCTYPE / ENTITY（`xml_unsafe`）；按 1 MB 一块流式解析，只建 `fps` → `item` → 上表元素。
 
-## 5. 原生格式 `syncoj-judge/1`、`/2`
+## 5. 原生格式 `syncoj-judge/1`、`/2`、`/3`
 
 ```
 syncoj-problems.json
 <ident>/testdata.zip          # 原样的 blob 字节
 ```
 
-`syncoj-problems.json`：`{"format": "syncoj-judge", "version": 1, "problems": [...]}`；有非传统题、比较方式不是 `both` 或 `io_mode: auto` 的题时写 `version: 2`（旧服务端读到 2 会 `version_unsupported` 拒收，不会当传统题导入）。每题字段：
+`syncoj-problems.json`：`{"format": "syncoj-judge", "version": 1, "problems": [...]}`；有非传统题、比较方式不是 `both` 或 `io_mode: auto` 的题时写 `version: 2`（旧服务端读到 2 会 `version_unsupported` 拒收，不会当传统题导入）。
+
+用到下面的能力时写 `version: 3`，并在清单顶层写 `requires`（字符串数组，必填），列出这个包用到的能力。导入时有不认识的能力就 `version_unsupported`，不会丢掉它继续导入。版本 1、2 的包照常导入，含义不变。
+
+| `requires` | 含义 |
+|---|---|
+| `subtask_rules` | 数据包的 `config.json` 用了子任务的 `scoring`（`min` 以外）或 `depends`，写法见 [`judge-result.md`](judge-result.md) |
+| `stack_limit` | 有题目写了 `stack_limit_mb`：选手程序的栈上限，4–4096 MB；不写 = 不单独限制 |
+| `problem_files` | 有题目带 `statement` 或 `attachments`：题面与附件，只存档、供教师下载，不下发给选手 |
+
+每题字段：
 
 | 字段 | 说明 |
 |---|---|
 | `ident`、`title`、`order_index`、`note` | 题目列原值 |
 | `file_patterns` | 库里原值；`null` = 服务端默认模式 |
 | `judge_mode`、`time_limit_ms`、`memory_limit_mb`、`io_mode`、`input_file`、`output_file`、`compile_flags` | 题目列原值 |
+| `stack_limit_mb` | 栈限制（版本 3 起；没有就不写） |
+| `statement`、`attachments` | 题面与附件（版本 3 起）：`[{path, size, sha256}]`，`path` 必须在 `<ident>/statement/` 或 `<ident>/attachments/` 下，可以有子目录。每题合计 ≤ 200 个、≤ 256 MB。两个键都没写时，覆盖已有题目不动它原来的文件；写了（空数组也算）就整批换成包里的 |
 | `problem_type`、`compare_mode` | 题型与比较方式（版本 2 起；缺省 `traditional` / `both`）；内层 zip 按题型过 `parse_testdata` |
 | `testdata` | `{path, name, sha256, size}`；没有数据包时省略。导入时 `name` 只取基本名、去掉控制字符、截到 255 字符，为空用 `<ident>.zip` |
 
-导入：`format` 必须是 `syncoj-judge`，`version > 2` → `version_unsupported`；内层 zip sha256 不符 → `sha_mismatch`；内层 zip 过 `parse_testdata`；各列按原值写回，只校验（ident、IO 文件名、编译参数白名单、代码路径模式）。导出再导入：各列（id 除外）与 `testdata_sha256` 相同。
+导入：`format` 必须是 `syncoj-judge`，`version > 3` → `version_unsupported`；版本 3 没有 `requires` → `bad_manifest`；内层 zip、题面或附件的 sha256（或大小）不符 → `sha_mismatch`；内层 zip 过 `parse_testdata`；各列按原值写回，只校验（ident、IO 文件名、编译参数白名单、代码路径模式）。导出再导入：各列（id 除外）与 `testdata_sha256` 相同。
 
 ## 6. 各格式导出映射
 
 ### HOJ
 
 * `problem_<k>.json` + `problem_<k>/<i>.in|.out`，k、i 从 1 起。
-* `problemId = ident.upper()`，`type=1`，`stackLimit = memoryLimit`，`ioScore` = 满分，`isRemoveEndBlank=true`，题面字段空串。
+* `problemId = ident.upper()`，`type=1`，`stackLimit` = 栈限制（没设就等于 `memoryLimit`），`ioScore` = 满分，`isRemoveEndBlank=true`，题面字段空串。
 * 有 checker：`judgeMode=spj`（顶层与 `problem` 内各一份）、`spjCode`、`spjLanguage="C++"`；testlib.h 以外的 `.h` 写进 `judgeExtraFile`（`hoj_extra_headers`）。
 * 有子任务：`judgeCaseMode=subtask_lowest`，组内每点 score = 子任务分，`groupNum` = 子任务序号；散点各自成组。
 * `languages`：`C`、`C With O2`、`C++`、`C++ With O2`；编译参数带 `-std=c++17`、`-std=c++2a` 或 `-std=c++20` 时加 `C++ 17` 两项，`-std=c++2a` / `-std=c++20` 再加 `C++ 20` 两项。其余参数（含 `-O2`、`-std=c++14`）→ `flags_dropped`。
@@ -296,6 +310,8 @@ syncoj-problems.json
 | `grader_unsupported` | 带 grader 的题无法导入 |
 | `qduoj_spj_unsupported` | 两参数 spj（无标准答案）无法导入 |
 | `text_judge_unsupported` | 文本评测（人工判题）无法导入 |
+| `files_too_many` | 题面与附件 {count} 个，超过 {limit} 个 |
+| `files_too_large` | 题面与附件合计超过 {limit} |
 | `too_many_cases` | 测试点 {count} 个，超过 {limit} 个 |
 
 ### 导入警告
@@ -310,7 +326,9 @@ syncoj-problems.json
 | `scores_missing` | 未给分值，按 100 分平分 |
 | `flags_dropped` | 编译参数 {flags} 已丢弃 |
 | `languages_mapped` | 编译参数取 {flags} |
-| `stack_limit_dropped` | 栈限制 {mb} MB 已丢弃 |
+| `files_not_exported` | 题面与附件 {count} 个未导出（导出到 HOJ、LemonLime、Hydro 时） |
+| `stack_limit_clamped` | 栈限制超出范围，已改为 {mb} MB |
+| `stack_limit_dropped` | 栈限制 {mb} MB 已丢弃（导出到 LemonLime、Hydro 时也用） |
 | `judge_mode_mismatch` | 两处评测方式不一致，按 {mode} 导入 |
 | `checker_not_testlib` | checker 未使用 testlib，退出码 0 以外均判 WA |
 | `extra_files_dropped` | 附加文件 {files} 已丢弃 |
@@ -346,6 +364,7 @@ syncoj-problems.json
 | `no_testdata` | 无数据包，已跳过 |
 | `missing_file` | 缺少文件 {path}（blob 丢失，这道题未导出） |
 | `flags_dropped` | 编译参数 {flags} 已丢弃 |
+| `subtask_rules_dropped` | 子任务的依赖与计分方式未导出，按捆绑写出，得分可能不同 |
 | `checker_not_testlib` | checker 未使用 testlib，退出码 0 以外均判 WA |
 | `checker_needs_build` | checker 需在 LemonLime 机器上编译为 {path} |
 | `hoj_extra_headers` | {files} 写进 judgeExtraFile，HOJ 再次导出时会丢失 |
@@ -359,4 +378,4 @@ syncoj-problems.json
 
 ## 9. 不做的事
 
-逐点 / 逐组时限内存、子任务依赖、sum / max 子任务策略、小数分、checker 部分分（退出码 7）、栈限制、交互 / 通信 / 提交答案题、QDUOJ 与 FPS 导出。理由见 ADR-0017。
+逐点 / 逐组时限内存、从外来格式导入子任务依赖与 sum / max 策略（原生格式支持，见第 5 节）、小数分、checker 部分分（退出码 7）、从外来格式导入栈限制、交互 / 通信 / 提交答案题、QDUOJ 与 FPS 导出。理由见 ADR-0017。

@@ -21,7 +21,7 @@
 | [`README.md`](README.md) | 文档地图与全量清单 |
 | [`quickstart.md`](quickstart.md) | 教师开考流程、配对、两个端口、目录约定 |
 | [`install-agent.md`](install-agent.md) | 安装入口与参数、注册单元、运行身份、目录与下发、卸载、排障 |
-| [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、服务端发现与主动通告、Agent 发版、GitHub Release、systemd 245 冒烟、命令行等价流程、心跳排障 |
+| [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、服务端发现与主动通告、Agent 发版、GitHub Release、系统更新、备份与恢复、磁盘预警、systemd 245 冒烟、命令行等价流程、心跳排障 |
 | [`judge.md`](judge.md) | 自带评测：第一次评测、自动评测与版本、评测机管理、风险筛选、题型与数据包、导入导出题目配置 |
 
 ### 参考
@@ -33,6 +33,7 @@
 | [`reference/judge-result.md`](reference/judge-result.md) | 成绩目录与格式、三条解析规则、自带评测数据包与评测机接口 |
 | [`reference/config-keys.md`](reference/config-keys.md) | `agent.ini` 逐键说明（与 `agent/config.example.ini` 对账） |
 | [`reference/player-api.md`](reference/player-api.md) | 考生页接口：降级预览、准考证号 + 密码登录与令牌、本人上下文、网页下载 |
+| [`reference/integration-api.md`](reference/integration-api.md) | 对外稳定接口（出题工作台）：访问令牌、场次列表、导入、`/healthz`、错误码 |
 | [`reference/problem-formats.md`](reference/problem-formats.md) | 题目配置导入导出：识别顺序、各格式映射、原生格式、提示代码、上限 |
 
 ### 设计（原 `DESIGN.md` 拆分，编号不变）
@@ -50,6 +51,7 @@
 | [`design/08-milestones-and-open.md`](design/08-milestones-and-open.md) | 里程碑、待补信息、待办、否决的想法（原 §8 / §9 / §10） |
 | [`design/09-server-announce.md`](design/09-server-announce.md) | 服务端主动通告与挑战应答（§11） |
 | [`design/10-builtin-judge.md`](design/10-builtin-judge.md) | 自带沙箱评测、题目配置导入导出（§12） |
+| [`design/11-score-analysis.md`](design/11-score-analysis.md) | 成绩分析：统计与排名、代码相似度比对（§13） |
 
 ### 决策记录（ADR）
 
@@ -77,6 +79,9 @@
 | [`decisions/ADR-0017-problem-format-import.md`](decisions/ADR-0017-problem-format-import.md) | 题目配置导入导出：折算成现有数据包、只加 IO 文件名两列 |
 | [`decisions/ADR-0018-multi-roster-binding.md`](decisions/ADR-0018-multi-roster-binding.md) | 一机绑多份名单：按场次名单取人、同名建议 |
 | [`decisions/ADR-0019-cloud-machine-config.md`](decisions/ADR-0019-cloud-machine-config.md) | 机器配置由管理端云控：随心跳下发、不随包更新 |
+| [`decisions/ADR-0020-server-self-update.md`](decisions/ADR-0020-server-self-update.md) | 服务端自更新：默认开启、比赛过程中暂停、来源与代理源 |
+| [`decisions/ADR-0021-native-format-v3.md`](decisions/ADR-0021-native-format-v3.md) | 原生格式版本 3：子任务依赖、计分方式、栈限制与题面附件 |
+| [`decisions/ADR-0022-site-backup.md`](decisions/ADR-0022-site-backup.md) | 整站备份：内容共用一份、含密钥、恢复只走命令行 |
 
 ## 文档之间的关系
 
@@ -98,6 +103,7 @@ docs/README.md            本页
 ```
 SyncOJ/
 ├── DESIGN.md                 § 编号映射表
+├── CHANGELOG.md              各版本更新内容（Release 说明与「系统更新」界面都用它）
 ├── docs/                     见上
 ├── server/                   服务端（FastAPI + SQLite WAL）
 │   ├── syncoj_server/        含 judging/（syncoj-judge 评测机）
@@ -108,7 +114,7 @@ SyncOJ/
 │   ├── packaging/            install.py（入口）/ syncoj_install/（安装器）/ build_bundle.py / bootstrap.sh
 │   ├── tools/                py38 门禁、协议 fixture 生成
 │   └── tests/
-├── scripts/                  check.py（检查步骤）、check.sh / check.ps1、release.py、collect_licenses.py、smoke_systemd245.py
+├── scripts/                  check.py（检查步骤）、check.sh / check.ps1、release.py、rehearse_update.py（升级演练）、collect_licenses.py、smoke_systemd245.py
 └── web/                      管理界面（Vue3 + TS + Vite + Element Plus）
     ├── src/api/              client、资源声明、生成的类型
     ├── src/composables/      useList / useMutation

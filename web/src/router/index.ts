@@ -62,6 +62,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '场次管理 · 已归档' },
       },
       {
+        path: 'preflight',
+        name: 'preflight',
+        component: () => import('@/views/PreflightView.vue'),
+        meta: { title: '开考前检查' },
+      },
+      {
         path: 'rosters',
         name: 'rosters',
         component: () => import('@/views/RostersView.vue'),
@@ -102,6 +108,18 @@ const routes: RouteRecordRaw[] = [
         name: 'scores',
         component: () => import('@/views/ScoresView.vue'),
         meta: { title: '成绩' },
+      },
+      {
+        path: 'scores/stats',
+        name: 'scores-stats',
+        component: () => import('@/views/ScoreStatsView.vue'),
+        meta: { title: '成绩 · 统计与排名' },
+      },
+      {
+        path: 'scores/similarity',
+        name: 'scores-similarity',
+        component: () => import('@/views/SimilarityView.vue'),
+        meta: { title: '成绩 · 代码相似度' },
       },
       {
         path: 'events',
@@ -145,9 +163,32 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
   if (to.name === 'login' && auth.isAuthenticated) {
-    return { name: 'overview' }
+    // 服务端重启那一刻刷新会先落到登录页；恢复之后回到原来那一页
+    const redirect = to.query.redirect
+    return typeof redirect === 'string' ? redirect : { name: 'overview' }
   }
   return true
+})
+
+/**
+ * 服务端更新后，还开着的旧页面要加载的分块已经不在了：点菜单会毫无反应。整页打开目标地址，换成新前端。
+ * 10 秒内只做一次 —— 服务端正在重启时同样加载不到，不能反复刷新。
+ */
+const RELOADED_KEY = 'syncoj.reloadedAt'
+let chunkMissing = false
+window.addEventListener('vite:preloadError', () => {
+  chunkMissing = true
+})
+router.onError((_error, to) => {
+  if (!chunkMissing) return
+  chunkMissing = false
+  try {
+    if (Date.now() - Number(window.sessionStorage.getItem(RELOADED_KEY) ?? 0) < 10_000) return
+    window.sessionStorage.setItem(RELOADED_KEY, String(Date.now()))
+  } catch {
+    return
+  }
+  window.location.assign(to.fullPath)
 })
 
 router.afterEach((to) => {

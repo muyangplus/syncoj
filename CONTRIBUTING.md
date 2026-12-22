@@ -92,6 +92,7 @@ SYNCOJ_PY38=.venv38/bin/python ./scripts/check.sh --only py38-tests \
 - 提交信息用中文，写清「改了什么、为什么」；写明破坏性改动与主动留下的代价。
 - 日常开发在 `dev` 分支（或从 `dev` 拉出的功能分支）；`main` 只经 PR 从 `dev` 合入，合并前 CI 全绿。
 - CI（`check.yml`）在推送到 `main` 以外的分支时跑；合入 `main` 的 PR 不触发（用 `dev` 推送那次的结果），其余本仓库分支发起的 PR 也不重复跑，外部 fork 的 PR 照跑；合入 `main` 不跑，发版时 `release.yml` 对 `main` 的提交再跑一遍。
+- PR 合入 `dev` 后，已合并的来源分支自动删除，包括以前留下的（`cleanup-branch.yml`）；`dev`、`main`、合并后又有新提交的分支、还有打开的 PR 在用的分支保留。不要打开仓库设置里的「Automatically delete head branches」，它会在发版时删掉 `dev`。
 
 ## 许可与漏洞
 

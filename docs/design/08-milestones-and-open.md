@@ -52,35 +52,17 @@
 
 ### 10.2 客户机同步服务端的时区与时间
 
-**目标**：机房机器与服务端的时区、时间对齐，由服务端**一个开关**控制（关闭时不做任何事）。
-**现状**：服务端只按 `SYNCOJ_TZ`（默认 UTC+8）**显示**时间（[`04-server.md`](04-server.md)）；机器时区与时钟由装机镜像决定，各自漂移。
+2026-12 决定：**只显示偏差，不改机器的时间**。「选手状态」的「异常」列在差 30 秒以上时写「时间快 / 慢 …」（心跳的 `ts` 减服务端时间，只在内存里）；改不改由教师定，考场常规做法是让机器跟 NTP 走。
 
-**约束**：
-
-* 改时区、改时钟要 root，常驻 Agent 以普通账号运行。现有提权通道：**root 管理单元**（Agent 往 `<状态目录>/handoff/` 写请求，root 单元验签后执行，[ADR-0012](../decisions/ADR-0012-remote-uninstall-authorization.md)）；root 一次性单元先例 `syncoj-agent-enroll.service`（[ADR-0009](../decisions/ADR-0009-registration-is-a-root-unit.md)）。
-* **时钟跳变影响**：日志时间戳、`source_file.mtime`（台账按它记最后看到的版本）、结果扫描的"mtime 未变即跳过"。考场常规做法是机器跟 NTP 走，源可以是服务端（第 2 条）。
-
-**待定岔路**（未定不动手）：
-
-1. 同步到哪一步：A. 只设时区（`timedatectl set-timezone`）；B. 时区 + 时钟；C. 只比对偏差并显示在机器列表，改不改由教师定。
-2. 时钟怎么校：A. 直接 `timedatectl set-time` / `date -s`（简单、立即，但跳变）；B. 服务端做 NTP 源，客户端 `chrony` / `systemd-timesyncd` 指向它（平滑标准，但服务端多一个常驻进程、装机要带配置）；C. B 优先、A 兜底。
-3. 提权从哪来：A. 在 root 管理单元的交接请求里加一种"设时区 / 校时"请求；B. 另加 root 一次性单元，服务端下指令时触发（照注册单元）；C. 不加提权 —— 只剩第 1 条的 C。
-4. 时区名从哪来：显示时区是**固定偏移**（`SYNCOJ_TZ=+08:00`），`set-timezone` 要 IANA 名（`Asia/Shanghai`）。要么加一个只给客户机用的时区名配置项，要么规定"`SYNCOJ_TZ` 写名字才下发、写偏移不下发"。
-5. 开关默认值与粒度：默认**关**（改时钟风险高，要教师显式打开）还是开？整间机房一个开关（同「运行参数」）还是按机器？
-6. 时间以谁为准：服务端系统时钟，还是服务端先与上游 NTP 对齐后的值（服务端的钟同样可能不准）？
-
-**落地时要一起改的**：
-
-- 「运行参数」（「机器配对」页）现只有三个整数秒（`services/runtime_settings.py`，整间机房粒度、非法值拒绝）；加布尔开关需同步界面与校验。
-- `docs/reference/protocol.md` 的 tick 响应加下发项（时区名 / 时间基准 / 偏差回执），`agent/tools/build_fixture.py` 契约样本重生成。
-- 时区名若走配置项：`docs/reference/config-keys.md` 与 `agent/config.example.ini` 同步（文档守卫逐键对账）。
-- 客户机时间**不参与**考试时间窗判定（服务端算，选手页倒计时也取服务端时间），要写进协议文档。
+* 客户机时间**不参与**考试时间窗判定：服务端算，选手页倒计时也取服务端时间。时区不同不影响偏差（比的是 Unix 秒）。
+* 没做自动校时：改时钟、改时区要 root；时钟跳变会影响日志时间戳与 `source_file.mtime`；服务端自己的钟也可能不准。
 
 ### 10.3 已知限制
 
 主动留下的取舍：
 
 * 上传时让服务端生成随机密码，密码只落在 `password.txt` 文本资产里，上传回执不为它加字段；教师要当场拿密码就走「文件下发」页「打包成 zip」。
+* 给 zip 打密码约 1.9 MB/s，几百 MB 的包要等几分钟，浏览器可能先报超时；服务端会照常做完，密码在 `password.txt` 里。
 * 「运行参数」（空闲心跳 / 有活心跳 / 离线判定）**整间机房**生效，没有按机器、按场次的粒度。
 * 安装时换密钥留下的 `bootstrap.key.replaced-<时间戳>` 备份不清理。
 * 同版本重装是就地替换，没有同版本回滚点。
@@ -112,11 +94,11 @@
 * **服务端主动通告**（新想法，已实现）：见 §11（`09-server-announce.md`）。服务端周期通告 + 「召集机器」，Agent 挑战应答验签后切换；Agent 自己探测保留为兜底（ADR-0015）。systemd 245 冒烟里关掉局域网发现、服务端换端口重启，机器靠通告转过去。
 * **系统自带沙箱评测**（新想法，已实现）：见 §12（`10-builtin-judge.md`）。按题选外部评测器 / 自带评测；数据包上传时校验；独立账号的评测机（`syncoj-judge`）经 HTTP 领任务，碰不到私钥与数据库；沙箱 isolate（推荐）/ rlimit（仅开发）；结果写进 `judge_result/` 走现有扫描（ADR-0016）。
 * **结构与安装器小项**：`api/agent.py` 拆出 `services/tick.py`（返回 `TickOutcome`）与 `services/upload.py`；root 对状态目录递归 chown 改为 `fwalk` + `dir_fd` + 不跟随链接（硬链接跳过）；在线安装的临时目录装完即删；安装器拆成 `syncoj_install/` 包，tar 安全解包、RSA 验签、版本号解析各只有一份源码（`agent/tools/vendor_installer.py` 逐字节拷给安装器；路径校验仍是两份独立实现）。
+* **安装器先验包、后动机器**：下载、校验和、归档内容、版本号、安装策略都在建账号和目录之前定下来，包有问题时机器上什么都不改；`--dry-run` 报本地包的真实版本与「跳过 / 覆盖」。没有再做一套计划对象：各步骤本来就幂等，中途失败重跑即可。测试宿主沙箱（`conftest._installer_never_touches_the_host`）留作安全网。
 * **按 uuid 认回要求原机离线**：在线时拒绝注册（`409 machine_online`）并记 `enroll_conflict`；否决"出示旧 token 可立即认回"：手上有有效 token 的机器本来就不会重新注册。
 
 **还没做**：
 
-* **安装器**（已拆成 `syncoj_install/` 包 + zip 单文件分发）：先 plan 后 apply；届时测试宿主沙箱（`conftest._installer_never_touches_the_host`）可收回（现在留作安全网）。
 * 小项：选手删掉的文件在 `source/` 里仍留着、照样被评测（要不要清待定）。
 
-**推迟（本轮不做）**：`api/admin.py` 与 `agent/main.py` 的整体拆分；zip 改密码改后台任务（纯 Python 约 1.9 MB/s、同步跑在请求线程）；TLS + pinning；全局 person 表；"blob 已有就直接物化免上传"（要限定在本人历史出现过的 sha，需单独设计）。
+**推迟（本轮不做）**：`api/admin.py` 与 `agent/main.py` 的整体拆分；TLS + pinning；全局 person 表。

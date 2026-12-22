@@ -4,7 +4,13 @@ import { request } from './client'
 import { listPage, removeItem } from './crud'
 import type { ListParams } from './crud'
 import { paths } from './endpoints'
-import type { ContestCreate, ContestOut, ContestUpdate } from './types'
+import type {
+  ContestCloneIn,
+  ContestCreate,
+  ContestOut,
+  ContestUpdate,
+  PreflightOut,
+} from './types'
 
 export const contestApi = {
   /** 场次是天然很小的集合，但仍然走信封 —— 前端只维护一套分页逻辑。 */
@@ -13,6 +19,10 @@ export const contestApi = {
 
   create: (payload: ContestCreate) =>
     request<ContestOut>(paths.contests(), { method: 'POST', body: payload }),
+
+  /** 复制题目、评测设置、数据包与名单；新场次是「筹备中」。 */
+  clone: (contestId: number, payload: ContestCloneIn) =>
+    request<ContestOut>(paths.contestClone(contestId), { method: 'POST', body: payload }),
 
   /** 只改传了的字段。清空默认名单要用 `clear_default_roster`。 */
   update: (contestId: number, payload: ContestUpdate) =>
@@ -25,6 +35,9 @@ export const contestApi = {
   /** 取消归档：回到「已结束」。 */
   unarchive: (contestId: number) =>
     request<ContestOut>(paths.contestUnarchive(contestId), { method: 'POST' }),
+
+  /** 开考前检查：只回有问题的机器、选手与题目。 */
+  preflight: (contestId: number) => request<PreflightOut>(paths.contestPreflight(contestId)),
 
   /** 硬删除。`confirm` 必须逐字等于场次标识（slug）。 */
   remove: (contestId: number, slug: string) =>

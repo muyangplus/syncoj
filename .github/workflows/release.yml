@@ -1,16 +1,18 @@
 # 发布（CD）：推一个 v<版本号> 标签 → 全量检查（含 systemd 245 冒烟）→ 构建产物 → GitHub Release。
 #
 #   1. 改四处版本号（server/pyproject.toml、server/syncoj_server/__init__.py、
-#      agent/syncoj_agent/__init__.py、web/package.json），提交并合进 main
+#      agent/syncoj_agent/__init__.py、web/package.json），把 CHANGELOG.md 的「未发布」
+#      改成「## <版本号>（<日期>）」，提交并合进 main
 #   2. 二选一：
 #      a. git tag v0.2.0 && git push origin v0.2.0
 #      b. Actions →「release」→ Run workflow，填版本号 0.2.0：在 main 当前提交上检查、构建，
 #         最后由工作流自己打 v0.2.0 标签并发布（标签已存在则拒绝）
 #
-# 标签与代码里的版本号对不上、任何一路检查不过，都不会发布。版本号带 a/b/rc/dev 的
-# 发成预发布（pre-release）。产物与构建方式见 scripts/release.py 的文档字符串。
+# 标签与代码里的版本号对不上、任何一路检查不过，都不会发布。版本号带 -alpha1 /
+# -beta1 / -rc1 后缀的发成预发布（pre-release）。产物与构建方式见 scripts/release.py 的文档字符串。
 #
-# 这里**没有**发布签名私钥：Agent 的信任锚是每台服务端自己的私钥，Release 里的 Agent
+# 签名：secret SYNCOJ_UPDATE_SIGNING_KEY 只用来给服务端自更新签清单（release.py sign），公钥在
+# server/syncoj_server/release_keys.json。这里**没有** Agent 的发布签名私钥：Agent 的信任锚是每台服务端自己的私钥，Release 里的 Agent
 # 离线包不带公钥。教室里的机器始终从自己的服务端升级（「发布当前版本」或上传这个包）。
 
 name: release
@@ -91,9 +93,31 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  rehearse:
+    name: 从上一个正式版升级一次
+    needs: [versions, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ needs.versions.outputs.version }}
+          path: dist
+      - name: 取上一个正式版的部署包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --pattern 'syncoj-[0-9]*.tar.gz' --dir previous
+      - name: 用它自己的「系统更新」升到这一版
+        env:
+          VERSION: ${{ needs.versions.outputs.version }}
+        run: python scripts/rehearse_update.py --new "dist/syncoj-${VERSION}.tar.gz" --old previous/syncoj-*.tar.gz
+
   publish:
     name: 发布 GitHub Release
-    needs: [versions, build]
+    needs: [versions, build, rehearse]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -105,13 +129,21 @@ jobs:
           path: dist
       - name: 校验和
         run: cd dist && sha256sum -c SHA256SUMS
+      - name: 签名清单
+        env:
+          SYNCOJ_UPDATE_SIGNING_KEY: ${{ secrets.SYNCOJ_UPDATE_SIGNING_KEY }}
+        run: python3 scripts/release.py sign --out dist --tag "$TAG"
       - name: 创建 Release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.versions.outputs.version }}
           PRERELEASE: ${{ needs.versions.outputs.prerelease }}
         run: |
-          cat > notes.md <<NOTES
+          python3 scripts/release.py notes --tag "$TAG" > notes.md
+          # 分界线之后不在管理端「系统更新」里显示（services/self_update.py 的 DEPLOY_MARKER）
+          cat >> notes.md <<NOTES
+
+          <!-- syncoj:deploy -->
           ## 部署
 
           \`\`\`bash

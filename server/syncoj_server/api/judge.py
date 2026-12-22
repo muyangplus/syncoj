@@ -69,7 +69,7 @@ def poll(
     worker_id: int = Depends(require_judge_worker),
 ) -> JudgePollOut:
     """自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。
-    ``running`` 里仍在它名下的任务续租 15 分钟。
+    ``running`` 里仍在它名下的任务续租 15 分钟；在它名下却没报的（派发的响应丢了）约 1 分钟后退回队列。
 
     有命令（``stop`` / ``restart``）时不发任务：评测机要做的是评完手上的然后退出。
     暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。
@@ -80,6 +80,8 @@ def poll(
             raise ApiError(401, "unauthorized", "评测机令牌无效（被吊销了，或者抄错了）")
         judge_workers.record_poll(row, payload)
         builtin_judge.renew_leases(session, worker_id, payload.running or ())
+        if payload.running is not None:
+            builtin_judge.release_lost_leases(session, worker_id, payload.running)
         command = judge_workers.take_command(row, payload.boot_id)
         enabled = row.enabled is not False
         slots = judge_workers.slots_for_poll(row)
@@ -88,7 +90,7 @@ def poll(
     if payload.want and enabled and service and command == "run":
         # 只派这台评测机报了能力的题型（features 里的 ``type:*``）；没报的只评传统题（§12.13）
         types = builtin_judge.worker_types(payload.features)
-        leased = builtin_judge.lease_next(ctx, worker_id, types=types)
+        leased = builtin_judge.lease_next(ctx, worker_id, types=types, features=payload.features or ())
         if leased is not None:
             task = JudgeLeaseOut(**leased.to_payload())
     return JudgePollOut(task=task, command=command, enabled=enabled, slots=slots, service=service)

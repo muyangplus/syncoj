@@ -10,17 +10,19 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from ..context import AppContext
-from ..models import Agent, AgentRelease, Contest, EventLog, Problem, utcnow
+from ..models import Agent, AgentRelease, Contest, EventLog, Player, Problem, utcnow
 from ..policy import build_policy
-from ..schemas import DeployJob, TickRequest, UpgradeInfo
-from . import enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
+from ..schemas import DeployJob, RestoreFile, TickRequest, UpgradeInfo
+from . import code_restore, enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
 from .collect import CollectResult, reconcile_scan, record_events
-from .deploy import apply_deploy_reports, collect_deploy_jobs
+from .contest_time import player_ends_at
+from .deploy import apply_deploy_reports, collect_deploy_jobs, machine_key, reissue_after_swap
 
 if TYPE_CHECKING:  # pragma: no cover - 只给类型标注用，services 不在运行时依赖 api
     from ..api.deps import AgentIdentity, MachineIdentity
@@ -35,6 +37,13 @@ MAX_NEED_UPLOAD = 500
 #:   "paths" —— 看被拒的是哪几条
 _EDGE_CATEGORIES = {"scan_incomplete": None, "scan_rejected": "paths"}
 
+#: 结束前最后一段的心跳间隔（秒）。Agent 自己把等待夹到 ≥ 5 秒，更小没有意义。
+FINAL_TICK_SECONDS = 5
+#: 最后一段从结束前多少秒开始。各台机器按 id 错开 ``FINAL_LEAD_SPREAD`` 秒，
+#: 免得整间机房在同一秒一起心跳、一起上传。
+FINAL_LEAD_SECONDS = 6
+FINAL_LEAD_SPREAD = 10
+
 
 @dataclass
 class TickOutcome:
@@ -48,6 +57,7 @@ class TickOutcome:
     bound: bool
     need_upload: List[str] = field(default_factory=list)
     deploy_jobs: List[DeployJob] = field(default_factory=list)
+    code_restore: List[RestoreFile] = field(default_factory=list)
     upgrade: Optional[UpgradeInfo] = None
     uninstall_token: Optional[str] = None
     diagnostics_request: bool = False
@@ -55,6 +65,24 @@ class TickOutcome:
     reason: Optional[str] = None
     player_no: Optional[str] = None
     contest_slug: Optional[str] = None
+
+
+def tick_before_end(base: int, ends_at: Optional[datetime], now: datetime, agent_id: int) -> int:
+    """临近结束时把下一次心跳提前，让最后几次扫描落在结束**之前**。
+
+    结束之后不收代码，而空闲心跳默认 30 秒一次：不提前的话，最后一次心跳之后保存的
+    代码（最多几十秒的改动）永远收不上来。拒收的规则不动，只把心跳排得更准。
+
+    ``ends_at`` 由调用方给，是**这名选手**适用的结束时间；没设结束时间或已经结束时原样
+    返回 ``base``。结果不会比 ``base`` 更慢。
+    """
+    if ends_at is None:
+        return base
+    remaining = (ends_at - now).total_seconds()
+    if remaining <= 0:
+        return base
+    lead = FINAL_LEAD_SECONDS + agent_id % FINAL_LEAD_SPREAD
+    return min(base, max(FINAL_TICK_SECONDS, int(remaining - lead)))
 
 
 def run(
@@ -82,11 +110,18 @@ def run(
         # 下发给 Agent 的策略（config）用同一份。曾经两处各开一个会话各读一次，
         # 教师恰好在中间改了参数时，同一个响应里两个数对不上。
         live = runtime_settings.load(session)
+        # 题目这一轮也只查一次：回收过滤与下发策略（答案文件的扩展名）用同一份
+        problems = problem_rules.problems_of(session, identity.contest_id)
+        config = agent_config(ctx, live, session=session, problems=problems)
         # 时间窗之外不对账：不改写台账、不要求上传、走空闲节奏。曾经这里照常对账，
         # 只在上传端点 409 —— 于是开考前每台机器每 2 秒把全部文件整包传一遍再被
         # 拒（multipart 在进入处理函数前已经整包收下），结束之后的修改还会改写
         # 台账上的"最近一次扫描"。
-        outside_window = upload.window_violation(session.get(Contest, identity.contest_id), now)
+        restore = code_restore.RestoreView()
+        contest = session.get(Contest, identity.contest_id)
+        player = session.get(Player, identity.player_id)
+        outside_window = upload.window_violation(contest, now, player)
+        ends_at = player_ends_at(contest, player) if contest is not None else None
         if foreign_scan or outside_window is not None:
             collect = CollectResult()
         if foreign_scan:
@@ -107,7 +142,12 @@ def run(
         elif outside_window is None:
             # 「严格按题目预设回收」：只有**这一场配了题目**时才拿模式去过滤，
             # 一场都没配就照旧全收（理由见 services/collect.reconcile_scan 的 docstring）
-            rules = problem_rules.rules_for(session, identity.contest_id, ctx.settings)
+            # 先看是不是换了机器：要恢复的文件这一轮不参与对账（§4.11）
+            restore = code_restore.observe(
+                session, identity, payload.scan, payload.restore_report, now,
+                oversize=payload.stats.scan_oversize,
+            )
+            rules = problem_rules.rules_of(problems, ctx.settings)
             collect = reconcile_scan(
                 session,
                 identity.player_id,
@@ -115,7 +155,10 @@ def run(
                 ctx.settings,
                 scan_complete=payload.scan_complete,
                 rules=rules,
+                held=restore.held,
+                oversize=payload.stats.scan_oversize,
             )
+            collect.need_upload = upload.reuse_stored(ctx, session, identity, collect.need_upload, now)
         runtime = ctx.registry.get(identity.agent_id)
         events, edge_state = _edge_triggered(runtime, collect.events)
         record_events(
@@ -126,6 +169,7 @@ def run(
             events=events,
         )
 
+        agent = session.get(Agent, identity.agent_id)
         # 先收回执、再派作业：本轮刚报完成的不该再出现在作业里。
         # 任务状态不用跟着改：它是管理端读的时候从目标聚合出来的，库里不存。
         apply_deploy_reports(
@@ -135,13 +179,20 @@ def run(
             payload.deploy_done,
             payload.deploy_failed,
             now,
+            machine=machine_key(agent) if agent is not None else None,
         )
         session.flush()
+        if agent is not None and player is not None and not foreign_scan:
+            # 上一个人的扫描说明不了这台机器上有什么，等下一轮再判
+            reissue_after_swap(
+                session, agent, player,
+                [entry.path for entry in payload.scan] + list(payload.stats.scan_oversize), now,
+            )
+            session.flush()
         jobs = collect_deploy_jobs(session, identity.player_id, identity.player_no)
 
         upgrade = _pending_upgrade(session, ctx)
 
-        agent = session.get(Agent, identity.agent_id)
         if agent is not None:
             agent.last_seen_at = now
             if payload.agent_version:
@@ -183,24 +234,27 @@ def run(
         file_count=collect.seen_files + collect.new_files,
         disk_free=payload.stats.disk_free,
         last_error=payload.stats.last_error,
+        client_ts=payload.ts,
         scan_missing=payload.stats.scan_missing,
         scan_skipped=collect.skipped_unmatched,
     )
 
     # 自适应周期：有活干就收紧，没活干就放宽。两个值都是**运行参数**（上面会话里
     # 现读的那一份）—— 教师改完下一轮就按新节奏走，不用重启服务端
-    active = bool(collect.need_upload or jobs or collect.deleted)
+    active = bool(collect.need_upload or jobs or collect.deleted or restore.active)
     next_tick = live.tick_active_seconds if active else live.tick_idle_seconds
+    next_tick = tick_before_end(next_tick, ends_at, now, identity.agent_id)
 
     return TickOutcome(
         now=now,
         next_tick_seconds=next_tick,
         need_upload=collect.need_upload[:MAX_NEED_UPLOAD],
         deploy_jobs=jobs,
+        code_restore=restore.jobs,
         upgrade=upgrade,
         uninstall_token=uninstall_token,
         diagnostics_request=diagnostics_request,
-        config=agent_config(ctx, live, identity.contest_id),
+        config=config,
         claimed=True,
         # 走到这一支就说明场次与选手都解析出来了 —— 这正是三态里的"能干活"那一档。
         # 漏掉它会让 Agent 自己都以为"还没轮到"，于是永远不去扫代码。
@@ -253,6 +307,7 @@ def run_pending(
     upgrade: Optional[UpgradeInfo] = None
     with ctx.db.session() as session:
         live = runtime_settings.load(session)  # 这一轮只读一次（同正常路径）
+        config = agent_config(ctx, live, session=session)
         # 还没配对的机器也要能升级：装机后迟迟没配对的那批，正是最需要"先换上
         # 修好的版本再说"的（曾经只有配好的机器拿得到升级）
         upgrade = _pending_upgrade(session, ctx)
@@ -310,6 +365,7 @@ def run_pending(
     # （机器明明都在线）；也不能照记心跳 —— 那会让它挂着旧的选手 / 场次一直显示在线。
     # 重新能干活时，下一次带凭据的请求会按新身份把它放回来（deps.upsert_identity）。
     ctx.registry.forget(identity.agent_id)
+    ctx.registry.note_disk(identity.agent_id, payload.stats.disk_free)
 
     return TickOutcome(
         now=now,
@@ -322,30 +378,33 @@ def run_pending(
         upgrade=upgrade,
         uninstall_token=uninstall_token,
         diagnostics_request=diagnostics_request,
-        config=agent_config(ctx, live),
+        config=config,
     )
 
 
 def agent_config(
-    ctx: AppContext, settings: Optional[runtime_settings.RuntimeSettings] = None,
-    contest_id: Optional[int] = None,
+    ctx: AppContext,
+    settings: Optional[runtime_settings.RuntimeSettings] = None,
+    *,
+    session: Optional[Session] = None,
+    problems: Iterable[Problem] = (),
 ) -> Dict[str, Any]:
     """下发给 Agent 的运行时策略。服务端是权威，客户端不得自行决定。
 
     ``scan_interval`` 与 ``tick_idle_seconds`` 同值：扫描发生在心跳里，两者在
     Agent 那边本来就是一回事（用户明确要求保持绑定）。心跳节奏是**运行参数**，
     改完下一轮心跳就生效，所以这里每次都现读。
+
+    已经开着会话的调用方把 ``session`` 传进来，不再另开一个。``problems`` 是这一场的
+    题目：里面有提交答案题时，答案文件（.out 之类）也要扫描（§12.13）。
     """
+    if session is None:
+        with ctx.db.session() as own:
+            return agent_config(ctx, settings, session=own, problems=problems)
     if settings is None:
-        settings = current_settings(ctx)
-    extra: List[str] = []
-    with ctx.db.session() as session:
-        machine = machine_config.load(session)
-        if contest_id is not None:
-            # 场次里有提交答案题：答案文件（.out 之类）也要扫描（§12.13）
-            extra = problem_rules.answer_extensions(
-                session.execute(select(Problem).where(Problem.contest_id == contest_id)).scalars()
-            )
+        settings = runtime_settings.load(session)
+    machine = machine_config.load(session)
+    extra = problem_rules.answer_extensions(problems)
     cfg = build_policy(
         max_file_size=ctx.settings.max_file_size,
         scan_interval=settings.tick_idle_seconds,
@@ -549,6 +608,19 @@ def _pending_uninstall_token(ctx: AppContext, agent: Agent, now) -> Optional[str
     )
 
 
+def rolled_out_release(session) -> Optional[AgentRelease]:
+    """当前铺开的 Agent 版本（最近发布且未撤回）；没有则 ``None``。"""
+    return session.execute(
+        select(AgentRelease)
+        .where(
+            AgentRelease.published_at.isnot(None),
+            AgentRelease.yanked_at.is_(None),
+        )
+        .order_by(AgentRelease.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
 def _pending_upgrade(session, ctx: AppContext) -> Optional[UpgradeInfo]:
     """当前是否有向 Agent 铺开的升级版本。
 
@@ -559,15 +631,7 @@ def _pending_upgrade(session, ctx: AppContext) -> Optional[UpgradeInfo]:
     """
     if ctx.signing_key is None:
         return None
-    row = session.execute(
-        select(AgentRelease)
-        .where(
-            AgentRelease.published_at.isnot(None),
-            AgentRelease.yanked_at.is_(None),
-        )
-        .order_by(AgentRelease.id.desc())
-        .limit(1)
-    ).scalar_one_or_none()
+    row = rolled_out_release(session)
     if row is None:
         return None
     return UpgradeInfo(

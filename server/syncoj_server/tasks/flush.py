@@ -1,6 +1,6 @@
 """后台任务。
 
-只做两件事，都是"必须有，但不该挂在请求路径上"的：
+只做三件事，都是"必须有，但不该挂在请求路径上"的：
 
 1. **离线判定**。""不再 tick"" 这件事本身不产生任何事件，所以只能靠定时扫描。
    （曾经还有第三件"把内存注册表批量刷进 ``agent_status``"——那张表从来没人读，
@@ -9,6 +9,7 @@
    审计事件。**收不收代码不靠它**（那条判据在 ``api/agent.py`` 的上传门禁里，
    因为循环是周期跑的，"到点那一刻"不能靠等它）—— 它管的是**状态**：界面该显示
    "已结束"，机器也不该再被解析成一个还在跑的场次。
+3. **定时下发**（§5.8）。排在"到点结束"之后：同一轮里刚结束的场次不再往外发。
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from sqlalchemy import select
 from ..context import AppContext
 from ..models import Contest, ContestStatus, EventLog, local_clock, utcnow
 from ..registry import AgentRuntime
-from ..services import runtime_settings
+from ..services import contest_time, deploy_schedule, runtime_settings
 
 __all__ = [
     "run_maintenance_loop",
@@ -51,6 +52,10 @@ def close_finished_contests(ctx: AppContext, now: Optional[datetime] = None) -> 
     ``draft`` 一并关掉是因为"配了结束时间就该按它结束"—— 一个忘了点开考的场次
     留在 ``draft`` 里，界面上看起来像"还没开始"，其实它的时间早就过了，教师会
     一直等一个永远不会到的开考；``frozen``（封榜）本来就还在收卷，到点也该停。
+    **有人单独延时就等到最后一个人到点**（``contest_time.last_ends_at``）：提前置成"已结束"，
+    延时的那台机器就解析不到场次、收不上代码了。其余选手不受影响 —— 上传门禁按各人自己的
+    结束时间判。
+
     幂等就靠这一个判据：已经 ``closed`` 的场次不会再进结果集，也就不会再记事件。
     """
     moment = now or utcnow()
@@ -66,6 +71,9 @@ def close_finished_contests(ctx: AppContext, now: Optional[datetime] = None) -> 
             ).scalars()
         )
         for contest in found:
+            last = contest_time.last_ends_at(session, contest)
+            if last is not None and last > moment:
+                continue
             contest.status = ContestStatus.CLOSED
             # 这是**状态变更的审计**，不是对谁的判定：说清"哪一场、按哪个时间、
             # 被谁关的（这里没有谁）"。教师事后查"这场怎么自己结束了"时，答案
@@ -76,7 +84,7 @@ def close_finished_contests(ctx: AppContext, now: Optional[datetime] = None) -> 
                     category="contest_auto_closed",
                     contest_id=contest.id,
                     message="场次「%s」已到配置的结束时间（%s），自动置为已结束"
-                    % (contest.name, local_clock(contest.ends_at)),
+                    % (contest.name, local_clock(last)),
                     meta_json=None,
                 )
             )
@@ -101,7 +109,7 @@ async def run_maintenance_loop(ctx: AppContext) -> None:
 
 
 def flush_once(ctx: AppContext) -> int:
-    """执行一轮：判定离线 -> 自动结束到点的场次。返回本轮刚转为离线的机器数。
+    """执行一轮：判定离线 -> 自动结束到点的场次 -> 发出到点的定时下发。返回本轮刚转为离线的机器数。
 
     离线阈值**每轮现读**运行参数：它是可以在管理端改的，缓存一份就等于
     "改完得重启服务端"。
@@ -114,6 +122,7 @@ def flush_once(ctx: AppContext) -> int:
         _record_offline_event(ctx, runtime, offline_after)
 
     close_finished_contests(ctx)
+    deploy_schedule.run_due(ctx)
 
     return len(flipped)
 

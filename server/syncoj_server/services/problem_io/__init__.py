@@ -47,6 +47,8 @@ __all__ = [
 
 TIME_RANGE = (100, 60000)
 MEMORY_RANGE = (16, 4096)
+#: 栈限制的范围（MB），与题目设置页一致
+STACK_RANGE = (4, 4096)
 
 
 @dataclass(frozen=True)
@@ -243,6 +245,12 @@ def finalize(result: ImportResult) -> None:
         if time_limit != bundle.time_limit_ms or memory_limit != bundle.memory_limit_mb:
             bundle.warn(notice("limit_clamped", time=time_limit or 1000, memory=memory_limit or 256))
         bundle.time_limit_ms, bundle.memory_limit_mb = time_limit, memory_limit
+        if bundle.problem_type == "answer_only":
+            bundle.stack_limit_mb = None
+        stack_limit = _clamp(bundle.stack_limit_mb, STACK_RANGE)
+        if stack_limit != bundle.stack_limit_mb:
+            bundle.warn(notice("stack_limit_clamped", mb=stack_limit))
+            bundle.stack_limit_mb = stack_limit
         if is_native:
             _native_io_names(bundle)
         else:
@@ -284,6 +292,9 @@ def export_problems(
                 included.append(problem)
             else:
                 notices[problem.id].append(notice("no_testdata"))
+        for problem in included:
+            if problem.files:
+                notices[problem.id].append(notice("files_not_exported", count=len(problem.files)))
     if not included:
         raise ProblemIoError("no_exportable")
 

@@ -7,6 +7,7 @@ import type { AdminHealth } from '@/api'
 import type {
   AgentRuntimeOut,
   BindingSuggestionOut,
+  CodeRestoreOut,
   PlayerOut,
   PlayerProgressOut,
 } from '@/api/types'
@@ -23,7 +24,7 @@ import RosterPersonPicker from '@/components/RosterPersonPicker.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
 import { useContestStore } from '@/stores/contest'
-import { formatBytes, formatSince, formatTime } from '@/utils/format'
+import { clockOffsetLabel, formatBytes, formatSince, formatTime } from '@/utils/format'
 
 const contest = useContestStore()
 
@@ -259,6 +260,48 @@ const savePlayer = useMutation(
   },
 )
 
+// ---- 单独延时 ----
+
+const extendOpen = ref(false)
+const extendTarget = ref<PlayerOut | null>(null)
+const extendMinutes = ref(0)
+
+const contestEndsAt = computed(() => contest.current?.ends_at ?? null)
+
+/** 加上延时之后这名选手的结束时间。 */
+function endsWith(minutes: number): string {
+  if (!contestEndsAt.value) return ''
+  const end = new Date(contestEndsAt.value).getTime() + minutes * 60_000
+  return formatTime(new Date(end).toISOString()).slice(5, 16)
+}
+
+function askExtend(player: PlayerOut): void {
+  extendTarget.value = player
+  extendMinutes.value = player.extra_minutes ?? 0
+  extendOpen.value = true
+}
+
+const saveExtension = useMutation(
+  () => {
+    const target = extendTarget.value
+    if (!target) throw new Error('没有选中选手')
+    return playerApi.extend(target.id, extendMinutes.value ?? 0)
+  },
+  {
+    success: (player) =>
+      player.extra_minutes
+        ? `${player.player_no} 延时到 ${endsWith(player.extra_minutes)}`
+        : `${player.player_no} 不延时`,
+    onDone: async () => {
+      extendOpen.value = false
+      extendTarget.value = null
+      await list.reload()
+      // 场次可能刚被重新打开，延时人数也变了
+      await contest.load()
+    },
+  },
+)
+
 const deleteTarget = ref<PlayerOut | null>(null)
 const deleteOpen = ref(false)
 
@@ -441,6 +484,51 @@ const revokeAgent = useMutation(() => {
   },
 })
 
+// 恢复代码：换机时自动进行，这里是手动再来一次
+const restoreOpen = ref(false)
+const restoreTarget = ref<PlayerOut | null>(null)
+const restoreIncludeDeleted = ref(false)
+
+function askRestore(player: PlayerOut): void {
+  restoreTarget.value = player
+  restoreIncludeDeleted.value = false
+  restoreOpen.value = true
+}
+
+const restoreCode = useMutation(() => {
+  const target = restoreTarget.value
+  if (!target) throw new Error('没有选中选手')
+  return playerApi.restoreCode(target.id, restoreIncludeDeleted.value)
+}, {
+  success: (result) => `将恢复 ${result.total} 个文件`,
+  onDone: async () => {
+    restoreOpen.value = false
+    restoreTarget.value = null
+    await list.reload()
+  },
+})
+
+function restoreTag(state: CodeRestoreOut): { type: 'success' | 'warning' | 'danger' | 'primary'; text: string } {
+  const count = `${state.restored}/${state.total}`
+  if (state.status === 'pending') {
+    return state.error
+      ? { type: 'warning', text: `恢复代码无响应 ${count}` }
+      : { type: 'primary', text: `恢复代码中 ${count}` }
+  }
+  if (state.status === 'failed') return { type: 'danger', text: `恢复代码失败 ${state.failed}` }
+  return state.kept
+    ? { type: 'warning', text: `已恢复 ${count}` }
+    : { type: 'success', text: `已恢复 ${count}` }
+}
+
+function restoreDetail(state: CodeRestoreOut): string {
+  const bits = [state.trigger === 'auto' ? '换机自动恢复' : '手动恢复', `到位 ${state.restored}`]
+  if (state.kept) bits.push(`保留本机内容 ${state.kept}`)
+  if (state.failed) bits.push(`失败 ${state.failed}`)
+  if (state.error) bits.push(state.error)
+  return bits.join(' · ')
+}
+
 // 诊断包：与「待配对机器」那一页共用同一个对话框组件
 const diagOpen = ref(false)
 const diagTarget = ref<AgentRuntimeOut | null>(null)
@@ -489,6 +577,7 @@ function handleCommand(
   else if (command === 'revoke') askRevokeAgent(agent)
   else if (command === 'uninstall') askUninstall(agent)
   else if (command === 'diagnostics') askDiagnostics(agent)
+  else if (command === 'restore') askRestore(row.player)
 }
 </script>
 
@@ -598,6 +687,9 @@ function handleCommand(
               <div class="cell-sub">
                 {{ row.player.name || '—' }}<template v-if="row.player.seat"> · {{ row.player.seat }}</template>
               </div>
+              <el-tag v-if="row.player.extra_minutes" type="warning" effect="plain" size="small">
+                延时 {{ row.player.extra_minutes }} 分钟
+              </el-tag>
             </template>
           </el-table-column>
 
@@ -665,6 +757,14 @@ function handleCommand(
                 </div>
               </template>
               <span v-else class="muted">未配对</span>
+              <el-tooltip
+                v-if="row.player.code_restore"
+                :content="restoreDetail(row.player.code_restore)"
+              >
+                <el-tag :type="restoreTag(row.player.code_restore).type" effect="plain" size="small">
+                  {{ restoreTag(row.player.code_restore).text }}
+                </el-tag>
+              </el-tooltip>
             </template>
           </el-table-column>
 
@@ -685,11 +785,15 @@ function handleCommand(
               <div v-if="row.agent?.scan_skipped" class="scan-missing">
                 已跳过 {{ row.agent.scan_skipped }} 个不符合题目预设的文件
               </div>
+              <div v-if="clockOffsetLabel(row.agent?.clock_offset)" class="scan-missing">
+                {{ clockOffsetLabel(row.agent?.clock_offset) }}
+              </div>
               <span
                 v-if="
                   !row.agent?.last_error &&
                   !row.agent?.scan_missing?.length &&
-                  !row.agent?.scan_skipped
+                  !row.agent?.scan_skipped &&
+                  !clockOffsetLabel(row.agent?.clock_offset)
                 "
                 class="muted"
               >
@@ -698,8 +802,17 @@ function handleCommand(
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="160" fixed="right">
+          <el-table-column label="操作" width="204" fixed="right">
             <template #default="{ row }">
+              <el-button
+                link
+                type="primary"
+                size="small"
+                :disabled="!contestEndsAt"
+                @click="askExtend(row.player)"
+              >
+                延时
+              </el-button>
               <el-button link type="primary" size="small" @click="askEdit(row.player)">编辑</el-button>
               <el-button link type="danger" size="small" @click="askDelete(row.player)">删除</el-button>
               <el-dropdown
@@ -713,6 +826,7 @@ function handleCommand(
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item command="diagnostics">诊断</el-dropdown-item>
+                    <el-dropdown-item command="restore">恢复代码</el-dropdown-item>
                     <el-dropdown-item command="rebind">改派</el-dropdown-item>
                     <!-- 命令名必须与 handleCommand 里的分支一致 -->
                     <el-dropdown-item command="contest">指定场次</el-dropdown-item>
@@ -788,6 +902,24 @@ function handleCommand(
         show-icon
         title="修改考号不会重命名磁盘上的旧目录"
       />
+    </FormDialog>
+
+    <FormDialog
+      v-model="extendOpen"
+      :title="`延时 ${extendTarget?.player_no ?? ''}`"
+      width="420px"
+      :submitting="saveExtension.pending.value"
+      @submit="saveExtension.run(undefined)"
+    >
+      <el-form label-width="90px" @submit.prevent>
+        <el-form-item label="延时">
+          <el-input-number v-model="extendMinutes" :min="0" :max="1440" :step="5" :precision="0" />
+          <span class="extend-unit">分钟</span>
+        </el-form-item>
+        <el-form-item label="结束时间">
+          <span class="mono">{{ endsWith(extendMinutes ?? 0) }}</span>
+        </el-form-item>
+      </el-form>
     </FormDialog>
 
     <ConfirmByNameDialog
@@ -884,6 +1016,17 @@ function handleCommand(
       @confirm="uninstallAgent.run(undefined)"
     />
 
+    <FormDialog
+      v-model="restoreOpen"
+      :title="`恢复 ${restoreTarget?.player_no ?? ''} 的代码？`"
+      :submitting="restoreCode.pending.value"
+      confirm-text="恢复"
+      @submit="restoreCode.run(undefined)"
+    >
+      <p>机器上的旧版本将替换为最新回收的版本；改过的文件保留。</p>
+      <el-checkbox v-model="restoreIncludeDeleted">包括已消失的文件</el-checkbox>
+    </FormDialog>
+
     <DiagnosticsDialog
       v-model="diagOpen"
       :agent-id="diagTarget?.agent_id ?? 0"
@@ -893,6 +1036,10 @@ function handleCommand(
 </template>
 
 <style scoped>
+.extend-unit {
+  margin-left: 8px;
+}
+
 .server-line {
   margin: 4px 0 0;
 }

@@ -494,6 +494,8 @@ def _export_task(problem: ExportProblem, zf_in: Any, testdata: Any, zf: Any, roo
             notices.append(notice("checker_not_testlib"))
     if problem.compile_flags:
         notices.append(notice("flags_dropped", flags=problem.compile_flags))
+    if problem.stack_limit_mb:
+        notices.append(notice("stack_limit_dropped", mb=problem.stack_limit_mb))
 
     extra: Dict[str, Any] = {}
     if problem.problem_type == "grader" and testdata.grader:
@@ -570,6 +572,8 @@ def export(problems: List[ExportProblem], open_blob: OpenBlob, zf: Any) -> Dict[
             continue
         try:
             with open_testdata(problem, open_blob) as (zf_in, testdata):
+                if testdata.subtask_rules:
+                    notices[problem.id].append(notice("subtask_rules_dropped"))
                 tasks.append(_export_task(problem, zf_in, testdata, zf, root, notices[problem.id]))
         except FileNotFoundError:
             notices[problem.id].append(notice("missing_file", path="%s/testdata.zip" % problem.ident))

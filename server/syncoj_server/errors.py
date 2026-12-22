@@ -72,6 +72,7 @@ CODE_BY_STATUS = {
     429: "rate_limited",
     500: "internal_error",
     503: "unavailable",
+    507: "disk_full",
 }
 
 #: 具名错误码清单。**加新码时同时加到这里**，否则等于悄悄引入一个没人知道的约定。
@@ -91,6 +92,10 @@ ERROR_CODES = {
     "forbidden": "没有权限执行这个操作",
     "token_expired": "登录已过期，请重新登录",
     "bad_credentials": "用户名或密码不对",
+    #: 对外访问令牌（出题工作台等外部程序，docs/reference/integration-api.md）
+    "access_token_invalid": "访问令牌无效或已被吊销",
+    "access_token_expired": "访问令牌已过期",
+    "access_token_scope": "访问令牌不能用于这个场次",
     # 机器注册与配对
     "pairing_required": "这台机器还没有配对到名单里的任何人",
     "machine_revoked": "这台机器已被作废",
@@ -105,6 +110,8 @@ ERROR_CODES = {
     #: 上传了一个台账里**没有在等上传**的路径：没被扫描上报过、不属于任何题目、
     #: 或者已经存好了。上传端点只收 tick 要过的东西 —— 选手账号读得到 token，
     #: 不能让它绕过对账往 source/ 里写任意路径。
+    "player_no_machine": "这名选手还没有配对机器",
+    "nothing_to_restore": "没有可恢复的代码",
     "upload_not_requested": "这个文件当前不在待上传列表里",
     "roster_entry_taken": "这个人已经有一台机器了",
     "no_active_contest": "还没有包含你的场次",
@@ -132,12 +139,16 @@ ERROR_CODES = {
     "validation_error": "请求内容不合法",
     "rate_limited": "操作太频繁，请稍后再试",
     "contest_in_progress": "场次还在进行",
+    #: 代码相似度比对（§13.2）：整个服务端同时只算一场
+    "similarity_running": "另一次比对还没算完",
     #: 归档（§4.9）：进行中 / 封榜的场次要先结束；已归档的场次不再排评测、不再指定给机器
     "contest_running": "场次还在进行，先结束再归档",
     "contest_archived": "场次已归档",
     "no_signing_key": "这台服务端没有发布签名私钥",
     "no_public_url": "这台服务端还不知道自己的对外地址",
     "payload_too_large": "内容太大了",
+    #: 服务端磁盘快写满（§7.8）：占空间的上传先拒掉，余量留给选手代码
+    "disk_full": "服务端磁盘空间不足",
     "internal_error": "服务端出错了，请看服务端日志",
     "unavailable": "服务暂时不可用",
     # 业务
@@ -157,6 +168,7 @@ ERROR_CODES = {
     "zip_password_missing": "请给一个新密码，或者让服务端生成一个",
     "zip_password_required": "这个包已经有密码了，改密码要先给旧密码",
     "zip_password_wrong": "旧密码不对，这个包没有被改动",
+    "asset_changed": "打包期间这个文件被改过，没有覆盖，请重新操作",
     "zip_password_failed": "重新打包这个 zip 失败",
     #: ``password.txt`` 是系统自己生成的密码文件，**不许再被打成 zip**：
     #: 打包会同步写一份新的 ``password.txt``，于是这个文件能自己滚下去
@@ -223,6 +235,10 @@ ERROR_CODES = {
     "testdata_type_mismatch": "数据包的题型与题目不一致",
     #: 改题型（§12.13）：已有的数据包按新题型校验不过
     "testdata_invalid_for_type": "已有的数据包不符合新题型",
+    #: 定时下发（§5.8）：时间已过、晚于结束时间，或场次没有开考时间可跟随
+    "release_time_invalid": "定时下发的时间不成立",
+    #: 定时下发早于开考，要原样输入场次标识确认（``details``：release_at / starts_at）
+    "release_before_start": "下发时间早于开考时间，会提前泄题",
     #: 题型与输入输出方式冲突（交互题只能用标准输入输出）
     "io_mode_conflict": "这个题型不能用这种输入输出方式",
 }

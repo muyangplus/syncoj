@@ -89,6 +89,7 @@
 | 429 | `rate_limited` |
 | 500 | `internal_error` |
 | 503 | `unavailable` |
+| 507 | `disk_full` |
 
 `server/tests/test_errors.py` 静态检查（AST 扫描）：
 
@@ -134,12 +135,15 @@
 | 时间 | ISO-8601 字符串（`*_at`）或 Unix 秒（`ts`） | `last_seen_at` |
 | 布尔 | 陈述式 | `claimed`、`bound`、`is_active` |
 
+- 少数接口对外稳定、认访问令牌：改它们之前先看 [`integration-api.md`](integration-api.md)。新接口默认不认令牌（`require_admin`），要放行用 `integration_access`。
 - `PATCH` 只改普通字段；状态变更用子路径动词。
 
 | 动作 | 形状 |
 |---|---|
 | 改普通字段 | `PATCH /players/{id}` |
 | 改状态 | `POST /bootstrap-keys/{id}/revoke`、`POST /deploys/{id}/cancel`、`POST /releases/{id}/yank` |
+| 定时下发 | `POST /contests/{id}/deploy-schedules`（早于开考 → `409 release_before_start`，带 `confirm_before_start` = 场次 `slug` 才收）、`DELETE /deploy-schedules/{id}`（已发出 → `409 conflict`） |
+| 复制 | `POST /contests/{id}/clone`（返回新场次；`slug` 被占用 → `409 conflict`） |
 | 归档 / 取消归档 | `POST /contests/{id}/archive`、`POST /contests/{id}/unarchive`（可逆，不要 `confirm`；进行中 → `409 contest_running`） |
 | 绑定关系 | `POST /machines/{agent_id}/bind`（只动条目所在的那份名单；一机可绑多份名单） |
 | 解绑关系 | `DELETE /agents/{agent_id}/bind`（`?roster_id=` 只解那份名单，不带 = 全部） |
@@ -185,7 +189,7 @@
 
 - `DELETE /files/{id}`：删该行；提交后回收不再被任何记录引用的 blob（代码、资产、Agent 发布共用内容寻址存储）。
 - `DELETE /assets/{id}`：删资产，下发任务与逐选手进度外键级联；已落到机器上的文件不撤回。
-- `source/<场次>/<考号>/` 下已落盘的文件不随任何删除改动（硬链接）。
+- `source/<场次>/<考号>/` 下已落盘的文件不随任何删除改动（独立副本）。
 - `POST /contests/{id}/players/clear` 不回收 blob。
 
 扫描对账墓碑：

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from sqlalchemy import select
 
 from conftest import do_tick
@@ -46,6 +48,29 @@ def test_场次结束后不再挂在注册表里_也不报离线(client, enrolle
     assert offline == []
 
 
+def test_下载大文件期间不判离线(monkeypatch) -> None:
+    from datetime import timedelta
+
+    from syncoj_server import registry as module
+
+    start = module.utcnow()
+    clock = {"now": start}
+    monkeypatch.setattr(module, "utcnow", lambda: clock["now"])
+    registry = AgentRegistry()
+    registry.upsert_identity(7, 1, 10, "S001", None, "mock-1", "m")
+    registry.note_tick(7)
+
+    registry.note_download(7)
+    clock["now"] = start + timedelta(seconds=200)
+    assert registry.sweep_offline(90) == []
+
+    registry.note_download(7, done=True)  # 下完了：从这一刻起按普通规则算
+    clock["now"] = start + timedelta(seconds=280)
+    assert registry.sweep_offline(90) == []
+    clock["now"] = start + timedelta(seconds=300)
+    assert [a.agent_id for a in registry.sweep_offline(90)] == [7]
+
+
 def test_扫描不完整只在状态变化时记一条(client, enrolled, app) -> None:
     from syncoj_server.models import EventLog
 
@@ -64,3 +89,11 @@ def test_扫描不完整只在状态变化时记一条(client, enrolled, app) ->
     do_tick(client, enrolled["token"], [], machine_id=enrolled["machine_id"],
             scan_complete=False)
     assert count() == 2, "状态消失后再出现要再记"
+
+
+def test_机器时钟偏差按服务端时间算(client, admin_headers, contest, enrolled) -> None:
+    url = "/api/v1/admin/contests/%d/agents" % contest["id"]
+    for drift in (600, -600):
+        do_tick(client, enrolled["token"], [], machine_id=enrolled["machine_id"], ts=int(time.time()) + drift)
+        row = client.get(url, headers=admin_headers).json()["items"][0]
+        assert abs(row["clock_offset"] - drift) <= 5

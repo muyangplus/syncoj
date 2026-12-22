@@ -97,6 +97,58 @@ def test_按能力派任务_旧评测机只领传统题(client, admin_headers, c
     assert workers[0]["types"] == ["traditional", "grader"]
 
 
+def test_用了子任务规则的题不派给旧评测机(client, admin_headers, contest, problem, enrolled, worker_token) -> None:
+    submit(client, enrolled, {"ab/ab.cpp": AB})
+    set_builtin(client, admin_headers, problem)
+    config = {"subtasks": [{"score": 30, "cases": ["1"]}, {"score": 70, "cases": ["2"], "depends": [1]}]}
+    data = zip_bytes({"1.in": "", "1.ans": "", "2.in": "", "2.ans": "", "config.json": json.dumps(config)})
+    assert upload(client, admin_headers, problem, data).status_code == 200
+    queue(client, admin_headers, contest)
+    assert client.post("/api/v1/judge/lease", headers={"Authorization": "Bearer " + worker_token}).status_code == 204
+    assert poll(client, worker_token, ["slots", "type:grader"]) is None
+    assert progress(client, admin_headers, contest)["unservable"] == {"subtask_rules": 1}
+    task = poll(client, worker_token, worker.features_for("rlimit"))
+    assert task is not None and task["attempt"] == 1  # 没领到不消耗次数
+    detail = {"subtasks": [{"index": 1, "score": 0, "max_score": 30, "cases": ["1"]},
+                           {"index": 2, "score": 0, "max_score": 70, "cases": ["2"], "depends": [1], "blocked": True}]}
+    assert client.post("/api/v1/judge/tasks/%d/result" % task["id"],
+                       json={"score": 0, "max_score": 100, "status": "WA", "detail": detail},
+                       headers={"Authorization": "Bearer " + worker_token}).status_code == 200
+    url = "/api/v1/admin/contests/%d/judge/tasks/%d" % (contest["id"], task["id"])
+    shown = client.get(url, headers=admin_headers).json()["subtasks"]
+    assert [(s["scoring"], s["depends"], s["blocked"]) for s in shown] == [("min", [], False), ("min", [1], True)]
+
+
+def test_限了栈的题不派给旧评测机_不限时与以前一样(
+    client, admin_headers, contest, problem, enrolled, worker_token
+) -> None:
+    from syncoj_server.models import Problem
+    from syncoj_server.services import builtin_judge
+
+    submit(client, enrolled, {"ab/ab.cpp": AB})
+    assert set_builtin(client, admin_headers, problem).json()["stack_limit_mb"] is None
+    assert upload(client, admin_headers, problem).status_code == 200
+
+    def key() -> str:
+        with client.app.state.ctx.db.session() as session:
+            return builtin_judge.judge_key(session.get(Problem, problem["id"]), "0" * 64)
+
+    before = key()
+    assert set_builtin(client, admin_headers, problem, stack_limit_mb=2).status_code == 422
+    assert set_builtin(client, admin_headers, problem, stack_limit_mb=64).json()["stack_limit_mb"] == 64
+    assert key() != before
+    queue(client, admin_headers, contest)
+    assert poll(client, worker_token, ["slots", "subtask_rules"]) is None
+    assert progress(client, admin_headers, contest)["unservable"] == {"stack_limit": 1}
+    task = poll(client, worker_token, worker.features_for("rlimit"))
+    assert task["problem"]["stack_limit_mb"] == 64 and task["attempt"] == 1
+    assert set_builtin(client, admin_headers, problem).json()["stack_limit_mb"] is None
+    assert key() == before
+    set_builtin(client, admin_headers, problem, stack_limit_mb=64)
+    answer = set_builtin(client, admin_headers, problem, stack_limit_mb=64, problem_type="answer_only")
+    assert answer.json()["stack_limit_mb"] is None
+
+
 def test_提交答案题_回收答案文件_领到清单(client, admin_headers, contest, problem, enrolled, worker_token) -> None:
     set_builtin(client, admin_headers, problem, problem_type="answer_only")
     assert client.post("/api/v1/admin/problems/%d/testdata" % problem["id"],

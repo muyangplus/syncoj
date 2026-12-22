@@ -8,16 +8,18 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, Dict, Optional
+from typing import TYPE_CHECKING, Any, BinaryIO, Dict, List, Optional, Sequence
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from ..context import AppContext
-from ..models import Contest, SourceFile, iso_utc, local_clock, utcnow
+from ..models import Contest, Player, SourceFile, SourceVersion, iso_utc, local_clock, utcnow
 from ..paths import PathValidationError, safe_join, validate_relpath
 from ..storage import BlobTooLarge, HashMismatch, materialize
-from . import builtin_judge
+from . import builtin_judge, contest_time
 
 if TYPE_CHECKING:  # pragma: no cover - 只给类型标注用，services 不在运行时依赖 api
     from ..api.deps import AgentIdentity
@@ -25,6 +27,10 @@ if TYPE_CHECKING:  # pragma: no cover - 只给类型标注用，services 不在�
 log = logging.getLogger(__name__)
 
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+#: 一轮心跳里最多直接用存档几个文件。全部机器的心跳排在同一条线程上，落盘不能占太久；
+#: 多出来的照常上传
+MAX_REUSE_PER_TICK = 20
 
 
 class UploadRejected(Exception):
@@ -47,17 +53,20 @@ class StoredFile:
     revision: int
 
 
-def window_violation(contest: Optional[Contest], now) -> Optional[UploadRejected]:
-    """场次时间窗之外则返回那个要抛的 ``UploadRejected``，窗口内（或没设窗口）返回 ``None``。
+def window_violation(
+    contest: Optional[Contest], now, player: Optional[Player]
+) -> Optional[UploadRejected]:
+    """这名选手的考试时间之外则返回那个要抛的 ``UploadRejected``，之内（或没设窗口）返回 ``None``。
 
-    判据是服务端时间；窗口左闭右开 ``[starts_at, ends_at)``。理由见
+    判据是服务端时间；窗口左闭右开 ``[starts_at, ends_at)``，``ends_at`` 是**他自己的**
+    结束时间（含单独延时，见 ``services/contest_time.py``）。理由见
     :func:`reject_outside_window`。tick（只看在不在窗口里）与上传（抛出去）共用
     这一份判断。
     """
     if contest is None:  # pragma: no cover - 外键约束下不会发生
         return None
     starts_at = contest.starts_at
-    ends_at = contest.ends_at
+    ends_at = contest_time.player_ends_at(contest, player)
     if ends_at is not None and now >= ends_at:
         return UploadRejected(
             409,
@@ -93,7 +102,9 @@ def reject_outside_window(ctx: AppContext, identity: "AgentIdentity", now) -> No
     Agent 不必去解析上面那句中文（中文是给人看的）。
     """
     with ctx.db.session() as session:
-        violation = window_violation(session.get(Contest, identity.contest_id), now)
+        violation = window_violation(
+            session.get(Contest, identity.contest_id), now, session.get(Player, identity.player_id)
+        )
     if violation is not None:
         raise violation
 
@@ -204,32 +215,98 @@ def receive(
                 {"reason": "stale", "expected": expected},
             )
 
-        # **先物化、后改台账**（提交在 with 结束时）。反过来的话，台账先记成
-        # "已存下"、物化却失败（磁盘满、source/ 里同名路径是个目录），下一轮就不会
-        # 再要求上传 —— source/ 永远缺这个文件。现在物化失败台账不动，下一轮照常再要；
-        # 物化成功而提交失败时，下一轮也照常再要（重复上传同一份内容是幂等的）。
         try:
-            materialize(ctx.blobs.path_for(actual_sha), dest)
+            _save_version(ctx, session, identity, row, dest, actual_sha, size, now)
         except OSError as exc:
             log.exception("物化到 source/ 失败: %s", rel_path)
             raise UploadRejected(500, None, "落盘失败: %s" % exc)
-
-        row.sha256 = actual_sha
-        row.scanned_sha256 = actual_sha
-        row.size = size
-        row.revision += 1
-        row.content_stored = True
-        row.deleted_at = None
-        row.last_seen_at = now
-        session.flush()
         revision = row.revision
 
-        # 版本历史（§12.9）：每份新内容记一条；场次开了自动入队就为这道题排一个去抖任务
-        builtin_judge.record_version(
-            session, identity.contest_id, identity.player_id, rel_path, actual_sha, size, now, ctx.settings
-        )
-        contest = session.get(Contest, identity.contest_id)
-        if contest is not None:
-            builtin_judge.auto_enqueue(session, contest, identity.player_id, rel_path, now, ctx.settings)
-
     return StoredFile(path=rel_path, sha256=actual_sha, revision=revision)
+
+
+def _save_version(
+    ctx: AppContext,
+    session: Session,
+    identity: "AgentIdentity",
+    row: SourceFile,
+    dest: Path,
+    sha256: str,
+    size: int,
+    now: datetime,
+) -> None:
+    """内容已在 ``blobs/`` 里：落到 ``source/``、更新台账、记版本、按需排评测。
+
+    **先物化、后改台账**（提交由调用方做）。反过来的话，台账先记成"已存下"、物化却
+    失败（磁盘满、source/ 里同名路径是个目录），下一轮就不会再要求上传 —— source/
+    永远缺这个文件。现在物化失败抛 ``OSError``、台账不动，下一轮照常再要；物化成功而
+    提交失败时，下一轮也照常再要（重复上传同一份内容是幂等的）。
+    """
+    materialize(ctx.blobs.path_for(sha256), dest)
+    row.sha256 = sha256
+    row.scanned_sha256 = sha256
+    row.size = size
+    row.revision += 1
+    row.content_stored = True
+    row.deleted_at = None
+    row.last_seen_at = now
+    session.flush()
+
+    # 版本历史（§12.9）：每份新内容记一条；场次开了自动入队就为这道题排一个去抖任务
+    builtin_judge.record_version(
+        session, identity.contest_id, identity.player_id, row.rel_path, sha256, size, now, ctx.settings
+    )
+    contest = session.get(Contest, identity.contest_id)
+    if contest is not None:
+        builtin_judge.auto_enqueue(session, contest, identity.player_id, row.rel_path, now, ctx.settings)
+
+
+def reuse_stored(
+    ctx: AppContext, session: Session, identity: "AgentIdentity", paths: Sequence[str], now: datetime
+) -> List[str]:
+    """待上传的文件里，内容**这名选手以前交过**的直接用存档，返回仍要上传的路径。
+
+    改名、改回旧版本时就是这种情况：省掉一次上传，也不用等下一轮 —— 临近结束时这一轮
+    可能就是最后一轮。
+
+    **只认他本人的版本历史，不认"服务端有这份内容"。** 扫描索引是选手账号报上来的：
+    放宽到全场的话，报一个别人代码的 sha256 就能把那份代码变成自己的提交。
+    """
+    if not paths:
+        return []
+    rows = {
+        row.rel_path: row
+        for row in session.execute(
+            select(SourceFile).where(SourceFile.player_id == identity.player_id)
+        ).scalars()
+    }
+    wanted = {rows[path].scanned_sha256 for path in paths if path in rows}
+    sizes = dict(
+        session.execute(
+            select(SourceVersion.sha256, SourceVersion.size).where(
+                SourceVersion.player_id == identity.player_id, SourceVersion.sha256.in_(wanted)
+            )
+        ).all()
+    )
+    contest_dir = Path(ctx.settings.source_root) / identity.contest_slug / identity.player_no
+    left: List[str] = []
+    budget = MAX_REUSE_PER_TICK
+    for path in paths:
+        row = rows.get(path)
+        sha256 = row.scanned_sha256 if row is not None else None
+        if budget <= 0 or sha256 not in sizes:
+            left.append(path)
+            continue
+        budget -= 1
+        try:
+            # 存档坏了就照常要一份：重新上传会把坏的那份换掉（见 BlobStore._commit）
+            if not ctx.blobs.intact(sha256):
+                left.append(path)
+                continue
+            dest = safe_join(contest_dir, path, max_length=ctx.settings.max_relpath_length)
+            _save_version(ctx, session, identity, row, dest, sha256, sizes[sha256], now)
+        except (OSError, PathValidationError):
+            # 落不了盘不能拖垮这一轮心跳；走上传那条路，它会把原因报出来
+            log.warning("直接使用存档失败，改为要求上传: %s", path, exc_info=True)
+            left.append(path)
+    return left

@@ -58,7 +58,7 @@ from ..schemas import (
 )
 from ..security import hash_token, new_token
 from ..storage import BlobTooLarge
-from ..services import builtin_judge, judge_dist, judge_workers, smart_judge
+from ..services import builtin_judge, disk, judge_dist, judge_workers, smart_judge
 from ..services.judge import SCAN_LOCK, scan_contest_results
 from .admin import (
     AdminIdentity,
@@ -129,7 +129,7 @@ def set_problem_judge(
     ctx: AppContext = Depends(get_ctx),
     admin: AdminIdentity = Depends(require_admin),
 ) -> ProblemOut:
-    """题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、IO 方式与文件名、编译参数、比较方式。
+    """题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、栈、IO 方式与文件名、编译参数、比较方式。
 
     改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用
     标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。"""
@@ -155,6 +155,7 @@ def set_problem_judge(
         answer_only = kind == "answer_only"
         row.time_limit_ms = None if answer_only else payload.time_limit_ms
         row.memory_limit_mb = None if answer_only else payload.memory_limit_mb
+        row.stack_limit_mb = None if answer_only else payload.stack_limit_mb
         row.io_mode = payload.io_mode
         row.input_file = input_file
         row.output_file = output_file
@@ -223,6 +224,7 @@ def upload_testdata(
     with ctx.db.session() as session:
         current = builtin_judge.problem_type_of(_load_problem(session, problem_id))
     kind = problem_type or current
+    disk.ensure_room(ctx, file.size)
     try:
         sha256, size = ctx.blobs.put_stream(file.file, max_bytes=MAX_TESTDATA_BYTES)
     except BlobTooLarge as exc:
@@ -251,7 +253,7 @@ def upload_testdata(
         if problem_type is not None:
             row.problem_type = None if kind == builtin_judge.TRADITIONAL else kind
             if kind == "answer_only":
-                row.time_limit_ms = row.memory_limit_mb = None
+                row.time_limit_ms = row.memory_limit_mb = row.stack_limit_mb = None
                 row.compile_flags = None
         old = row.testdata_sha256
         row.testdata_sha256 = sha256

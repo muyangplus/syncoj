@@ -40,6 +40,7 @@ python -m venv .venv && .venv/bin/pip install -e "server[dev]"
 | 环境变量 | 默认 | 说明 |
 |---|---|---|
 | `SYNCOJ_DATA_ROOT` | `runtime/server` | 数据目录 |
+| `SYNCOJ_BACKUP_DIR` | 数据目录下的 `backups/` | 备份放到这个目录下的 `syncoj-backups/`；目录要已存在且服务端账号可写 → 见「备份与恢复」 |
 | `SYNCOJ_KEY_DIR` | 源码仓库内为 `.key/` | 密钥目录 |
 | `SYNCOJ_RELEASE_KEY` | `<密钥目录>/release-key.pem`（存在才用） | 发布签名私钥，优先于密钥目录 |
 | `SYNCOJ_PUBLIC_URL` | 空 | 对考试机的地址 |
@@ -148,6 +149,17 @@ sudo python3 install.py --bundle ./x.tar.gz --no-discover                 # 禁�
 
 发现应答不大于探测：探测短于 640 字节不应答，地址过长时不应答。
 
+## 考试中换机器
+
+1. 旧机器还绑着：「选手状态」→「机器」→「解除全部绑定」。
+2. 新机器开机后按配对码配给同一个人（或用备用机「改派」）。
+3. 已回收的最新代码自动写回新机器的选手目录，进度显示在「选手状态」的「机器」列；没自动开始时点「机器」→「恢复代码」。
+
+- 新机器上已经写过的同名文件保留；旧机器坏掉前没传上来的改动找不回来。
+- 新机器的 Agent 要是支持恢复的版本，旧版会显示「无响应」。
+- 下发过的题面等文件自动补发，开考前换机也一样；已取消的不补，没到点的定时下发照原定时间发。
+- 与选手代码同名的下发文件（如代码模板）不补发，免得盖掉选手写的。
+
 ## 发一个 Agent 版本
 
 服务端在源码仓库中运行时：
@@ -169,9 +181,104 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 
 附带密钥与「高级选项」→ 见 [`install-agent.md`](install-agent.md)「发版时附带统一注册密钥（可选）」。
 
+## 系统更新
+
+右上角头像 →「系统更新」。有新版本时头像上有一个点。
+
+| 更新设置 | 默认 | 说明 |
+|---|---|---|
+| 自动更新 | 自动安装 | 每天检查一次（失败 6 小时后重试），先下载好，空闲时安装并重启；「只下载」等你点安装；「关闭」不联网，仍可手动检查 |
+| 更新通道 | 正式版 | 「测试版」也接收 `-beta1` 这类版本，出了正式版照样升上去 |
+| 比赛过程中 | 暂停 | 有场次进行中 / 封榜，或草稿场次临近开考、已到考试时间时不检查也不安装 |
+| 更新来源 | `muyangplus/syncoj` | GitHub `所有者/仓库名`，或返回同样 JSON 的 `https://` 发布接口地址 |
+| 代理源 | 自动 | 自动：先直连，失败或 5 分钟没下完就依次换内置的国内镜像；直连：只连更新来源；国内镜像：`gh-proxy.com`、`gh-proxy.org`、`github.ednovas.xyz`、`fastgit.cc` 选一个，或在「其他镜像」里自己填，只对 GitHub 来源有效；HTTP 代理：检查、下载与装依赖都走它。更新来源是别的仓库时，镜像只搬安装包，检查更新仍直连。没用 HTTP 代理时按 `HTTPS_PROXY` 环境变量 |
+
+「安装并重启」：有场次进行中时要再确认一次。服务端下载、校验、退出、换文件，再用原来的参数启动；页面自动刷新并显示更新内容。失败自动换回原版本，页面显示原因。
+
+| 现象 | 处理 |
+|---|---|
+| 「不能在这里安装：程序目录是 git 检出」 | `git pull` 后 `syncoj-server build-web`，再重启 |
+| 「数据目录在程序目录的 server 里」等 | 把数据或密钥移出会被替换的目录，用 `SYNCOJ_DATA_ROOT` / `SYNCOJ_KEY_DIR` 指过去 |
+| 检查更新失败，直连不通 | 代理源用「自动」或换一个镜像；更新来源不是官方仓库时用 HTTP 代理 |
+| 「发布清单的签名不对」 | 换代理源再试；直连也这样就不要安装，到仓库报告 |
+| 一直「自动更新已暂停」 | 考完的场次没有结束：在「场次管理」结束它，或填结束时间 |
+| 更新后起不来 | 把 `.syncoj-update/old/` 里的目录换回程序目录，`pip install -e server`；库有迁移时一并换回数据目录里迁移前的备份 |
+
+报问题：右上角头像 →「复制诊断信息」，贴进 issue。
+
+更新只换服务端；机器要升级时照「发一个 Agent 版本」铺开。
+
+## 备份与恢复
+
+默认每天 3 点自动备份一次，保留 7 份；服务端当时没开就在启动一分钟后补。场次进行中（或临近开考）时推迟，结束后马上补一份；最多推迟一天。右上角头像 →「数据备份」可以立即备份、改时间、改保留份数（定时与手动各算各的）。
+
+| 备份里有 | 备份里没有 |
+|---|---|
+| 数据库（场次、名单、机器配对、成绩、管理员账号） | 日志、缓存、本机评测机的工作目录 |
+| 选手代码与历史版本、下发文件、评测数据包、`judge_result/` | 程序本身：恢复前装好同版本或更新的 SyncOJ |
+| 密钥：发布签名密钥对、统一注册密钥、考生页令牌密钥、服务端实例 ID | 环境变量、systemd 单元 |
+
+### 放在哪
+
+默认在 `<数据目录>/backups/`，与数据同一块盘：防误删，不防磁盘损坏。换到另一块盘：
+
+```bash
+sudo mkdir -p /mnt/backup/syncoj && sudo chown <服务端账号> /mnt/backup/syncoj
+SYNCOJ_BACKUP_DIR=/mnt/backup/syncoj syncoj-server serve …     # systemd 用 Environment=
+```
+
+⚠️ **备份里有密钥**：拿到发布签名私钥就能签出考试机接受的升级包。
+
+- 备份目录是 0700、只有服务端账号能进；密钥与数据库文件是 0600。
+- 盘上收不紧权限时（exFAT / FAT 的 U 盘、部分网络盘）照常备份数据，但不放密钥，界面与审计里会写明。用 ext4、xfs 等有权限位的文件系统。
+- 备份没有加密。要带出机房或放到别人管的存储上时，先关掉「包含密钥」，或自己加密。
+- 拷走时整个目录一起拷，并保留权限：`rsync -a` 或 `cp -a`。各份备份共用 `objects/`，单独一份不能恢复。
+
+### 恢复
+
+```bash
+syncoj-server backup list                          # 列出备份
+syncoj-server backup restore                       # 校验最近一份，不改动任何文件
+syncoj-server backup restore <备份名> --yes         # 停掉服务端后恢复
+```
+
+恢复到新服务器：装好 SyncOJ（不必 `init`），把备份目录拷过去，再：
+
+```bash
+syncoj-server backup restore --from /拷到的位置/syncoj-backups --yes
+```
+
+`--data-root`、`SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` 与 `serve` 用的一致，并用服务端账号运行。
+
+| 恢复之后 | 说明 |
+|---|---|
+| 原来的数据 | 在 `<数据目录>/before-restore-<时间>/`，被换下的密钥在它的 `keys/`；确认无误后自己删 |
+| 考试机 | 照常连接，不用重新配对；备份之后才注册的机器会重新注册，要再配对一次 |
+| 备份之后交的代码 | 场次还在进行时，机器下一次心跳会重新传上来 |
+| 服务端换了 IP | 「机器配对」→「召集机器」 |
+
+| 现象 | 处理 |
+|---|---|
+| 「服务端还在运行」 | 停掉用同一数据目录的 `serve` |
+| 「备份来自更新的 SyncOJ」 | 把程序升级到同一版本或更新 |
+| 「有 N 份内容已损坏或缺失」 | 换一份备份；没有更好的就加 `--skip-damaged` 恢复其余的 |
+| 「数据目录属于另一个账号」 | 用提示里的账号运行 |
+| 「备份目录 … 不存在」 | 磁盘没有挂上 |
+
+## 服务端磁盘空间
+
+管理端顶部出现提醒时：
+
+| 级别 | 剩余空间低于 | 影响 |
+|---|---|---|
+| 偏低 | 总容量的 10%，最少 1 GB、最多 5 GB | 只提醒 |
+| 即将写满 | 总容量的 3%，最少 200 MB、最多 1 GB | 拒收下发文件与数据包（`507 disk_full`），备份失败；选手代码照收 |
+
+腾空间：删掉不要的旧场次与发布版本；减少备份的保留份数，或把备份换到另一块盘（同一块盘上，被备份引用的内容要等那几份备份过期才真正释放）；数据目录里确认不要的 `syncoj.db.bak-*` 与 `before-restore-*`。
+
 ## 发布 SyncOJ（GitHub Release）
 
-1. 四处版本号改成同一个值：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json`。
+1. 四处版本号改成同一个值：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json`；`CHANGELOG.md` 的「未发布」改成 `## <版本号>（<日期>）`。
 2. 检查：
 
    ```bash
@@ -188,7 +295,7 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 
    - GitHub → Actions →「release」→ Run workflow，`version` 填 `<版本号>`（不带 `v`）。在 `main` 当前提交上检查、构建，最后打标签并发布；标签已存在则失败。
 
-`.github/workflows/release.yml` 依次：`release.py versions --tag` 对账 → 复用 `check.yml` 全量检查（含 systemd 245 冒烟）→ `release.py build` → `gh release create`。版本号带 `a` / `b` / `rc` / `dev` 发为预发布。
+`.github/workflows/release.yml` 依次：`release.py versions --tag` 对账 → 复用 `check.yml` 全量检查（含 systemd 245 冒烟）→ `release.py build` → 从上一个正式版升级一次（`rehearse_update.py`）→ `release.py sign` → `gh release create`。版本号带 `-alpha1` / `-beta1` / `-rc1` 后缀发为预发布，只有选了测试版通道的服务端会收到。
 
 | 产物 | 内容 |
 |---|---|
@@ -196,8 +303,18 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 | `syncoj-agent-<版本>.tar.gz` | Agent 离线包，不带公钥、不带服务端地址 |
 | `install.py`、`bootstrap.sh` | 独立安装器 |
 | `SHA256SUMS` | 校验和 |
+| `release.signed.json` | 服务端自更新认的签名清单 |
 
 本地构建：`python scripts/release.py build --out dist [--tag v<版本号>]`。Release 里的 Agent 包需上传到本服务端签名铺开后机器才会升级 → 见 [`design/07-ops-and-install.md`](design/07-ops-and-install.md)「发布（CD）」。
+
+### 更新的签名密钥（一次性）
+
+```bash
+python scripts/release.py genkey          # 私钥写到 ~/syncoj-update-signing-key.pem，公钥写进 release_keys.json
+gh secret set SYNCOJ_UPDATE_SIGNING_KEY < ~/syncoj-update-signing-key.pem
+```
+
+没有 `gh`：仓库 Settings → Secrets and variables → Actions → New repository secret，把整个 PEM 文件的内容贴进去。提交 `server/syncoj_server/release_keys.json`；私钥另存一份离线备份。从带公钥的版本起，服务端只装签过名的官方发布。
 
 ## systemd 245 冒烟
 

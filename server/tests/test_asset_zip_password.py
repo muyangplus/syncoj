@@ -44,7 +44,7 @@ from sqlalchemy import select
 
 from syncoj_server.api import admin as admin_module
 from syncoj_server.models import Asset, DeployStatus, DeployTarget, DeployTask, EventLog
-from syncoj_server.services import zipcrypto
+from syncoj_server.services import zip_process, zipcrypto
 
 from conftest import do_tick
 
@@ -1558,3 +1558,75 @@ def test_界面仍然不给_password_txt_打包入口() -> None:
     assert 'v-if="canZipAction(row)"' in source, (
         "开放那个动作的按钮必须由 canZipAction 把关"
     )
+
+
+# --------------------------------------------------------------------------- #
+# 子进程（services/zip_process.py）
+# --------------------------------------------------------------------------- #
+
+
+def test_打包时密码不出现在子进程的命令行里(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = []
+    real_run = zip_process.subprocess.run
+
+    def spy(argv, **kwargs):
+        seen.append(list(argv))
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(zip_process.subprocess, "run", spy)
+    source = tmp_path / "题面.txt"
+    source.write_bytes(b"hello")
+    dest = tmp_path / "out.zip"
+    zip_process.pack_file(source, dest, member_name="题面.txt", password="密码Pw123")
+
+    assert len(seen) == 1
+    assert "密码Pw123" not in " ".join(seen[0])
+    with zipfile.ZipFile(str(dest)) as archive:
+        assert archive.read("题面.txt", pwd="密码Pw123".encode("utf-8")) == b"hello"
+
+
+def test_子进程崩掉时报成打包失败而不是_500(
+    client: TestClient, admin_headers: dict, contest: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asset = upload(client, admin_headers, contest["id"], "a.pdf", b"%PDF-1.4")
+    before = stored(client, asset["id"])
+    monkeypatch.setattr(
+        zip_process.subprocess,
+        "run",
+        lambda argv, **_kw: subprocess.CompletedProcess(argv, -9, b"", b"Killed"),
+    )
+    response = set_password(client, admin_headers, contest["id"], asset["id"], password="Pw123456")
+    assert response.status_code == 400, response.text
+    assert response.json()["code"] == "zip_package_failed"
+    assert stored(client, asset["id"]) == before
+
+
+def test_打包期间文件被改过就不覆盖(
+    client: TestClient, admin_headers: dict, contest: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """打包时不占数据库会话，所以别人能在这几分钟里改同一个文件：以他的为准。"""
+    asset = upload(client, admin_headers, contest["id"], "a.pdf", b"%PDF-1.4")
+    ctx = client.app.state.ctx
+    real_pack = zip_process.pack_file
+    packed_sha = []
+
+    def pack_then_someone_edits(source, dest, **kwargs):
+        real_pack(source, dest, **kwargs)
+        packed_sha.append(hashlib.sha256(Path(dest).read_bytes()).hexdigest())
+        sha, size = ctx.blobs.put_bytes(b"%PDF-1.5 new")
+        with ctx.db.session() as session:
+            row = session.get(Asset, asset["id"])
+            row.sha256, row.size = sha, size
+
+    monkeypatch.setattr(zip_process, "pack_file", pack_then_someone_edits)
+    response = set_password(client, admin_headers, contest["id"], asset["id"], password="Pw123456")
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "asset_changed"
+    with ctx.db.session() as session:
+        row = session.get(Asset, asset["id"])
+        assert row.filename == "a.pdf"
+        assert ctx.blobs.open(row.sha256).read() == b"%PDF-1.5 new"
+    # 没用上的包不留在磁盘上
+    assert not ctx.blobs.has(packed_sha[0])

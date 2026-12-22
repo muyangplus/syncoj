@@ -21,6 +21,7 @@ import PageShell from '@/components/PageShell.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import ProblemJudgeDialog from '@/components/ProblemJudgeDialog.vue'
 import JudgeExportDialog from '@/components/JudgeExportDialog.vue'
+import AccessTokensDialog from '@/components/AccessTokensDialog.vue'
 import JudgeImportDialog from '@/components/JudgeImportDialog.vue'
 import { usePolling } from '@/composables/usePolling'
 import { useContestStore } from '@/stores/contest'
@@ -29,6 +30,7 @@ import { FLAG_FILTERS, flagParam, flagRowClass } from '@/utils/judgeFlags'
 import { TRIGGER_FILTERS, triggerLabel, triggerParams } from '@/utils/judgeTrigger'
 import { compareModeShort, judgeStatus, problemTypeLabel, taskStatusCode } from '@/utils/judgeStatus'
 import JudgeStatusTag from '@/components/JudgeStatusTag.vue'
+import WorkbenchDialog from '@/components/WorkbenchDialog.vue'
 
 const contest = useContestStore()
 const router = useRouter()
@@ -152,11 +154,19 @@ async function cancelTasks(payload: { problem?: string; player_id?: number; task
   }
 }
 
-const UNSERVABLE_LABEL: Record<string, string> = { grader: '函数交互', answer_only: '提交答案', interactive: '交互' }
+const UNSERVABLE_LABEL: Record<string, string> = {
+  grader: '函数交互',
+  answer_only: '提交答案',
+  interactive: '交互',
+  subtask_rules: '子任务依赖或计分方式',
+  stack_limit: '栈限制',
+}
 
 // ---- 导入 / 导出题目配置 ----
 
 const importOpen = ref(false)
+const tokensOpen = ref(false)
+const workbenchOpen = ref(false)
 const exportOpen = ref(false)
 const exportFormat = ref<JudgeExportFormat>('syncoj')
 
@@ -362,6 +372,10 @@ function openPlayerTimeline(): void {
             </el-dropdown-menu>
           </template>
         </el-dropdown>
+        <el-button @click="tokensOpen = true">
+          <el-icon><Key /></el-icon>访问令牌
+        </el-button>
+        <el-button @click="workbenchOpen = true">用 OI 工作台出题</el-button>
       </template>
     <el-table v-loading="loading" :data="problems">
       <el-table-column label="题目" width="160">
@@ -388,6 +402,7 @@ function openPlayerTimeline(): void {
         <template #default="{ row }">
           <template v-if="row.judge_mode === 'builtin' && row.problem_type !== 'answer_only'">
             {{ row.time_limit_ms ?? 1000 }} ms / {{ row.memory_limit_mb ?? 256 }} MB
+            <div v-if="row.stack_limit_mb">栈 {{ row.stack_limit_mb }} MB</div>
           </template>
           <span v-else class="muted">—</span>
         </template>
@@ -690,6 +705,8 @@ function openPlayerTimeline(): void {
       :task-id="taskDetailId"
       @adopt="(task) => adoptTask(task.id)"
     />
+    <AccessTokensDialog v-model="tokensOpen" />
+    <WorkbenchDialog v-model="workbenchOpen" />
     <ScoreTimelineDialog
       v-model="timelineOpen"
       :contest-id="contest.currentId"

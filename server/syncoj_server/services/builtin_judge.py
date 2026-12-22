@@ -21,7 +21,7 @@ import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from sqlalchemy import delete, func, select, update
 
@@ -32,6 +32,9 @@ from ..paths import safe_join
 from . import matching, problem_rules
 
 LEASE_SECONDS = 15 * 60
+#: 评测机没报在评的任务，派出去（或上次续租）超过这么多秒才退回队列。评测机交结果（含断网
+#: 重试）期间仍把它报在 ``running`` 里，所以这里只要盖住一次请求的往返
+LOST_LEASE_GRACE_SECONDS = 60
 MAX_ATTEMPTS = 3
 DEFAULT_TIME_LIMIT_MS = 1000
 DEFAULT_MEMORY_LIMIT_MB = 256
@@ -51,6 +54,11 @@ TRADITIONAL = "traditional"
 PROBLEM_TYPES = ("traditional", "grader", "answer_only", "interactive")
 #: 评测机在 features 里用 ``type:<题型>`` 报它能评的题型
 TYPE_FEATURE_PREFIX = "type:"
+#: 子任务依赖与计分方式：旧评测机不认数据包里的这两个键、会按捆绑算错分，所以只派给报了这项能力的。
+#: 数据包用到时摘要（``testdata_info``）里有同名的键
+SUBTASK_RULES = "subtask_rules"
+#: 单独的栈限制：旧评测机会当没有，爆栈的程序也能过
+STACK_LIMIT = "stack_limit"
 
 #: 触发方式：收到新版本自动排 / 智能模式判断"可能写完了"才排（§12.12）/ 教师排（评最新版）/
 #: 教师指定历史版本重测
@@ -103,6 +111,7 @@ def problem_config(row: Problem) -> Dict[str, Any]:
         "compile_flags": row.compile_flags or None,
         "problem_type": problem_type_of(row),
         "compare_mode": row.compare_mode or "both",
+        "stack_limit_mb": row.stack_limit_mb or None,
     }
 
 
@@ -114,13 +123,15 @@ CHECKER_REVISION = 2
 def judge_key(problem: Problem, source_sha256: str) -> str:
     """(数据包 sha, 评测配置, 代码 sha) 的指纹：三者都相同的两次评测，结果没有理由不同。
 
-    题型与比较方式是默认值（传统题、两种空白都忽略）时不进指纹，老题目的指纹与以前相同；
+    题型、比较方式与栈限制是默认值（传统题、两种空白都忽略、不限）时不进指纹，老题目的指纹与以前相同；
     有 checker 的题带上判定口径的版本。"""
     config = problem_config(problem)
     if config["problem_type"] == TRADITIONAL:
         config.pop("problem_type")
     if config["compare_mode"] == "both":
         config.pop("compare_mode")
+    if config["stack_limit_mb"] is None:
+        config.pop("stack_limit_mb")
     if testdata_info(problem).get("has_checker"):
         config["checker_revision"] = CHECKER_REVISION
     raw = json.dumps(
@@ -439,12 +450,22 @@ def worker_types(features: Optional[Iterable[str]]) -> Tuple[str, ...]:
     return tuple(types)
 
 
+def needs_subtask_rules(problem: Problem) -> bool:
+    return bool(testdata_info(problem).get(SUBTASK_RULES))
+
+
+def needed_features(problem: Problem) -> List[str]:
+    """题型之外，评测机要报哪些能力才能评这道题（与 ``_lease_next`` 的筛选一致）。"""
+    needed = [SUBTASK_RULES] if needs_subtask_rules(problem) else []
+    return needed + [STACK_LIMIT] if problem.stack_limit_mb else needed
+
+
 def lease_next(ctx, worker_id: int, now: Optional[datetime] = None,
-               types: Iterable[str] = (TRADITIONAL,)) -> Optional[Lease]:
-    """领下一个任务（只领 ``types`` 里的题型；不能评的任务留在队列里、不消耗次数）。
+               types: Iterable[str] = (TRADITIONAL,), features: Iterable[str] = ()) -> Optional[Lease]:
+    """领下一个任务（只领 ``types`` 里的题型、``features`` 够用的题；不能评的任务留在队列里、不消耗次数）。
     没交代码的、题目配置不对的就地了结，接着找下一个。"""
     with _LEASE_LOCK:
-        return _lease_next(ctx, worker_id, now or utcnow(), tuple(types))
+        return _lease_next(ctx, worker_id, now or utcnow(), tuple(types), frozenset(features))
 
 
 def version_for(session, source: SourceFile) -> SourceVersion:
@@ -486,8 +507,14 @@ def _reusable(session, task: JudgeTask) -> Optional[JudgeTask]:
     ).scalar_one_or_none()
 
 
-def _lease_next(ctx, worker_id: int, now: datetime, types: Tuple[str, ...] = (TRADITIONAL,)) -> Optional[Lease]:
-    kind = func.coalesce(Problem.problem_type, TRADITIONAL)
+def _lease_next(ctx, worker_id: int, now: datetime, types: Tuple[str, ...] = (TRADITIONAL,),
+                features: FrozenSet[str] = frozenset()) -> Optional[Lease]:
+    able = func.coalesce(Problem.problem_type, TRADITIONAL).in_(types)
+    if SUBTASK_RULES not in features:
+        # 摘要是服务端自己写的 JSON，这个键只在用到时才写
+        able = able & (func.instr(func.coalesce(Problem.testdata_info, ""), '"%s"' % SUBTASK_RULES) == 0)
+    if STACK_LIMIT not in features:
+        able = able & Problem.stack_limit_mb.is_(None)
     with ctx.db.session() as session:
         while True:
             task = session.execute(
@@ -498,8 +525,8 @@ def _lease_next(ctx, worker_id: int, now: datetime, types: Tuple[str, ...] = (TR
                      & (JudgeTask.not_before.is_(None) | (JudgeTask.not_before <= now)))
                     | ((JudgeTask.status == RUNNING) & (JudgeTask.lease_until < now))
                 )
-                # 题目已删的任务照样领出来就地了结；其余只领这台评测机能评的题型
-                .where(Problem.id.is_(None) | kind.in_(types))
+                # 题目已删的任务照样领出来就地了结；其余只领这台评测机能评的
+                .where(Problem.id.is_(None) | able)
                 # 优先级高的先领（§12.12），同级先排先领
                 .order_by(JudgeTask.priority.desc(), JudgeTask.id)
                 .limit(1)
@@ -628,6 +655,30 @@ def renew_leases(session, worker_id: int, task_ids: Iterable[int], now: Optional
         .values(lease_until=(now or utcnow()) + timedelta(seconds=LEASE_SECONDS))
         .execution_options(synchronize_session=False)
     )
+
+
+def release_lost_leases(session, worker_id: int, held: Iterable[int], now: Optional[datetime] = None) -> int:
+    """评测机名下、但它没报在评的任务退回队列，返回退回的个数。
+
+    领任务的响应在路上丢了，评测机不知道自己领过，任务要白等一整段租约。只对会报
+    ``running`` 的评测机做；刚派出去不到 ``LOST_LEASE_GRACE_SECONDS`` 的不动。
+    """
+    now = now or utcnow()
+    leased_before = now + timedelta(seconds=LEASE_SECONDS - LOST_LEASE_GRACE_SECONDS)
+    conditions = [
+        JudgeTask.status == RUNNING,
+        JudgeTask.worker_id == worker_id,
+        JudgeTask.lease_until < leased_before,
+    ]
+    ids = sorted({int(item) for item in held})
+    if ids:
+        conditions.append(JudgeTask.id.notin_(ids))
+    return session.execute(
+        update(JudgeTask)
+        .where(*conditions)
+        .values(status=QUEUED, phase=None, worker_id=None, lease_until=None)
+        .execution_options(synchronize_session=False)
+    ).rowcount
 
 
 def result_path(ctx, contest_slug: str, player_no: str, ident: str) -> Path:
@@ -793,44 +844,51 @@ def progress(session, contest_id: int, now: Optional[datetime] = None) -> Dict[s
     """排队 / 在评的全数；完成 / 失败只数每 (选手, 题目) **最新的那条**（任务即历史，
     旧的完成任务不该让进度条越涨越长）。``delayed`` 是排队里还在去抖、没到点的。"""
     now = now or utcnow()
-    rows = session.execute(
-        select(JudgeTask.id, JudgeTask.player_id, JudgeTask.problem, JudgeTask.status,
-               JudgeTask.not_before, JudgeTask.error, JudgeTask.outcome, JudgeTask.phase, Player.player_no)
-        .join(Player, JudgeTask.player_id == Player.id)
-        .where(JudgeTask.contest_id == contest_id)
-        .order_by(JudgeTask.id)
+    # 任务只增不减，这个接口又是 3 秒一轮询：分组交给库做，只取"还没完"与"失败"的明细
+    active = session.execute(
+        select(JudgeTask.problem, JudgeTask.status, JudgeTask.not_before, JudgeTask.phase)
+        .where(JudgeTask.contest_id == contest_id, JudgeTask.status.in_((QUEUED, RUNNING)))
     ).all()
-    types = {
-        row.ident: problem_type_of(row)
-        for row in session.execute(select(Problem).where(Problem.contest_id == contest_id)).scalars()
-    }
-    servable = online_types(session, now)
+    latest = (
+        select(func.max(JudgeTask.id))
+        .where(JudgeTask.contest_id == contest_id)
+        .group_by(JudgeTask.player_id, JudgeTask.problem)
+    )
+    finished = session.execute(
+        select(JudgeTask.status, func.count(JudgeTask.id))
+        .where(JudgeTask.id.in_(latest), JudgeTask.status.in_((DONE, FAILED, CANCELLED)))
+        .group_by(JudgeTask.status)
+    ).all()
+    failed = session.execute(
+        select(JudgeTask.problem, JudgeTask.error, JudgeTask.outcome, Player.player_no)
+        .join(Player, JudgeTask.player_id == Player.id)
+        .where(JudgeTask.id.in_(latest), JudgeTask.status == FAILED)
+    ).all()
+    problems = session.execute(select(Problem).where(Problem.contest_id == contest_id)).scalars()
+    abilities = online_abilities(session, now)
+    lacking = {row.ident: _lacking(row, abilities) for row in problems}
     counts = {QUEUED: 0, RUNNING: 0, DONE: 0, FAILED: 0, CANCELLED: 0}
     phases = {"compiling": 0, "judging": 0}
     delayed = 0
     unservable: Dict[str, int] = {}
-    latest = {}  # type: Dict[Tuple[int, str], Any]
-    for row in rows:
-        latest[(row.player_id, row.problem)] = row
-        if row.status in (QUEUED, RUNNING):
-            counts[row.status] += 1
-            if row.status == QUEUED and row.not_before is not None and row.not_before > now:
-                delayed += 1
-            if row.status == RUNNING and row.phase in phases:
-                phases[row.phase] += 1
-            kind = types.get(row.problem, TRADITIONAL)
-            if row.status == QUEUED and kind not in servable:
-                unservable[kind] = unservable.get(kind, 0) + 1
+    for row in active:
+        counts[row.status] += 1
+        if row.status == QUEUED and row.not_before is not None and row.not_before > now:
+            delayed += 1
+        if row.status == RUNNING and row.phase in phases:
+            phases[row.phase] += 1
+        kind = lacking.get(row.problem)
+        if row.status == QUEUED and kind:
+            unservable[kind] = unservable.get(kind, 0) + 1
+    for status, count in finished:
+        counts[status] = int(count)
     failures = []
     submit_failed = 0
-    for row in latest.values():
-        if row.status in (DONE, FAILED, CANCELLED):
-            counts[row.status] += 1
-        if row.status == FAILED:
-            code = SYSTEM_ERROR if row.outcome == SYSTEM_ERROR else SUBMIT_FAILED
-            submit_failed += code == SUBMIT_FAILED
-            failures.append({"player_no": row.player_no, "problem": row.problem, "error": row.error or "",
-                             "code": code})
+    for row in failed:
+        code = SYSTEM_ERROR if row.outcome == SYSTEM_ERROR else SUBMIT_FAILED
+        submit_failed += code == SUBMIT_FAILED
+        failures.append({"player_no": row.player_no, "problem": row.problem, "error": row.error or "",
+                         "code": code})
     failures.sort(key=lambda item: (item["player_no"], item["problem"]))
     return {"total": sum(counts.values()), **counts, "delayed": delayed, "failures": failures[:50],
             "compiling": phases["compiling"], "judging": phases["judging"],
@@ -838,14 +896,30 @@ def progress(session, contest_id: int, now: Optional[datetime] = None) -> Dict[s
             "unservable": unservable}
 
 
-def online_types(session, now: datetime) -> set:
-    """在线、没暂停的评测机合起来能评的题型（全局评测服务关着时照算，那是另一回事）。"""
+def online_abilities(session, now: datetime) -> List[Tuple[Tuple[str, ...], FrozenSet[str]]]:
+    """在线、没暂停的评测机各自的 (能评的题型, 报的能力)（全局评测服务关着时照算，那是另一回事）。"""
     from ..models import JudgeWorker
     from . import judge_workers
 
-    types = set()
+    abilities = []
     for worker in session.execute(select(JudgeWorker)).scalars():
         if worker.enabled is False or not judge_workers.is_online(worker, now):
             continue
-        types.update(worker_types((worker.features or "").split(",")))
-    return types
+        features = (worker.features or "").split(",")
+        abilities.append((worker_types(features), frozenset(features)))
+    return abilities
+
+
+def _lacking(problem: Problem, abilities: Sequence[Tuple[Tuple[str, ...], FrozenSet[str]]]) -> Optional[str]:
+    """没有在线评测机能评这道题时，缺的是什么：题型，或 ``needed_features`` 里的一项。能评为 None。
+
+    要**同一台**评测机样样都行：两台各会一半，谁也领不走这道题。"""
+    kind = problem_type_of(problem)
+    capable = [features for types, features in abilities if kind in types]
+    if not capable:
+        return kind
+    needed = needed_features(problem)
+    if any(features.issuperset(needed) for features in capable):
+        return None
+    missing = [name for name in needed if not any(name in features for features in capable)]
+    return (missing or needed)[0]

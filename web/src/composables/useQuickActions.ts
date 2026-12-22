@@ -64,6 +64,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
         match: ['contests-archived'],
       },
       { name: 'rosters', label: '名单库', icon: 'Notebook', group: '考务' },
+      { name: 'preflight', label: '开考前检查', icon: 'CircleCheck', group: '考务' },
       { name: 'overview', label: '选手状态', icon: 'Monitor', group: '考务' },
     ],
   },
@@ -80,7 +81,14 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { name: 'files', label: '代码台账', icon: 'Document', group: '代码与评测' },
       { name: 'deploys', label: '文件下发', icon: 'UploadFilled', group: '代码与评测' },
       { name: 'judge', label: '评测', icon: 'Cpu', group: '代码与评测' },
-      { name: 'scores', label: '成绩', icon: 'Trophy', group: '代码与评测' },
+      {
+        name: 'scores',
+        label: '成绩',
+        icon: 'Trophy',
+        group: '代码与评测',
+        // 统计与代码相似度只从成绩页的二级菜单进入
+        match: ['scores-stats', 'scores-similarity'],
+      },
     ],
   },
   {

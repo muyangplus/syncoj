@@ -26,8 +26,8 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 
 * worker（`syncoj-judge --server … --token-file … --backend isolate|rlimit|winjob`）是**独立进程、独立账号**，经 HTTP 领任务（服务端持有全部状态），碰不到 `.key/`、数据库与 `source/` 目录，只拿到任务所需的代码与数据包。可与服务端同机；条件允许时放另一台（评测时 CPU 满载，避免与收代码的服务端争用）。
 * worker 令牌在「评测」→「评测机」签发，只存哈希（`judge_worker`），只授权评测相关端点；吊销 = 删行（需输评测机名称确认）。状态上报、远程动作与一键安装见 §12.10。
-* 任务表 `judge_task(contest, player, problem, status, attempt, worker, lease_until, source_path, source_sha256, outcome, error, …)`：状态 `queued → running → done / failed`；领任务带 15 分钟租约（worker 崩了租约过期自动回队列；评测中每次 poll 用 `running` 报手上的任务 id 续租，评得久的任务不会被改派；交结果时连不上或 5xx 退避重试约 5 分钟），最多尝试 3 次。任务即历史（§12.9）：重测只替换同一对**还在排队**的任务，跑完的留着。没交代码的选手直接 `done`、不写 `result.json`（矩阵照旧显示未交）。
-* 数据包按 sha256 缓存在 worker 的 `--cache-dir`，同题几十个选手只下载一次。
+* 任务表 `judge_task(contest, player, problem, status, attempt, worker, lease_until, source_path, source_sha256, outcome, error, …)`：状态 `queued → running → done / failed`；领任务带 15 分钟租约（worker 崩了租约过期自动回队列；评测中每次 poll 用 `running` 报手上的任务 id 续租，评得久的任务不会被改派；在它名下却没报的是派发响应丢了，约 1 分钟后退回队列；交结果时连不上或 5xx 退避重试约 5 分钟），最多尝试 3 次。任务即历史（§12.9）：重测只替换同一对**还在排队**的任务，跑完的留着。没交代码的选手直接 `done`、不写 `result.json`（矩阵照旧显示未交）。
+* 数据包按 sha256 缓存在 worker 的 `--cache-dir`，同题几十个选手只下载一次；缓存总量超过 5 GB 时先删最久没用的。
 
 ### 12.4 沙箱：可插拔后端，按安全程度排
 
@@ -37,6 +37,8 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 | `rlimit` | `fork` + `setrlimit`（CPU / 内存 / 输出 / 进程数）+ 另一账号运行 + 每点前清空工作目录 | 无；worker 以 root 跑时必须给 `--run-as`，否则拒绝 | **只给开发与自测**，无网络与文件系统隔离，界面标红"不隔离" |
 | `winjob` | Windows Job Object（CPU / 内存 / 活动进程数 1 / UI 限制 / 关 Job 即杀）+ 选手程序与 checker 以受限令牌、低完整性级别运行 + 每次运行独立临时目录 | Windows，Python ≥ 3.8，MinGW-w64 `g++` 在系统 `PATH`；不支持 `--run-as` | Windows 上的评测机；以 LOCAL SERVICE 运行；不隔离网络（`isolated: false`） |
 
+* isolate 用 `execve` 起程序、不查 `PATH`，沙箱里也没有 `/etc`：编译器名（`g++` / `gcc`）由 `sandbox.resolve_program` 解析成完整路径再交给它。沿符号链接走到第一个"从此全程都在 `/usr`、`/bin`、`/lib` 里"的路径（Ubuntu 的 `/usr/bin/g++` 经 `/etc/alternatives`，落到 `/usr/bin/g++-13`）；不直接取终点，否则 `g++ → ccache` 这类按名字分派的程序会跑错。选手代码、checker、interactor、grader 与链接共用这一处。找不到编译器记 SE，不记 CE。
+* `--cgroups` 时每次清空工作目录都重建 box（`--cleanup` + `--init`）：cgroup 的 CPU 与内存峰值从 `--init` 起累计，不重建就会把编译和前面测试点的用量算到下一次运行头上。
 * isolate 是**调用**不是链接（它是 GPL-2），不影响本仓库许可证。
 * 否决自研 `unshare` + seccomp：安全边界，自研维护成本与出错代价过高；`rlimit` 覆盖无更好选择时的情形。
 * 否决 `systemd-run` 后端：统计单次运行的 CPU 时间与峰值内存需绕路；有 root 的机器直接装 isolate。
@@ -53,7 +55,7 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 ### 12.5 评测语义（NOI 惯例）
 
 * **语言**：C++ `g++ -O2 -std=c++14 -lm`（`.cpp/.cc/.cxx`，编译参数可按题改）；C `gcc -O2 -std=c99 -lm`。编译也在沙箱里跑（防模板递归、`#include </dev/random>` 这类编译器炸弹），限 CPU 10 秒、墙钟 30 秒、输出 64 MB。
-* **IO**：按题配置文件 IO（默认读 `<题目>.in` 写 `<题目>.out`，文件名可按题改）、标准 IO（默认）或 `auto`（两者都能评，§12.16）；文件 IO 下没有输出文件判 WA 并写明原因（多半忘了 `freopen`）。默认时限 1000 ms、内存 256 MB。
+* **IO**：按题配置文件 IO（默认读 `<题目>.in` 写 `<题目>.out`，文件名可按题改）、标准 IO（默认）或 `auto`（两者都能评，§12.16）；文件 IO 下没有输出文件判 WA 并写明原因（多半忘了 `freopen`）。默认时限 1000 ms、内存 256 MB；栈默认不单独限制，可按题另设（`stack_limit_mb`，只限选手程序，ADR-0021）。
 * **数据包**：每题一个 zip（与下发资产同一套上传与 blob 存储），**上传时校验结构**。测试点 `<名字>.in` + `<名字>.ans`（或 `.out`），可在任意子目录，名字唯一、按自然序；可选 `config.json` 写每点分值与子任务（子任务全 AC 才得分，捆绑）；未写分值时 100 分按点均分。LemonLime 的数据目录直接打 zip 即可；整场题目配置的导入导出见 §12.8。
 * **比对**：默认逐行比较，按题的比较方式忽略行末空白与 / 或文末空行（默认两者都忽略，§12.16）；数据包含 `checker.cpp` 时用它做 special judge（testlib 风格 `checker <in> <out> <ans>`，按 stderr 前缀判定，支持部分分与 Lemon / exitcode 协议，§12.14），在评测侧工作目录里编译运行（§12.15）。
 * **源码预检**：编译前对选手源码做文本检查（先按 C 翻译阶段规范化再匹配）；`#pragma`、内联汇编、系统调用、禁用头文件、题目以外的文件等直接拦截记 CE（不编译），疑似混淆只预警、写进结果的 `precheck_warnings`。规则与按题开关见 `docs/reference/judge-result.md` 第 7 节。
@@ -72,7 +74,7 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 
 1. 数据包与题目评测配置（模型 + 迁移 + 管理接口），上传即校验数据包结构。
 2. worker + `rlimit` 后端 + C++ 编译与比对 + 写 `result.json`；端到端用例：A+B、TLE、RE、CE、文件 IO 忘写 `freopen`。
-3. `isolate` 后端（CI 上没有真 isolate，用假 isolate 脚本覆盖命令行与 meta 解析）。
+3. `isolate` 后端（假 isolate 脚本覆盖命令行与 meta 解析；CI 的 isolate 那一路装真 isolate 评一遍）。
 4. 任务表、租约、重测、进度与界面。
 5. special judge、子任务。
 
@@ -163,7 +165,7 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 * **判定只看 stderr 首行前缀**（`judging/verdict.py`，按 testlib 的输出约定独立实现）：`ok` → AC；`wrong answer` / `unexpected eof` → WA；`wrong output format` → PE；`FAIL` → SE；`points X` → 按 `checker_points` 换成比例；`partially correct (k)` → k/100（k > 100 记 SE）；`quitpi` 记 SE。没有可认前缀时退出码兜底：0 AC、1 WA、2 PE、其余 SE。调用只传三个参数（`chk in out ans`），不传 report 文件。
 * **`checker_points`**：`ratio`（默认，X 是 0..1）/ `percent`（0..100）/ `auto`（≤ 1 当比例，否则百分数）。越界记 SE，不悄悄截断；导入器按来源格式设置口径。
 * **`checker_protocol`**：`testlib`（默认）/ `lemon`（`spj in out ans <满分> score.txt msg.txt`，满分取 `cases[].full_score`，缺省用本点分值，再缺省 100；分数文件缺失、读不懂、为负或超过满分记 SE）/ `exitcode`（0 AC、1 WA、其余 SE，stderr 只当说明）。
-* **计分**：每点得分 `floor(比例 × 分值)`；子任务得分 `floor(子任务分 × 子任务内最小比例)`，有点不是 AC / PA 就是 0。比例在 0 与 1 之间的点状态为 **PA**（Partial Accepted），结果里带 `ratio` 与 `max_score`。
+* **计分**：每点得分 `floor(比例 × 分值)`；子任务得分 `floor(子任务分 × 子任务的比例)`，不是 AC / PA 的点比例是 0。子任务的比例默认取各点最小（捆绑），`scoring` 可改成最大（`max`）或平均（`sum`）；`depends` 里的子任务没有全部得满就记 0 分，各点照常评（[ADR-0021](../decisions/ADR-0021-native-format-v3.md)）。用到这两个键的题只派给报了 `subtask_rules` 能力的评测机，`unservable` 里也按这个名字计数。比例在 0 与 1 之间的点状态为 **PA**（Partial Accepted），结果里带 `ratio` 与 `max_score`。
 * **testlib.h 评测时注入**：`"testlib": "builtin"`（默认）把随服务端带的 `judging/vendor/testlib.h` 放进编译目录（覆盖包里的那份，版本不同给 `testlib_overridden` 提醒）；`"bundled"` 用包里的。出题人程序统一 `g++ -O2 -std=gnu++17 -lm`。
 * 未知 config 键只给提醒（`unknown_config_key`），不报错。已有 SPJ 题重测后分数可能变（以前 `quitp` / `_pc` 判 WA 或 SE）：有 checker 的题 `judge_key` 带判定口径版本，不复用旧结果。
 
@@ -188,7 +190,7 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
   | 10 | V 为 ok / PA 且数据包有 checker | 在评测侧再跑 `chk in tout ans`，比例取两者较小 |
   | 11 | 其余 | 按 V（U 退出码非 0 而 V = ok 判 RE） |
 
-* isolate 下两个 box 同时开 `--cg`、box 继承管道 fd 只用假 isolate 验证过命令行，部署后要在装有 isolate 的机器上跑一遍交互题。交互题评测时 CPU 负载翻倍，worker 并发建议不超过核数的一半。
+* isolate 下两个 box 同时开 `--cg`、box 继承管道 fd 由 CI 的 isolate 那一路用真 isolate 验证（`tests/test_sandbox_isolate.py`）。交互题评测时 CPU 负载翻倍，worker 并发建议不超过核数的一半。
 
 ### 12.16 评测状态
 

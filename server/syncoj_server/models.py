@@ -50,6 +50,7 @@ __all__ = [
     "Asset",
     "DeployTask",
     "DeployTarget",
+    "DeploySchedule",
     "JudgeRun",
     "JudgeTask",
     "JudgeWorker",
@@ -281,6 +282,42 @@ class RosterEntry(Base, TimestampMixin):
     )
 
 
+class AccessToken(Base):
+    """给外部程序（出题工作台）用的访问令牌：只能列场次、预览导入、确认导入。
+
+    只存哈希，明文只在签发时出现一次。吊销留行（审计要能对上是哪一枚），不提供删除。
+    """
+
+    __tablename__ = "access_token"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(64), nullable=False)
+    token_hash = Column(String(64), nullable=False, unique=True)
+    #: 签发人的用户名；这个账号停用或不在了，令牌也跟着失效
+    created_by = Column(String(64), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    #: NULL = 不过期
+    expires_at = Column(DateTime, nullable=True)
+    revoked_at = Column(DateTime, nullable=True)
+    last_used_at = Column(DateTime, nullable=True)
+    last_used_ip = Column(String(64), nullable=True)
+    use_count = Column(Integer, nullable=False, default=0)
+    #: True = 不限场次；False = 只限 ``access_token_contest`` 里那几场。单独一列而不是"没有行 = 全部"：
+    #: 限定的场次删掉后关联行随之消失，那时应当什么都不能碰，而不是变成全部都能碰
+    all_contests = Column(Boolean, nullable=False, default=False)
+
+
+class AccessTokenContest(Base):
+    """访问令牌限定的场次。场次删除时级联删掉：SQLite 会复用 id，留着就会放行到新场次。"""
+
+    __tablename__ = "access_token_contest"
+
+    token_id = Column(Integer, ForeignKey("access_token.id", ondelete="CASCADE"), primary_key=True)
+    contest_id = Column(Integer, ForeignKey("contest.id", ondelete="CASCADE"), primary_key=True)
+
+    __table_args__ = (Index("ix_access_token_contest", "contest_id"),)
+
+
 class BootstrapKey(Base, TimestampMixin):
     """镜像内置的统一注册密钥。
 
@@ -324,6 +361,9 @@ class Player(Base, TimestampMixin):
     name = Column(String(64), nullable=True)
     seat = Column(String(32), nullable=True)
     group_name = Column(String(64), nullable=True)
+    #: 单独延时的分钟数，加在场次的 ``ends_at`` 上（见 ``services/contest_time.py``）。
+    #: NULL / 0 = 不延时
+    extra_minutes = Column(Integer, nullable=True)
 
     contest = relationship("Contest", back_populates="players")
 
@@ -394,6 +434,8 @@ class Problem(Base, TimestampMixin):
     problem_type = Column(String(16), nullable=True)
     #: 默认比较器的空白处理（迁移 026，§12.5）：strict | trailing_spaces | trailing_newlines | both；NULL = both
     compare_mode = Column(String(16), nullable=True)
+    #: 选手程序的栈上限（MB，迁移 029）；NULL = 不单独限制（只受内存限制）
+    stack_limit_mb = Column(Integer, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("contest_id", "ident", name="uq_problem_contest_ident"),
@@ -665,6 +707,9 @@ class JudgeTask(Base):
         Index("ix_judge_task_pair", "contest_id", "player_id", "problem"),
         Index("ix_judge_task_version", "source_version_id"),
         Index("ix_judge_task_key", "judge_key"),
+        Index("ix_judge_task_player", "player_id"),
+        Index("ix_judge_task_worker", "worker_id"),
+        Index("ix_judge_task_target", "target_version_id"),
     )
 
 
@@ -774,6 +819,59 @@ class SourceVersion(Base):
     )
 
 
+class CodeRestore(Base):
+    """换机恢复代码（§4.11），每名选手一行：现在是哪台机器在交代码，以及最近一次恢复的进展。
+
+    机器记 ``agent_id`` 与 ``machine_uuid`` 两样：同一台机器重装 / 快照还原后按指纹认回来时
+    ``agent_id`` 不变、UUID 是新的，本地代码同样没了，也要恢复。
+    """
+
+    __tablename__ = "code_restore"
+
+    player_id = Column(Integer, ForeignKey("player.id", ondelete="CASCADE"), primary_key=True)
+    agent_id = Column(Integer, ForeignKey("agent.id", ondelete="SET NULL"), nullable=True)
+    machine_uuid = Column(String(64), nullable=True)
+    #: 那台机器当时的主机名：机器删掉之后，审计里还说得出是从哪台换过来的
+    hostname = Column(String(128), nullable=True)
+    #: NULL = 没恢复过；pending / done / failed
+    status = Column(String(16), nullable=True)
+    #: auto（换机自动）| manual（教师点的）
+    trigger = Column(String(16), nullable=True)
+    #: 逐文件进展，JSON ``[{path, sha256, size, state, failures, reason?}]``
+    files_json = Column(Text, nullable=True)
+    #: 自上次有进展以来派发过几轮（旧 Agent 不认识恢复作业，靠它停止催促）
+    dispatches = Column(Integer, nullable=False, default=0)
+    last_error = Column(Text, nullable=True)
+    created_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (Index("ix_code_restore_agent", "agent_id"),)
+
+
+class ProblemFile(Base):
+    """题目的题面与附件（ADR-0021）：随原生题目包导入，只存档、供教师下载。
+
+    不下发给选手、不上选手页、不进评测机的任务报文 —— 开考前题面不能从任何一条自动通道漏出去。
+    """
+
+    __tablename__ = "problem_file"
+
+    id = Column(Integer, primary_key=True)
+    problem_id = Column(Integer, ForeignKey("problem.id", ondelete="CASCADE"), nullable=False)
+    #: statement（题面）| attachment（附件）
+    kind = Column(String(16), nullable=False)
+    #: 在题面 / 附件目录里的相对路径
+    path = Column(String(255), nullable=False)
+    #: 内容指纹，内容在 blobs/ 里
+    sha256 = Column(String(64), nullable=False)
+    size = Column(BigInteger, nullable=False, default=0)
+
+    __table_args__ = (
+        UniqueConstraint("problem_id", "kind", "path", name="uq_problem_file_path"),
+        Index("ix_problem_file_sha256", "sha256"),
+    )
+
+
 # --------------------------------------------------------------------------- #
 # 文件下发
 # --------------------------------------------------------------------------- #
@@ -824,6 +922,11 @@ class DeployTask(Base, TimestampMixin):
     asset = relationship("Asset")
     targets = relationship("DeployTarget", back_populates="task", cascade="all, delete-orphan")
 
+    __table_args__ = (
+        Index("ix_deploy_task_contest", "contest_id"),
+        Index("ix_deploy_task_asset", "asset_id"),
+    )
+
 
 class DeployTarget(Base):
     __tablename__ = "deploy_target"
@@ -842,12 +945,55 @@ class DeployTarget(Base):
     failure_count = Column(Integer, nullable=True, default=0)
     last_error = Column(Text, nullable=True)
     updated_at = Column(DateTime, default=utcnow, nullable=False)
+    #: 报回完成 / 失败的是哪台机器（``deploy.machine_key``，迁移 030）。与现在这台不同 =
+    #: 换过机器，要补发（§4.11）。NULL = 还没报过，或迁移之前的老行
+    machine_key = Column(String(96), nullable=True)
 
     task = relationship("DeployTask", back_populates="targets")
 
     __table_args__ = (
         UniqueConstraint("task_id", "player_id", name="uq_deploy_task_player"),
+        # 每次心跳都按选手查一遍待派发的目标
+        Index("ix_deploy_target_player", "player_id", "status"),
     )
+
+
+class DeploySchedule(Base, TimestampMixin):
+    """一条**还没到点**的定时下发（§5.8）。一行 = 还在等；发出或撤销就删行，历史在审计里。
+
+    单独一张表、到点才建 :class:`DeployTask`，而不是给任务加一列"生效时间"：后者要求
+    每一处读下发目标的地方（心跳派发、机器下载、选手页清单与下载、公告）都记得判时间，
+    漏一处就提前泄题；降级回旧版服务端也会立刻全部发出去。现在没到点的东西对那些
+    地方根本不存在。
+    """
+
+    __tablename__ = "deploy_schedule"
+
+    id = Column(Integer, primary_key=True)
+    contest_id = Column(
+        Integer, ForeignKey("contest.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    asset_id = Column(
+        Integer, ForeignKey("asset.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    target_kind = Column(String(16), nullable=False, default="all")
+    #: ``target_kind = player`` 时的选手 id，JSON 数组
+    player_ids_json = Column(Text, nullable=True)
+    target_group = Column(String(64), nullable=True)
+    dest_dir = Column(String(512), nullable=False, default="")
+    mode = Column(String(16), nullable=False, default="overwrite")
+    #: ``start`` = 开考后 ``offset_minutes`` 分钟，跟着场次的开考时间走；``at`` = 固定在 ``release_at``
+    anchor = Column(String(8), nullable=False)
+    offset_minutes = Column(Integer, nullable=False, default=0)
+    release_at = Column(DateTime, nullable=True)
+    #: 排的时候场次有没有开考时间。原本有、后来被清掉（考试改期待定）就先不发
+    had_start = Column(Boolean, nullable=False, default=False)
+    #: 教师确认过"可以早于开考发"时，那一刻的开考时间。开考之后若推迟到比它更晚，确认作废
+    early_ok_start = Column(DateTime, nullable=True)
+    #: 到点了却没发的原因，变了才记一条审计
+    hold_reason = Column(String(200), nullable=True)
+
+    asset = relationship("Asset")
 
 
 # --------------------------------------------------------------------------- #
@@ -890,6 +1036,7 @@ class JudgeRun(Base):
     __table_args__ = (
         UniqueConstraint("contest_id", "player_id", "problem", name="uq_judge_run"),
         Index("ix_judge_contest", "contest_id"),
+        Index("ix_judge_run_player", "player_id"),
     )
 
 
@@ -911,7 +1058,9 @@ class EventLog(Base):
 
     __table_args__ = (
         Index("ix_event_ts", "ts"),
-        Index("ix_event_contest_ts", "contest_id", "ts"),
+        # 只放 contest_id：SQLite 的索引自带 rowid，"这一场最新的 N 条"（ORDER BY id DESC）
+        # 与计数都能直接走它；(contest_id, ts) 反而要把整场事件取出来重排
+        Index("ix_event_contest", "contest_id"),
     )
 
 

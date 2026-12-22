@@ -7,17 +7,21 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Optional, Set
 
 from .config import Settings
 from .db import Database
 from .registry import AgentRegistry
+from .services.disk import DiskWatch
 from .services.diagnostics import DiagnosticsRateLimiter
 from .services.paircodes import PairCodeCache
 from .services.ratelimit import RateLimiter
+from .services.self_update import Updater
 from .services.server_id import load_or_create_server_uuid
 from .services.signing import DerError, SigningKey, load_signing_key
+from .services.similarity_jobs import SimilarityJobs
 from .services.uninstall import PendingUninstalls
 from .storage import BlobStore
 
@@ -77,6 +81,27 @@ class AppContext:
     #: 本机评测机子进程（§12.10，``services.local_judge.LocalJudge``）。只在内存里：
     #: 服务端退出时一并停掉，重启后不自动拉起（教师再点一次「启动」）
     local_judge: Any = field(default_factory=lambda: _new_local_judge())
+    #: 心跳专用的**一条**线程，全部机器的心跳在这里排队（§4.3）。
+    #:
+    #: 心跳几乎全是 Python 与 SQLite 的细碎步骤，每取一行都要交还再抢一次 GIL：摊到
+    #: 框架默认的 40 条线程上并不会更快，只会互相抢 —— 实测 16 路并发时的吞吐只有
+    #: 逐个处理的三分之一，还把同时在跑的成绩矩阵一类查询饿到要等好几秒。
+    #: 不并进默认线程池：那里跑着上传、打包等慢活，占满时心跳不该跟着停。
+    tick_executor: ThreadPoolExecutor = field(
+        default_factory=lambda: ThreadPoolExecutor(max_workers=1, thread_name_prefix="tick")
+    )
+    #: 收选手代码专用的线程。理由同上；给两条是因为这里要等落盘（fsync），等的时候
+    #: 另一条可以接着干。考试收尾时全场一起上传，不隔开的话心跳会被拖慢几十倍。
+    upload_executor: ThreadPoolExecutor = field(
+        default_factory=lambda: ThreadPoolExecutor(max_workers=2, thread_name_prefix="upload")
+    )
+    #: 服务端自更新（§7.6）：上次检查的结果、下载进度、等着安装的版本。只在内存里
+    updater: Updater = field(default_factory=Updater)
+    #: 整站备份（§7.7）与磁盘余量提醒（§7.8）的运行状态
+    backup: Any = field(default_factory=lambda: _new_backup_runner())
+    disk_watch: DiskWatch = field(default_factory=DiskWatch)
+    #: 代码相似度比对（§13.2）：正在算的子进程与各场的结果，只在内存里
+    similarity: SimilarityJobs = field(default_factory=SimilarityJobs)
     #: 自带评测刚交回结果的场次 id。后台成绩扫描平时跳过已结束（closed）的场次，
     #: 但考后评测（智能模式「已结束」、手动重测）的结果要进矩阵：在这里的场次照扫一次
     judge_dirty_contests: Set[int] = field(default_factory=set)
@@ -130,6 +155,12 @@ def _new_announcer():
     from .services.announce import Announcer
 
     return Announcer()
+
+
+def _new_backup_runner():
+    from .services.backup import BackupRunner
+
+    return BackupRunner()
 
 
 def _new_local_judge():

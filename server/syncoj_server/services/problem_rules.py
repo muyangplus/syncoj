@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from typing import List
+from typing import Iterable, List
 
 from sqlalchemy import select
 
@@ -24,7 +24,7 @@ from ..config import Settings
 from ..models import Problem
 from . import matching
 
-__all__ = ["patterns_for", "rules_for", "answer_patterns", "answer_extensions"]
+__all__ = ["patterns_for", "problems_of", "rules_for", "rules_of", "answer_patterns", "answer_extensions"]
 
 log = logging.getLogger(__name__)
 
@@ -95,11 +95,22 @@ def rules_for(session, contest_id: int, settings: Settings) -> List[matching.Pro
     **顺序就是题目的顺序** —— 匹配时第一个命中的胜出。让顺序显式可预期，
     比"最具体者优先"这类隐式规则好排查。
     """
-    rows = session.execute(
-        select(Problem)
-        .where(Problem.contest_id == contest_id)
-        .order_by(Problem.order_index, Problem.ident)
-    ).scalars()
+    return rules_of(problems_of(session, contest_id), settings)
+
+
+def problems_of(session, contest_id: int) -> List[Problem]:
+    """这一场的题目，按教师排的顺序。"""
+    return list(
+        session.execute(
+            select(Problem)
+            .where(Problem.contest_id == contest_id)
+            .order_by(Problem.order_index, Problem.ident)
+        ).scalars()
+    )
+
+
+def rules_of(rows: Iterable[Problem], settings: Settings) -> List[matching.ProblemRule]:
+    """:func:`rules_for` 的后半段：题目行已经在手上时直接用它，不再查一遍库。"""
     return [
         matching.ProblemRule(
             ident=row.ident, title=row.title, patterns=patterns_for(row, settings)

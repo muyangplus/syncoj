@@ -61,6 +61,8 @@ export const paths = {
   /** 归档 / 取消归档（取消归档回到已结束）。 */
   contestArchive: (contestId: number) => `${ADMIN}/contests/${contestId}/archive`,
   contestUnarchive: (contestId: number) => `${ADMIN}/contests/${contestId}/unarchive`,
+  contestClone: (contestId: number) => `${ADMIN}/contests/${contestId}/clone`,
+  contestPreflight: (contestId: number) => `${ADMIN}/contests/${contestId}/preflight`,
 
   // ---- 名单库 ----
   rosters: () => `${ADMIN}/rosters`,
@@ -80,6 +82,9 @@ export const paths = {
   /** 清空选手名单。体里要带场次 `slug`。 */
   contestPlayersClear: (contestId: number) => `${ADMIN}/contests/${contestId}/players/clear`,
   player: (playerId: number) => `${ADMIN}/players/${playerId}`,
+  /** 把已回收的代码发到这名选手现在的机器（换机时自动进行，这里是手动触发）。 */
+  playerRestoreCode: (playerId: number) => `${ADMIN}/players/${playerId}/restore-code`,
+  playerExtension: (playerId: number) => `${ADMIN}/players/${playerId}/extension`,
 
   // ---- 机器配对 ----
   machinesPending: () => `${ADMIN}/machines/pending`,
@@ -109,6 +114,14 @@ export const paths = {
   /** 运行参数：心跳节奏与离线判定。整间机房生效。 */
   runtimeSettings: () => `${ADMIN}/settings/runtime`,
   machineConfig: () => `${ADMIN}/settings/machine`,
+  backupSettings: () => `${ADMIN}/settings/backup`,
+  backups: () => `${ADMIN}/backups`,
+  updateSettings: () => `${ADMIN}/settings/update`,
+  update: () => `${ADMIN}/update`,
+  updateChangelog: () => `${ADMIN}/update/changelog`,
+  updateCheck: () => `${ADMIN}/update/check`,
+  updateInstall: () => `${ADMIN}/update/install`,
+  supportInfo: () => `${ADMIN}/support-info`,
 
   // ---- 统一注册密钥 ----
   bootstrapKeys: () => `${ADMIN}/bootstrap-keys`,
@@ -160,6 +173,8 @@ export const paths = {
     `${ADMIN}/contests/${contestId}/assets/${assetId}/zip-password`,
   asset: (assetId: number) => `${ADMIN}/assets/${assetId}`,
   contestDeploys: (contestId: number) => `${ADMIN}/contests/${contestId}/deploys`,
+  contestDeploySchedules: (contestId: number) => `${ADMIN}/contests/${contestId}/deploy-schedules`,
+  deploySchedule: (scheduleId: number) => `${ADMIN}/deploy-schedules/${scheduleId}`,
   deploy: (taskId: number) => `${ADMIN}/deploys/${taskId}`,
   deployCancel: (taskId: number) => `${ADMIN}/deploys/${taskId}/cancel`,
   deployRetry: (taskId: number) => `${ADMIN}/deploys/${taskId}/retry`,
@@ -172,6 +187,9 @@ export const paths = {
   problem: (problemId: number) => `${ADMIN}/problems/${problemId}`,
   // ---- 自带评测（§12）----
   problemJudge: (problemId: number) => `${ADMIN}/problems/${problemId}/judge`,
+  /** 题面与附件（ADR-0021）：列表；后面加文件 id 是下载 / 删除。 */
+  problemFiles: (problemId: number) => `${ADMIN}/problems/${problemId}/files`,
+  problemFile: (problemId: number, fileId: number) => `${ADMIN}/problems/${problemId}/files/${fileId}`,
   problemTestdata: (problemId: number) => `${ADMIN}/problems/${problemId}/testdata`,
   contestBuiltinJudge: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/builtin`,
   contestBuiltinJudgeCancel: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/builtin/cancel`,
@@ -199,6 +217,11 @@ export const paths = {
   contestJudgeExportPreview: (contestId: number) =>
     `${ADMIN}/contests/${contestId}/judge-export/preview`,
   contestJudgeExport: (contestId: number) => `${ADMIN}/contests/${contestId}/judge-export`,
+  // ---- 对外访问令牌 ----
+  /** 「用 OI 工作台出题」显示的启动命令。 */
+  workbenchSettings: () => `${ADMIN}/settings/workbench`,
+  accessTokens: () => `${ADMIN}/access-tokens`,
+  accessTokenRevoke: (tokenId: number) => `${ADMIN}/access-tokens/${tokenId}/revoke`,
   problemJudgeExport: (problemId: number) => `${ADMIN}/problems/${problemId}/judge-export`,
   /** 数据包原样下载（上传时的 zip）。 */
   problemTestdataFile: (problemId: number) => `${ADMIN}/problems/${problemId}/testdata/file`,
@@ -213,6 +236,13 @@ export const paths = {
 
   // ---- 成绩 ----
   contestScores: (contestId: number) => `${ADMIN}/contests/${contestId}/scores`,
+  /** 平均分、得分分布、分组对比与名次。 */
+  contestScoreStats: (contestId: number) => `${ADMIN}/contests/${contestId}/scores/stats`,
+  /** 代码相似度比对：GET 看进度，POST 开始。 */
+  contestSimilarity: (contestId: number) => `${ADMIN}/contests/${contestId}/similarity`,
+  contestSimilarityPairs: (contestId: number) => `${ADMIN}/contests/${contestId}/similarity/pairs`,
+  contestSimilarityPair: (contestId: number, pairId: number) =>
+    `${ADMIN}/contests/${contestId}/similarity/pairs/${pairId}`,
   /** 每位选手的交题进度（概览页用，分页与选手列表一致）。 */
   contestScoreProgress: (contestId: number) => `${ADMIN}/contests/${contestId}/scores/progress`,
   contestJudgeRuns: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/runs`,

@@ -8,13 +8,15 @@ need_upload 被截断、时间窗 409），下一轮就被判成"没变、已存
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from sqlalchemy import create_engine, select, text
 
 from conftest import agent_headers, do_tick as tick, scan_entry as entry, sha256_of
 from syncoj_server.migrations import migrate
-from syncoj_server.models import SourceFile
+from syncoj_server.models import Player, SourceFile, SourceVersion
+from syncoj_server.storage import materialize
 
 V1 = b"int main(){return 1;}\n"
 V2 = b"int main(){return 2;}\n"
@@ -221,3 +223,133 @@ def test_scan_complete_是必填字段(client, enrolled) -> None:
         headers=agent_headers(token),
     )
     assert response.status_code == 422
+
+
+# --------------------------------------------------------------------------- #
+# source/ 与 blobs/ 互不影响
+# --------------------------------------------------------------------------- #
+
+
+def test_就地改_source_里的文件不影响存档(client, enrolled, settings, app) -> None:
+    """曾经是硬链接：评测器改一份，存档与内容相同的其他选手一起变。"""
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    tick(client, token, [entry(PATH, V1)], machine_id=mid)
+    assert upload(client, token, PATH, V1).status_code == 200
+
+    with source_file(settings).open("ab") as handle:
+        handle.write(b"// changed\n")
+
+    blob = app.state.ctx.blobs.path_for(sha256_of(V1))
+    assert blob.read_bytes() == V1
+    assert not list(source_file(settings).parent.glob("*.syncoj-tmp"))
+
+
+def test_损坏的存档在重新收到同一份内容时修好(app, tmp_path: Path) -> None:
+    blobs = app.state.ctx.blobs
+    sha, _ = blobs.put_bytes(V1)
+    blobs.path_for(sha).write_bytes(b"broken")
+
+    blobs.put_bytes(V1)
+
+    assert blobs.path_for(sha).read_bytes() == V1
+
+
+def test_老版本留下的硬链接换成独立副本(tmp_path: Path) -> None:
+    blob, dest = tmp_path / "blob", tmp_path / "src" / "a.cpp"
+    blob.write_bytes(V1)
+    dest.parent.mkdir()
+    os.link(str(blob), str(dest))
+
+    materialize(blob, dest)
+
+    assert not os.path.samefile(str(blob), str(dest))
+    assert dest.read_bytes() == V1
+
+
+# --------------------------------------------------------------------------- #
+# 超过大小上限 ≠ 被删了
+# --------------------------------------------------------------------------- #
+
+
+def test_涨过大小上限的文件不算已消失(client, enrolled, settings, app) -> None:
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    tick(client, token, [entry(PATH, V1)], machine_id=mid)
+    assert upload(client, token, PATH, V1).status_code == 200
+
+    tick(client, token, [], machine_id=mid, stats={"scan_oversize": [PATH]})
+    assert ledger_row(app).deleted_at is None, "还在磁盘上，只是太大没收"
+
+    tick(client, token, [], machine_id=mid)
+    assert ledger_row(app).deleted_at is not None, "真的不见了才算消失"
+
+
+def test_改回以前交过的版本不用再传(client, enrolled, settings, app) -> None:
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    for content in (V1, V2):
+        tick(client, token, [entry(PATH, content)], machine_id=mid)
+        assert upload(client, token, PATH, content).status_code == 200
+
+    assert tick(client, token, [entry(PATH, V1)], machine_id=mid)["need_upload"] == []
+    assert source_file(settings).read_bytes() == V1
+    row = ledger_row(app)
+    assert (row.sha256, row.size, row.revision) == (sha256_of(V1), len(V1), 3)
+    with app.state.ctx.db.session() as session:
+        history = session.execute(select(SourceVersion.sha256).order_by(SourceVersion.id)).scalars().all()
+    assert history == [sha256_of(V1), sha256_of(V2), sha256_of(V1)]
+
+
+def test_改名后不用再传(client, enrolled, settings) -> None:
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    tick(client, token, [entry("p1/a.cpp", V1)], machine_id=mid)
+    assert upload(client, token, "p1/a.cpp", V1).status_code == 200
+
+    assert tick(client, token, [entry(PATH, V1)], machine_id=mid)["need_upload"] == []
+    assert source_file(settings).read_bytes() == V1
+
+
+def test_服务端有但不是本人交过的内容照常要求上传(client, enrolled, settings, app) -> None:
+    """选手报一个别人代码的 sha256，不能把那份代码变成自己的提交。"""
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    ctx = app.state.ctx
+    ctx.blobs.put_bytes(V2)
+    with ctx.db.session() as session:
+        mine = session.execute(select(Player)).scalars().first()
+        other = Player(contest_id=mine.contest_id, player_no="S999", name="别人")
+        session.add(other)
+        session.flush()
+        session.add(SourceVersion(player_id=other.id, rel_path=PATH, sha256=sha256_of(V2), size=len(V2)))
+
+    assert tick(client, token, [entry(PATH, V2)], machine_id=mid)["need_upload"] == [PATH]
+    assert not source_file(settings).exists()
+
+
+def test_存档损坏时照常要求上传(client, enrolled, settings, app) -> None:
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    for content in (V1, V2):
+        tick(client, token, [entry(PATH, content)], machine_id=mid)
+        assert upload(client, token, PATH, content).status_code == 200
+    app.state.ctx.blobs.path_for(sha256_of(V1)).write_bytes(b"broken")
+
+    assert tick(client, token, [entry(PATH, V1)], machine_id=mid)["need_upload"] == [PATH]
+    assert source_file(settings).read_bytes() == V2
+    assert upload(client, token, PATH, V1).status_code == 200
+    assert source_file(settings).read_bytes() == V1
+
+
+def test_落不了盘时改为要求上传而不是让心跳失败(client, enrolled, settings) -> None:
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    tick(client, token, [entry("p1/a.cpp", V1)], machine_id=mid)
+    assert upload(client, token, "p1/a.cpp", V1).status_code == 200
+    source_file(settings).mkdir(parents=True)  # 同名路径是个目录
+
+    assert tick(client, token, [entry(PATH, V1)], machine_id=mid)["need_upload"] == [PATH]
+
+
+def test_一轮最多直接用存档二十个(client, enrolled) -> None:
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    tick(client, token, [entry(PATH, V1)], machine_id=mid)
+    assert upload(client, token, PATH, V1).status_code == 200
+
+    copies = [entry("p1/c%02d.cpp" % i, V1) for i in range(25)]
+    body = tick(client, token, [entry(PATH, V1)] + copies, machine_id=mid)
+    assert len(body["need_upload"]) == 5

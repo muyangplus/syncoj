@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
-from .models import utcnow
+from .models import unix_seconds, utcnow
 
 __all__ = ["AgentRuntime", "AgentRegistry"]
 
@@ -49,10 +49,15 @@ class AgentRuntime:
 
     online: bool = False
     last_tick_at: Optional[datetime] = None
+    #: 正在从这里下载：到这个时刻之前不判离线。Agent 下载一轮最长 5 分钟、期间没有心跳，
+    #: 但它明明在线。下载完成时改成当时的时刻，等于那一刻有过一次联系
+    busy_until: Optional[datetime] = None
     last_seen_ip: Optional[str] = None
     file_count: int = 0
     disk_free: Optional[int] = None
     last_error: Optional[str] = None
+    #: 机器时钟减服务端时钟（秒），含一次网络往返的误差。只给人看，不参与任何判定
+    clock_offset: Optional[int] = None
     #: 本机上当前不存在的扫描根（最近一次心跳报的）。页面写一句"选手目录还没建"。
     scan_missing: List[str] = field(default_factory=list)
     #: 最近一次心跳里被题目预设挡掉的文件数（0 = 没有被挡掉的）。
@@ -89,16 +94,24 @@ class AgentRuntime:
             "file_count": self.file_count,
             "disk_free": self.disk_free,
             "last_error": self.last_error,
+            "clock_offset": self.clock_offset,
             "scan_missing": list(self.scan_missing),
             "scan_skipped": int(self.scan_skipped),
             "tick_count": self.tick_count,
         }
 
 
+#: 一次下载最多按多久算"还在线"。比 Agent 一轮下载的上限（300 秒）略长
+DOWNLOAD_BUSY_SECONDS = 330
+
+
 class AgentRegistry:
     def __init__(self, offline_after_seconds: int = 180) -> None:
         self._lock = threading.Lock()
         self._agents: Dict[int, AgentRuntime] = {}
+        #: 各机器最近一次心跳报的磁盘余量。单独放：还干不了活的机器（未配对、场次没开）
+        #: 不在 ``_agents`` 里，而开考前检查恰好要看它们（§4.13）
+        self._disk_free: Dict[int, int] = {}
         self._offline_after = offline_after_seconds
 
     # ---------------------------------------------------------------- #
@@ -159,6 +172,7 @@ class AgentRegistry:
         file_count: int = 0,
         disk_free: Optional[int] = None,
         last_error: Optional[str] = None,
+        client_ts: Optional[int] = None,
         scan_missing: Optional[List[str]] = None,
         scan_skipped: Optional[int] = None,
     ) -> Optional[AgentRuntime]:
@@ -180,7 +194,10 @@ class AgentRegistry:
                 runtime.scan_root = scan_root
             runtime.file_count = file_count
             runtime.disk_free = disk_free
+            self._set_disk(agent_id, disk_free)
             runtime.last_error = last_error
+            if client_ts is not None:
+                runtime.clock_offset = client_ts - unix_seconds(now)
             if scan_missing is not None:
                 # 每一轮都覆盖：缺失是"此刻的事实"，不是累积的告警 ——
                 # 目录建好之后它必须自己从列表上消失
@@ -191,6 +208,25 @@ class AgentRegistry:
             if was_offline:
                 log.info("agent %s (%s) 恢复在线", agent_id, runtime.player_no)
             return runtime
+
+    def _set_disk(self, agent_id: int, disk_free: Optional[int]) -> None:
+        if disk_free is None:
+            self._disk_free.pop(agent_id, None)
+        else:
+            self._disk_free[agent_id] = disk_free
+
+    def note_disk(self, agent_id: int, disk_free: Optional[int]) -> None:
+        """还干不了活的机器的心跳：只记磁盘余量，不进在线列表。"""
+        with self._lock:
+            self._set_disk(agent_id, disk_free)
+
+    def note_download(self, agent_id: int, *, done: bool = False) -> None:
+        """这台机器开始 / 完成一次下载（见 ``AgentRuntime.busy_until``）。中途断开的不会有
+        "完成"，最多多等 ``DOWNLOAD_BUSY_SECONDS`` 才判离线。"""
+        with self._lock:
+            runtime = self._agents.get(agent_id)
+            if runtime is not None:
+                runtime.busy_until = utcnow() + timedelta(seconds=0 if done else DOWNLOAD_BUSY_SECONDS)
 
     def mark_offline(self, agent_id: int, reason: str = "tick 超时") -> Optional[AgentRuntime]:
         with self._lock:
@@ -212,6 +248,11 @@ class AgentRegistry:
     def get(self, agent_id: int) -> Optional[AgentRuntime]:
         with self._lock:
             return self._agents.get(agent_id)
+
+    def disk_free(self, agent_id: int) -> Optional[int]:
+        """最近一次心跳报的磁盘余量；服务端重启后还没心跳过则为 ``None``。"""
+        with self._lock:
+            return self._disk_free.get(agent_id)
 
     def all(self, contest_id: Optional[int] = None) -> List[AgentRuntime]:
         with self._lock:
@@ -247,7 +288,10 @@ class AgentRegistry:
             for runtime in self._agents.values():
                 if not runtime.online:
                     continue
-                last = runtime.last_tick_at
+                last = max(
+                    (t for t in (runtime.last_tick_at, runtime.busy_until) if t is not None),
+                    default=None,
+                )
                 if last is None or last < deadline:
                     runtime.online = False
                     flipped.append(runtime)

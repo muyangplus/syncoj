@@ -99,6 +99,12 @@ def test_oversize_files_are_skipped_and_reported(workdir: Path) -> None:
     assert outcome.complete is True
 
 
+def test_超限文件报的是相对路径(workdir: Path) -> None:
+    """服务端拿它与台账里的路径对，只报文件名对不上子目录里的代码。"""
+    make_tree(workdir, {"p1/p1.cpp": "x" * 5000})
+    assert scan_directory(workdir, policy(max_file_size=1000)).oversize == ["p1/p1.cpp"]
+
+
 def test_extension_matching_is_case_insensitive(workdir: Path) -> None:
     make_tree(workdir, {"MAIN.CPP": "x", "Sol.Py": "x"})
     outcome = scan_directory(workdir, policy())

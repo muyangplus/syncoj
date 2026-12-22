@@ -17,9 +17,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import PrimaryKeyConstraint, UniqueConstraint, create_engine, inspect, text
 
-from syncoj_server import migrations
+from syncoj_server import migrations, models
 
 
 def make_engine(path: Path):
@@ -165,9 +165,10 @@ MIGRATION_ADDED_COLUMNS = {
         #: 文件 IO 的自定义输入/输出文件名（迁移 019）
         "input_file", "output_file",
         #: 题型与比较方式（迁移 026）
-        "problem_type", "compare_mode",
+        "problem_type", "compare_mode", "stack_limit_mb",
     },
-    "player": set(),
+    #: 单独延时的分钟数（迁移 028），NULL = 不延时
+    "player": {"extra_minutes"},
     #: ``agent_status`` 不在这里：它是迁移 017 删掉的整张表（见 test_017_…）。
     #: ``bootstrap_key_id``：发布记录记住"这个包附带的是哪把统一注册密钥"（迁移 006）。
     #: 老结构里没有它 —— 那一轮的发布记录本来就不带密钥，升上来一律是 NULL。
@@ -868,3 +869,73 @@ def test_026_题目加题型与比较方式_任务加清单与阶段(workdir: Pa
     assert any(step.startswith("026 ") for step in applied)
     assert {"problem_type", "compare_mode"} <= problem and {"sources_json", "phase"} <= task
     assert [tuple(row) for row in values] == [(None, None)]
+
+
+def test_027_老库补上热路径与外键索引_与新库一致(workdir: Path) -> None:
+    fresh = make_engine(workdir / "fresh.db")
+    migrations.migrate(fresh)
+    tables = {table for _, table, _ in migrations._INDEXES_027}
+    expected = {t: {ix["name"] for ix in inspect(fresh).get_indexes(t)} for t in tables}
+    fresh.dispose()
+
+    engine = make_engine(workdir / "v26.db")
+    migrations.migrate(engine)
+    with engine.begin() as conn:
+        for name, _, _ in migrations._INDEXES_027:
+            conn.execute(text("DROP INDEX %s" % name))
+        conn.execute(text("CREATE INDEX ix_event_contest_ts ON event_log (contest_id, ts)"))
+        conn.execute(text("PRAGMA user_version = 26"))
+    migrations.migrate(engine)
+    upgraded = {t: {ix["name"] for ix in inspect(engine).get_indexes(t)} for t in tables}
+    engine.dispose()
+    assert upgraded == expected
+
+
+def test_029_老库的题目加上栈限制_默认不限(workdir: Path) -> None:
+    engine = make_engine(workdir / "v28.db")
+    migrations.migrate(engine)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE problem DROP COLUMN stack_limit_mb"))
+        conn.execute(text("PRAGMA user_version = 28"))
+    applied = migrations.migrate(engine)
+    columns = {c["name"]: c for c in inspect(engine).get_columns("problem")}
+    engine.dispose()
+    assert any(step.startswith("029 ") for step in applied)
+    assert columns["stack_limit_mb"]["nullable"] and columns["stack_limit_mb"]["default"] is None
+
+
+def test_行数会涨的子表_外键列都有索引() -> None:
+    """删父行时 SQLite 按外键列找子行：没索引就是每删一行扫一遍子表。
+
+    漏一列的后果是删一场旧场次要几十秒，期间写锁不放、心跳全部写不进去。
+    """
+    #: 行数只跟着机器 / 场次 / 管理员走、几百行封顶的表，扫一遍无所谓
+    small = {"admin_session", "agent", "agent_release", "contest"}
+    missing = []
+    for table in models.Base.metadata.sorted_tables:
+        if table.name in small:
+            continue
+        leading = {list(index.columns)[0].name for index in table.indexes}
+        leading |= {
+            list(item.columns)[0].name
+            for item in table.constraints
+            if isinstance(item, (UniqueConstraint, PrimaryKeyConstraint)) and len(item.columns)
+        }
+        missing += [
+            "%s.%s" % (table.name, column.name)
+            for column in table.columns
+            if column.foreign_keys and column.name not in leading
+        ]
+    assert missing == []
+
+
+def test_030_老库的下发目标加上收到的机器_老行为空(workdir: Path) -> None:
+    engine = make_engine(workdir / "v29.db")
+    migrations.migrate(engine)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE deploy_target DROP COLUMN machine_key"))
+        conn.execute(text("PRAGMA user_version = 29"))
+    migrations.migrate(engine)
+    columns = {c["name"]: c for c in inspect(engine).get_columns("deploy_target")}
+    engine.dispose()
+    assert columns["machine_key"]["nullable"]

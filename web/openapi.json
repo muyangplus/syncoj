@@ -1,6 +1,264 @@
 {
   "components": {
     "schemas": {
+      "AccessTokenIn": {
+        "additionalProperties": false,
+        "description": "签发对外访问令牌（docs/reference/integration-api.md）。",
+        "properties": {
+          "contest_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 200,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contest Ids"
+          },
+          "expires_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires Days"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "contest_ids",
+          "expires_days"
+        ],
+        "title": "AccessTokenIn",
+        "type": "object"
+      },
+      "AccessTokenIssuedOut": {
+        "additionalProperties": false,
+        "description": "签发结果。``token`` 明文**只在这一刻出现**，之后库里只有哈希。",
+        "properties": {
+          "contest_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contest Ids"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "last_used_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used Ip"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "use_count": {
+            "default": 0,
+            "title": "Use Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "created_by",
+          "created_at",
+          "token"
+        ],
+        "title": "AccessTokenIssuedOut",
+        "type": "object"
+      },
+      "AccessTokenOut": {
+        "additionalProperties": false,
+        "properties": {
+          "contest_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contest Ids"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "last_used_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used Ip"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "use_count": {
+            "default": 0,
+            "title": "Use Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "created_by",
+          "created_at"
+        ],
+        "title": "AccessTokenOut",
+        "type": "object"
+      },
       "AdminHealthOut": {
         "additionalProperties": false,
         "description": "管理端探活：概览卡片直接要用的几个数。",
@@ -16,6 +274,13 @@
           "data_root": {
             "title": "Data Root",
             "type": "string"
+          },
+          "disks": {
+            "items": {
+              "$ref": "#/components/schemas/DiskOut"
+            },
+            "title": "Disks",
+            "type": "array"
           },
           "ok": {
             "title": "Ok",
@@ -165,6 +430,17 @@
             },
             "title": "Bindings",
             "type": "array"
+          },
+          "clock_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clock Offset"
           },
           "contest_id": {
             "title": "Contest Id",
@@ -698,6 +974,167 @@
           "password_asset"
         ],
         "title": "AssetZipPasswordSavedOut",
+        "type": "object"
+      },
+      "BackupItemOut": {
+        "additionalProperties": false,
+        "properties": {
+          "added_bytes": {
+            "title": "Added Bytes",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "has_keys": {
+            "title": "Has Keys",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          },
+          "trigger": {
+            "enum": [
+              "auto",
+              "manual"
+            ],
+            "title": "Trigger",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "created_at",
+          "trigger",
+          "version",
+          "total_bytes",
+          "added_bytes",
+          "files",
+          "has_keys"
+        ],
+        "title": "BackupItemOut",
+        "type": "object"
+      },
+      "BackupSettings": {
+        "additionalProperties": false,
+        "description": "整站备份设置（§7.7）。读与写同一个形状，``PUT`` 是整份替换。",
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "hour": {
+            "default": 3,
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Hour",
+            "type": "integer"
+          },
+          "include_keys": {
+            "default": true,
+            "title": "Include Keys",
+            "type": "boolean"
+          },
+          "keep": {
+            "default": 7,
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Keep",
+            "type": "integer"
+          }
+        },
+        "title": "BackupSettings",
+        "type": "object"
+      },
+      "BackupsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "title": "Directory",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BackupItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "same_disk": {
+            "title": "Same Disk",
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BackupSettings"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting"
+          }
+        },
+        "required": [
+          "settings",
+          "directory",
+          "same_disk",
+          "running",
+          "items"
+        ],
+        "title": "BackupsOut",
         "type": "object"
       },
       "BindByCodeIn": {
@@ -1484,6 +1921,59 @@
         "title": "BuiltinJudgeQueuedOut",
         "type": "object"
       },
+      "ChangelogEntryOut": {
+        "additionalProperties": false,
+        "properties": {
+          "installed": {
+            "title": "Installed",
+            "type": "boolean"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "notes",
+          "installed"
+        ],
+        "title": "ChangelogEntryOut",
+        "type": "object"
+      },
+      "ChangelogOut": {
+        "additionalProperties": false,
+        "description": "各版本的更新内容，新的在前：还没装的来自更新来源，已装的来自随包的 ``CHANGELOG.md``。",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ChangelogEntryOut"
+            },
+            "title": "Entries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "title": "ChangelogOut",
+        "type": "object"
+      },
       "CloneAlertOut": {
         "additionalProperties": false,
         "description": "克隆镜像告警：多台机器共用同一个硬件指纹。\n\n**严重程度取决于有没有人已经被绑上去。** 一份镜像装遍整间机房时撞指纹是必然\n的、也是正常的 —— 那时一台机器都还没配对，没有任何人的身份可以被冒领，界面\n上就不该说\"可能混进了别人的凭据\"。真正要警告的是\"某个指纹上已经挂着一个具体\n的人了\"：快照还原那条\"按指纹认回原机器\"的路径会认错机器，而错的那一头就是\n某个学生的成绩。",
@@ -1516,6 +2006,69 @@
         "title": "CloneAlertOut",
         "type": "object"
       },
+      "CodeRestoreIn": {
+        "additionalProperties": false,
+        "properties": {
+          "include_deleted": {
+            "default": false,
+            "title": "Include Deleted",
+            "type": "boolean"
+          }
+        },
+        "title": "CodeRestoreIn",
+        "type": "object"
+      },
+      "CodeRestoreOut": {
+        "additionalProperties": false,
+        "description": "最近一次恢复代码的进展（§4.11）。",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failed": {
+            "default": 0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "kept": {
+            "default": 0,
+            "title": "Kept",
+            "type": "integer"
+          },
+          "restored": {
+            "default": 0,
+            "title": "Restored",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "trigger",
+          "total"
+        ],
+        "title": "CodeRestoreOut",
+        "type": "object"
+      },
       "ConfirmIn": {
         "additionalProperties": false,
         "description": "批量清空的确认体。\n\n\"清空\"删的是一**批**对象，没有单个名字可以打，所以确认内容是**范围的名字**：\n场次范围内的清空用场次 ``slug``、名单范围内用名单 ``name``；\n范围本身是\"全部\"的（审计日志、待配对机器）用固定字面量 ``all``。\n\n为什么要走请求体而不是 query：清空是破坏性动作，把确认值放在 JSON 体里，\n浏览器、curl、前端都更不容易在一个 copy-paste 里把它丢掉。",
@@ -1531,6 +2084,64 @@
           "confirm"
         ],
         "title": "ConfirmIn",
+        "type": "object"
+      },
+      "ContestCloneIn": {
+        "additionalProperties": false,
+        "description": "复制场次（§4.12）。时间不沿用原场次：不传就是不限制。",
+        "properties": {
+          "copy_players": {
+            "default": true,
+            "title": "Copy Players",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ContestCloneIn",
         "type": "object"
       },
       "ContestCreate": {
@@ -1663,6 +2274,11 @@
             ],
             "title": "Ends At"
           },
+          "extended_count": {
+            "default": 0,
+            "title": "Extended Count",
+            "type": "integer"
+          },
           "has_player_password": {
             "default": false,
             "title": "Has Player Password",
@@ -1671,6 +2287,17 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "last_ends_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ends At"
           },
           "name": {
             "title": "Name",
@@ -2014,6 +2641,194 @@
         "title": "DeployProgress",
         "type": "object"
       },
+      "DeployScheduleCreate": {
+        "additionalProperties": false,
+        "description": "定时下发（§5.8）。",
+        "properties": {
+          "anchor": {
+            "enum": [
+              "start",
+              "at"
+            ],
+            "title": "Anchor",
+            "type": "string"
+          },
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "integer"
+          },
+          "confirm_before_start": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Before Start"
+          },
+          "dest_dir": {
+            "default": "",
+            "maxLength": 512,
+            "title": "Dest Dir",
+            "type": "string"
+          },
+          "mode": {
+            "default": "overwrite",
+            "maxLength": 16,
+            "title": "Mode",
+            "type": "string"
+          },
+          "offset_minutes": {
+            "default": 0,
+            "maximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Offset Minutes",
+            "type": "integer"
+          },
+          "player_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Player Ids",
+            "type": "array"
+          },
+          "release_at": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release At"
+          },
+          "target_group": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Group"
+          },
+          "target_kind": {
+            "default": "all",
+            "maxLength": 16,
+            "title": "Target Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id",
+          "anchor"
+        ],
+        "title": "DeployScheduleCreate",
+        "type": "object"
+      },
+      "DeployScheduleOut": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor": {
+            "title": "Anchor",
+            "type": "string"
+          },
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "integer"
+          },
+          "before_start": {
+            "default": false,
+            "title": "Before Start",
+            "type": "boolean"
+          },
+          "contest_id": {
+            "title": "Contest Id",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "dest_dir": {
+            "title": "Dest Dir",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "offset_minutes": {
+            "title": "Offset Minutes",
+            "type": "integer"
+          },
+          "release_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release At"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "target_desc": {
+            "title": "Target Desc",
+            "type": "string"
+          },
+          "target_kind": {
+            "title": "Target Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "contest_id",
+          "asset_id",
+          "filename",
+          "size",
+          "target_kind",
+          "target_desc",
+          "dest_dir",
+          "mode",
+          "anchor",
+          "offset_minutes",
+          "created_at"
+        ],
+        "title": "DeployScheduleOut",
+        "type": "object"
+      },
       "DeployTargetOut": {
         "additionalProperties": false,
         "properties": {
@@ -2209,6 +3024,40 @@
           "received_at"
         ],
         "title": "DiagnosticsUploadOut",
+        "type": "object"
+      },
+      "DiskOut": {
+        "additionalProperties": false,
+        "properties": {
+          "free_bytes": {
+            "title": "Free Bytes",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "ok",
+              "warning",
+              "critical"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "free_bytes",
+          "total_bytes",
+          "level"
+        ],
+        "title": "DiskOut",
         "type": "object"
       },
       "EnrollRequest": {
@@ -2473,6 +3322,118 @@
           "confirm"
         ],
         "title": "FileClearIn",
+        "type": "object"
+      },
+      "GroupProblemMeanOut": {
+        "additionalProperties": false,
+        "properties": {
+          "ident": {
+            "title": "Ident",
+            "type": "string"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          }
+        },
+        "required": [
+          "ident"
+        ],
+        "title": "GroupProblemMeanOut",
+        "type": "object"
+      },
+      "GroupStatsOut": {
+        "additionalProperties": false,
+        "description": "一个分组的总分概要。``name`` 为空串 = 没填分组的选手。",
+        "properties": {
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "highest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highest"
+          },
+          "lowest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "players": {
+            "default": 0,
+            "title": "Players",
+            "type": "integer"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/GroupProblemMeanOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "stdev": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stdev"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "GroupStatsOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -2967,6 +3928,11 @@
       "JudgeImportApplyIn": {
         "additionalProperties": false,
         "properties": {
+          "confirm_overwrite": {
+            "default": false,
+            "title": "Confirm Overwrite",
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/JudgeImportApplyItem"
@@ -3057,6 +4023,11 @@
             ],
             "title": "Action",
             "type": "string"
+          },
+          "attachments": {
+            "default": 0,
+            "title": "Attachments",
+            "type": "integer"
           },
           "cases": {
             "default": 0,
@@ -3167,6 +4138,22 @@
             "title": "Source Name",
             "type": "string"
           },
+          "stack_limit_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stack Limit Mb"
+          },
+          "statement_files": {
+            "default": 0,
+            "title": "Statement Files",
+            "type": "integer"
+          },
           "subtasks": {
             "default": 0,
             "title": "Subtasks",
@@ -3254,6 +4241,11 @@
       "JudgeImportPreviewOut": {
         "additionalProperties": false,
         "properties": {
+          "contest_in_progress": {
+            "default": false,
+            "title": "Contest In Progress",
+            "type": "boolean"
+          },
           "existing_idents": {
             "items": {
               "type": "string"
@@ -3635,6 +4627,17 @@
             "default": "traditional",
             "title": "Problem Type",
             "type": "string"
+          },
+          "stack_limit_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stack Limit Mb"
           },
           "time_limit_ms": {
             "title": "Time Limit Ms",
@@ -4244,11 +5247,23 @@
       "JudgeSubtaskOut": {
         "additionalProperties": false,
         "properties": {
+          "blocked": {
+            "default": false,
+            "title": "Blocked",
+            "type": "boolean"
+          },
           "cases": {
             "items": {
               "type": "string"
             },
             "title": "Cases",
+            "type": "array"
+          },
+          "depends": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Depends",
             "type": "array"
           },
           "index": {
@@ -4262,6 +5277,16 @@
           "score": {
             "title": "Score",
             "type": "integer"
+          },
+          "scoring": {
+            "default": "min",
+            "enum": [
+              "min",
+              "max",
+              "sum"
+            ],
+            "title": "Scoring",
+            "type": "string"
           }
         },
         "required": [
@@ -5606,6 +6631,34 @@
         "title": "NoticeOut",
         "type": "object"
       },
+      "Page_AccessTokenOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccessTokenOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "title": "Page[AccessTokenOut]",
+        "type": "object"
+      },
       "Page_AgentRuntimeOut_": {
         "properties": {
           "items": {
@@ -5800,6 +6853,34 @@
           }
         },
         "title": "Page[ContestOut]",
+        "type": "object"
+      },
+      "Page_DeployScheduleOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeployScheduleOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "title": "Page[DeployScheduleOut]",
         "type": "object"
       },
       "Page_DeployTaskOut_": {
@@ -6082,6 +7163,34 @@
         "title": "Page[RosterOut]",
         "type": "object"
       },
+      "Page_SimilarityPairOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarityPairOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "title": "Page[SimilarityPairOut]",
+        "type": "object"
+      },
       "Page_SourceFileOut_": {
         "properties": {
           "items": {
@@ -6344,6 +7453,11 @@
             ],
             "title": "Ends At"
           },
+          "extra_minutes": {
+            "default": 0,
+            "title": "Extra Minutes",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -6390,6 +7504,13 @@
           "contest": {
             "$ref": "#/components/schemas/PlayerContestOut"
           },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
           "matched_by": {
             "title": "Matched By",
             "type": "string"
@@ -6419,6 +7540,54 @@
           "server_time"
         ],
         "title": "PlayerContextOut",
+        "type": "object"
+      },
+      "PlayerExtensionIn": {
+        "additionalProperties": false,
+        "description": "设置一名选手的单独延时。是**总数**而不是增量：重复提交不会越加越多。",
+        "properties": {
+          "extra_minutes": {
+            "maximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Extra Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "extra_minutes"
+        ],
+        "title": "PlayerExtensionIn",
+        "type": "object"
+      },
+      "PlayerFileOut": {
+        "additionalProperties": false,
+        "description": "考生页「已收到的代码」里的一行：只有位置、大小、收到时间。\n\n**不含内容、不含指纹、不含成绩**：这一页按来源 IP 就能打开，给出的只够选手\n自己核对\"文件放对地方了没、最新一版收上去了没\"。",
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "size": {
+            "default": 0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "PlayerFileOut",
         "type": "object"
       },
       "PlayerImportOut": {
@@ -6520,8 +7689,23 @@
       "PlayerOut": {
         "additionalProperties": false,
         "properties": {
+          "code_restore": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CodeRestoreOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "contest_id": {
             "title": "Contest Id",
+            "type": "integer"
+          },
+          "extra_minutes": {
+            "default": 0,
+            "title": "Extra Minutes",
             "type": "integer"
           },
           "file_count": {
@@ -6824,6 +8008,294 @@
         "title": "PlayerUpsert",
         "type": "object"
       },
+      "PreflightMachineOut": {
+        "additionalProperties": false,
+        "description": "开考前检查里的一台机器。``issues``：offline / unpaired / low_disk / outdated。",
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "integer"
+          },
+          "agent_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Version"
+          },
+          "disk_free": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disk Free"
+          },
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostname"
+          },
+          "issues": {
+            "items": {
+              "enum": [
+                "offline",
+                "unpaired",
+                "low_disk",
+                "outdated"
+              ],
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "string"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
+          "player_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player No"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat"
+          }
+        },
+        "required": [
+          "agent_id",
+          "machine_id",
+          "online"
+        ],
+        "title": "PreflightMachineOut",
+        "type": "object"
+      },
+      "PreflightOut": {
+        "additionalProperties": false,
+        "description": "开考前检查（§4.13）。三个列表只含有问题的项；各 ``*_count`` 是台数。",
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "contest_id": {
+            "title": "Contest Id",
+            "type": "integer"
+          },
+          "disk_min_bytes": {
+            "title": "Disk Min Bytes",
+            "type": "integer"
+          },
+          "latest_agent_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Agent Version"
+          },
+          "low_disk_count": {
+            "title": "Low Disk Count",
+            "type": "integer"
+          },
+          "machine_count": {
+            "title": "Machine Count",
+            "type": "integer"
+          },
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/PreflightMachineOut"
+            },
+            "title": "Machines",
+            "type": "array"
+          },
+          "offline_count": {
+            "title": "Offline Count",
+            "type": "integer"
+          },
+          "outdated_count": {
+            "title": "Outdated Count",
+            "type": "integer"
+          },
+          "player_count": {
+            "title": "Player Count",
+            "type": "integer"
+          },
+          "players_without_machine": {
+            "items": {
+              "$ref": "#/components/schemas/PreflightPlayerOut"
+            },
+            "title": "Players Without Machine",
+            "type": "array"
+          },
+          "problem_count": {
+            "title": "Problem Count",
+            "type": "integer"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/PreflightProblemOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "unpaired_count": {
+            "title": "Unpaired Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contest_id",
+          "checked_at",
+          "disk_min_bytes",
+          "player_count",
+          "machine_count",
+          "problem_count",
+          "offline_count",
+          "unpaired_count",
+          "low_disk_count",
+          "outdated_count"
+        ],
+        "title": "PreflightOut",
+        "type": "object"
+      },
+      "PreflightPlayerOut": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat"
+          }
+        },
+        "required": [
+          "id",
+          "player_no"
+        ],
+        "title": "PreflightPlayerOut",
+        "type": "object"
+      },
+      "PreflightProblemOut": {
+        "additionalProperties": false,
+        "description": "自带评测的题缺数据包：``missing`` = 没上传，``lost`` = 登记过但文件不在了。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ident": {
+            "title": "Ident",
+            "type": "string"
+          },
+          "issue": {
+            "enum": [
+              "missing",
+              "lost"
+            ],
+            "title": "Issue",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "id",
+          "ident",
+          "issue"
+        ],
+        "title": "PreflightProblemOut",
+        "type": "object"
+      },
       "ProblemColumnOut": {
         "additionalProperties": false,
         "description": "成绩矩阵的一列。\n\n``declared=False`` 表示这个题目**只在评测结果里出现过，没在题目清单里登记**。\n仍然显示出来，避免因为漏登记而丢掉真实成绩；界面上应当标注提醒教师去补登记。",
@@ -6853,6 +8325,75 @@
           "ident"
         ],
         "title": "ProblemColumnOut",
+        "type": "object"
+      },
+      "ProblemFileListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemFileOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ProblemFileListOut",
+        "type": "object"
+      },
+      "ProblemFileOut": {
+        "description": "题目的一个题面 / 附件文件（ADR-0021）。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "statement",
+              "attachment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "path",
+          "size",
+          "sha256"
+        ],
+        "title": "ProblemFileOut",
         "type": "object"
       },
       "ProblemImportOut": {
@@ -6991,6 +8532,19 @@
               }
             ],
             "title": "Problem Type"
+          },
+          "stack_limit_mb": {
+            "anyOf": [
+              {
+                "maximum": 4096.0,
+                "minimum": 4.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stack Limit Mb"
           },
           "time_limit_ms": {
             "anyOf": [
@@ -7179,6 +8733,17 @@
             "title": "Problem Type",
             "type": "string"
           },
+          "stack_limit_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stack Limit Mb"
+          },
           "testdata": {
             "anyOf": [
               {
@@ -7218,6 +8783,129 @@
           "ident"
         ],
         "title": "ProblemOut",
+        "type": "object"
+      },
+      "ProblemStatsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "buckets": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Buckets",
+            "type": "array"
+          },
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "declared": {
+            "default": true,
+            "title": "Declared",
+            "type": "boolean"
+          },
+          "full_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Score"
+          },
+          "highest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highest"
+          },
+          "ident": {
+            "title": "Ident",
+            "type": "string"
+          },
+          "lowest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "missing": {
+            "default": 0,
+            "title": "Missing",
+            "type": "integer"
+          },
+          "pending": {
+            "default": 0,
+            "title": "Pending",
+            "type": "integer"
+          },
+          "stdev": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stdev"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "unparsed": {
+            "default": 0,
+            "title": "Unparsed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ident"
+        ],
+        "title": "ProblemStatsOut",
         "type": "object"
       },
       "ProblemTestdataOut": {
@@ -7393,6 +9081,94 @@
           "ident"
         ],
         "title": "ProblemUpsert",
+        "type": "object"
+      },
+      "RankingRowOut": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "default": "",
+            "title": "Group",
+            "type": "string"
+          },
+          "group_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Rank"
+          },
+          "missing": {
+            "default": 0,
+            "title": "Missing",
+            "type": "integer"
+          },
+          "pending": {
+            "default": 0,
+            "title": "Pending",
+            "type": "integer"
+          },
+          "player_id": {
+            "title": "Player Id",
+            "type": "integer"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "scored": {
+            "default": 0,
+            "title": "Scored",
+            "type": "integer"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "unparsed": {
+            "default": 0,
+            "title": "Unparsed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player_id",
+          "player_no"
+        ],
+        "title": "RankingRowOut",
         "type": "object"
       },
       "RebindAgentIn": {
@@ -7692,6 +9468,75 @@
           }
         },
         "title": "ReleaseUpdate",
+        "type": "object"
+      },
+      "RestoreFile": {
+        "additionalProperties": false,
+        "description": "要写回本机的一个代码文件（§4.11）。内容从 ``/api/v1/agent/code/{sha256}`` 取。",
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "size"
+        ],
+        "title": "RestoreFile",
+        "type": "object"
+      },
+      "RestoreReport": {
+        "additionalProperties": false,
+        "description": "一个恢复作业（§4.11）的结果。只在服务端派过恢复作业之后才会上报。",
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "path": {
+            "maxLength": 1024,
+            "title": "Path",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "ok"
+        ],
+        "title": "RestoreReport",
         "type": "object"
       },
       "RosterCreate": {
@@ -8456,6 +10301,430 @@
         "title": "ScoreRowOut",
         "type": "object"
       },
+      "ScoreStatsOut": {
+        "additionalProperties": false,
+        "description": "成绩统计与排名（§13.1）。",
+        "properties": {
+          "bucket_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bucket Labels",
+            "type": "array"
+          },
+          "contest_id": {
+            "title": "Contest Id",
+            "type": "integer"
+          },
+          "full_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Score"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupStatsOut"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "incomplete": {
+            "default": 0,
+            "title": "Incomplete",
+            "type": "integer"
+          },
+          "players": {
+            "default": 0,
+            "title": "Players",
+            "type": "integer"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemStatsOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "ranking": {
+            "items": {
+              "$ref": "#/components/schemas/RankingRowOut"
+            },
+            "title": "Ranking",
+            "type": "array"
+          },
+          "total": {
+            "$ref": "#/components/schemas/ScoreSummaryOut"
+          },
+          "total_buckets": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Total Buckets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "contest_id",
+          "total"
+        ],
+        "title": "ScoreStatsOut",
+        "type": "object"
+      },
+      "ScoreSummaryOut": {
+        "additionalProperties": false,
+        "description": "一组分数的概要。``count`` = 有分数的人数；一个都没有时其余全是 None。",
+        "properties": {
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "highest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highest"
+          },
+          "lowest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "stdev": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stdev"
+          }
+        },
+        "title": "ScoreSummaryOut",
+        "type": "object"
+      },
+      "SelfUpdateInstallIn": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "version": {
+            "maxLength": 64,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "SelfUpdateInstallIn",
+        "type": "object"
+      },
+      "SelfUpdateOut": {
+        "additionalProperties": false,
+        "properties": {
+          "auto_waiting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Waiting"
+          },
+          "busy_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Busy Reason"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "current_version": {
+            "title": "Current Version",
+            "type": "string"
+          },
+          "download_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Download Host"
+          },
+          "downloaded": {
+            "default": false,
+            "title": "Downloaded",
+            "type": "boolean"
+          },
+          "downloaded_bytes": {
+            "default": 0,
+            "title": "Downloaded Bytes",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "install_blocker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Install Blocker"
+          },
+          "last_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelfUpdateResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Version"
+          },
+          "phase": {
+            "default": "idle",
+            "enum": [
+              "idle",
+              "checking",
+              "downloading",
+              "restarting"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "release_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Url"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SelfUpdateSettings"
+          },
+          "total_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Bytes"
+          }
+        },
+        "required": [
+          "settings",
+          "current_version"
+        ],
+        "title": "SelfUpdateOut",
+        "type": "object"
+      },
+      "SelfUpdateResult": {
+        "additionalProperties": false,
+        "description": "上一次安装的结果。``ok`` 为假时已换回 ``previous``。",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "previous": {
+            "title": "Previous",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "previous",
+          "ok"
+        ],
+        "title": "SelfUpdateResult",
+        "type": "object"
+      },
+      "SelfUpdateSettings": {
+        "additionalProperties": false,
+        "description": "服务端更新设置（§7.6）。读与写同一个形状，``PUT`` 是整份替换。",
+        "properties": {
+          "channel": {
+            "default": "stable",
+            "enum": [
+              "stable",
+              "beta"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "during_contest": {
+            "default": false,
+            "title": "During Contest",
+            "type": "boolean"
+          },
+          "mode": {
+            "default": "auto",
+            "enum": [
+              "off",
+              "download",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "proxy_mode": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "direct",
+              "mirror",
+              "http"
+            ],
+            "title": "Proxy Mode",
+            "type": "string"
+          },
+          "proxy_url": {
+            "default": "",
+            "maxLength": 512,
+            "title": "Proxy Url",
+            "type": "string"
+          },
+          "source": {
+            "default": "muyangplus/syncoj",
+            "maxLength": 512,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "title": "SelfUpdateSettings",
+        "type": "object"
+      },
       "SetAgentContestIn": {
         "additionalProperties": false,
         "description": "给一台机器显式指定场次。\n\n默认是**动态解析**：找一个\"进行中、且名单含此人\"的场次。\n只有在一个考点同时跑多场比赛、同一个人两边都在时才需要指定 ——\n那种情况下服务端会明确说\"需要指定场次\"，而不是自己挑一个。",
@@ -8473,6 +10742,284 @@
           }
         },
         "title": "SetAgentContestIn",
+        "type": "object"
+      },
+      "SimilarityFileOut": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "title": "SimilarityFileOut",
+        "type": "object"
+      },
+      "SimilarityIn": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          }
+        },
+        "title": "SimilarityIn",
+        "type": "object"
+      },
+      "SimilarityOut": {
+        "additionalProperties": false,
+        "description": "代码相似度比对的进度与概况（§13.2）。重新比对期间仍给出上一次的结果。",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarityProblemOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SimilaritySkippedOut"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "default": "idle",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "title": "SimilarityOut",
+        "type": "object"
+      },
+      "SimilarityPairDetailOut": {
+        "additionalProperties": false,
+        "properties": {
+          "left_file": {
+            "$ref": "#/components/schemas/SimilarityFileOut"
+          },
+          "pair": {
+            "$ref": "#/components/schemas/SimilarityPairOut"
+          },
+          "right_file": {
+            "$ref": "#/components/schemas/SimilarityFileOut"
+          }
+        },
+        "required": [
+          "pair",
+          "left_file",
+          "right_file"
+        ],
+        "title": "SimilarityPairDetailOut",
+        "type": "object"
+      },
+      "SimilarityPairOut": {
+        "additionalProperties": false,
+        "description": "两份相似的代码。只是数字，不代表任何结论。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "identical": {
+            "default": false,
+            "title": "Identical",
+            "type": "boolean"
+          },
+          "left": {
+            "$ref": "#/components/schemas/SimilarityPlayerOut"
+          },
+          "left_covered": {
+            "default": 0,
+            "title": "Left Covered",
+            "type": "integer"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "right": {
+            "$ref": "#/components/schemas/SimilarityPlayerOut"
+          },
+          "right_covered": {
+            "default": 0,
+            "title": "Right Covered",
+            "type": "integer"
+          },
+          "similarity": {
+            "title": "Similarity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "problem",
+          "similarity",
+          "left",
+          "right"
+        ],
+        "title": "SimilarityPairOut",
+        "type": "object"
+      },
+      "SimilarityPlayerOut": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "default": "",
+            "title": "Group",
+            "type": "string"
+          },
+          "player_id": {
+            "title": "Player Id",
+            "type": "integer"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat"
+          }
+        },
+        "required": [
+          "player_id",
+          "player_no"
+        ],
+        "title": "SimilarityPlayerOut",
+        "type": "object"
+      },
+      "SimilarityProblemOut": {
+        "additionalProperties": false,
+        "properties": {
+          "compared": {
+            "default": 0,
+            "title": "Compared",
+            "type": "integer"
+          },
+          "found": {
+            "default": 0,
+            "title": "Found",
+            "type": "integer"
+          },
+          "ident": {
+            "title": "Ident",
+            "type": "string"
+          },
+          "listed": {
+            "default": 0,
+            "title": "Listed",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "ident"
+        ],
+        "title": "SimilarityProblemOut",
+        "type": "object"
+      },
+      "SimilaritySkippedOut": {
+        "additionalProperties": false,
+        "description": "有代码但没参加比对的。",
+        "properties": {
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player_no",
+          "problem",
+          "reason"
+        ],
+        "title": "SimilaritySkippedOut",
         "type": "object"
       },
       "SimpleAck": {
@@ -8655,6 +11202,20 @@
         "title": "SourceVersionOut",
         "type": "object"
       },
+      "SupportInfoOut": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SupportInfoOut",
+        "type": "object"
+      },
       "TestdataWarningOut": {
         "additionalProperties": false,
         "properties": {
@@ -8743,6 +11304,14 @@
             "title": "Release Public Key",
             "type": "boolean"
           },
+          "restore_report": {
+            "items": {
+              "$ref": "#/components/schemas/RestoreReport"
+            },
+            "maxItems": 1000,
+            "title": "Restore Report",
+            "type": "array"
+          },
           "scan": {
             "items": {
               "$ref": "#/components/schemas/ScanEntry"
@@ -8806,6 +11375,13 @@
             "default": true,
             "title": "Claimed",
             "type": "boolean"
+          },
+          "code_restore": {
+            "items": {
+              "$ref": "#/components/schemas/RestoreFile"
+            },
+            "title": "Code Restore",
+            "type": "array"
           },
           "config": {
             "additionalProperties": true,
@@ -8962,6 +11538,14 @@
               "type": "string"
             },
             "title": "Scan Missing",
+            "type": "array"
+          },
+          "scan_oversize": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Scan Oversize",
             "type": "array"
           }
         },
@@ -9266,16 +11850,174 @@
         ],
         "title": "WhoAmIOut",
         "type": "object"
+      },
+      "WorkbenchSettings": {
+        "additionalProperties": false,
+        "description": "「用 OI 工作台出题」入口的设置。",
+        "properties": {
+          "command": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Command",
+            "type": "string"
+          }
+        },
+        "title": "WorkbenchSettings",
+        "type": "object"
       }
     }
   },
   "info": {
     "description": "通用编程考试与竞赛模拟的在线同步评测系统",
     "title": "SyncOJ",
-    "version": "0.6.0"
+    "version": "0.7.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/access-tokens": {
+      "get": {
+        "description": "列出访问令牌，新的在前。令牌明文不在这里（库里没有）。",
+        "operationId": "list_access_tokens_api_v1_admin_access_tokens_get",
+        "parameters": [
+          {
+            "description": "每页条数",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "每页条数",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "起始位置",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "起始位置",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AccessTokenOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Access Tokens",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "签发访问令牌。**明文只返回这一次**，库里只有哈希。",
+        "operationId": "issue_access_token_api_v1_admin_access_tokens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessTokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTokenIssuedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Access Token",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/access-tokens/{token_id}/revoke": {
+      "post": {
+        "description": "吊销访问令牌：立即失效，记录留着。重复吊销不报错。",
+        "operationId": "revoke_access_token_api_v1_admin_access_tokens__token_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "title": "Token Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTokenOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Access Token",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/agents/{agent_id}": {
       "delete": {
         "description": "作废一台机器的凭据（硬删）。\n\n删行而不是打 ``revoked_at`` 标记，有两个具体原因：\n\n* ``agent`` 表上有机器 UUID 唯一约束。留着那一行，同一台机器重新注册时\n  会撞唯一约束 —— 而\"作废后重新配对\"正是最常见的后续动作。\n* 凭据是哈希存的行，删掉它就等于立刻失效；留着标记还要在每个鉴权点记得查。\n\n代价是这台机器的历史在线记录（``agent_status``）会一起级联删掉。\n要保留历史就别删，用「改派」。",
@@ -9805,6 +12547,48 @@
         ]
       }
     },
+    "/api/v1/admin/backups": {
+      "get": {
+        "description": "备份列表、进行状态与设置。",
+        "operationId": "list_backups_api_v1_admin_backups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Backups",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "立即备份一次。在后台跑，进度看 ``GET /backups`` 的 ``running``。",
+        "operationId": "create_backup_api_v1_admin_backups_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Create Backup",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/bootstrap-keys": {
       "get": {
         "operationId": "list_bootstrap_keys_api_v1_admin_bootstrap_keys_get",
@@ -9993,6 +12777,7 @@
     },
     "/api/v1/admin/contests": {
       "get": {
+        "description": "场次列表。对外稳定接口：访问令牌也能调，只列它限定的场次。",
         "operationId": "list_contests_api_v1_admin_contests_get",
         "parameters": [
           {
@@ -10725,6 +13510,180 @@
         ]
       }
     },
+    "/api/v1/admin/contests/{contest_id}/clone": {
+      "post": {
+        "description": "复制场次：题目、评测设置、数据包、名单与选手。新场次是「筹备中」。",
+        "operationId": "clone_contest_api_v1_admin_contests__contest_id__clone_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContestCloneIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clone Contest",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/deploy-schedules": {
+      "get": {
+        "description": "还没发出的定时下发，先到点的在前。发出后转成下发任务，不再列在这里。",
+        "operationId": "list_deploy_schedules_api_v1_admin_contests__contest_id__deploy_schedules_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "每页条数",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "每页条数",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "起始位置",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "起始位置",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DeployScheduleOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Deploy Schedules",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "排一次定时下发。早于开考的固定时间要原样输入场次标识。",
+        "operationId": "create_deploy_schedule_api_v1_admin_contests__contest_id__deploy_schedules_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeployScheduleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployScheduleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Deploy Schedule",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/contests/{contest_id}/deploys": {
       "get": {
         "operationId": "list_deploys_api_v1_admin_contests__contest_id__deploys_get",
@@ -11344,7 +14303,7 @@
     },
     "/api/v1/admin/contests/{contest_id}/judge-import/apply": {
       "post": {
-        "description": "按预览时的 token 应用导入。每题只采用客户端给的 ident 与动作（新建 / 覆盖 / 跳过）。",
+        "description": "按预览时的 token 应用导入。每题只采用客户端给的 ident 与动作（新建 / 覆盖 / 跳过）。\n\n场次进行中覆盖已有题目要带 ``confirm_overwrite``，否则 409 ``contest_in_progress``\n（``details.idents`` 是会被覆盖的题目）；只新建不受影响。对外稳定接口：访问令牌也能调。",
         "operationId": "judge_import_apply_api_v1_admin_contests__contest_id__judge_import_apply_post",
         "parameters": [
           {
@@ -11397,7 +14356,7 @@
     },
     "/api/v1/admin/contests/{contest_id}/judge-import/preview": {
       "post": {
-        "description": "上传题目配置包（zip / FPS xml）：识别格式、解析、试构建数据包，返回预览与暂存 token。",
+        "description": "上传题目配置包（zip / FPS xml）：识别格式、解析、试构建数据包，返回预览与暂存 token。\n\n对外稳定接口：访问令牌也能调。",
         "operationId": "judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post",
         "parameters": [
           {
@@ -12713,6 +15672,49 @@
         ]
       }
     },
+    "/api/v1/admin/contests/{contest_id}/preflight": {
+      "get": {
+        "description": "开考前检查：只列有问题的机器、没有机器的选手和缺数据包的题。只读。",
+        "operationId": "contest_preflight_api_v1_admin_contests__contest_id__preflight_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreflightOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Contest Preflight",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/contests/{contest_id}/problems": {
       "get": {
         "operationId": "list_problems_api_v1_admin_contests__contest_id__problems_get",
@@ -13072,6 +16074,334 @@
         ]
       }
     },
+    "/api/v1/admin/contests/{contest_id}/scores/stats": {
+      "get": {
+        "description": "平均分、得分分布、分组对比与名次。\n\n没有分数的格子（未交 / 待评测 / 未解析）分别计数，**不当成 0 分**算进均值；一题都没有分数的\n选手没有总分、不排名。",
+        "operationId": "contest_score_stats_api_v1_admin_contests__contest_id__scores_stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "只看这一组；空串 = 没填分组的选手",
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "只看这一组；空串 = 没填分组的选手",
+              "title": "Group"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Contest Score Stats",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/similarity": {
+      "get": {
+        "description": "比对的进度与概况。结果只在内存里，服务端重启后回到 ``idle``。",
+        "operationId": "similarity_status_api_v1_admin_contests__contest_id__similarity_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Similarity Status",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "开始比对本场现在收到的代码，立即返回，在后台的低优先级子进程里算。\n\n服务端上有**任何**场次正在考时回 409 ``contest_in_progress``，确认后带 ``force`` 再来；\n已经有一场在算时回 409 ``similarity_running``。",
+        "operationId": "start_similarity_api_v1_admin_contests__contest_id__similarity_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimilarityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Similarity",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/similarity/pairs": {
+      "get": {
+        "description": "相似的代码对，从高到低。还没比对过时是空列表。",
+        "operationId": "list_similarity_pairs_api_v1_admin_contests__contest_id__similarity_pairs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "problem",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Problem"
+            }
+          },
+          {
+            "description": "相似度下限（百分数）",
+            "in": "query",
+            "name": "min_similarity",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "相似度下限（百分数）",
+              "maximum": 100,
+              "minimum": 0,
+              "title": "Min Similarity",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "考号或姓名包含",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "考号或姓名包含",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "每页条数",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "每页条数",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "起始位置",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "起始位置",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SimilarityPairOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Similarity Pairs",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/similarity/pairs/{pair_id}": {
+      "get": {
+        "description": "一对代码的全文与相同片段所在的行。给的是**比对时**的那一版，之后选手再改也不变。",
+        "operationId": "get_similarity_pair_api_v1_admin_contests__contest_id__similarity_pairs__pair_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pair_id",
+            "required": true,
+            "schema": {
+              "title": "Pair Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarityPairDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Similarity Pair",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/contests/{contest_id}/unarchive": {
       "post": {
         "description": "取消归档：回到「已结束」。不是已归档时是空操作。",
@@ -13110,6 +16440,49 @@
           }
         },
         "summary": "Unarchive Contest",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/deploy-schedules/{schedule_id}": {
+      "delete": {
+        "description": "撤销定时下发。已经发出的回 409 —— 不能让教师以为拦下来了。",
+        "operationId": "delete_deploy_schedule_api_v1_admin_deploy_schedules__schedule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Deploy Schedule",
         "tags": [
           "admin"
         ]
@@ -14661,6 +18034,112 @@
         ]
       }
     },
+    "/api/v1/admin/players/{player_id}/extension": {
+      "put": {
+        "description": "给一名选手单独延时（机器故障后补时）；``0`` 取消。\n\n只影响他自己：上传、心跳对账、考生页倒计时按他自己的结束时间算，其他人到点照常停收。\n场次等最后一名延时的选手到点才自动结束。\n\n场次**已经到点自动结束**之后才来补时也可以：把场次重新置为进行中（别人都过了自己的\n结束时间，不会因此多交）。提前手动结束的场次不会被重新打开 —— 那会让全场恢复收代码，\n只能由教师自己去改状态。",
+        "operationId": "set_player_extension_api_v1_admin_players__player_id__extension_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "player_id",
+            "required": true,
+            "schema": {
+              "title": "Player Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerExtensionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Player Extension",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/players/{player_id}/restore-code": {
+      "post": {
+        "description": "把这名选手已回收的最新代码发到他现在的机器；机器下一次心跳时开始。\n\n只补缺的和旧的：机器上改过的同名文件保留。场次时间窗之外不收也不发代码，409。",
+        "operationId": "restore_code_api_v1_admin_players__player_id__restore_code_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "player_id",
+            "required": true,
+            "schema": {
+              "title": "Player Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRestoreIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeRestoreOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Code",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/problems/{problem_id}": {
       "delete": {
         "description": "删除题目登记。\n\n只删\"清单里的一条\"，**不动已有的成绩记录** —— 已经收到的评测结果不该因为\n清单调整而消失。那些成绩会以\"未登记\"的形式继续显示在矩阵里。",
@@ -14767,9 +18246,175 @@
         ]
       }
     },
+    "/api/v1/admin/problems/{problem_id}/files": {
+      "get": {
+        "description": "题目的题面与附件：题面在前，按路径排序。",
+        "operationId": "list_problem_files_api_v1_admin_problems__problem_id__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problem_id",
+            "required": true,
+            "schema": {
+              "title": "Problem Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemFileListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Problem Files",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/problems/{problem_id}/files/{file_id}": {
+      "delete": {
+        "description": "删除一个题面 / 附件文件，不可恢复。",
+        "operationId": "delete_problem_file_api_v1_admin_problems__problem_id__files__file_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problem_id",
+            "required": true,
+            "schema": {
+              "title": "Problem Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Problem File",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "description": "下载一个题面 / 附件文件（字节不变，一律当附件下载，不在浏览器里打开）。",
+        "operationId": "download_problem_file_api_v1_admin_problems__problem_id__files__file_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problem_id",
+            "required": true,
+            "schema": {
+              "title": "Problem Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Problem File",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/problems/{problem_id}/judge": {
       "put": {
-        "description": "题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、IO 方式与文件名、编译参数、比较方式。\n\n改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用\n标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。",
+        "description": "题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、栈、IO 方式与文件名、编译参数、比较方式。\n\n改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用\n标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。",
         "operationId": "set_problem_judge_api_v1_admin_problems__problem_id__judge_put",
         "parameters": [
           {
@@ -15892,6 +19537,48 @@
         ]
       }
     },
+    "/api/v1/admin/settings/backup": {
+      "put": {
+        "description": "改备份设置（整份替换），立即生效。",
+        "operationId": "save_backup_settings_api_v1_admin_settings_backup_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Backup Settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/settings/machine": {
       "get": {
         "description": "云控配置的当前值；``null`` 的项由每台机器自己的 ``agent.ini`` 决定。",
@@ -16016,6 +19703,240 @@
         ]
       }
     },
+    "/api/v1/admin/settings/update": {
+      "put": {
+        "description": "改更新设置（整份替换），立即生效。",
+        "operationId": "save_update_settings_api_v1_admin_settings_update_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfUpdateSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Update Settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/workbench": {
+      "get": {
+        "description": "「用 OI 工作台出题」里显示的启动命令。",
+        "operationId": "get_workbench_settings_api_v1_admin_settings_workbench_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Workbench Settings",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "改启动命令；留空恢复默认。服务端只显示它，从不执行。",
+        "operationId": "update_workbench_settings_api_v1_admin_settings_workbench_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkbenchSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Workbench Settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/support-info": {
+      "get": {
+        "description": "报问题用的诊断信息：版本、环境、设置与计数，不含人名、场次名与地址。",
+        "operationId": "get_support_info_api_v1_admin_support_info_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportInfoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Support Info",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/update": {
+      "get": {
+        "description": "当前版本、上次检查的结果与更新设置。不联网。",
+        "operationId": "get_update_api_v1_admin_update_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Update",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/update/changelog": {
+      "get": {
+        "description": "逐版本的更新内容（Markdown）。不联网：新版本的那部分是上次检查带回来的。",
+        "operationId": "get_changelog_api_v1_admin_update_changelog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangelogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Changelog",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/update/check": {
+      "post": {
+        "description": "立即问一次更新来源（自动检查关着时也可以）。失败原因在 ``error`` 里。",
+        "operationId": "check_update_api_v1_admin_update_check_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Check Update",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/update/install": {
+      "post": {
+        "description": "下载并安装新版本，随后服务端重启。进度看 ``GET /update`` 的 ``phase``。",
+        "operationId": "install_update_api_v1_admin_update_install_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfUpdateInstallIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Install Update",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/agent/assets/{asset_id}": {
       "get": {
         "operationId": "download_asset_api_v1_agent_assets__asset_id__get",
@@ -16051,6 +19972,47 @@
           }
         },
         "summary": "Download Asset",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/code/{sha256}": {
+      "get": {
+        "description": "换机恢复时取回自己的代码（§4.11）。只给**此刻正要发给这台机器**的那几份内容 ——\n否则知道一个 sha256 就能拖走别人的代码。",
+        "operationId": "download_code_api_v1_agent_code__sha256__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "title": "Sha256",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Code",
         "tags": [
           "agent"
         ]
@@ -16521,7 +20483,7 @@
     },
     "/api/v1/judge/poll": {
       "post": {
-        "description": "自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。\n``running`` 里仍在它名下的任务续租 15 分钟。\n\n有命令（``stop`` / ``restart``）时不发任务：评测机要做的是评完手上的然后退出。\n暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。",
+        "description": "自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。\n``running`` 里仍在它名下的任务续租 15 分钟；在它名下却没报的（派发的响应丢了）约 1 分钟后退回队列。\n\n有命令（``stop`` / ``restart``）时不发任务：评测机要做的是评完手上的然后退出。\n暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。",
         "operationId": "poll_api_v1_judge_poll_post",
         "requestBody": {
           "content": {
@@ -16969,6 +20931,7 @@
     },
     "/healthz": {
       "get": {
+        "description": "探活。``ok`` / ``version`` / ``integration_api`` 是对外稳定字段（docs/reference/integration-api.md）。",
         "operationId": "healthz_healthz_get",
         "responses": {
           "200": {

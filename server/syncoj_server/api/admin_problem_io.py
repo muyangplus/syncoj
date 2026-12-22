@@ -19,18 +19,19 @@ import secrets
 import threading
 import time
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response, StreamingResponse
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from ..config import Settings
 from ..context import AppContext
 from ..errors import ApiError
-from ..models import Contest, EventLog, Problem
+from ..models import Contest, EventLog, Problem, ProblemFile, utcnow
 from ..schemas import (
     JudgeExportFormat,
     JudgeExportItemOut,
@@ -44,19 +45,23 @@ from ..schemas import (
     NoticeOut,
 )
 from ..services import problem_io
+from ..services.builtin_judge import needs_subtask_rules
 from ..services.problem_io.build import BuildBudget, try_build, try_summarize
-from ..services.problem_io.bundle import ExportProblem, Notice, ProblemBundle
+from ..services.problem_io.bundle import BundleFile, ExportFile, ExportProblem, Notice, ProblemBundle
 from ..services.problem_io.notices import ProblemIoError
 from ..services.problem_rules import patterns_for
 from ..storage import BlobTooLarge, HashMismatch
 from .admin import (
     AdminIdentity,
+    IntegrationCaller,
     _attachment_header,
     _blob_response,
+    _problem_file_hashes,
     _problem_out,
     _reclaim_blobs,
     _spool_chunks,
     _validate_problem_ident,
+    integration_access,
     require_admin,
 )
 from .deps import get_ctx
@@ -218,6 +223,7 @@ def _item_out(bundle: ProblemBundle, existing: Dict[str, Problem], summary: Opti
         judge_mode=bundle.judge_mode,
         time_limit_ms=bundle.time_limit_ms,
         memory_limit_mb=bundle.memory_limit_mb,
+        stack_limit_mb=bundle.stack_limit_mb,
         io_mode=bundle.io_mode,
         input_file=bundle.input_file,
         output_file=bundle.output_file,
@@ -228,6 +234,8 @@ def _item_out(bundle: ProblemBundle, existing: Dict[str, Problem], summary: Opti
         has_checker=bool(summary.get("has_checker")),
         problem_type=bundle.problem_type,
         compare_mode=bundle.compare_mode or "both",
+        statement_files=sum(item.kind == "statement" for item in bundle.files or []),
+        attachments=sum(item.kind == "attachment" for item in bundle.files or []),
         warnings=_notices(bundle.warnings),
         errors=_notices(bundle.errors),
     )
@@ -239,9 +247,11 @@ def judge_import_preview(
     file: UploadFile = File(...),
     format: JudgeImportFormat = Query("auto"),
     ctx: AppContext = Depends(get_ctx),
-    admin: AdminIdentity = Depends(require_admin),
+    caller: IntegrationCaller = Depends(integration_access("import_preview")),
 ) -> JudgeImportPreviewOut:
-    """上传题目配置包（zip / FPS xml）：识别格式、解析、试构建数据包，返回预览与暂存 token。"""
+    """上传题目配置包（zip / FPS xml）：识别格式、解析、试构建数据包，返回预览与暂存 token。
+
+    对外稳定接口：访问令牌也能调。"""
     with ctx.db.session() as session:
         _load_contest(session, contest_id)
     folder = _staging_dir(ctx)
@@ -276,6 +286,7 @@ def judge_import_preview(
     )
     _sweep(folder, contest_id)
     with ctx.db.session() as session:
+        in_progress = _in_progress(_load_contest(session, contest_id), utcnow())
         existing = _existing(session, contest_id)
         problems = [_item_out(b, existing, summaries[b.key]) for b in parsed.result.problems]
     return JudgeImportPreviewOut(
@@ -284,6 +295,7 @@ def judge_import_preview(
         problems=problems,
         warnings=_notices(parsed.result.warnings),
         existing_idents=sorted(existing),
+        contest_in_progress=in_progress,
     )
 
 
@@ -332,14 +344,38 @@ def judge_import_apply(
     contest_id: int,
     payload: JudgeImportApplyIn,
     ctx: AppContext = Depends(get_ctx),
-    admin: AdminIdentity = Depends(require_admin),
+    caller: IntegrationCaller = Depends(integration_access("import_apply")),
 ) -> JudgeImportOut:
-    """按预览时的 token 应用导入。每题只采用客户端给的 ident 与动作（新建 / 覆盖 / 跳过）。"""
+    """按预览时的 token 应用导入。每题只采用客户端给的 ident 与动作（新建 / 覆盖 / 跳过）。
+
+    场次进行中覆盖已有题目要带 ``confirm_overwrite``，否则 409 ``contest_in_progress``
+    （``details.idents`` 是会被覆盖的题目）；只新建不受影响。对外稳定接口：访问令牌也能调。"""
     with _token_lock(payload.token):
-        return _apply(contest_id, payload, ctx)
+        return _apply(contest_id, payload, ctx, caller.label)
 
 
-def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext) -> JudgeImportOut:
+def _in_progress(contest: Contest, now: datetime) -> bool:
+    """换题会不会影响正在考的人：状态是进行中 / 封榜，或者正处在考试时间窗里。
+
+    比 ``builtin_judge.contest_in_progress`` 窄：那边"结束时间没到"就算，而考前把题导进一场
+    定好了时间的草稿场次是正常备赛，不该拦。"""
+    if contest.is_active:
+        return True
+    return (
+        contest.starts_at is not None and contest.starts_at <= now
+        and contest.ends_at is not None and now < contest.ends_at
+    )
+
+
+def _require_overwrite_confirm(contest: Contest, idents: List[str], confirmed: bool) -> None:
+    if idents and not confirmed and _in_progress(contest, utcnow()):
+        raise ApiError(
+            409, "contest_in_progress", "场次还在进行，会覆盖已有题目：%s" % "、".join(idents),
+            details={"idents": idents, "confirm": "confirm_overwrite"},
+        )
+
+
+def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext, actor: str) -> JudgeImportOut:
     folder, meta = _load_staged(ctx, payload.token, contest_id)
     fmt = str(meta.get("format") or "auto")
     try:
@@ -360,8 +396,9 @@ def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext) -> Jud
             chosen[item.key] = item
 
         with ctx.db.session() as session:
-            _load_contest(session, contest_id)
+            contest = _load_contest(session, contest_id)
             existing = _existing(session, contest_id)
+            session.expunge(contest)
 
         plan: List[Tuple[ProblemBundle, str, str]] = []  # (bundle, ident, action)
         seen_idents: Dict[str, str] = {}
@@ -387,6 +424,8 @@ def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext) -> Jud
             if item.action == "update" and ident not in existing:
                 raise ApiError(400, "validation_error", "题目 %s 不存在，无法覆盖" % ident, details={"key": key})
             plan.append((bundle, ident, item.action))
+        overwritten = [ident for _bundle, ident, action in plan if action == "update"]
+        _require_overwrite_confirm(contest, overwritten, payload.confirm_overwrite)
 
         # 先写全部 blob，再在一个会话里建题 / 覆盖。数据包一题一题写临时文件（放在暂存目录，
         # 与数据同盘，不占 /tmp 的内存盘）再流式入库，同一时刻只有一份在盘上
@@ -394,6 +433,10 @@ def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext) -> Jud
         budget = BuildBudget()
         try:
             for bundle, ident, _action in plan:
+                for item in bundle.files or []:
+                    with parsed.archive.open(item.ref.member) as source:
+                        new_blobs.append(ctx.blobs.put_stream(
+                            source, max_bytes=item.size, expected_sha256=item.sha256)[0])
                 if not bundle.has_testdata:
                     continue
                 output = try_build(bundle, parsed.archive, budget, tmp_dir=folder)
@@ -419,6 +462,8 @@ def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext) -> Jud
     replaced: List[str] = []
     try:
         with ctx.db.session() as session:
+            # 写数据包可能要几十秒，这期间可能开考了：落库前再看一次
+            _require_overwrite_confirm(_load_contest(session, contest_id), overwritten, payload.confirm_overwrite)
             existing = _existing(session, contest_id)
             order = session.execute(
                 select(func.max(Problem.order_index)).where(Problem.contest_id == contest_id)
@@ -451,6 +496,7 @@ def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext) -> Jud
                     row.title = bundle.title
                 row.time_limit_ms = bundle.time_limit_ms
                 row.memory_limit_mb = bundle.memory_limit_mb
+                row.stack_limit_mb = bundle.stack_limit_mb
                 row.io_mode = bundle.io_mode
                 row.input_file, row.output_file = _effective_io(bundle, ident)
                 row.compile_flags = bundle.compile_flags
@@ -469,11 +515,14 @@ def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext) -> Jud
                 if old and old != row.testdata_sha256:
                     replaced.append(old)
                 session.flush()
+                if bundle.files is not None:
+                    replaced.extend(_replace_files(session, row.id, bundle.files))
                 result.problems.append(_problem_out(row, ctx.settings))
             session.add(EventLog(
                 level="info", category="judge_import", contest_id=contest_id,
-                message="导入题目配置（%s）：新建 %d 道，覆盖 %d 道"
-                % (problem_io.FORMATS[parsed.result.format].label, result.created, result.updated),
+                message="%s 导入题目配置（%s）：新建 %d 道，覆盖 %d 道%s" % (
+                    actor, problem_io.FORMATS[parsed.result.format].label, result.created, result.updated,
+                    "（%s）" % "、".join(overwritten) if overwritten else ""),
             ))
     except IntegrityError:
         # 别的请求（另一份导入包、手工建题）在我们查完已有题目之后抢先建了同名题
@@ -487,12 +536,34 @@ def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext) -> Jud
     return result
 
 
+def _replace_files(session, problem_id: int, files: List[BundleFile]) -> List[str]:
+    """把题目的题面与附件换成包里的，返回原来那些内容的指纹（提交后回收）。"""
+    old = _problem_file_hashes(session, [problem_id])
+    session.execute(delete(ProblemFile).where(ProblemFile.problem_id == problem_id))
+    session.add_all(
+        ProblemFile(problem_id=problem_id, kind=item.kind, path=item.path, sha256=item.sha256, size=item.size)
+        for item in files
+    )
+    session.flush()
+    return old
+
+
+def _export_files(session, problem_ids: List[int]) -> Dict[int, List[ExportFile]]:
+    out: Dict[int, List[ExportFile]] = {}
+    for item in session.execute(
+        select(ProblemFile).where(ProblemFile.problem_id.in_(problem_ids)).order_by(ProblemFile.path)
+    ).scalars():
+        out.setdefault(item.problem_id, []).append(
+            ExportFile(kind=item.kind, path=item.path, sha256=item.sha256, size=int(item.size)))
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # 导出
 # --------------------------------------------------------------------------- #
 
 
-def _snapshot(row: Problem, settings: Settings) -> ExportProblem:
+def _snapshot(row: Problem, settings: Settings, files: List[ExportFile]) -> ExportProblem:
     try:
         patterns = json.loads(row.file_patterns) if row.file_patterns else None
     except ValueError:
@@ -508,6 +579,7 @@ def _snapshot(row: Problem, settings: Settings) -> ExportProblem:
         judge_mode=row.judge_mode or "external",
         time_limit_ms=row.time_limit_ms,
         memory_limit_mb=row.memory_limit_mb,
+        stack_limit_mb=row.stack_limit_mb,
         io_mode=row.io_mode or "stdio",
         input_file=row.input_file or None,
         output_file=row.output_file or None,
@@ -517,6 +589,8 @@ def _snapshot(row: Problem, settings: Settings) -> ExportProblem:
         testdata_sha256=row.testdata_sha256,
         testdata_name=row.testdata_name,
         testdata_size=int(row.testdata_size) if row.testdata_size is not None else None,
+        subtask_rules=needs_subtask_rules(row),
+        files=files,
     )
 
 
@@ -533,7 +607,8 @@ def _select(ctx: AppContext, contest_id: int, fmt: str, problem_ids: Optional[Li
                 raise ApiError(404, "not_found", "题目不在本场次")
         elif fmt != "syncoj":
             rows = [row for row in rows if row.judge_mode == "builtin" and row.testdata_sha256]
-        return contest.slug, [_snapshot(row, ctx.settings) for row in rows]
+        files = _export_files(session, [row.id for row in rows])
+        return contest.slug, [_snapshot(row, ctx.settings, files.get(row.id, [])) for row in rows]
 
 
 def _export(ctx: AppContext, problems: List[ExportProblem], fmt: str, dry_run: bool) -> problem_io.ExportOutcome:

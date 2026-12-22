@@ -35,9 +35,10 @@ from fastapi import (
 # /openapi.json 上 —— 而 /docs 和前端类型生成都依赖那个端点。
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from sqlalchemy import delete, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ..services import bindings as agent_bindings
+from ..services import code_restore
 from ..services.player_no import player_no_problem
 from ..services.ratelimit import RateLimitExceeded
 from .. import keys
@@ -53,6 +54,7 @@ from ..models import (
     AgentRelease,
     Asset,
     BootstrapKey,
+    CodeRestore,
     Contest,
     ContestStatus,
     DeployStatus,
@@ -62,11 +64,13 @@ from ..models import (
     JudgeRun,
     Player,
     Problem,
+    ProblemFile,
     Roster,
     RosterEntry,
     SourceFile,
     SourceVersion,
     iso_utc,
+    local_clock,
     utcnow,
 )
 from ..judging.precheck import LEVEL_RISK, level_of
@@ -97,6 +101,7 @@ from ..schemas import (
     BindMachineIn,
     BindResultOut,
     CloneAlertOut,
+    CodeRestoreOut,
     ConfirmIn,
     ContestCreate,
     ContestOut,
@@ -105,6 +110,7 @@ from ..schemas import (
     DeployTargetOut,
     DeployTaskOut,
     DiagnosticsOut,
+    DiskOut,
     EventOut,
     FileClearIn,
     JudgeRunClearIn,
@@ -117,6 +123,7 @@ from ..schemas import (
     Page,
     PendingMachineOut,
     PlayerClearIn,
+    PlayerExtensionIn,
     PlayerImportOut,
     PlayerOut,
     PlayerProgressOut,
@@ -160,7 +167,10 @@ from ..security import (
     verify_password,
 )
 from ..services import (
+    access_tokens,
+    contest_time,
     discovery,
+    disk,
     enrollment,
     install_policy,
     matching,
@@ -172,9 +182,10 @@ from ..services import (
     scan_missing,
     smart_judge,
     uninstall,
+    zip_process,
     zipcrypto,
 )
-from ..services.deploy import validate_dest_template
+from ..services.deploy import create_task, resolve_target_players, validate_dest_template
 from ..services.signing import release_signing_message, validate_release_version
 from ..storage import BlobTooLarge, HashMismatch
 from .attachments import attachment_header, blob_response
@@ -291,6 +302,9 @@ def require_admin(request: Request, ctx: AppContext = Depends(get_ctx)) -> Admin
     raw = header[7:].strip()
     if not raw:
         raise _unauthorized("凭据为空")
+    if access_tokens.is_access_token(raw):
+        # 只有声明了 integration_access 的接口认访问令牌，走到这里的都不认
+        raise ApiError(403, "forbidden", "访问令牌不能使用这个接口")
 
     now = utcnow()
     with ctx.db.session() as session:
@@ -315,6 +329,37 @@ def require_admin(request: Request, ctx: AppContext = Depends(get_ctx)) -> Admin
     # main._remember_public_url —— 只从这种请求的 Host 头学）
     request.state.admin_authenticated = True
     return AdminIdentity(id=admin.id, username=admin.username)
+
+
+@dataclass
+class IntegrationCaller:
+    """对外接口的调用者：登录的管理员，或者一枚访问令牌。"""
+
+    #: 写进审计日志的称呼
+    label: str
+    #: 能碰的场次；None = 全部（管理员恒为 None）
+    contest_ids: Optional[List[int]] = None
+
+
+def integration_access(action: str):
+    """对外稳定接口的鉴权：管理员会话或访问令牌都行（docs/reference/integration-api.md）。
+
+    令牌还要过场次范围（路径里的 ``contest_id``），并记一笔使用。``action`` 见 ``access_tokens.ACTIONS``。
+    """
+
+    def dependency(request: Request, ctx: AppContext = Depends(get_ctx)) -> IntegrationCaller:
+        header = request.headers.get("authorization") or ""
+        raw = header[7:].strip() if header.lower().startswith("bearer ") else ""
+        if not access_tokens.is_access_token(raw):
+            return IntegrationCaller(label=require_admin(request, ctx).username)
+        contest_id = request.path_params.get("contest_id")
+        caller = access_tokens.authorize(
+            ctx, raw, action, int(contest_id) if contest_id and str(contest_id).isdigit() else None,
+            request.client.host if request.client else None,
+        )
+        return IntegrationCaller(label="访问令牌「%s」" % caller.name, contest_ids=caller.contest_ids)
+
+    return dependency
 
 
 # --------------------------------------------------------------------------- #
@@ -438,8 +483,9 @@ def list_contests(
         None, description="true 只列已归档的；false 只列未归档的；不传列全部"
     ),
     ctx: AppContext = Depends(get_ctx),
-    admin: AdminIdentity = Depends(require_admin),
+    caller: IntegrationCaller = Depends(integration_access("list_contests")),
 ) -> Page[ContestOut]:
+    """场次列表。对外稳定接口：访问令牌也能调，只列它限定的场次。"""
     with ctx.db.session() as session:
         counts = dict(
             session.execute(
@@ -452,7 +498,10 @@ def list_contests(
             stmt = stmt.where(Contest.status == ContestStatus.ARCHIVED)
         elif archived is False:
             stmt = stmt.where(Contest.status != ContestStatus.ARCHIVED)
+        if caller.contest_ids is not None:
+            stmt = stmt.where(Contest.id.in_(caller.contest_ids))
         contests = list(session.execute(stmt).scalars())
+        extended = contest_time.extensions(session, [contest.id for contest in contests])
         result = []
         for contest in contests:
             online = sum(1 for a in ctx.registry.all(contest.id) if a.online)
@@ -462,6 +511,7 @@ def list_contests(
                     counts.get(contest.id, 0),
                     online,
                     roster=rosters.get(contest.default_roster_id),
+                    extension=extended.get(contest.id),
                 )
             )
         return slice_page(result, page)
@@ -538,7 +588,13 @@ def update_contest(
             select(func.count(Player.id)).where(Player.contest_id == contest_id)
         ).scalar_one()
         online = sum(1 for a in ctx.registry.all(contest_id) if a.online)
-        return _contest_out(contest, player_count, online, roster=roster)
+        return _contest_out(
+            contest,
+            player_count,
+            online,
+            roster=roster,
+            extension=contest_time.extensions(session, [contest_id]).get(contest_id),
+        )
 
 
 def _resolve_roster(session, roster_id: Optional[int]) -> Optional[Roster]:
@@ -555,7 +611,10 @@ def _contest_out(
     player_count: int,
     online_count: int,
     roster: Optional[Roster] = None,
+    extension: Optional[Tuple[int, int]] = None,
 ) -> ContestOut:
+    """``extension`` = ``contest_time.extensions`` 里这一场的 (延时人数, 最长分钟数)。"""
+    extended_count, longest = extension or (0, 0)
     return ContestOut(
         id=contest.id,
         slug=contest.slug,
@@ -571,6 +630,8 @@ def _contest_out(
         # 不回显的话他会重新填一遍，而且永远不知道自己有没有填上。
         starts_at=_iso(contest.starts_at),
         ends_at=_iso(contest.ends_at),
+        extended_count=extended_count,
+        last_ends_at=_iso(contest.ends_at + timedelta(minutes=longest) if contest.ends_at else None),
         auto_judge=contest.auto_judge or "off",
         auto_judge_delay=60 if contest.auto_judge_delay is None else contest.auto_judge_delay,
         has_player_password=bool(contest.player_password_hash),
@@ -1753,6 +1814,7 @@ def list_players(
             page_ids,
             SourceFile.deleted_at.is_(None),
         )
+        restores = code_restore.summaries(session, page_ids)
 
     # 在线状态走内存注册表，不查库
     runtime_by_player = {a.player_id: a for a in ctx.registry.all(contest_id)}
@@ -1767,6 +1829,7 @@ def list_players(
                 online=bool(runtime and runtime.online),
                 file_count=file_counts.get(player.id, 0),
                 last_tick=runtime.last_tick_at if runtime else None,
+                restore=restores.get(player.id),
             )
         )
     return page_of(result, total, page)
@@ -1788,6 +1851,7 @@ def _player_out(
     online: bool,
     file_count: int,
     last_tick,
+    restore: Optional[CodeRestoreOut] = None,
 ) -> PlayerOut:
     return PlayerOut(
         id=player.id,
@@ -1800,7 +1864,98 @@ def _player_out(
         online=online,
         file_count=file_count,
         last_tick_at=_iso(last_tick),
+        code_restore=restore,
+        extra_minutes=int(player.extra_minutes or 0),
     )
+
+
+def _player_row(ctx: AppContext, session, player: Player) -> PlayerOut:
+    """单个选手的完整一行（机器、在线、代码数现查）。"""
+    file_count = session.execute(
+        select(func.count(SourceFile.id)).where(
+            SourceFile.player_id == player.id, SourceFile.deleted_at.is_(None)
+        )
+    ).scalar_one()
+    runtime = next(
+        (a for a in ctx.registry.all(player.contest_id) if a.player_id == player.id), None
+    )
+    return _player_out(
+        player,
+        has_agent=bool(_machines_for_player(session, player)),
+        online=bool(runtime and runtime.online),
+        file_count=int(file_count),
+        last_tick=runtime.last_tick_at if runtime else None,
+        restore=code_restore.summary(session.get(CodeRestore, player.id)),
+    )
+
+
+@router.put("/players/{player_id}/extension", response_model=PlayerOut)
+def set_player_extension(
+    player_id: int,
+    payload: PlayerExtensionIn,
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> PlayerOut:
+    """给一名选手单独延时（机器故障后补时）；``0`` 取消。
+
+    只影响他自己：上传、心跳对账、考生页倒计时按他自己的结束时间算，其他人到点照常停收。
+    场次等最后一名延时的选手到点才自动结束。
+
+    场次**已经到点自动结束**之后才来补时也可以：把场次重新置为进行中（别人都过了自己的
+    结束时间，不会因此多交）。提前手动结束的场次不会被重新打开 —— 那会让全场恢复收代码，
+    只能由教师自己去改状态。
+    """
+    with ctx.db.session() as session:
+        player = session.get(Player, player_id)
+        if player is None:
+            raise HTTPException(status_code=404, detail="选手不存在")
+        contest = session.get(Contest, player.contest_id)
+        minutes = payload.extra_minutes
+        reopened = False
+        if minutes:
+            now = utcnow()
+            if contest.is_archived:
+                raise ApiError(409, "contest_archived", "场次已归档，不能延时")
+            if contest.ends_at is None:
+                raise HTTPException(status_code=409, detail="本场没有设结束时间，不需要延时")
+            if contest.ends_at + timedelta(minutes=minutes) <= now:
+                needed = int((now - contest.ends_at).total_seconds() // 60) + 1
+                raise HTTPException(
+                    status_code=409,
+                    detail="延时 %d 分钟后仍早于现在，至少要 %d 分钟" % (minutes, needed),
+                )
+            if contest.status == ContestStatus.CLOSED:
+                if contest.ends_at > now:
+                    raise HTTPException(
+                        status_code=409, detail="场次已提前结束，先在「场次管理」改回进行中再延时"
+                    )
+                contest.status = ContestStatus.RUNNING
+                reopened = True
+
+        previous = int(player.extra_minutes or 0)
+        player.extra_minutes = minutes or None
+        if previous != minutes or reopened:
+            if minutes:
+                message = "选手 %s 延时 %d 分钟，到 %s 结束" % (
+                    player.player_no,
+                    minutes,
+                    local_clock(contest_time.player_ends_at(contest, player)),
+                )
+                if reopened:
+                    message += "；场次重新置为进行中"
+            else:
+                message = "取消选手 %s 的延时（原 %d 分钟）" % (player.player_no, previous)
+            session.add(
+                EventLog(
+                    level="info",
+                    category="player_extension",
+                    contest_id=contest.id,
+                    player_id=player.id,
+                    message=message,
+                )
+            )
+        session.flush()
+        return _player_row(ctx, session, player)
 
 
 @router.patch("/players/{player_id}", response_model=PlayerOut)
@@ -1849,22 +2004,7 @@ def update_player(
         player.group_name = payload.group_name
         session.flush()
 
-        machine_count = _machines_for_player(session, player)
-        file_count = session.execute(
-            select(func.count(SourceFile.id)).where(
-                SourceFile.player_id == player_id, SourceFile.deleted_at.is_(None)
-            )
-        ).scalar_one()
-        runtime = next(
-            (a for a in ctx.registry.all(player.contest_id) if a.player_id == player_id), None
-        )
-        return _player_out(
-            player,
-            has_agent=bool(machine_count),
-            online=bool(runtime and runtime.online),
-            file_count=int(file_count),
-            last_tick=runtime.last_tick_at if runtime else None,
-        )
+        return _player_row(ctx, session, player)
 
 
 @router.delete("/players/{player_id}", response_model=SimpleAck)
@@ -2610,6 +2750,8 @@ _BLOB_REFERENCES = (
     (AgentRelease, AgentRelease.sha256),
     #: 自带评测的数据包（§12）
     (Problem, Problem.testdata_sha256),
+    #: 题面与附件（ADR-0021）
+    (ProblemFile, ProblemFile.sha256),
 )
 
 
@@ -2622,6 +2764,13 @@ def _player_code_hashes(session, player_ids) -> List[str]:
         select(SourceVersion.sha256).where(SourceVersion.player_id.in_(player_ids)).distinct()
     ).scalars())
     return sorted(hashes)
+
+
+def _problem_file_hashes(session, problem_ids) -> List[str]:
+    """一批题目的题面与附件的内容指纹：删题目 / 删场次 / 覆盖导入时拿去回收。"""
+    return list(session.execute(
+        select(ProblemFile.sha256).where(ProblemFile.problem_id.in_(problem_ids)).distinct()
+    ).scalars())
 
 
 def _unreferenced(session, hashes) -> List[str]:
@@ -3081,7 +3230,9 @@ def delete_contest(
             select(Asset.sha256).where(Asset.contest_id == contest_id)
         ).scalars()) + [sha for sha in session.execute(
             select(Problem.testdata_sha256).where(Problem.contest_id == contest_id)
-        ).scalars() if sha]
+        ).scalars() if sha] + _problem_file_hashes(
+            session, select(Problem.id).where(Problem.contest_id == contest_id)
+        )
         session.delete(contest)
         session.add(
             EventLog(
@@ -3160,6 +3311,10 @@ def health(
         agents_total=len(agents),
         agents_online=sum(1 for a in agents if a.online),
         data_root=str(ctx.settings.data_root),
+        disks=[
+            DiskOut(label=label, free_bytes=usage.free, total_bytes=usage.total, level=usage.level)
+            for label, usage in disk.watched(ctx.settings)
+        ],
     )
 
 
@@ -3272,10 +3427,9 @@ def _packaged_filename(filename: str) -> str:
 
 
 def _spool_upload(source, dest, *, max_bytes: int) -> int:
-    """把上传流原样转存进可 seek 的 ``dest``，返回字节数（超过上限就是 413）。
+    """把上传流原样转存进 ``dest``，返回字节数（超过上限就是 413）。
 
-    打包要先算出 CRC 才能写加密头（见 ``zipcrypto.pack_member``），而那一步要求
-    源可 seek —— ``UploadFile.file`` 不保证可以。上限那句话与 ``put_stream`` 的
+    打包在子进程里做（见 ``services/zip_process.py``），它要的是一个路径。上限那句话与 ``put_stream`` 的
     一致，这样"太大"的报错不会因为走的是哪条路而换一个说法。
     """
     size = 0
@@ -3289,8 +3443,6 @@ def _spool_upload(source, dest, *, max_bytes: int) -> int:
                 status_code=413, detail="内容超过上限 %d 字节" % max_bytes
             )
         dest.write(chunk)
-    dest.flush()
-    dest.seek(0)
     return size
 
 
@@ -3321,25 +3473,26 @@ def _upload_packaged_asset(
     # 与"给已有资产打密码"那条路同一道闸门：``password.txt`` 不许再被打成 zip。
     # 判据在这里（而不是只在界面上）：界面管不到"上传时勾了打包"那条路。
 
-    with tempfile.TemporaryFile() as raw, tempfile.TemporaryFile() as packed:
-        _spool_upload(source, raw, max_bytes=ctx.settings.max_asset_size)
+    with tempfile.TemporaryDirectory(prefix="syncoj-zip-") as workdir:
+        raw = Path(workdir) / "raw"
+        packed = Path(workdir) / "packed.zip"
+        with raw.open("wb") as spool:
+            _spool_upload(source, spool, max_bytes=ctx.settings.max_asset_size)
         try:
-            zipcrypto.pack_member(
-                raw, packed, member_name=filename, password=password.encode("utf-8")
-            )
+            zip_process.pack_file(raw, packed, member_name=filename, password=password)
         except zipcrypto.ZipCryptoError as exc:
             raise ApiError(
                 400, "zip_package_failed", "打包「%s」失败（%s）" % (filename, exc)
             )
-        packed.seek(0)
-        try:
-            sha256, size = ctx.blobs.put_stream(
-                packed, max_bytes=ctx.settings.max_asset_size
-            )
-        except BlobTooLarge as exc:  # pragma: no cover - 2 GB 上限下走不到
-            raise HTTPException(status_code=413, detail=str(exc))
-        except HashMismatch as exc:  # pragma: no cover - 未声明哈希时不会触发
-            raise HTTPException(status_code=400, detail=str(exc))
+        with packed.open("rb") as handle:
+            try:
+                sha256, size = ctx.blobs.put_stream(
+                    handle, max_bytes=ctx.settings.max_asset_size
+                )
+            except BlobTooLarge as exc:  # pragma: no cover - 2 GB 上限下走不到
+                raise HTTPException(status_code=413, detail=str(exc))
+            except HashMismatch as exc:  # pragma: no cover - 未声明哈希时不会触发
+                raise HTTPException(status_code=400, detail=str(exc))
 
     with ctx.db.session() as session:
         created = _create_asset(
@@ -3399,6 +3552,7 @@ def upload_asset(
     资产是什么"从落盘那一刻起就只能是那个 zip。
     """
     filename = _validate_asset_filename(Path(file.filename or "unnamed").name)
+    disk.ensure_room(ctx, file.size)
 
     if package_zip:
         return _upload_packaged_asset(
@@ -3930,103 +4084,80 @@ def _probe_asset_zip(ctx: AppContext, asset: Asset) -> bool:
     return encrypted
 
 
-def _rewrite_asset_zip(
+def _repack_asset(
     ctx: AppContext,
-    asset: Asset,
     *,
+    sha256: str,
+    filename: str,
     new_password: str,
     old_password: Optional[str],
+    pack: bool,
 ) -> Tuple[str, int]:
-    """把资产里的 zip 用新密码重新打包，返回 ``(sha256, size)``。
+    """把一份内容打包成 zip（``pack``）或换个密码重新打包，返回新的 ``(sha256, size)``。
 
-    重新打包写进一个临时文件，全部成功之后才交给内容寻址存储 —— 任何一步失败
-    （旧密码不对、不是 zip、超过体积上限）都不会碰到原来那份 blob。"旧密码错时
-    资产一个字节都没动"这条判据靠的就是这个顺序，不是靠调用方自觉。
-    """
-    new_pwd = new_password.encode("utf-8")
-    old_pwd = old_password.encode("utf-8") if old_password else None
-    with _open_asset_blob(ctx, asset) as source:
-        with tempfile.TemporaryFile() as buffer:
-            try:
-                zipcrypto.rewrite_zip(
-                    source, buffer, new_password=new_pwd, old_password=old_pwd
-                )
-            except zipcrypto.PasswordRequiredError:
-                # 这个分支只有"先探测时以为没加密、真读的时候发现成员是加密的"
-                # 才走得到 —— 预先那条检查（见 set_asset_zip_password）会先给出一句
-                # 更有用的提示（旧密码在 password.txt 里）。文案刻意与那句不同：
-                # 两句一样的话，测试就分不清"预检查有没有生效"。
-                raise ApiError(
-                    400,
-                    "zip_password_required",
-                    "「%s」里还有加密成员，但没给能解开它的旧密码" % asset.filename,
-                )
-            except zipcrypto.BadPasswordError:
-                raise ApiError(
-                    400,
-                    "zip_password_wrong",
-                    "旧密码不对，「%s」没有被改动" % asset.filename,
-                )
-            except zipcrypto.NotAZipError:
-                raise ApiError(
-                    400,
-                    "asset_not_zip",
-                    "「%s」不是能识别的 zip 压缩包" % asset.filename,
-                )
-            except zipcrypto.UnsupportedCompressionError as exc:
-                raise ApiError(
-                    400,
-                    "zip_password_failed",
-                    "「%s」里有不能重新打包的成员（%s）" % (asset.filename, exc),
-                )
-            except zipcrypto.ZipCryptoError as exc:
-                raise ApiError(
-                    400,
-                    "zip_password_failed",
-                    "重新打包「%s」失败（%s）" % (asset.filename, exc),
-                )
-            buffer.seek(0)
-            try:
-                return ctx.blobs.put_stream(
-                    buffer, max_bytes=ctx.settings.max_asset_size
-                )
-            except BlobTooLarge as exc:  # pragma: no cover - 由 2 GB 上限兜着
-                raise HTTPException(status_code=413, detail=str(exc))
-
-
-def _pack_asset(
-    ctx: AppContext,
-    asset: Asset,
-    *,
-    new_password: str,
-) -> Tuple[str, int]:
-    """把资产里的原始字节包成一个单成员 zip，返回 ``(sha256, size)``。
-
-    成员名就是资产现在的文件名（``题面.pdf``）：打包只改变"这是一个 zip"这件事，
+    打包时成员名就是资产现在的文件名（``题面.pdf``）：只改变"这是一个 zip"这件事，
     不改变包里那份文件叫什么。
 
-    与 ``_rewrite_asset_zip`` 同一条纪律：先在临时文件里做完，全部成功才交给内容
-    寻址存储。中途失败（超过上限、源读不动）时原来那份 blob 一个字节都没动。
+    结果先写进临时文件，全部成功之后才交给内容寻址存储 —— 任何一步失败
+    （旧密码不对、不是 zip、超过体积上限）都不会碰到原来那份 blob。"旧密码错时
+    资产一个字节都没动"这条判据靠的就是这个顺序，不是靠调用方自觉。
+
+    **可能要跑几分钟**：调用方不许在开着数据库会话时调它。
     """
-    with _open_asset_blob(ctx, asset) as source:
-        with tempfile.TemporaryFile() as buffer:
-            try:
-                zipcrypto.pack_member(
-                    source,
-                    buffer,
-                    member_name=asset.filename,
-                    password=new_password.encode("utf-8"),
+    source = ctx.blobs.path_for(sha256)
+    with tempfile.TemporaryDirectory(prefix="syncoj-zip-") as workdir:
+        packed = Path(workdir) / "packed.zip"
+        try:
+            if pack:
+                zip_process.pack_file(
+                    source, packed, member_name=filename, password=new_password
                 )
-            except zipcrypto.ZipCryptoError as exc:
+            else:
+                zip_process.rewrite_file(
+                    source, packed, new_password=new_password, old_password=old_password
+                )
+        except zipcrypto.PasswordRequiredError:
+            # 这个分支只有"先探测时以为没加密、真读的时候发现成员是加密的"
+            # 才走得到 —— 预先那条检查（见 set_asset_zip_password）会先给出一句
+            # 更有用的提示（旧密码在 password.txt 里）。文案刻意与那句不同：
+            # 两句一样的话，测试就分不清"预检查有没有生效"。
+            raise ApiError(
+                400,
+                "zip_password_required",
+                "「%s」里还有加密成员，但没给能解开它的旧密码" % filename,
+            )
+        except zipcrypto.BadPasswordError:
+            raise ApiError(
+                400,
+                "zip_password_wrong",
+                "旧密码不对，「%s」没有被改动" % filename,
+            )
+        except zipcrypto.NotAZipError:
+            raise ApiError(
+                400,
+                "asset_not_zip",
+                "「%s」不是能识别的 zip 压缩包" % filename,
+            )
+        except zipcrypto.UnsupportedCompressionError as exc:
+            raise ApiError(
+                400,
+                "zip_password_failed",
+                "「%s」里有不能重新打包的成员（%s）" % (filename, exc),
+            )
+        except zipcrypto.ZipCryptoError as exc:
+            if pack:
                 raise ApiError(
-                    400,
-                    "zip_package_failed",
-                    "打包「%s」失败（%s）" % (asset.filename, exc),
+                    400, "zip_package_failed", "打包「%s」失败（%s）" % (filename, exc)
                 )
-            buffer.seek(0)
+            raise ApiError(
+                400,
+                "zip_password_failed",
+                "重新打包「%s」失败（%s）" % (filename, exc),
+            )
+        with packed.open("rb") as handle:
             try:
                 return ctx.blobs.put_stream(
-                    buffer, max_bytes=ctx.settings.max_asset_size
+                    handle, max_bytes=ctx.settings.max_asset_size
                 )
             except BlobTooLarge as exc:  # pragma: no cover - 由 2 GB 上限兜着
                 raise HTTPException(status_code=413, detail=str(exc))
@@ -4185,18 +4316,62 @@ def set_asset_zip_password(
 
         old_sha = asset.sha256
         old_filename = asset.filename
-        if state is None:
+        old_size = asset.size
+
+    # 新包与原来那份差不多大，和上传一样要给选手代码留余量
+    disk.ensure_room(ctx, old_size)
+    # 会话在这里已经关掉：大包要算几分钟，不能一直占着一条数据库连接。
+    packaged = state is None
+    sha256, size = _repack_asset(
+        ctx,
+        sha256=old_sha,
+        filename=old_filename,
+        new_password=password,
+        old_password=old_password,
+        pack=packaged,
+    )
+
+    try:
+        return _save_repacked_asset(
+            ctx,
+            contest_id,
+            asset_id,
+            old_sha=old_sha,
+            old_filename=old_filename,
+            sha256=sha256,
+            size=size,
+            password=password,
+            packaged=packaged,
+        )
+    except (ApiError, HTTPException):
+        # 没落库（文件被删或被改过）：刚打好的包没人引用，别留在磁盘上
+        _reclaim_blobs(ctx, [sha256])
+        raise
+
+
+def _save_repacked_asset(
+    ctx: AppContext,
+    contest_id: int,
+    asset_id: int,
+    *,
+    old_sha: str,
+    old_filename: str,
+    sha256: str,
+    size: int,
+    password: str,
+    packaged: bool,
+) -> AssetZipPasswordSavedOut:
+    """``set_asset_zip_password`` 的后半段：新包已经在存储里，在一个事务里换上去。"""
+    with ctx.db.session() as session:
+        asset = _contest_asset(session, contest_id, asset_id)
+        if asset.sha256 != old_sha or asset.filename != old_filename:
+            # 打包期间有人改了同一个文件：以他的为准，不拿旧内容盖掉
+            raise ApiError(409, "asset_changed", ERROR_CODES["asset_changed"])
+        if packaged:
             # 不是 zip：就地打包成 zip。成员名仍是原文件名（不然包里那份 pdf
             # 会改名叫 .zip），资产文件名换成 <原基名>.zip —— 名字变了，教师
             # 在列表里一眼能看出这是一个包。
-            sha256, size = _pack_asset(ctx, asset, new_password=password)
             asset.filename = _packaged_filename(old_filename)
-            packaged = True
-        else:
-            sha256, size = _rewrite_asset_zip(
-                ctx, asset, new_password=password, old_password=old_password
-            )
-            packaged = False
         asset.sha256 = sha256
         asset.size = size
 
@@ -4347,18 +4522,8 @@ def delete_asset(
 # --------------------------------------------------------------------------- #
 
 
-@router.post("/contests/{contest_id}/deploys", response_model=DeployTaskOut)
-def create_deploy(
-    contest_id: int,
-    payload: DeployCreate,
-    ctx: AppContext = Depends(get_ctx),
-    admin: AdminIdentity = Depends(require_admin),
-) -> DeployTaskOut:
-    """创建下发任务。
-
-    注意这里**只建任务**，不推送。Agent 会在下一次 tick 里自己领走 ——
-    轮询架构下服务端没有"推"这个动作，这也意味着离线机器重连后会自动补上。
-    """
+def _deploy_dest_dir(payload: DeployCreate) -> str:
+    """校验落点与覆盖方式，返回可入库的目录模板。定时下发（``admin_schedule.py``）共用。"""
     # 顺序很重要：先剥掉末尾多余的斜杠（"exam/" 是教师的自然写法），
     # 再把剩下的部分交给校验。
     #
@@ -4379,6 +4544,22 @@ def create_deploy(
 
     if payload.mode not in ("overwrite", "skip_exist"):
         raise HTTPException(status_code=400, detail="mode 只能是 overwrite 或 skip_exist")
+    return dest_dir
+
+
+@router.post("/contests/{contest_id}/deploys", response_model=DeployTaskOut)
+def create_deploy(
+    contest_id: int,
+    payload: DeployCreate,
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> DeployTaskOut:
+    """创建下发任务。
+
+    注意这里**只建任务**，不推送。Agent 会在下一次 tick 里自己领走 ——
+    轮询架构下服务端没有"推"这个动作，这也意味着离线机器重连后会自动补上。
+    """
+    dest_dir = _deploy_dest_dir(payload)
 
     with ctx.db.session() as session:
         contest = session.get(Contest, contest_id)
@@ -4392,77 +4573,21 @@ def create_deploy(
         if not players:
             raise HTTPException(status_code=400, detail="下发目标为空，没有匹配到任何选手")
 
-        task = DeployTask(
-            contest_id=contest_id,
-            asset_id=asset.id,
-            target_kind=payload.target_kind,
-            target_desc=payload.target_group or _describe_targets(payload, players),
-            dest_dir=dest_dir,
-            mode=payload.mode,
-        )
-        session.add(task)
-        session.flush()
-
-        for player in players:
-            session.add(
-                DeployTarget(
-                    task_id=task.id,
-                    player_id=player.id,
-                    status=DeployStatus.PENDING,
-                )
-            )
-        session.flush()
-
-        session.add(
-            EventLog(
-                level="info",
-                category="deploy_created",
-                contest_id=contest_id,
-                message="下发 %s 给 %d 名选手，目标目录 %s"
-                % (asset.filename, len(players), dest_dir or "<根目录>"),
-            )
+        task = create_task(
+            session, asset, players,
+            target_kind=payload.target_kind, target_group=payload.target_group,
+            dest_dir=dest_dir, mode=payload.mode,
         )
         return _one_deploy_task_out(session, task, include_targets=False)
 
 
-def _resolve_target_players(session, contest_id: int, payload: DeployCreate):
-    if payload.target_kind == "all":
-        return list(
-            session.execute(
-                select(Player).where(Player.contest_id == contest_id).order_by(Player.player_no)
-            ).scalars()
+def _resolve_target_players(session, contest_id: int, payload: DeployCreate) -> List[Player]:
+    try:
+        return resolve_target_players(
+            session, contest_id, payload.target_kind, payload.player_ids, payload.target_group
         )
-    if payload.target_kind == "player":
-        if not payload.player_ids:
-            raise HTTPException(status_code=400, detail="target_kind=player 时必须给 player_ids")
-        return list(
-            session.execute(
-                select(Player).where(
-                    Player.contest_id == contest_id,
-                    Player.id.in_(payload.player_ids),
-                )
-            ).scalars()
-        )
-    if payload.target_kind == "group":
-        if not payload.target_group:
-            raise HTTPException(status_code=400, detail="target_kind=group 时必须给 target_group")
-        return list(
-            session.execute(
-                select(Player).where(
-                    Player.contest_id == contest_id,
-                    Player.group_name == payload.target_group,
-                )
-            ).scalars()
-        )
-    raise HTTPException(status_code=400, detail="target_kind 只能是 all / player / group")
-
-
-def _describe_targets(payload: DeployCreate, players) -> str:
-    if payload.target_kind == "all":
-        return "全员 %d 人" % len(players)
-    if payload.target_kind == "group":
-        return "分组「%s」 %d 人" % (payload.target_group, len(players))
-    return "指定 %d 人" % len(players)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/contests/{contest_id}/deploys", response_model=Page[DeployTaskOut])
@@ -4964,9 +5089,9 @@ def delete_problem(
             return SimpleAck(ok=True, detail="没有该题目")
         require_confirm(row.ident, confirm, "题目标识")
         ident = row.ident
-        testdata = row.testdata_sha256
+        hashes = [row.testdata_sha256] + _problem_file_hashes(session, [row.id])
         session.delete(row)
-    _reclaim_blobs(ctx, [testdata])
+    _reclaim_blobs(ctx, hashes)
     return SimpleAck(ok=True, detail="已删除题目 %s（已有成绩记录保留）" % ident)
 
 
@@ -5002,7 +5127,7 @@ def clear_problems(
 
         rows = list(session.execute(stmt).scalars())
         removed = [row.ident for row in rows]
-        testdata = [row.testdata_sha256 for row in rows]
+        hashes = [row.testdata_sha256 for row in rows] + _problem_file_hashes(session, [row.id for row in rows])
         for row in rows:
             session.delete(row)
 
@@ -5017,7 +5142,7 @@ def clear_problems(
                 )
             )
 
-    _reclaim_blobs(ctx, testdata)
+    _reclaim_blobs(ctx, hashes)
     detail = "已删除 %d 道题的登记" % len(removed)
     if removed:
         detail += "（已有成绩记录保留，会以「未登记」显示在矩阵里）"
@@ -5038,6 +5163,7 @@ def _problem_out(row: Problem, settings: Settings) -> ProblemOut:
         judge_mode=row.judge_mode or "external",
         time_limit_ms=row.time_limit_ms,
         memory_limit_mb=row.memory_limit_mb,
+        stack_limit_mb=row.stack_limit_mb,
         io_mode=row.io_mode or "stdio",
         input_file=row.input_file or None,
         output_file=row.output_file or None,
@@ -5083,6 +5209,11 @@ def _testdata_out(row: Problem) -> Optional[ProblemTestdataOut]:
 # --------------------------------------------------------------------------- #
 
 
+#: 「这条成绩有没有测试点明细」，在库里判。``raw_json`` 是结果文件原文，单份可以有
+#: 2 MB：列表只要这一个是非，不该把整场的原文都读进内存（配 ``defer`` 一起用）。
+HAS_CASES = func.instr(JudgeRun.raw_json, '"cases"') > 0
+
+
 @router.get("/contests/{contest_id}/scores", response_model=ScoreMatrixOut)
 def score_matrix(
     contest_id: int,
@@ -5110,7 +5241,11 @@ def score_matrix(
             ).scalars()
         )
         runs = list(
-            session.execute(select(JudgeRun).where(JudgeRun.contest_id == contest_id)).scalars()
+            session.execute(
+                select(JudgeRun, HAS_CASES)
+                .where(JudgeRun.contest_id == contest_id)
+                .options(defer(JudgeRun.raw_json))
+            )
         )
         # 列顺序：**先按教师的题目清单**（有稳定的人工顺序），再把只在评测结果里
         # 出现过的题目补在后面。补的那些要标出来 —— 它们可能是漏登记，
@@ -5143,7 +5278,7 @@ def score_matrix(
             if ident is not None:
                 submitted_pairs.add((player_id, ident))
 
-        problems = sorted({run.problem for run in runs})
+        problems = sorted({run.problem for run, _ in runs})
         declared_idents = [row.ident for row in declared]
         declared_set = set(declared_idents)
         undeclared = [name for name in problems if name not in declared_set]
@@ -5154,7 +5289,7 @@ def score_matrix(
             ProblemColumnOut(ident=row.ident, title=row.title, declared=True) for row in declared
         ] + [ProblemColumnOut(ident=name, title=None, declared=False) for name in undeclared]
 
-        by_key = {(run.player_id, run.problem): run for run in runs}
+        by_key = {(run.player_id, run.problem): (run, has_cases) for run, has_cases in runs}
 
         rows: List[ScoreRowOut] = []
         unparsed = 0
@@ -5163,12 +5298,13 @@ def score_matrix(
             total = 0
             for ident in declared_idents + undeclared:
                 submitted = (player.id, ident) in submitted_pairs
-                run = by_key.get((player.id, ident))
-                if run is None:
+                found = by_key.get((player.id, ident))
+                if found is None:
                     cells.append(
                         ScoreCellOut(problem=ident, parse_status="missing", submitted=submitted)
                     )
                     continue
+                run, has_cases = found
                 if run.parse_status == "unparsed":
                     unparsed += 1
                 if run.score:
@@ -5184,7 +5320,7 @@ def score_matrix(
                         detail=run.detail,
                         updated_at=_iso(run.updated_at),
                         run_id=run.id,
-                        has_cases=_has_cases(run),
+                        has_cases=bool(has_cases),
                         warning_count=int(run.warning_count or 0),
                         risk_count=int(run.risk_count or 0),
                     )
@@ -5332,26 +5468,28 @@ def list_judge_runs(
             select(func.count(JudgeRun.id)).where(*filters)
         ).scalar_one()
         stmt = (
-            select(JudgeRun, Player.player_no)
+            select(JudgeRun, Player.player_no, HAS_CASES)
             .join(Player, JudgeRun.player_id == Player.id)
             .where(*filters)
+            .options(defer(JudgeRun.raw_json))
             .order_by(Player.player_no, JudgeRun.problem)
             .limit(page.limit)
             .offset(page.offset)
         )
 
         items = [
-            _judge_run_out(run, player_no)
-            for run, player_no in session.execute(stmt)
+            _judge_run_out(run, player_no, bool(has_cases))
+            for run, player_no, has_cases in session.execute(stmt)
         ]
         return page_of(items, total, page)
 
 
 def _has_cases(run: JudgeRun) -> bool:
-    return bool(run.raw_json) and '"cases"' in run.raw_json
+    """单条成绩用；列表用 :data:`HAS_CASES`。"""
+    return '"cases"' in (run.raw_json or "")
 
 
-def _judge_run_out(run: JudgeRun, player_no: str) -> JudgeRunOut:
+def _judge_run_out(run: JudgeRun, player_no: str, has_cases: bool) -> JudgeRunOut:
     return JudgeRunOut(
         id=run.id,
         player_id=run.player_id,
@@ -5364,7 +5502,7 @@ def _judge_run_out(run: JudgeRun, player_no: str) -> JudgeRunOut:
         detail=run.detail,
         source_path=run.source_path,
         updated_at=_iso(run.updated_at) or "",
-        has_cases=_has_cases(run),
+        has_cases=has_cases,
         warning_count=int(run.warning_count or 0),
         risk_count=int(run.risk_count or 0),
     )
@@ -5417,6 +5555,9 @@ def _result_details(raw: Optional[str]) -> Dict[str, Any]:
                 "score": _int_or_none(item.get("score")) or 0,
                 "max_score": _int_or_none(item.get("max_score")) or 0,
                 "cases": [str(name)[:128] for name in item.get("cases") or []][:1000],
+                "scoring": item["scoring"] if item.get("scoring") in ("max", "sum") else "min",
+                "depends": [n for n in map(_int_or_none, item.get("depends") or []) if n is not None][:500],
+                "blocked": item.get("blocked") is True,
             }
         )
     precheck_warnings = []
@@ -5475,7 +5616,7 @@ def _ratio_or_none(value: Any) -> Optional[float]:
 
 def _run_detail(run: JudgeRun, player_no: str) -> JudgeRunDetailOut:
     """结果文件原文里的测试点明细。"""
-    base = _judge_run_out(run, player_no).model_dump()
+    base = _judge_run_out(run, player_no, _has_cases(run)).model_dump()
     return JudgeRunDetailOut(**base, **_result_details(run.raw_json))
 
 
@@ -5513,6 +5654,9 @@ def rescan_judge_results(
         if contest is None:
             raise HTTPException(status_code=404, detail="场次不存在")
         report = scan_contest_results(session, ctx.settings, contest, force=True)
+        if report.unsettled:
+            # 有结果文件刚写过、可能没写完：让后台下一轮再读一遍（已结束的场次平时不扫）
+            ctx.judge_dirty_contests.add(contest_id)
         return JudgeScanOut(
             parsed=report.parsed,
             unparsed=report.unparsed,
@@ -5580,7 +5724,7 @@ def set_judge_score(
             )
         )
 
-        return _judge_run_out(run, player.player_no)
+        return _judge_run_out(run, player.player_no, _has_cases(run))
 
 
 @router.delete("/contests/{contest_id}/judge/score", response_model=SimpleAck)

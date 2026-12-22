@@ -31,6 +31,7 @@
 | `POST /tick` | 任意有效凭据 | 3 |
 | `POST /files` | 能干活的凭据 | 4 |
 | `GET /assets/{asset_id}` | 能干活的凭据 | 5 |
+| `GET /code/{sha256}` | 能干活的凭据 | 5.1 |
 | `POST /events` | 任意有效凭据 | 6 |
 | `POST /diagnostics` | 任意有效凭据 | 6.1 |
 | `GET /releases/{release_id}` | 任意有效凭据 | 升级包下载；只给已铺开且未撤回的版本 |
@@ -274,19 +275,21 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `agent_version` | string | 否 | ≤32 |
 | `machine_id` | string | 是 | 1–128；与凭据不符 → `409 machine_mismatch` |
 | `hostname` | string | 否 | ≤128；未配对 / 无场次时每次 tick 更新服务端记录的主机名 |
-| `ts` | int | 是 | ≥0 |
+| `ts` | int | 是 | ≥0；机器此刻的 Unix 秒。服务端只拿它算时钟偏差给教师看，**不参与**考试时间窗等任何判定 |
 | `scan_root` | string | 否 | ≤512 |
 | `scan` | array | 否 | 全量文件索引，不含内容；≤50000 条。元素：`path`（≤1024）、`sha256`（64 位十六进制）、`size`（≥0）、`mtime`（≥0） |
 | `scan_complete` | bool | 是 | 本轮是否完整覆盖全部扫描根；`false` → 服务端跳过删除判定 |
 | `deploy_progress` | array | 否 | ≤1000；`{target_id, bytes_done≥0}`：本机分片已有字节数，只用于进度条 |
 | `deploy_done` | array | 否 | ≤1000；`{target_id, sha256(64)}`：已落地目标及落地内容的 sha256 |
 | `deploy_failed` | array | 否 | ≤1000；`{target_id, reason(≤300)}`：本轮未下成的目标与原因 |
+| `restore_report` | array | 否 | ≤1000；`{path, sha256, ok, reason(≤300)}`：恢复代码的回执（5.1）。**没有回执时整个字段省略** |
 | `release_public_key` | bool | 否 | 本机有无发布公钥（升级信任锚）；缺省 `false` |
 | `scanned_for` | object | 否 | 本轮扫描根按哪个身份展开：`player_no`（≤64）、`contest_slug`（≤128）；缺省按"一致" |
 | `stats.disk_free` | int | 否 | 字节 |
 | `stats.last_error` | string | 否 | ≤1024 |
 | `stats.queue` | int | 否 | 待上报审计事件数，默认 0 |
 | `stats.scan_missing` | array | 否 | 本机不存在的扫描根（绝对路径，最多 5 条） |
+| `stats.scan_oversize` | array | 否 | 还在磁盘上、但超过 `max_file_size` 没收的文件（上报路径，最多 200 条；有才带）。服务端不把它们判成已删除，台账保留上一版 |
 
 #### `scan` 规则
 
@@ -299,7 +302,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 #### 对账规则
 
 - `scanned_for` 与服务端当前身份不同 → 整份不对账：台账不动、`need_upload` 为空、记事件 `scan_identity_mismatch`；响应带新身份。Agent 发现身份变化后重算扫描根、清哈希缓存，本轮不上传不下载。
-- 场次设了时间窗时，`[starts_at, ends_at)` 之外的 tick 不对账：台账不动、`need_upload` 为空、按空闲节奏回 `next_tick_seconds`；下发与在线状态照常。
+- 场次设了时间窗时，`[starts_at, ends_at)` 之外的 tick 不对账（`ends_at` 是**该选手自己的**结束时间，含单独延时，见 [`design/04-server.md §4.10`](../design/04-server.md)）：台账不动、`need_upload` 为空、按空闲节奏回 `next_tick_seconds`；下发与在线状态照常。
 - 服务端只认与资产当前内容一致的 `deploy_done`。
 - 连续 5 次 `deploy_failed` → 目标判 `failed`、不再派发，原因显示在管理端；内容变更、手工重试、`deploy_progress` 比上次长时计数清零。
 
@@ -341,6 +344,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `next_tick_seconds` | int | 下次 tick 间隔 |
 | `need_upload` | string[] | 待上传路径，最多 500 条 |
 | `deploy_jobs` | array | 下发作业，字段见下表 |
+| `code_restore` | array | 换机后要写回本机的代码（5.1），通常为空 |
 | `upgrade` | object \| null | 已铺开且未撤回的版本；服务端无签名私钥时为 `null` |
 | `uninstall_token` | string \| null | 一次性卸载授权令牌；仅当教师请求过卸载且本机报过 `release_public_key=true` |
 | `diagnostics_request` | bool | 教师请求过诊断包 |
@@ -365,10 +369,11 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 ### 规则
 
-- `next_tick_seconds`：本轮有 `need_upload`、`deploy_jobs` 或发现删除 → `tick_active_seconds`（默认 2，范围 1–60）；否则 `tick_idle_seconds`（默认 30，范围 5–3600）。两者与 `offline_after_seconds`（默认 90，范围 10–86400）在「机器配对」→「运行参数」修改，下一轮生效。
+- `next_tick_seconds`：本轮有 `need_upload`、`deploy_jobs` 或发现删除 → `tick_active_seconds`（默认 2，范围 1–60）；否则 `tick_idle_seconds`（默认 30，范围 5–3600）。两者与 `offline_after_seconds`（默认 90，范围 10–86400）在「机器配对」→「运行参数」修改，下一轮生效。临近场次结束时会给更小的值：先让下一次心跳落在结束前 6–15 秒（各机器错开），之后每 5 秒一次直到结束，让最后保存的代码收得上来。
 - `need_upload` 由服务端决定，Agent 只执行。
+- 内容与**该选手本人**以前交过的某一版相同（改名、改回旧版本）时，服务端直接用存档、`revision += 1`，该路径不出现在 `need_upload`；每轮最多 20 个，其余照常上传。别的选手交过的内容不算。
 - 下发作业按 `target_id` 派发；作业不带续传偏移，续传位置只看本地分片 `deploy_root/.syncoj-parts/<sha256>.part`。
-- 收到 `deploy_done` 之前每轮都派发，即使进度已满长；已取消的目标不派发、不可下载。
+- 收到 `deploy_done` 之前每轮都派发，即使进度已满长；已取消的目标不派发、不可下载。选手换机后，上一台收过的目标会重新派发（[`../design/04-server.md`](../design/04-server.md) §4.11）。
 - `diagnostics_request=true` 只出现一次，服务端返回时即清标记，不重发。
 - `server_uuid`：Agent 每次 tick 成功后与 `<state_dir>/server_uuid` 比较，不同即覆盖（未配对 / 无场次的 tick 同样带）。它只用于失联后的发现与通告核实（第 9、9.1 节），不参与鉴权。
 - `uninstall_token` 在多轮心跳里原样重发；教师再次请求换新令牌。
@@ -411,7 +416,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | 情况 | 结果 |
 |---|---|
 | 路径不在台账 | `409 upload_not_requested`，`details.reason="not_requested"`，不落盘 |
-| 场次时间窗之外 | `409 contest_not_started` / `contest_ended`，`details` = `{reason, starts_at, ends_at}`，不落盘 |
+| 场次时间窗之外 | `409 contest_not_started` / `contest_ended`，`details` = `{reason, starts_at, ends_at}`（`ends_at` 含该选手的单独延时），不落盘 |
 | 与已存下的同一份内容 | `200`，幂等，`revision` 不变 |
 | `sha256` ≠ 最近一次扫描到的版本 | `409 stale_upload`，`details` = `{reason: "stale", expected: <最近一次扫描到的 sha256>}` |
 | 内容与声明的 `sha256` 不符 | `400` |
@@ -443,6 +448,22 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 - 请求了 Range 却收到 `200` → 丢弃本地分片，从头写入。
 - 只能下载下发给本选手的资源。
+
+## 5.1 恢复代码：`code_restore` 与 `GET /api/v1/agent/code/{sha256}`
+
+选手换了机器时，服务端在 tick 响应里带 `code_restore`（每轮最多 200 条），直到扫描结果或回执表明已到位。
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `path` | string | 与 `scan[].path` 同一口径（可能带扫描根前缀），Agent 反推本机位置 |
+| `sha256` | string | 内容哈希；内容从 `GET /api/v1/agent/code/{sha256}` 取 |
+| `size` | int | 字节数 |
+| `replaces` | string \| null | 允许替换的本机旧版本的 sha256；`null` = 仅当本机没有这个文件时写 |
+
+- 本机内容既不是 `sha256` 也不是 `replaces` → 不动它、不回执，由下一轮 `scan` 说明。
+- 写成功 / 写不成 → 下一轮 `restore_report` 回 `ok=true` / `ok=false` + `reason`；断网不算失败。
+- `GET /code/{sha256}`：`200` 完整内容（不支持 Range）；`403` 不在本机此刻的恢复清单里；`410` 内容缺失。
+- 双向兼容，协议版本不变：旧 Agent 忽略 `code_restore`；新 Agent 只在服务端派过作业后才带 `restore_report`。
 
 ---
 
@@ -483,6 +504,8 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `scan_too_large` | 服务端 | `scan` 超过 `max_files_per_scan` 被截断 |
 | `scan_identity_mismatch` | 服务端 | `scanned_for` 与当前身份不符 |
 | `file_deleted` | 服务端 | 完整扫描中发现文件消失 |
+| `code_restore` | 服务端 | 换机开始恢复代码 / 恢复结束 / 教师手动恢复 |
+| `deploy_reissued` | 服务端 | 换机后给新机器补发下发过的文件 |
 | `bulk_rewrite` | 服务端 | 单轮 ≥20 个文件内容变化 |
 | `offline` | 服务端 | 超时未 tick |
 | `enroll` | 服务端 | 注册 / 重新注册 |

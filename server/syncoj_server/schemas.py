@@ -194,6 +194,15 @@ class DeployFailed(_Base):
     reason: str = Field(default="", max_length=300)
 
 
+class RestoreReport(_Base):
+    """一个恢复作业（§4.11）的结果。只在服务端派过恢复作业之后才会上报。"""
+
+    path: str = Field(max_length=1024)
+    sha256: str = Field(pattern=SHA256_PATTERN)
+    ok: bool
+    reason: str = Field(default="", max_length=300)
+
+
 class TickStats(_Base):
     disk_free: Optional[int] = Field(default=None, ge=0)
     last_error: Optional[str] = Field(default=None, max_length=1024)
@@ -207,6 +216,9 @@ class TickStats(_Base):
     #: 缺省空列表：老版本 Agent 不报这个字段，而"没报"与"没有缺失"在这里正好是
     #: 同一个结论（没有已知的缺失）。
     scan_missing: List[str] = Field(default_factory=list)
+    #: 还在磁盘上、但超过大小上限没收的文件（上报路径）。只用来挡住"没扫到 = 被删了"的
+    #: 误判：台账保留上一版。有才报；老版本 Agent 不报，那时照旧按消失处理。
+    scan_oversize: List[str] = Field(default_factory=list, max_length=1000)
 
 
 class ScanIdentity(_Base):
@@ -250,6 +262,9 @@ class TickRequest(_Base):
     deploy_progress: List[DeployProgress] = Field(default_factory=list, max_length=1000)
     deploy_done: List[DeployDone] = Field(default_factory=list, max_length=1000)
     deploy_failed: List[DeployFailed] = Field(default_factory=list, max_length=1000)
+    #: 恢复代码的回执（§4.11）。Agent 只在有回执时才带这个字段：不认识它的旧服务端
+    #: 会把多出来的字段判成 422，而旧服务端也不会派恢复作业。
+    restore_report: List[RestoreReport] = Field(default_factory=list, max_length=1000)
     #: 这台机器上**有没有可用的发布公钥**（``/etc/syncoj/release-key.pub.json``，
     #: 也就是升级信任锚）。
     #:
@@ -282,6 +297,17 @@ class DeployJob(_Base):
     mode: str = "overwrite"
 
 
+class RestoreFile(_Base):
+    """要写回本机的一个代码文件（§4.11）。内容从 ``/api/v1/agent/code/{sha256}`` 取。"""
+
+    #: 上报口径的相对路径（与 ``scan[].path`` 相同，可能带扫描根前缀）
+    path: str
+    sha256: str
+    size: int
+    #: 允许替换的本机旧版本；``null`` = 只在本机没有这个文件时写
+    replaces: Optional[str] = None
+
+
 class UpgradeInfo(_Base):
     version: str
     url: str
@@ -300,6 +326,8 @@ class TickResponse(_Base):
     next_tick_seconds: int
     need_upload: List[str] = Field(default_factory=list)
     deploy_jobs: List[DeployJob] = Field(default_factory=list)
+    #: 换机后要写回本机的代码（§4.11）。旧 Agent 忽略
+    code_restore: List[RestoreFile] = Field(default_factory=list)
     upgrade: Optional[UpgradeInfo] = None
     #: 教师请求过卸载、且这台机器报过有发布公钥时，这里是一次性卸载授权令牌；
     #: 其余时候是 ``null``。Agent 拿它去验签，验过才执行删除。
@@ -496,6 +524,9 @@ class ContestOut(_Base):
     #: ``null`` = 这一端不限制。
     starts_at: Optional[str] = None
     ends_at: Optional[str] = None
+    #: 单独延时的人数，与全场最晚的结束时间（没人延时就等于 ``ends_at``）
+    extended_count: int = 0
+    last_ends_at: Optional[str] = None
     #: 自带评测的自动入队（§12.9）：``off`` / ``on_change`` / ``smart``（§12.12）；去抖秒数
     auto_judge: str = "off"
     auto_judge_delay: int = 60
@@ -507,6 +538,18 @@ class ContestOut(_Base):
     smart_queue_factor: int = 20
     #: 是否设了考生页密码。密码本身**只写不读**（库里也只有哈希）。
     has_player_password: bool = False
+
+
+class ContestCloneIn(_Base):
+    """复制场次（§4.12）。时间不沿用原场次：不传就是不限制。"""
+
+    name: str = Field(min_length=1, max_length=200)
+    #: 不传则取 ``<原标识>-copy``，被占用时往后编号
+    slug: Optional[str] = Field(default=None, max_length=64)
+    starts_at: Optional[str] = Field(default=None, max_length=32)
+    ends_at: Optional[str] = Field(default=None, max_length=32)
+    #: 连同选手表一起复制（默认名单总是沿用）
+    copy_players: bool = True
 
 
 class ContestUpdate(_Base):
@@ -633,6 +676,16 @@ class AdminHealthOut(_Base):
     agents_total: int
     agents_online: int
     data_root: str
+    #: 数据目录所在磁盘（以及不在同一块盘上的备份目录）；读不出来的不列
+    disks: List["DiskOut"] = Field(default_factory=list)
+
+
+class DiskOut(_Base):
+    #: ``数据目录`` / ``备份目录``
+    label: str
+    free_bytes: int
+    total_bytes: int
+    level: Literal["ok", "warning", "critical"]
 
 
 class PendingMachineOut(_Base):
@@ -824,6 +877,37 @@ class BootstrapKeyIssuedOut(BootstrapKeyOut):
     key: str
 
 
+class AccessTokenIn(_Base):
+    """签发对外访问令牌（docs/reference/integration-api.md）。"""
+
+    name: str = Field(min_length=1, max_length=64)
+    #: 限定的场次 id；``null`` = 全部场次。必填：范围要签发的人明说，漏传不能变成"全部"
+    contest_ids: Optional[List[int]] = Field(min_length=1, max_length=200)
+    #: 有效天数；``null`` = 不过期。同样必填
+    expires_days: Optional[int] = Field(ge=1, le=3650)
+
+
+class AccessTokenOut(_Base):
+    id: int
+    name: str
+    status: Literal["active", "expired", "revoked"]
+    #: 限定的场次 id；``null`` = 全部；空列表 = 限定的场次都已删除
+    contest_ids: Optional[List[int]] = None
+    created_by: str
+    created_at: str
+    expires_at: Optional[str] = None
+    revoked_at: Optional[str] = None
+    last_used_at: Optional[str] = None
+    last_used_ip: Optional[str] = None
+    use_count: int = 0
+
+
+class AccessTokenIssuedOut(AccessTokenOut):
+    """签发结果。``token`` 明文**只在这一刻出现**，之后库里只有哈希。"""
+
+    token: str
+
+
 class PlayerUpsert(_Base):
     player_no: str = Field(min_length=1, max_length=64)
     name: Optional[str] = Field(default=None, max_length=64)
@@ -845,6 +929,26 @@ class PlayerImportOut(_Base):
     players: List[PlayerOut] = Field(default_factory=list)
 
 
+class CodeRestoreIn(_Base):
+    #: 连选手目录里已经消失（删除 / 改名）的文件也恢复
+    include_deleted: bool = False
+
+
+class CodeRestoreOut(_Base):
+    """最近一次恢复代码的进展（§4.11）。"""
+
+    #: pending | done | failed
+    status: str
+    #: auto（换机自动）| manual
+    trigger: str
+    total: int
+    restored: int = 0
+    #: 机器上已有不同内容、保留没动的
+    kept: int = 0
+    failed: int = 0
+    error: Optional[str] = None
+
+
 class PlayerOut(_Base):
     id: int
     contest_id: int
@@ -856,6 +960,17 @@ class PlayerOut(_Base):
     online: bool = False
     file_count: int = 0
     last_tick_at: Optional[str] = None
+    #: 最近一次恢复代码；没恢复过为 null
+    code_restore: Optional[CodeRestoreOut] = None
+    #: 单独延时的分钟数，加在场次结束时间上；0 = 不延时
+    extra_minutes: int = 0
+
+
+class PlayerExtensionIn(_Base):
+    """设置一名选手的单独延时。是**总数**而不是增量：重复提交不会越加越多。"""
+
+    #: 0 = 取消延时
+    extra_minutes: int = Field(ge=0, le=24 * 60)
 
 
 # --------------------------------------------------------------------------- #
@@ -937,6 +1052,8 @@ class ProblemOut(_Base):
     problem_type: Literal["traditional", "grader", "answer_only", "interactive"] = "traditional"
     #: 默认比较器的空白处理（§12.5）
     compare_mode: Literal["strict", "trailing_spaces", "trailing_newlines", "both"] = "both"
+    #: 栈空间限制；空 = 不单独限制（只受内存限制）
+    stack_limit_mb: Optional[int] = None
 
 
 class ProblemJudgeIn(_Base):
@@ -945,6 +1062,8 @@ class ProblemJudgeIn(_Base):
     judge_mode: Literal["external", "builtin"] = "external"
     time_limit_ms: Optional[int] = Field(default=None, ge=100, le=60000)
     memory_limit_mb: Optional[int] = Field(default=None, ge=16, le=4096)
+    #: 栈空间限制；不传或留空 = 不单独限制
+    stack_limit_mb: Optional[int] = Field(default=None, ge=4, le=4096)
     #: stdio / file（freopen）/ auto（两者都能评，输出文件优先）
     io_mode: Literal["stdio", "file", "auto"] = "stdio"
     #: 文件 IO 的输入/输出文件名；不传或留空 = <ident>.in / <ident>.out
@@ -1254,7 +1373,7 @@ class JudgePollIn(_Base):
     boot_id: Optional[str] = Field(default=None, max_length=32)
     #: 评测机的能力：``slots`` = 认响应里下发的并发数
     features: Optional[List[str]] = Field(default=None, max_length=16)
-    #: 手上还在评的任务 id：服务端据此续租。不带 = 旧评测机，租约到期照旧回队列
+    #: 手上还在评的任务 id：服务端据此续租，没报的退回队列。不带 = 旧评测机，租约到期照旧回队列
     running: Optional[List[int]] = Field(default=None, max_length=64)
 
 
@@ -1291,6 +1410,25 @@ class JudgeProblemConfigOut(_Base):
     compile_flags: Optional[str] = None
     problem_type: str = "traditional"
     compare_mode: str = "both"
+    stack_limit_mb: Optional[int] = None
+
+
+class ProblemFileOut(BaseModel):
+    """题目的一个题面 / 附件文件（ADR-0021）。"""
+
+    id: int
+    kind: Literal["statement", "attachment"]
+    #: 在题面 / 附件目录里的相对路径
+    path: str
+    size: int
+    sha256: str
+
+
+class ProblemFileListOut(BaseModel):
+    items: List[ProblemFileOut]
+    total: int
+    limit: int
+    offset: int
 
 
 class JudgeAnswerRefOut(_Base):
@@ -1400,6 +1538,10 @@ class JudgeImportItemOut(_Base):
     #: 题型与比较方式（§12.13、§12.16）
     problem_type: str = "traditional"
     compare_mode: str = "both"
+    stack_limit_mb: Optional[int] = None
+    #: 包里带的题面 / 附件文件数；只存档，不下发给选手
+    statement_files: int = 0
+    attachments: int = 0
     warnings: List[NoticeOut] = Field(default_factory=list)
     errors: List[NoticeOut] = Field(default_factory=list)
 
@@ -1413,6 +1555,8 @@ class JudgeImportPreviewOut(_Base):
     warnings: List[NoticeOut] = Field(default_factory=list)
     #: 本场次已有的题目标识：界面改标识后据此在新建 / 覆盖之间切换
     existing_idents: List[str] = Field(default_factory=list)
+    #: 场次此刻是否进行中：是的话覆盖已有题目要带 ``confirm_overwrite``
+    contest_in_progress: bool = False
 
 
 class JudgeImportApplyItem(_Base):
@@ -1426,6 +1570,8 @@ class JudgeImportApplyIn(_Base):
     items: List[JudgeImportApplyItem] = Field(default_factory=list, max_length=200)
     #: 覆盖已有题目时是否把评测方式改为自带评测（新建的题一律自带评测；原生格式按包里的值）
     set_builtin: bool = True
+    #: 场次进行中覆盖已有题目时必须为 true，否则 409 ``contest_in_progress``
+    confirm_overwrite: bool = False
 
 
 class JudgeImportErrorOut(_Base):
@@ -1505,6 +1651,8 @@ class AgentRuntimeOut(_Base):
     file_count: int = 0
     disk_free: Optional[int] = None
     last_error: Optional[str] = None
+    #: 机器时钟比服务端快多少秒（负数是慢）；这次服务端启动后还没心跳过的为空
+    clock_offset: Optional[int] = None
     tick_count: int = 0
     #: 这台机器上**当前不存在**的扫描根（最近一次心跳报的，最多 5 条）。
     #:
@@ -1518,6 +1666,62 @@ class AgentRuntimeOut(_Base):
     scan_skipped: int = Field(default=0, ge=0)
     #: 这台机器在各份名单里的全部绑定（一机可绑多份名单，§4.6）
     bindings: List[AgentBindingOut] = Field(default_factory=list)
+
+
+class PreflightMachineOut(_Base):
+    """开考前检查里的一台机器。``issues``：offline / unpaired / low_disk / outdated。"""
+
+    agent_id: int
+    machine_id: str
+    hostname: Optional[str] = None
+    #: 以下三项为空 = 未配对
+    player_no: Optional[str] = None
+    player_name: Optional[str] = None
+    seat: Optional[str] = None
+    online: bool
+    last_seen_at: Optional[str] = None
+    agent_version: Optional[str] = None
+    #: 空 = 服务端启动后它还没报过
+    disk_free: Optional[int] = None
+    issues: List[Literal["offline", "unpaired", "low_disk", "outdated"]] = Field(default_factory=list)
+
+
+class PreflightPlayerOut(_Base):
+    id: int
+    player_no: str
+    name: Optional[str] = None
+    seat: Optional[str] = None
+
+
+class PreflightProblemOut(_Base):
+    """自带评测的题缺数据包：``missing`` = 没上传，``lost`` = 登记过但文件不在了。"""
+
+    id: int
+    ident: str
+    title: Optional[str] = None
+    issue: Literal["missing", "lost"]
+
+
+class PreflightOut(_Base):
+    """开考前检查（§4.13）。三个列表只含有问题的项；各 ``*_count`` 是台数。"""
+
+    contest_id: int
+    checked_at: str
+    #: 当前铺开的 Agent 版本；空 = 没有铺开过，不判版本落后
+    latest_agent_version: Optional[str] = None
+    disk_min_bytes: int
+    player_count: int
+    #: 配对到本场选手的机器台数
+    machine_count: int
+    problem_count: int
+    offline_count: int
+    #: 在线但没配对的机器（全服务端，不分场次）
+    unpaired_count: int
+    low_disk_count: int
+    outdated_count: int
+    machines: List[PreflightMachineOut] = Field(default_factory=list)
+    players_without_machine: List[PreflightPlayerOut] = Field(default_factory=list)
+    problems: List[PreflightProblemOut] = Field(default_factory=list)
 
 
 class DiagnosticsOut(_Base):
@@ -1716,6 +1920,39 @@ class DeployCreate(_Base):
     mode: str = Field(default="overwrite", max_length=16)
 
 
+class DeployScheduleCreate(DeployCreate):
+    """定时下发（§5.8）。"""
+
+    #: ``start`` = 开考后 ``offset_minutes`` 分钟，跟着场次的开考时间走；``at`` = 固定在 ``release_at``
+    anchor: Literal["start", "at"]
+    offset_minutes: int = Field(default=0, ge=0, le=1440)
+    release_at: Optional[str] = Field(default=None, max_length=32)
+    #: 固定时间早于开考时必须原样输入场次标识，否则 ``409 release_before_start``
+    confirm_before_start: Optional[str] = Field(default=None, max_length=200)
+
+
+class DeployScheduleOut(_Base):
+    id: int
+    contest_id: int
+    asset_id: int
+    filename: str
+    size: int
+    target_kind: str
+    #: 给人看的目标：全员 / 分组「…」/ 指定 N 人
+    target_desc: str
+    dest_dir: str
+    mode: str
+    anchor: str
+    offset_minutes: int
+    #: **实际**会发出的时刻：场次推迟开考时跟着往后推；场次没有开考时间可依据时为空
+    release_at: Optional[str] = None
+    #: 教师确认过早于开考发
+    before_start: bool = False
+    #: 到点了却没发的原因；没到点或没有阻碍时为空
+    hold_reason: Optional[str] = None
+    created_at: str
+
+
 class DeployTargetOut(_Base):
     player_id: int
     player_no: str
@@ -1805,6 +2042,150 @@ class ScoreMatrixOut(_Base):
     complete: bool = True
 
 
+class ScoreSummaryOut(_Base):
+    """一组分数的概要。``count`` = 有分数的人数；一个都没有时其余全是 None。"""
+
+    count: int = 0
+    mean: Optional[float] = None
+    median: Optional[float] = None
+    highest: Optional[int] = None
+    lowest: Optional[int] = None
+    stdev: Optional[float] = None
+
+
+class ProblemStatsOut(ScoreSummaryOut):
+    ident: str
+    title: Optional[str] = None
+    declared: bool = True
+    full_score: Optional[int] = None
+    #: 每段人数，与 ``ScoreStatsOut.bucket_labels`` 一一对应
+    buckets: List[int] = Field(default_factory=list)
+    #: 没有分数的三种情况，都不进均值
+    pending: int = 0
+    unparsed: int = 0
+    missing: int = 0
+
+
+class GroupProblemMeanOut(_Base):
+    ident: str
+    mean: Optional[float] = None
+
+
+class GroupStatsOut(ScoreSummaryOut):
+    """一个分组的总分概要。``name`` 为空串 = 没填分组的选手。"""
+
+    name: str
+    players: int = 0
+    problems: List[GroupProblemMeanOut] = Field(default_factory=list)
+
+
+class RankingRowOut(_Base):
+    player_id: int
+    player_no: str
+    player_name: Optional[str] = None
+    group: str = ""
+    #: 一题都没有分数时 ``total`` / ``rank`` / ``group_rank`` 都是 None，不当成 0 分
+    total: Optional[int] = None
+    rank: Optional[int] = None
+    group_rank: Optional[int] = None
+    scored: int = 0
+    pending: int = 0
+    unparsed: int = 0
+    missing: int = 0
+
+
+class ScoreStatsOut(_Base):
+    """成绩统计与排名（§13.1）。"""
+
+    contest_id: int
+    #: 得分率分段的名字
+    bucket_labels: List[str] = Field(default_factory=list)
+    players: int = 0
+    #: 各题满分之和；有题目还不知道满分时为 None，此时总分不分段
+    full_score: Optional[int] = None
+    #: 还有题没出分（待评测 / 未解析）的人数：他们的总分还会变
+    incomplete: int = 0
+    total: ScoreSummaryOut
+    total_buckets: List[int] = Field(default_factory=list)
+    problems: List[ProblemStatsOut] = Field(default_factory=list)
+    #: 全部分组，不受 ``group`` 参数影响
+    groups: List[GroupStatsOut] = Field(default_factory=list)
+    ranking: List[RankingRowOut] = Field(default_factory=list)
+
+
+class SimilarityIn(_Base):
+    #: 有场次正在进行时也比（会占用服务器 CPU，优先级最低）
+    force: bool = False
+
+
+class SimilarityProblemOut(_Base):
+    ident: str
+    title: Optional[str] = None
+    #: 参加比对的代码份数
+    compared: int = 0
+    #: 达到列出下限的对数；多于 ``listed`` 时只留了最高的那些
+    found: int = 0
+    listed: int = 0
+
+
+class SimilaritySkippedOut(_Base):
+    """有代码但没参加比对的。"""
+
+    player_no: str
+    problem: str
+    #: ambiguous（多份源文件分不出哪份）/ too_large / too_short / unreadable
+    reason: str
+
+
+class SimilarityOut(_Base):
+    """代码相似度比对的进度与概况（§13.2）。重新比对期间仍给出上一次的结果。"""
+
+    #: idle / running / done / failed
+    state: str = "idle"
+    started_at: Optional[str] = None
+    finished_at: Optional[str] = None
+    error: Optional[str] = None
+    problems: List[SimilarityProblemOut] = Field(default_factory=list)
+    skipped: List[SimilaritySkippedOut] = Field(default_factory=list)
+
+
+class SimilarityPlayerOut(_Base):
+    player_id: int
+    player_no: str
+    player_name: Optional[str] = None
+    seat: Optional[str] = None
+    group: str = ""
+
+
+class SimilarityPairOut(_Base):
+    """两份相似的代码。只是数字，不代表任何结论。"""
+
+    id: int
+    problem: str
+    #: 百分数
+    similarity: int
+    #: 两份文件逐字节相同
+    identical: bool = False
+    left: SimilarityPlayerOut
+    right: SimilarityPlayerOut
+    #: 各自的代码里有百分之几能在对方那里找到
+    left_covered: int = 0
+    right_covered: int = 0
+
+
+class SimilarityFileOut(_Base):
+    path: str
+    content: str
+    #: 相同片段所在的行号，从 1 开始
+    lines: List[int] = Field(default_factory=list)
+
+
+class SimilarityPairDetailOut(_Base):
+    pair: SimilarityPairOut
+    left_file: SimilarityFileOut
+    right_file: SimilarityFileOut
+
+
 class PlayerProgressOut(_Base):
     """一位选手的交题进度（概览页巡场用）。
 
@@ -1878,6 +2259,12 @@ class JudgeSubtaskOut(_Base):
     score: int
     max_score: int
     cases: List[str] = Field(default_factory=list)
+    #: 计分方式：取各点得分比例的最低 / 最高 / 平均值
+    scoring: Literal["min", "max", "sum"] = "min"
+    #: 依赖的子任务序号（从 1 起）
+    depends: List[int] = Field(default_factory=list)
+    #: 依赖的子任务没有全部得满，所以记 0 分
+    blocked: bool = False
 
 
 class JudgePrecheckFindingOut(_Base):
@@ -2139,6 +2526,132 @@ class MachineConfig(_Base):
     upgrade_mode: Optional[Literal["apply", "stage", "off"]] = None
 
 
+class BackupSettings(_Base):
+    """整站备份设置（§7.7）。读与写同一个形状，``PUT`` 是整份替换。"""
+
+    enabled: bool = True
+    #: 每天几点（显示时区）
+    hour: int = Field(default=3, ge=0, le=23)
+    #: 定时与手动各保留几份
+    keep: int = Field(default=7, ge=1, le=90)
+    include_keys: bool = True
+
+
+class BackupItemOut(_Base):
+    name: str
+    created_at: str
+    trigger: Literal["auto", "manual"]
+    version: str
+    #: 数据库加全部文件的大小；多份备份共用内容，不等于实际占用
+    total_bytes: int
+    #: 这一份新拷进来的字节数
+    added_bytes: int
+    files: int
+    has_keys: bool
+    problems: List[str] = Field(default_factory=list)
+
+
+class BackupsOut(_Base):
+    settings: BackupSettings
+    directory: str
+    #: 与数据在同一块磁盘上：那块盘坏了，备份一起没
+    same_disk: bool
+    running: bool
+    #: 最近一次备份的失败原因；成功后清空
+    error: Optional[str] = None
+    next_run_at: Optional[str] = None
+    #: 到点了但在等什么；``null`` = 没有在等
+    waiting: Optional[str] = None
+    #: 新的在前
+    items: List[BackupItemOut]
+
+
+class WorkbenchSettings(_Base):
+    """「用 OI 工作台出题」入口的设置。"""
+
+    #: 在出题人自己电脑上运行的启动命令；``PUT`` 时留空 = 恢复默认
+    command: str = Field(default="", max_length=1000)
+
+
+class SelfUpdateSettings(_Base):
+    """服务端更新设置（§7.6）。读与写同一个形状，``PUT`` 是整份替换。"""
+
+    #: ``off`` 不联网 / ``download`` 下载好等人装 / ``auto`` 空闲时自动安装并重启
+    mode: Literal["off", "download", "auto"] = "auto"
+    #: ``stable`` 只看正式版 / ``beta`` 测试版也算
+    channel: Literal["stable", "beta"] = "stable"
+    #: 场次进行中（或两小时内开考）是否照常自动检查与安装
+    during_contest: bool = False
+    #: GitHub 仓库 ``所有者/仓库名``，或返回同样 JSON 的 https 发布接口地址
+    source: str = Field(default="muyangplus/syncoj", max_length=512)
+    #: ``auto`` 先直连，失败依次换公共加速镜像 / ``direct`` 只直连 /
+    #: ``mirror`` 指定加速镜像（镜像都只搬安装包）/ ``http`` HTTP 代理
+    proxy_mode: Literal["auto", "direct", "mirror", "http"] = "auto"
+    proxy_url: str = Field(default="", max_length=512)
+
+
+class SelfUpdateResult(_Base):
+    """上一次安装的结果。``ok`` 为假时已换回 ``previous``。"""
+
+    version: str
+    previous: str
+    ok: bool
+    error: Optional[str] = None
+    finished_at: Optional[str] = None
+
+
+class SelfUpdateOut(_Base):
+    settings: SelfUpdateSettings
+    current_version: str
+    #: 比当前新的版本；没检查过或已是最新时为 ``null``
+    latest_version: Optional[str] = None
+    release_url: Optional[str] = None
+    published_at: Optional[str] = None
+    checked_at: Optional[str] = None
+    phase: Literal["idle", "checking", "downloading", "restarting"] = "idle"
+    #: 新版本的安装包已经下载并校验过
+    downloaded: bool = False
+    #: 安装包是从哪台主机下载的
+    download_host: Optional[str] = None
+    downloaded_bytes: int = 0
+    total_bytes: Optional[int] = None
+    #: 上一次检查或下载的失败原因
+    error: Optional[str] = None
+    #: 这台服务端不能自己安装更新的原因；``null`` = 能装
+    install_blocker: Optional[str] = None
+    #: 现在重启会打断什么；``null`` = 空闲
+    busy_reason: Optional[str] = None
+    #: 自动更新此刻在等什么；``null`` = 没有在等
+    auto_waiting: Optional[str] = None
+    last_result: Optional[SelfUpdateResult] = None
+
+
+class ChangelogEntryOut(_Base):
+    version: str
+    #: Markdown 原文
+    notes: str
+    published_at: Optional[str] = None
+    installed: bool
+
+
+class ChangelogOut(_Base):
+    """各版本的更新内容，新的在前：还没装的来自更新来源，已装的来自随包的 ``CHANGELOG.md``。"""
+
+    entries: List[ChangelogEntryOut]
+
+
+class SupportInfoOut(_Base):
+    #: 可以公开贴出去的纯文本
+    text: str
+
+
+class SelfUpdateInstallIn(_Base):
+    #: 界面上看到的那个版本；与服务端手上的最新版不一致时 409
+    version: str = Field(max_length=64)
+    #: 有场次进行中时仍然安装
+    force: bool = False
+
+
 class MetaOut(_Base):
     """全站共用的运行时元信息（免登录）。
 
@@ -2169,7 +2682,10 @@ class PlayerContestOut(_Base):
     name: str
     status: str
     starts_at: Optional[str] = None
+    #: 本人的结束时间，已含单独延时
     ends_at: Optional[str] = None
+    #: 其中单独延时了多少分钟；0 = 没延时
+    extra_minutes: int = 0
 
 
 class PlayerProfileOut(_Base):
@@ -2205,6 +2721,20 @@ class PlayerAssetOut(_Base):
     #: 完成时间。只有 ``status == "done"`` 时才有意义，其余一律 null ——
     #: 把"最后一次状态变化的时间"当成完成时间显示，会让选手以为文件已经到手了。
     finished_at: Optional[str] = None
+
+
+class PlayerFileOut(_Base):
+    """考生页「已收到的代码」里的一行：只有位置、大小、收到时间。
+
+    **不含内容、不含指纹、不含成绩**：这一页按来源 IP 就能打开，给出的只够选手
+    自己核对"文件放对地方了没、最新一版收上去了没"。
+    """
+
+    #: 上报路径（含目录）。放错目录正是要让选手自己看出来的事，所以不只给文件名
+    path: str
+    size: int = 0
+    #: 服务端收到**这一版内容**的时刻
+    received_at: Optional[str] = None
 
 
 class PlayerNoticeOut(_Base):
@@ -2249,6 +2779,8 @@ class PlayerContextOut(_Base):
     #: 空对象会让页面显示一个"有公告、但内容是空的"的框，而事实是压根没有。
     notice: Optional[PlayerNoticeOut] = None
     assets: List[PlayerAssetOut] = Field(default_factory=list)
+    #: 服务端已收到的**本人**的代码，按路径排序
+    files: List[PlayerFileOut] = Field(default_factory=list)
     #: ``machine`` / ``token``，见类说明
     matched_by: str
     #: 服务端的 Unix 秒。时钟不一致时页面上还能显示"服务端现在几点"，

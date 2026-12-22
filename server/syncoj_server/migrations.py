@@ -858,6 +858,63 @@ def _migration_026_problem_types(engine: Engine) -> None:
         _add_column(engine, "judge_task", "phase", "VARCHAR(16)")
 
 
+#: 迁移 027 补的索引：(索引名, 表, 列)。名字与 ``models.py`` 里的一致，新库升级库结构才相同
+_INDEXES_027 = (
+    ("ix_deploy_target_player", "deploy_target", ("player_id", "status")),
+    ("ix_deploy_task_contest", "deploy_task", ("contest_id",)),
+    ("ix_deploy_task_asset", "deploy_task", ("asset_id",)),
+    ("ix_judge_run_player", "judge_run", ("player_id",)),
+    ("ix_judge_task_player", "judge_task", ("player_id",)),
+    ("ix_judge_task_worker", "judge_task", ("worker_id",)),
+    ("ix_judge_task_target", "judge_task", ("target_version_id",)),
+    ("ix_event_contest", "event_log", ("contest_id",)),
+)
+
+
+def _migration_027_hot_path_indexes(engine: Engine) -> None:
+    """热路径与外键级联要用的索引。
+
+    * 心跳每轮按选手查 ``deploy_target``，没有索引就是每次全表扫；
+    * SQLite 删父行时要按外键列找子行，外键列没索引 = **每删一行父表扫一遍子表**：
+      删一场 200 人的旧场次要 20 多秒，期间写锁不放，全部心跳都写不进去；
+    * ``event_log`` 的 ``(contest_id, ts)`` 换成 ``(contest_id)``（理由见模型注释）。
+
+    只动索引、不动数据，可以重跑。
+    """
+    present = {table: set(_columns(engine, table)) for _, table, _ in _INDEXES_027}
+    with engine.begin() as conn:
+        for name, table, columns in _INDEXES_027:
+            if set(columns) <= present[table]:
+                conn.execute(
+                    text("CREATE INDEX IF NOT EXISTS %s ON %s (%s)" % (name, table, ", ".join(columns)))
+                )
+        conn.execute(text("DROP INDEX IF EXISTS ix_event_contest_ts"))
+
+
+def _migration_028_player_extra_minutes(engine: Engine) -> None:
+    """选手加单独延时的分钟数。NULL = 不延时，老数据行为不变。"""
+    if "player" not in _tables(engine):
+        return
+    _add_column(engine, "player", "extra_minutes", "INTEGER")
+
+
+def _migration_029_stack_limit(engine: Engine) -> None:
+    """题目加单独的栈空间限制。NULL = 不单独限制，老题目行为不变。"""
+    if "problem" not in _tables(engine):
+        return
+    _add_column(engine, "problem", "stack_limit_mb", "INTEGER")
+
+
+def _migration_030_deploy_target_machine(engine: Engine) -> None:
+    """下发目标记下是哪台机器收到的，换机后据此补发。
+
+    老行为 NULL：下一次心跳时认下当时那台机器，不补发 —— 分不清它是不是换过。
+    """
+    if "deploy_target" not in _tables(engine):
+        return
+    _add_column(engine, "deploy_target", "machine_key", "VARCHAR(96)")
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     (1, "统一密钥注册 + 名单库所需的结构", _migration_001_enrollment),
     (2, "机器永久绑定名单条目；去掉注册码链路", _migration_002_roster_binding),
@@ -972,6 +1029,26 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
         26,
         "题目加题型与比较方式；评测任务记答案文件清单与评测阶段",
         _migration_026_problem_types,
+    ),
+    (
+        27,
+        "补心跳查询与外键级联要用的索引",
+        _migration_027_hot_path_indexes,
+    ),
+    (
+        28,
+        "选手可单独延时",
+        _migration_028_player_extra_minutes,
+    ),
+    (
+        29,
+        "题目可单独限制栈空间",
+        _migration_029_stack_limit,
+    ),
+    (
+        30,
+        "下发目标记下是哪台机器收到的",
+        _migration_030_deploy_target_machine,
     ),
 ]
 

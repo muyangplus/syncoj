@@ -34,6 +34,7 @@ cd server && python -m pytest tests/test_api_flow.py -k 名字      # 单个文�
 python agent/tools/check_py38.py agent/                          # py38 兼容门禁
 python server/tools/dump_openapi.py && (cd web && npm run gen:types)   # 改了服务端 schema 之后
 python scripts/smoke_systemd245.py                               # systemd 245 容器冒烟（要 docker；CI 也跑）
+python scripts/rehearse_update.py --new dist/syncoj-<版本>.tar.gz   # 打包后真升级一次（CI 也跑）
 python scripts/release.py versions                               # 四处版本号一致；发版 = 改版本号后推 v<版本号> 标签
 ```
 
@@ -69,6 +70,8 @@ python scripts/release.py versions                               # 四处版本�
   —— `server/tests/test_agent_contract.py` 会抓不一致。
 - **路径校验两份独立实现**：服务端 `paths.py` 不信任 Agent 上报路径；`agent/syncoj_agent/safepath.py` 是另一份，
   一致性由 `test_path_validation_parity` 守住。不要让一方复用另一方。
+- **对外稳定接口**（`docs/reference/integration-api.md`：场次列表、导入 preview / apply、`/healthz`）：改动同步那份文档，
+  并写进 `CHANGELOG.md` 的「对外接口」；`server/tests/test_integration_api.py` 守字段清单与令牌能调的接口。
 - **前端类型绝不手写**：改服务端模型后重新生成 `openapi.json` 与 `schema.d.ts` 并一起提交。
 - **文档守卫**（`server/tests/test_docs.py`）：`docs/**` 下每个文件都要列进 `docs/README.md` 清单；
   任何 md/代码里的 `§X.Y` 引用必须能落到某份设计文档的标题上；根 `README.md` ≤ 40 行、`DESIGN.md` ≤ 60 行。

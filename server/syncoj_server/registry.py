@@ -49,6 +49,9 @@ class AgentRuntime:
 
     online: bool = False
     last_tick_at: Optional[datetime] = None
+    #: 正在从这里下载：到这个时刻之前不判离线。Agent 下载一轮最长 5 分钟、期间没有心跳，
+    #: 但它明明在线。下载完成时改成当时的时刻，等于那一刻有过一次联系
+    busy_until: Optional[datetime] = None
     last_seen_ip: Optional[str] = None
     file_count: int = 0
     disk_free: Optional[int] = None
@@ -93,6 +96,10 @@ class AgentRuntime:
             "scan_skipped": int(self.scan_skipped),
             "tick_count": self.tick_count,
         }
+
+
+#: 一次下载最多按多久算"还在线"。比 Agent 一轮下载的上限（300 秒）略长
+DOWNLOAD_BUSY_SECONDS = 330
 
 
 class AgentRegistry:
@@ -207,6 +214,14 @@ class AgentRegistry:
         with self._lock:
             self._set_disk(agent_id, disk_free)
 
+    def note_download(self, agent_id: int, *, done: bool = False) -> None:
+        """这台机器开始 / 完成一次下载（见 ``AgentRuntime.busy_until``）。中途断开的不会有
+        "完成"，最多多等 ``DOWNLOAD_BUSY_SECONDS`` 才判离线。"""
+        with self._lock:
+            runtime = self._agents.get(agent_id)
+            if runtime is not None:
+                runtime.busy_until = utcnow() + timedelta(seconds=0 if done else DOWNLOAD_BUSY_SECONDS)
+
     def mark_offline(self, agent_id: int, reason: str = "tick 超时") -> Optional[AgentRuntime]:
         with self._lock:
             runtime = self._agents.get(agent_id)
@@ -267,7 +282,10 @@ class AgentRegistry:
             for runtime in self._agents.values():
                 if not runtime.online:
                     continue
-                last = runtime.last_tick_at
+                last = max(
+                    (t for t in (runtime.last_tick_at, runtime.busy_until) if t is not None),
+                    default=None,
+                )
                 if last is None or last < deadline:
                     runtime.online = False
                     flipped.append(runtime)

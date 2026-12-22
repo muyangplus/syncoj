@@ -62,6 +62,10 @@ def test_心跳停了算离线(app, client, admin_headers, contest, enrolled) ->
     assert body["offline_count"] == 1
     assert body["machines"][0]["issues"] == ["offline"]
 
+    # 正在下载大文件：没有心跳，但不算离线
+    app.state.ctx.registry.note_download(body["machines"][0]["agent_id"])
+    assert check(client, admin_headers, contest)["machines"] == []
+
 
 def test_未配对只列在线的_并列出没有机器的选手(
     app, client, admin_headers, contest, player, bootstrap_key

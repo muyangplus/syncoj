@@ -39,10 +39,11 @@ def report(ctx: AppContext, session, contest: Contest, now: Optional[datetime] =
     latest = release.version if release is not None else None
 
     def machine(agent: Agent, player: Optional[Player]) -> PreflightMachineOut:
-        online = (
-            agent.last_seen_at is not None
-            and (now - agent.last_seen_at).total_seconds() < offline_after
-        )
+        # 下载大文件期间没有心跳，但机器在线（见 AgentRuntime.busy_until）
+        runtime = ctx.registry.get(agent.id)
+        contacts = [agent.last_seen_at, runtime.busy_until if runtime else None]
+        last = max((moment for moment in contacts if moment is not None), default=None)
+        online = last is not None and (now - last).total_seconds() < offline_after
         disk = ctx.registry.disk_free(agent.id)
         issues: List[str] = []
         if not online:

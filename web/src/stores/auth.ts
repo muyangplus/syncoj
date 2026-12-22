@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import { authApi } from '@/api'
-import { getToken, setToken } from '@/api/client'
+import { ApiError, getToken, setToken } from '@/api/client'
 
 /**
  * 登录状态。
@@ -45,11 +45,14 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const info = await authApi.me()
       username.value = info.username
-    } catch {
-      setToken(null)
-      username.value = null
-    } finally {
       resolved.value = true
+    } catch (error) {
+      username.value = null
+      // 只有服务端明确说无效才丢掉 token；断网、服务端正在重启时留着，下次导航再确认
+      if (error instanceof ApiError && error.status === 401) {
+        setToken(null)
+        resolved.value = true
+      }
     }
   }
 

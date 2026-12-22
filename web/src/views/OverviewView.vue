@@ -259,6 +259,48 @@ const savePlayer = useMutation(
   },
 )
 
+// ---- 单独延时 ----
+
+const extendOpen = ref(false)
+const extendTarget = ref<PlayerOut | null>(null)
+const extendMinutes = ref(0)
+
+const contestEndsAt = computed(() => contest.current?.ends_at ?? null)
+
+/** 加上延时之后这名选手的结束时间。 */
+function endsWith(minutes: number): string {
+  if (!contestEndsAt.value) return ''
+  const end = new Date(contestEndsAt.value).getTime() + minutes * 60_000
+  return formatTime(new Date(end).toISOString()).slice(5, 16)
+}
+
+function askExtend(player: PlayerOut): void {
+  extendTarget.value = player
+  extendMinutes.value = player.extra_minutes ?? 0
+  extendOpen.value = true
+}
+
+const saveExtension = useMutation(
+  () => {
+    const target = extendTarget.value
+    if (!target) throw new Error('没有选中选手')
+    return playerApi.extend(target.id, extendMinutes.value ?? 0)
+  },
+  {
+    success: (player) =>
+      player.extra_minutes
+        ? `${player.player_no} 延时到 ${endsWith(player.extra_minutes)}`
+        : `${player.player_no} 不延时`,
+    onDone: async () => {
+      extendOpen.value = false
+      extendTarget.value = null
+      await list.reload()
+      // 场次可能刚被重新打开，延时人数也变了
+      await contest.load()
+    },
+  },
+)
+
 const deleteTarget = ref<PlayerOut | null>(null)
 const deleteOpen = ref(false)
 
@@ -598,6 +640,9 @@ function handleCommand(
               <div class="cell-sub">
                 {{ row.player.name || '—' }}<template v-if="row.player.seat"> · {{ row.player.seat }}</template>
               </div>
+              <el-tag v-if="row.player.extra_minutes" type="warning" effect="plain" size="small">
+                延时 {{ row.player.extra_minutes }} 分钟
+              </el-tag>
             </template>
           </el-table-column>
 
@@ -698,8 +743,17 @@ function handleCommand(
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="160" fixed="right">
+          <el-table-column label="操作" width="204" fixed="right">
             <template #default="{ row }">
+              <el-button
+                link
+                type="primary"
+                size="small"
+                :disabled="!contestEndsAt"
+                @click="askExtend(row.player)"
+              >
+                延时
+              </el-button>
               <el-button link type="primary" size="small" @click="askEdit(row.player)">编辑</el-button>
               <el-button link type="danger" size="small" @click="askDelete(row.player)">删除</el-button>
               <el-dropdown
@@ -788,6 +842,24 @@ function handleCommand(
         show-icon
         title="修改考号不会重命名磁盘上的旧目录"
       />
+    </FormDialog>
+
+    <FormDialog
+      v-model="extendOpen"
+      :title="`延时 ${extendTarget?.player_no ?? ''}`"
+      width="420px"
+      :submitting="saveExtension.pending.value"
+      @submit="saveExtension.run(undefined)"
+    >
+      <el-form label-width="90px" @submit.prevent>
+        <el-form-item label="延时">
+          <el-input-number v-model="extendMinutes" :min="0" :max="1440" :step="5" :precision="0" />
+          <span class="extend-unit">分钟</span>
+        </el-form-item>
+        <el-form-item label="结束时间">
+          <span class="mono">{{ endsWith(extendMinutes ?? 0) }}</span>
+        </el-form-item>
+      </el-form>
     </FormDialog>
 
     <ConfirmByNameDialog
@@ -893,6 +965,10 @@ function handleCommand(
 </template>
 
 <style scoped>
+.extend-unit {
+  margin-left: 8px;
+}
+
 .server-line {
   margin: 4px 0 0;
 }

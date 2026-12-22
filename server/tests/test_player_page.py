@@ -206,6 +206,7 @@ def test_清单只包含下发给他的资产(client, contest, admin_headers, pl
         # 没配时间窗 = 不限制，如实回 null（页面显示"不限"）
         "starts_at": None,
         "ends_at": None,
+        "extra_minutes": 0,
     }
     # 准考证号 + 密码证明了"就是这个人"，回全部 —— 与本机自动匹配一致
     assert body["player"] == {
@@ -511,7 +512,7 @@ def test_响应里没有代码内容与成绩字段(client, contest, admin_heade
         "matched_by",
         "server_time",
     }
-    assert set(body["contest"]) == {"slug", "name", "status", "starts_at", "ends_at"}
+    assert set(body["contest"]) == {"slug", "name", "status", "starts_at", "ends_at", "extra_minutes"}
     assert set(body["player"]) == {"player_no", "name", "seat", "group_name"}
     # 没下发公告时是 null，而不是一个空壳对象
     assert body["notice"] is None

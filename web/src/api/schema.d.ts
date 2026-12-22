@@ -2029,6 +2029,33 @@ export interface paths {
         patch: operations["update_player_api_v1_admin_players__player_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/players/{player_id}/extension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Player Extension
+         * @description 给一名选手单独延时（机器故障后补时）；``0`` 取消。
+         *
+         *     只影响他自己：上传、心跳对账、考生页倒计时按他自己的结束时间算，其他人到点照常停收。
+         *     场次等最后一名延时的选手到点才自动结束。
+         *
+         *     场次**已经到点自动结束**之后才来补时也可以：把场次重新置为进行中（别人都过了自己的
+         *     结束时间，不会因此多交）。提前手动结束的场次不会被重新打开 —— 那会让全场恢复收代码，
+         *     只能由教师自己去改状态。
+         */
+        put: operations["set_player_extension_api_v1_admin_players__player_id__extension_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/problems/{problem_id}": {
         parameters: {
             query?: never;
@@ -4103,12 +4130,19 @@ export interface components {
             /** Ends At */
             ends_at?: string | null;
             /**
+             * Extended Count
+             * @default 0
+             */
+            extended_count: number;
+            /**
              * Has Player Password
              * @default false
              */
             has_player_password: boolean;
             /** Id */
             id: number;
+            /** Last Ends At */
+            last_ends_at?: string | null;
             /** Name */
             name: string;
             /** Note */
@@ -6224,6 +6258,11 @@ export interface components {
         PlayerContestOut: {
             /** Ends At */
             ends_at?: string | null;
+            /**
+             * Extra Minutes
+             * @default 0
+             */
+            extra_minutes: number;
             /** Name */
             name: string;
             /** Slug */
@@ -6264,6 +6303,14 @@ export interface components {
             player: components["schemas"]["PlayerProfileOut"];
             /** Server Time */
             server_time: number;
+        };
+        /**
+         * PlayerExtensionIn
+         * @description 设置一名选手的单独延时。是**总数**而不是增量：重复提交不会越加越多。
+         */
+        PlayerExtensionIn: {
+            /** Extra Minutes */
+            extra_minutes: number;
         };
         /**
          * PlayerFileOut
@@ -6349,6 +6396,11 @@ export interface components {
         PlayerOut: {
             /** Contest Id */
             contest_id: number;
+            /**
+             * Extra Minutes
+             * @default 0
+             */
+            extra_minutes: number;
             /**
              * File Count
              * @default 0
@@ -10770,6 +10822,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PlayerUpsert"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_player_extension_api_v1_admin_players__player_id__extension_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                player_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerExtensionIn"];
             };
         };
         responses: {

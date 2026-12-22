@@ -444,6 +444,9 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
                 <span v-if="hasWindow">
                   开考 <strong class="mono">{{ windowText(shownContest.starts_at) }}</strong>
                   · 结束 <strong class="mono">{{ windowText(shownContest.ends_at) }}</strong>
+                  <template v-if="context?.contest.extra_minutes">
+                    （已延时 {{ context.contest.extra_minutes }} 分钟）
+                  </template>
                 </span>
                 <span v-if="serverClock">
                   服务端时间 <strong class="mono">{{ serverClock }}</strong>
@@ -574,7 +577,7 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
             <el-table v-if="files.length" :data="files">
               <el-table-column label="文件" min-width="220">
                 <template #default="{ row }">
-                  <span class="mono file-name">{{ row.path }}</span>
+                  <span class="mono dir">{{ row.path }}</span>
                 </template>
               </el-table-column>
               <el-table-column label="大小" width="96" align="right">

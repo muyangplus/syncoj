@@ -324,6 +324,9 @@ class Player(Base, TimestampMixin):
     name = Column(String(64), nullable=True)
     seat = Column(String(32), nullable=True)
     group_name = Column(String(64), nullable=True)
+    #: 单独延时的分钟数，加在场次的 ``ends_at`` 上（见 ``services/contest_time.py``）。
+    #: NULL / 0 = 不延时
+    extra_minutes = Column(Integer, nullable=True)
 
     contest = relationship("Contest", back_populates="players")
 

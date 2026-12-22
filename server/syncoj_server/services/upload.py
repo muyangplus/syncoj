@@ -14,10 +14,10 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Dict, Optional
 from sqlalchemy import select
 
 from ..context import AppContext
-from ..models import Contest, SourceFile, iso_utc, local_clock, utcnow
+from ..models import Contest, Player, SourceFile, iso_utc, local_clock, utcnow
 from ..paths import PathValidationError, safe_join, validate_relpath
 from ..storage import BlobTooLarge, HashMismatch, materialize
-from . import builtin_judge
+from . import builtin_judge, contest_time
 
 if TYPE_CHECKING:  # pragma: no cover - 只给类型标注用，services 不在运行时依赖 api
     from ..api.deps import AgentIdentity
@@ -47,17 +47,20 @@ class StoredFile:
     revision: int
 
 
-def window_violation(contest: Optional[Contest], now) -> Optional[UploadRejected]:
-    """场次时间窗之外则返回那个要抛的 ``UploadRejected``，窗口内（或没设窗口）返回 ``None``。
+def window_violation(
+    contest: Optional[Contest], now, player: Optional[Player]
+) -> Optional[UploadRejected]:
+    """这名选手的考试时间之外则返回那个要抛的 ``UploadRejected``，之内（或没设窗口）返回 ``None``。
 
-    判据是服务端时间；窗口左闭右开 ``[starts_at, ends_at)``。理由见
+    判据是服务端时间；窗口左闭右开 ``[starts_at, ends_at)``，``ends_at`` 是**他自己的**
+    结束时间（含单独延时，见 ``services/contest_time.py``）。理由见
     :func:`reject_outside_window`。tick（只看在不在窗口里）与上传（抛出去）共用
     这一份判断。
     """
     if contest is None:  # pragma: no cover - 外键约束下不会发生
         return None
     starts_at = contest.starts_at
-    ends_at = contest.ends_at
+    ends_at = contest_time.player_ends_at(contest, player)
     if ends_at is not None and now >= ends_at:
         return UploadRejected(
             409,
@@ -93,7 +96,9 @@ def reject_outside_window(ctx: AppContext, identity: "AgentIdentity", now) -> No
     Agent 不必去解析上面那句中文（中文是给人看的）。
     """
     with ctx.db.session() as session:
-        violation = window_violation(session.get(Contest, identity.contest_id), now)
+        violation = window_violation(
+            session.get(Contest, identity.contest_id), now, session.get(Player, identity.player_id)
+        )
     if violation is not None:
         raise violation
 

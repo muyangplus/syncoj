@@ -89,7 +89,7 @@ from ..schemas import (
     PlayerProfileOut,
 )
 from ..security import verify_password
-from ..services import player_tokens
+from ..services import contest_time, player_tokens
 from ..services.deploy import expand_dest_template
 from .attachments import blob_response
 from .deps import get_ctx, resolve_machine
@@ -197,7 +197,9 @@ def player_preview(ctx: AppContext = Depends(get_ctx)) -> PlayerPreviewOut:
             .where(Contest.status.in_((ContestStatus.RUNNING, ContestStatus.FROZEN)))
             .order_by(Contest.id)
         ).scalars().all()
-        live = [row for row in contests if row.ends_at is None or now < row.ends_at]
+        # 有人单独延时的场次留到最后一个人到点：他换台电脑还要从这里登录
+        ends = {row.id: contest_time.last_ends_at(session, row) for row in contests}
+        live = [row for row in contests if ends[row.id] is None or now < ends[row.id]]
         # 先开考的排前面；没配开考时间的按建场顺序排在最前（它们"一直在考"）
         live.sort(key=lambda row: (row.starts_at is not None, row.starts_at or now, row.id))
 
@@ -463,7 +465,9 @@ def _build_context(
             # 选手要能自己看到"几点开考、几点结束"：到点之后服务端会拒收文件，
             # 而他是唯一一个需要提前知道这件事的人。
             starts_at=_iso(contest_row.starts_at),
-            ends_at=_iso(contest_row.ends_at),
+            # 是**他自己的**结束时间（含单独延时），倒计时按它走
+            ends_at=_iso(contest_time.player_ends_at(contest_row, player)),
+            extra_minutes=int(player.extra_minutes or 0),
         ),
         # 两条路都证明了"就是这个人"（本机 / 准考证号 + 密码），所以回全部。
         # 曾经那条不要密码的手填查找只回考号 —— 它已经删掉了。

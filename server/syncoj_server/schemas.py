@@ -496,6 +496,9 @@ class ContestOut(_Base):
     #: ``null`` = 这一端不限制。
     starts_at: Optional[str] = None
     ends_at: Optional[str] = None
+    #: 单独延时的人数，与全场最晚的结束时间（没人延时就等于 ``ends_at``）
+    extended_count: int = 0
+    last_ends_at: Optional[str] = None
     #: 自带评测的自动入队（§12.9）：``off`` / ``on_change`` / ``smart``（§12.12）；去抖秒数
     auto_judge: str = "off"
     auto_judge_delay: int = 60
@@ -856,6 +859,15 @@ class PlayerOut(_Base):
     online: bool = False
     file_count: int = 0
     last_tick_at: Optional[str] = None
+    #: 单独延时的分钟数，加在场次结束时间上；0 = 不延时
+    extra_minutes: int = 0
+
+
+class PlayerExtensionIn(_Base):
+    """设置一名选手的单独延时。是**总数**而不是增量：重复提交不会越加越多。"""
+
+    #: 0 = 取消延时
+    extra_minutes: int = Field(ge=0, le=24 * 60)
 
 
 # --------------------------------------------------------------------------- #
@@ -2241,7 +2253,10 @@ class PlayerContestOut(_Base):
     name: str
     status: str
     starts_at: Optional[str] = None
+    #: 本人的结束时间，已含单独延时
     ends_at: Optional[str] = None
+    #: 其中单独延时了多少分钟；0 = 没延时
+    extra_minutes: int = 0
 
 
 class PlayerProfileOut(_Base):

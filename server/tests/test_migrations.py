@@ -167,7 +167,8 @@ MIGRATION_ADDED_COLUMNS = {
         #: 题型与比较方式（迁移 026）
         "problem_type", "compare_mode",
     },
-    "player": set(),
+    #: 单独延时的分钟数（迁移 028），NULL = 不延时
+    "player": {"extra_minutes"},
     #: ``agent_status`` 不在这里：它是迁移 017 删掉的整张表（见 test_017_…）。
     #: ``bootstrap_key_id``：发布记录记住"这个包附带的是哪把统一注册密钥"（迁移 006）。
     #: 老结构里没有它 —— 那一轮的发布记录本来就不带密钥，升上来一律是 NULL。

@@ -33,9 +33,9 @@ from sqlalchemy import select
 
 from ..context import AppContext
 from ..errors import ApiError
-from ..models import Agent, Contest, ContestStatus, Player, RosterEntry
+from ..models import Agent, Contest, ContestStatus, Player, RosterEntry, utcnow
 from ..security import hash_token
-from ..services import bindings
+from ..services import bindings, contest_time
 
 __all__ = [
     "AgentIdentity",
@@ -176,7 +176,8 @@ def resolve_machine(session, agent: Agent) -> Resolution:
        * 恰好一个 → 用它
        * 一个都没有 → 说清"还没有含你的场次"（或"你的场次已经结束"）
        * 多于一个 → 说清"需要指定"，**不自己挑一个**（挑错的后果是代码与成绩
-         落到另一场比赛里，而两场可能同时在跑）
+         落到另一场比赛里，而两场可能同时在跑）。例外只有单独延时引出的两种确定情况：
+         他已经考完的场次不算；他正在延时的那一场优先
 
     ``Player`` 行必须已经存在（教师把名单应用到场次时物化出来的）。
     这里**不自动创建** —— 靠机器在线与否去给一个场次添参赛者，
@@ -265,6 +266,21 @@ def resolve_machine(session, agent: Agent) -> Resolution:
             candidates.append((contest, players[pick.person.player_no], entry))
         else:
             finished.append(contest)
+
+    if len(candidates) > 1:
+        # 有人单独延时的场次会在原定结束时间之后继续开着。对**已经考完**的人它等于已结束，
+        # 不能和他的下一场抢机器 —— 否则为一个人延时，全场的机器都会卡在"需要指定场次"。
+        now = utcnow()
+        going = []
+        for item in candidates:
+            ends_at = contest_time.player_ends_at(item[0], item[1])
+            if ends_at is None or now < ends_at:
+                going.append(item)
+            else:
+                finished.append(item[0])
+        # 反过来，正在延时的人还在考这一场：下一场哪怕已经开了，也先把这一场收完。
+        overtime = [item for item in going if item[0].ends_at is not None and now >= item[0].ends_at]
+        candidates = overtime if len(overtime) == 1 else going
 
     if not candidates:
         # "没有进行中的场次"里有两种完全不同的情况，说错了会让现场误判：

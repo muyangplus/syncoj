@@ -858,6 +858,13 @@ def _migration_026_problem_types(engine: Engine) -> None:
         _add_column(engine, "judge_task", "phase", "VARCHAR(16)")
 
 
+def _migration_028_player_extra_minutes(engine: Engine) -> None:
+    """选手加单独延时的分钟数。NULL = 不延时，老数据行为不变。"""
+    if "player" not in _tables(engine):
+        return
+    _add_column(engine, "player", "extra_minutes", "INTEGER")
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     (1, "统一密钥注册 + 名单库所需的结构", _migration_001_enrollment),
     (2, "机器永久绑定名单条目；去掉注册码链路", _migration_002_roster_binding),
@@ -972,6 +979,11 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
         26,
         "题目加题型与比较方式；评测任务记答案文件清单与评测阶段",
         _migration_026_problem_types,
+    ),
+    (
+        28,
+        "选手可单独延时",
+        _migration_028_player_extra_minutes,
     ),
 ]
 

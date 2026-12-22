@@ -204,6 +204,9 @@ export const paths = {
   contestJudgeExportPreview: (contestId: number) =>
     `${ADMIN}/contests/${contestId}/judge-export/preview`,
   contestJudgeExport: (contestId: number) => `${ADMIN}/contests/${contestId}/judge-export`,
+  // ---- 对外访问令牌 ----
+  accessTokens: () => `${ADMIN}/access-tokens`,
+  accessTokenRevoke: (tokenId: number) => `${ADMIN}/access-tokens/${tokenId}/revoke`,
   problemJudgeExport: (problemId: number) => `${ADMIN}/problems/${problemId}/judge-export`,
   /** 数据包原样下载（上传时的 zip）。 */
   problemTestdataFile: (problemId: number) => `${ADMIN}/problems/${problemId}/testdata/file`,

@@ -1,7 +1,7 @@
 """自带评测的核心（§12）：数据包解析、沙箱、编译比对计分。
 
 用 rlimit 后端真编译、真运行（需要 g++）；以 root 跑测试时换成 nobody 账号运行选手程序。
-isolate 后端用一个假的 isolate 脚本覆盖命令行与 meta 解析（真 isolate 不在 CI 上）。
+isolate 后端在这里用一个假的 isolate 脚本覆盖命令行与 meta 解析；真 isolate 见 ``test_sandbox_isolate.py``。
 """
 
 from __future__ import annotations
@@ -212,8 +212,12 @@ opts = dict(a[2:].split("=", 1) for a in args[:args.index("--")] if a.startswith
 with open(os.path.join(root, "last-command"), "w") as f: f.write(" ".join(args))
 cmd = args[args.index("--") + 1:]
 cwd = os.path.join(box, "box")
+if "/" not in cmd[0]:  # 真 isolate 用 execve，不查 PATH
+    with open(os.path.join(cwd, opts["stderr"]), "w") as f: f.write('execve("%s"): No such file or directory' % cmd[0])
+    with open(opts["meta"], "w") as m: m.write("time:0\ntime-wall:0\nstatus:RE\nexitcode:127\n")
+    sys.exit(1)
 def o(name, mode):
-    return open(os.path.join(cwd, opts[name]), mode) if name in opts else subprocess.DEVNULL
+    return open(os.path.join(cwd, opts[name]), mode) if name in opts else None  # 没给就继承（交互题的管道）
 start = time.time()
 try:
     p = subprocess.run(cmd, cwd=cwd, stdin=o("stdin", "rb"), stdout=o("stdout", "wb"), stderr=o("stderr", "wb"),
@@ -244,6 +248,86 @@ def test_isolate后端_命令行与meta(tmp_path, monkeypatch) -> None:
     assert outcome.status == "AC" and outcome.isolated
     last = (tmp_path / "boxes" / "last-command").read_text(encoding="utf-8")
     assert "--box-id=3" in last and "--time=1.000" in last and "--processes=1" in last
+
+
+def _tool(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/sh\n", encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+def _link(path: Path, target) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.symlink_to(target)
+    return path
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="要符号链接")
+def test_isolate_编译器解析成沙箱里看得见的完整路径(tmp_path) -> None:
+    root = Path(os.path.realpath(str(tmp_path)))
+    usr, etc, opt = root / "usr", root / "etc", root / "opt"
+    find = lambda name: sandbox.resolve_program(  # noqa: E731
+        name, search=[str(usr / "local/bin"), str(usr / "bin")], visible=[str(usr)])
+
+    # Ubuntu：/usr/bin/g++ → /etc/alternatives/g++ → /usr/bin/g++-13 → x86_64-linux-gnu-g++-13
+    _tool(usr / "bin/x86_64-linux-gnu-g++-13")
+    _link(usr / "bin/g++-13", "x86_64-linux-gnu-g++-13")
+    _link(etc / "alternatives/g++", usr / "bin/g++-13")
+    _link(usr / "bin/g++", etc / "alternatives/g++")
+    assert find("g++") == str(usr / "bin/g++-13")
+    # 普通文件、全程看得见的链接：原样用（ccache / clang 靠自己的名字决定行为）
+    _tool(usr / "bin/ccache")
+    _link(usr / "bin/gcc", "ccache")
+    assert find("gcc") == str(usr / "bin/gcc")
+    # 前面的目录里那份在沙箱里看不见：用后面看得见的
+    _link(usr / "local/bin/gcc", _tool(opt / "gcc/bin/gcc"))
+    assert find("gcc") == str(usr / "bin/gcc")
+    # 带路径的不动
+    assert find("./prog") == "./prog"
+    # 没装、装在看不见的地方、断链、死循环：评测机的问题，不能判选手 CE
+    _link(usr / "bin/only-opt", opt / "gcc/bin/gcc")
+    _link(usr / "bin/dangling", "nowhere")
+    _link(usr / "bin/loop", "loop")
+    for name, words in (("nope", "没有 nope"), ("only-opt", "用不了"), ("dangling", "用不了"), ("loop", "用不了")):
+        with pytest.raises(sandbox.SandboxError, match=words):
+            find(name)
+
+
+@needs_gcc
+def test_isolate后端_checker_interactor_grader也用完整路径编译(tmp_path, monkeypatch) -> None:
+    """四处编译（选手、checker、interactor、grader 与链接）交给 isolate 的都要是完整路径。"""
+    fake = tmp_path / "isolate"
+    fake.write_text(FAKE_ISOLATE, encoding="utf-8")
+    fake.chmod(0o755)
+    monkeypatch.setenv("FAKE_ISOLATE_ROOT", str(tmp_path / "boxes"))
+    programs = []
+    original = sandbox.IsolateSandbox._command
+
+    def spy(self, argv, *args):
+        command = original(self, argv, *args)
+        if argv[0] in ("g++", "gcc"):
+            programs.append(command[command.index("--") + 1])
+        return command
+
+    monkeypatch.setattr(sandbox.IsolateSandbox, "_command", spy)
+    checker = '#include "testlib.h"\nint main(int c,char**v){registerTestlibCmd(c,v);ouf.readInt();quitf(_ok,"ok");}\n'
+    interactor = ('#include "testlib.h"\n#include <iostream>\nint main(int c,char**v){registerInteraction(c,v);'
+                  'int a=inf.readInt(),b=inf.readInt();std::cout<<a<<" "<<b<<std::endl;ouf.readInt();quitf(_ok,"ok");}\n')
+    grader = '#include <cstdio>\nint add(int,int);int main(){int a,b;scanf("%d%d",&a,&b);printf("%d\\n",add(a,b));}\n'
+    for kind, extra, code, builds in (
+        ("traditional", {"checker.cpp": checker}, AB, 2),
+        ("interactive", {"interactor.cpp": interactor}, AB, 2),
+        ("grader", {"grader.cpp": grader}, "int add(int a,int b){return a+b;}\n", 3),
+    ):
+        del programs[:]
+        source = tmp_path / "ab.cpp"
+        source.write_text(code, encoding="utf-8")
+        outcome = runner.judge(source, "ab.cpp", ab_data(tmp_path, extra),
+                               runner.ProblemConfig(ident="ab", problem_type=kind),
+                               lambda: sandbox.IsolateSandbox(box_id=3, binary=str(fake)))
+        assert outcome.status == "AC", (kind, outcome.compile_message, outcome.cases)
+        assert len(programs) == builds and all(os.path.isabs(item) for item in programs), (kind, programs)
 
 
 def test_isolate_meta解析() -> None:

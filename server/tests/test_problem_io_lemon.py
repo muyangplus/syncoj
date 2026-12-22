@@ -156,7 +156,7 @@ def test_update_keeps_title_when_package_title_is_just_the_name(
     assert [(p["ident"], p["action"]) for p in body["problems"]] == [
         ("sum", "update"), ("sum2", "create"), ("game", "update")
     ]
-    result = apply(client, contest, admin_headers, body["token"], accept_all(body)).json()
+    result = apply(client, contest, admin_headers, body["token"], accept_all(body), confirm_overwrite=True).json()
     assert (result["created"], result["updated"]) == (1, 2)
     titles = {p["ident"]: p["title"] for p in result["problems"]}
     # 等于 ident 的标题不覆盖；真正的新标题照常覆盖；新建题照常用包里的标题

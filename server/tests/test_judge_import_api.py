@@ -100,7 +100,7 @@ def test_update_replaces_testdata_and_reclaims_old_blob(client: TestClient, cont
     body = preview(client, contest, admin_headers, make_native_zip([native_problem("sum", title=None)])).json()
     (item,) = body["problems"]
     assert (item["action"], item["exists"], item["existing_problem_id"]) == ("update", True, created["id"])
-    result = apply(client, contest, admin_headers, body["token"], accept_all(body)).json()
+    result = apply(client, contest, admin_headers, body["token"], accept_all(body), confirm_overwrite=True).json()
     assert (result["created"], result["updated"]) == (0, 1)
     (out,) = result["problems"]
     assert out["id"] == created["id"]

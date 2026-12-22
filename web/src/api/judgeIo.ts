@@ -13,6 +13,9 @@ import type {
   JudgeImportApplyIn,
   JudgeImportOut,
   JudgeImportPreviewOut,
+  ProblemFileListOut,
+  ProblemFileOut,
+  SimpleAck,
 } from './types'
 
 type ImportQuery = NonNullable<
@@ -84,6 +87,15 @@ export const judgeIoApi = {
       `${paths.problemJudgeExport(problemId)}${exportQuery(format)}`,
       `题目配置-${problemId}-${format}.zip`,
     ),
+
+  /** 题面与附件：随原生题目包导入，只存档。 */
+  listFiles: (problemId: number) => request<ProblemFileListOut>(paths.problemFiles(problemId)),
+
+  downloadFile: (problemId: number, file: ProblemFileOut) =>
+    downloadWithServerName(paths.problemFile(problemId, file.id), file.path.split('/').pop() || file.path),
+
+  removeFile: (problemId: number, fileId: number) =>
+    request<SimpleAck>(paths.problemFile(problemId, fileId), { method: 'DELETE' }),
 
   /** 原样下载数据包。 */
   downloadTestdata: (problemId: number, fallbackName: string) =>

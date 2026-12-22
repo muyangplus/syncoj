@@ -190,6 +190,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   judge_service: '评测服务开关',
   judge_import: '导入题目配置',
   access_token: '访问令牌',
+  workbench: 'OI 工作台',
   scores_clear: '清空成绩',
   // 审计
   events_clear: '清空日志',

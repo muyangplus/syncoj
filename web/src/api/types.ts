@@ -70,6 +70,8 @@ export type BootstrapKeyIssuedOut = S['BootstrapKeyIssuedOut']
 export type BootstrapKeyIssueIn = S['BootstrapKeyIssueIn']
 
 export type ProblemOut = S['ProblemOut']
+export type ProblemFileOut = S['ProblemFileOut']
+export type ProblemFileListOut = S['ProblemFileListOut']
 export type ProblemUpsert = S['ProblemUpsert']
 export type ProblemImportOut = S['ProblemImportOut']
 export type ProblemMatchIn = S['ProblemMatchIn']
@@ -137,6 +139,7 @@ export type SimpleAck = S['SimpleAck']
 export type MetaOut = S['MetaOut']
 
 /** 运行参数：心跳节奏与离线判定。整间机房生效，改完立即生效。 */
+export type WorkbenchSettings = S['WorkbenchSettings']
 export type RuntimeSettingsOut = S['RuntimeSettingsOut']
 export type RuntimeSettingsUpdate = S['RuntimeSettingsUpdate']
 export type BackupsOut = S['BackupsOut']

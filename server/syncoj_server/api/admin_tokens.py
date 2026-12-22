@@ -1,4 +1,4 @@
-"""管理端：对外访问令牌的签发、列出、吊销（docs/reference/integration-api.md）。
+"""管理端：对外访问令牌的签发、列出、吊销（docs/reference/integration-api.md），以及工作台启动命令。
 
 只有登录的管理员能进这里；令牌自己不能签发或吊销令牌。
 """
@@ -14,9 +14,9 @@ from sqlalchemy import func, select
 from ..context import AppContext
 from ..errors import ApiError
 from ..models import AccessToken, AccessTokenContest, Contest, EventLog, utcnow
-from ..schemas import AccessTokenIn, AccessTokenIssuedOut, AccessTokenOut, Page
+from ..schemas import AccessTokenIn, AccessTokenIssuedOut, AccessTokenOut, Page, WorkbenchSettings
 from ..security import hash_token
-from ..services import access_tokens
+from ..services import access_tokens, workbench
 from .admin import AdminIdentity, _iso, page_of, require_admin
 from .deps import PageParams, get_ctx
 
@@ -115,3 +115,35 @@ def revoke_access_token(
             ))
         session.flush()
         return _out(token, access_tokens.contest_ids_of(session, token))
+
+
+@router.get("/settings/workbench", response_model=WorkbenchSettings)
+def get_workbench_settings(
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> WorkbenchSettings:
+    """「用 OI 工作台出题」里显示的启动命令。"""
+    with ctx.db.session() as session:
+        return WorkbenchSettings(command=workbench.load(session))
+
+
+@router.put("/settings/workbench", response_model=WorkbenchSettings)
+def update_workbench_settings(
+    payload: WorkbenchSettings,
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> WorkbenchSettings:
+    """改启动命令；留空恢复默认。服务端只显示它，从不执行。"""
+    with ctx.db.session() as session:
+        before = workbench.load(session)
+        try:
+            after = workbench.save(session, payload.command)
+        except workbench.WorkbenchError as exc:
+            raise ApiError(400, "validation_error", str(exc))
+        if after != before:
+            # 出题人会照着这条命令在自己电脑上运行，改动要查得到是谁
+            session.add(EventLog(
+                level="warning", category="workbench",
+                message="%s 修改 OI 工作台启动命令：%s → %s" % (admin.username, before, after),
+            ))
+        return WorkbenchSettings(command=after)

@@ -21,6 +21,8 @@
 
 **签发**：「评测」→「题目」卡片 →「访问令牌」→「签发」→ 填名称、场次、有效期。明文只显示这一次，形如 `syncoj_` 加 43 个字符。
 
+「用 OI 工作台出题」是同一件事的快捷入口：只限当前场次、默认 7 天，令牌名为「OI 工作台 · 场次名」，并显示启动命令与服务器地址（管理端端口）。出题人的电脑要能访问管理端端口；令牌不要写进命令行，会留在 shell 历史与进程列表里。
+
 也可以用管理员会话调接口（令牌自己不能签发令牌）：
 
 ```http
@@ -101,6 +103,7 @@ curl -H "Authorization: Bearer $TOKEN" -F "file=@contest.zip" \
 - `token`：**暂存号**，不是访问令牌；2 小时有效，每个场次最多留 5 份。
 - `action`：建议动作。`create` 新建、`update` 覆盖（`exists` 为真）、`skip` 有错误只能跳过。
 - `warnings` / `errors`：`{"code", "message"}`，代码见 [`problem-formats.md`](problem-formats.md) 第 8 节。
+- `stack_limit_mb`：栈限制，`null` = 不单独限制。`statement_files` / `attachments`：包里带的题面、附件文件数。
 - `existing_idents`：场次里已有的题目标识。
 - `contest_in_progress`：场次进行中，覆盖要带 `confirm_overwrite`。
 

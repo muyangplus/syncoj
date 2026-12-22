@@ -4024,6 +4024,11 @@
             "title": "Action",
             "type": "string"
           },
+          "attachments": {
+            "default": 0,
+            "title": "Attachments",
+            "type": "integer"
+          },
           "cases": {
             "default": 0,
             "title": "Cases",
@@ -4143,6 +4148,11 @@
               }
             ],
             "title": "Stack Limit Mb"
+          },
+          "statement_files": {
+            "default": 0,
+            "title": "Statement Files",
+            "type": "integer"
           },
           "subtasks": {
             "default": 0,
@@ -8317,6 +8327,75 @@
         "title": "ProblemColumnOut",
         "type": "object"
       },
+      "ProblemFileListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemFileOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ProblemFileListOut",
+        "type": "object"
+      },
+      "ProblemFileOut": {
+        "description": "题目的一个题面 / 附件文件（ADR-0021）。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "statement",
+              "attachment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "path",
+          "size",
+          "sha256"
+        ],
+        "title": "ProblemFileOut",
+        "type": "object"
+      },
       "ProblemImportOut": {
         "additionalProperties": false,
         "properties": {
@@ -11770,6 +11849,20 @@
           "sig"
         ],
         "title": "WhoAmIOut",
+        "type": "object"
+      },
+      "WorkbenchSettings": {
+        "additionalProperties": false,
+        "description": "「用 OI 工作台出题」入口的设置。",
+        "properties": {
+          "command": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Command",
+            "type": "string"
+          }
+        },
+        "title": "WorkbenchSettings",
         "type": "object"
       }
     }
@@ -18153,6 +18246,172 @@
         ]
       }
     },
+    "/api/v1/admin/problems/{problem_id}/files": {
+      "get": {
+        "description": "题目的题面与附件：题面在前，按路径排序。",
+        "operationId": "list_problem_files_api_v1_admin_problems__problem_id__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problem_id",
+            "required": true,
+            "schema": {
+              "title": "Problem Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemFileListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Problem Files",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/problems/{problem_id}/files/{file_id}": {
+      "delete": {
+        "description": "删除一个题面 / 附件文件，不可恢复。",
+        "operationId": "delete_problem_file_api_v1_admin_problems__problem_id__files__file_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problem_id",
+            "required": true,
+            "schema": {
+              "title": "Problem Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Problem File",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "description": "下载一个题面 / 附件文件（字节不变，一律当附件下载，不在浏览器里打开）。",
+        "operationId": "download_problem_file_api_v1_admin_problems__problem_id__files__file_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problem_id",
+            "required": true,
+            "schema": {
+              "title": "Problem Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Problem File",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/problems/{problem_id}/judge": {
       "put": {
         "description": "题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、栈、IO 方式与文件名、编译参数、比较方式。\n\n改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用\n标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。",
@@ -19481,6 +19740,68 @@
           }
         },
         "summary": "Save Update Settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/workbench": {
+      "get": {
+        "description": "「用 OI 工作台出题」里显示的启动命令。",
+        "operationId": "get_workbench_settings_api_v1_admin_settings_workbench_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Workbench Settings",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "改启动命令；留空恢复默认。服务端只显示它，从不执行。",
+        "operationId": "update_workbench_settings_api_v1_admin_settings_workbench_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkbenchSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Workbench Settings",
         "tags": [
           "admin"
         ]

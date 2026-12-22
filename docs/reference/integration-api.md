@@ -101,6 +101,7 @@ curl -H "Authorization: Bearer $TOKEN" -F "file=@contest.zip" \
 - `token`：**暂存号**，不是访问令牌；2 小时有效，每个场次最多留 5 份。
 - `action`：建议动作。`create` 新建、`update` 覆盖（`exists` 为真）、`skip` 有错误只能跳过。
 - `warnings` / `errors`：`{"code", "message"}`，代码见 [`problem-formats.md`](problem-formats.md) 第 8 节。
+- `stack_limit_mb`：栈限制，`null` = 不单独限制。`statement_files` / `attachments`：包里带的题面、附件文件数。
 - `existing_idents`：场次里已有的题目标识。
 - `contest_in_progress`：场次进行中，覆盖要带 `confirm_overwrite`。
 

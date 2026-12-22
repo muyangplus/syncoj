@@ -1413,6 +1413,24 @@ class JudgeProblemConfigOut(_Base):
     stack_limit_mb: Optional[int] = None
 
 
+class ProblemFileOut(BaseModel):
+    """题目的一个题面 / 附件文件（ADR-0021）。"""
+
+    id: int
+    kind: Literal["statement", "attachment"]
+    #: 在题面 / 附件目录里的相对路径
+    path: str
+    size: int
+    sha256: str
+
+
+class ProblemFileListOut(BaseModel):
+    items: List[ProblemFileOut]
+    total: int
+    limit: int
+    offset: int
+
+
 class JudgeAnswerRefOut(_Base):
     """提交答案题的一个答案文件（``path`` / ``sha256`` 为空 = 这个点没交）。"""
 
@@ -1521,6 +1539,9 @@ class JudgeImportItemOut(_Base):
     problem_type: str = "traditional"
     compare_mode: str = "both"
     stack_limit_mb: Optional[int] = None
+    #: 包里带的题面 / 附件文件数；只存档，不下发给选手
+    statement_files: int = 0
+    attachments: int = 0
     warnings: List[NoticeOut] = Field(default_factory=list)
     errors: List[NoticeOut] = Field(default_factory=list)
 

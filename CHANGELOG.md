@@ -16,6 +16,18 @@
 - **系统更新**：右上角头像 →「系统更新」可以检查更新、查看各版本的更新内容、一键安装并重启；安装失败自动换回原版本。更新后第一次打开管理端会显示更新内容。
 - **更新来源与代理源**：更新来源可以换成别的 GitHub 仓库或发布接口；下载默认先直连，不通时自动换国内镜像，也可以选定一个镜像或用 HTTP 代理。
 - **比赛过程中默认暂停**：有场次进行中或两小时内开考时不检查也不安装，可在更新设置里改。
+- **访问令牌**：「评测」→「题目」→「访问令牌」给出题工作台这类外部程序签发令牌，只能列场次和导入题目；可吊销、设有效期、限定场次，使用记录进审计日志。
+
+### 行为变化
+
+- 场次进行中导入题目配置、覆盖已有题目时要再确认一次；直接调接口的要带 `confirm_overwrite: true`，否则 `409 contest_in_progress`。
+
+### 对外接口
+
+外部程序可以依赖的接口从这一版起固定下来（`docs/reference/integration-api.md`），以后每次改动都写在这一节。
+
+- 稳定接口：`GET /healthz`、`GET /api/v1/admin/contests`、`POST …/judge-import/preview`、`POST …/judge-import/apply`。后三个认访问令牌（`Authorization: Bearer syncoj_…`）。
+- `/healthz` 新增 `integration_api`（现在是 1）；预览新增 `contest_in_progress`；确认导入新增 `confirm_overwrite`。
 
 ### 修复
 

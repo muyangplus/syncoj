@@ -106,12 +106,13 @@
 * 小项：配置里空的 `pass` 告警分支删掉；安装器"三选一"改"四选一"；导出接口 `include_deleted` 默认与界面一致为 True。
 * **服务端主动通告**（新想法，已实现）：见 §11（`09-server-announce.md`）。服务端周期通告 + 「召集机器」，Agent 挑战应答验签后切换；Agent 自己探测保留为兜底（ADR-0015）。systemd 245 冒烟里关掉局域网发现、服务端换端口重启，机器靠通告转过去。
 * **系统自带沙箱评测**（新想法，已实现）：见 §12（`10-builtin-judge.md`）。按题选外部评测器 / 自带评测；数据包上传时校验；独立账号的评测机（`syncoj-judge`）经 HTTP 领任务，碰不到私钥与数据库；沙箱 isolate（推荐）/ rlimit（仅开发）；结果写进 `judge_result/` 走现有扫描（ADR-0016）。
+* **结构与安装器小项**：`api/agent.py` 拆出 `services/tick.py`（返回 `TickOutcome`）与 `services/upload.py`；root 对状态目录递归 chown 改为 `fwalk` + `dir_fd` + 不跟随链接（硬链接跳过）；在线安装的临时目录装完即删。
 
 **还没做**：
 
 * **按 uuid 认回已配对机器**需原机离线或出示旧 token（与还原卡场景、注册重试窗口对齐），可由 root 管理单元持有凭据；`agent.ini` 改 `root:root 0644`；删 `config_policy` 逐键合并器；注册单元不再以 root 执行发布目录里的代码。
-* **安装器拆包**：`syncoj_install/` 包 + zipapp 单文件分发，先 plan 后 apply；顺带 root 对选手目录递归 chown 改安全实现（`fwalk` + `follow_symlinks=False`）、重跑不再无条件重启服务、`--from-dir` 与 `build_bundle` 共用文件清单、`mkdtemp` 泄漏、删 `--service-name`；届时测试宿主沙箱（`conftest._installer_never_touches_the_host`）可收回（现在留作安全网）。
-* **结构**：`api/agent.py` 拆出 `services/tick.py`（返回 `TickOutcome`）与 `services/upload.py`；tar 安全解包、RSA 验签、`parse_version` 各留一份源码，安装器用构建生成的 vendored 拷贝 + 逐字节一致测试（路径校验除外，按硬规则保持两份独立实现）。
+* **安装器拆包**：`syncoj_install/` 包 + zipapp 单文件分发，先 plan 后 apply；顺带重跑不再无条件重启服务、`--from-dir` 与 `build_bundle` 共用文件清单、删 `--service-name`；届时测试宿主沙箱（`conftest._installer_never_touches_the_host`）可收回（现在留作安全网）。
+* **结构**：tar 安全解包、RSA 验签、`parse_version` 各留一份源码，安装器用构建生成的 vendored 拷贝 + 逐字节一致测试（路径校验除外，按硬规则保持两份独立实现）。
 * 小项：选手删掉的文件在 `source/` 里仍留着、照样被评测（要不要清待定）。
 
 **推迟（本轮不做）**：`api/admin.py` 与 `agent/main.py` 的整体拆分；zip 改密码改后台任务（纯 Python 约 1.9 MB/s、同步跑在请求线程）；TLS + pinning；全局 person 表；"blob 已有就直接物化免上传"（要限定在本人历史出现过的 sha，需单独设计）。

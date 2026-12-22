@@ -63,7 +63,15 @@ export function useContestData<T>(
   }
 
   // 场次确定或变化时立刻加载 —— 这是刷新页面能出数据的关键
-  watch(currentId, () => void load(), { immediate: true })
+  watch(
+    currentId,
+    () => {
+      // 先清空：新场次加载失败时，不能让上一场的数据顶着新场次的名字留在页面上
+      data.value = null
+      void load()
+    },
+    { immediate: true },
+  )
 
   // 定时刷新作为兜底；标签页隐藏时暂停、不并发重入
   usePolling(load, { interval: options.interval ?? 8000, immediate: false })

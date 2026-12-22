@@ -747,6 +747,63 @@ def test_poll报在评任务则续租_只续自己名下的(client, admin_header
         assert session.get(JudgeTask, task["id"]).worker_id == other["id"]
 
 
+def test_派发的响应丢了_任务很快退回队列(client, admin_headers, issued, queued) -> None:
+    from syncoj_server.models import JudgeTask
+    from syncoj_server.services import builtin_judge
+
+    ctx = client.app.state.ctx
+    task = poll(client, issued["token"], want=1)["task"]
+
+    def leased_ago(seconds: int) -> None:
+        with ctx.db.session() as session:
+            session.get(JudgeTask, task["id"]).lease_until = utcnow() + timedelta(
+                seconds=builtin_judge.LEASE_SECONDS - seconds)
+
+    def status() -> str:
+        with ctx.db.session() as session:
+            return session.get(JudgeTask, task["id"]).status
+
+    poll(client, issued["token"], running=[])
+    assert status() == "running", "刚派出去的先不动"
+
+    leased_ago(120)
+    poll(client, issued["token"])  # 旧评测机不报 running：等租约到期
+    assert status() == "running"
+    poll(client, issued["token"], running=[task["id"]])  # 报了就续租
+    assert status() == "running"
+
+    leased_ago(120)
+    again = poll(client, issued["token"], want=1, running=[])["task"]
+    assert again and again["id"] == task["id"], "退回之后马上又领得到"
+
+
+def test_数据包缓存超过上限先删最久没用的(tmp_path, monkeypatch) -> None:
+    import hashlib
+    import os
+
+    packs = {hashlib.sha256(body).hexdigest(): body for body in (b"a" * 100, b"b" * 100, b"c" * 100)}
+
+    class Server(worker.Transport):
+        def __init__(self) -> None:
+            pass
+
+        def download(self, path, target):
+            target.write_bytes(packs[path.rsplit("/", 1)[1]])
+            return 200
+
+    monkeypatch.setattr(worker, "MAX_CACHE_BYTES", 250)
+    judge = worker.Worker(Server(), lambda: None, tmp_path / "cache")
+    first, second, third = packs
+    for age, sha in ((300, first), (200, second)):
+        path = judge._testdata(1, sha, 0)
+        stamp = path.stat().st_mtime - age
+        os.utime(str(path), (stamp, stamp))
+    judge._testdata(1, first, 1)  # 第 1 位正在用它，而且刚用过
+    judge._testdata(1, third, 0)
+
+    assert sorted(p.stem for p in (tmp_path / "cache").iterdir()) == sorted([first, third])
+
+
 @pytest.mark.parametrize("old_server", [False, True])
 def test_worker评测中poll带上任务id_旧服务端点名就不再带(tmp_path, monkeypatch, old_server) -> None:
     import json
@@ -754,6 +811,7 @@ def test_worker评测中poll带上任务id_旧服务端点名就不再带(tmp_pa
 
     release = threading.Event()
     bodies = []
+    answered = []
 
     class Server(worker.Transport):
         def __init__(self) -> None:
@@ -763,9 +821,10 @@ def test_worker评测中poll带上任务id_旧服务端点名就不再带(tmp_pa
             bodies.append(dict(body))
             if old_server and "running" in body:
                 return 422, b'{"detail": [{"type": "extra_forbidden", "loc": ["body", "running"]}]}'
-            if len(bodies) == 1:
+            answered.append(body)
+            if len(answered) == 1:
                 return 200, json.dumps({"task": {"id": 7}, "command": "run"}).encode()
-            if len(bodies) >= 4:
+            if len(answered) >= 4:
                 release.set()
                 return 200, json.dumps({"task": None, "command": "stop"}).encode()
             return 200, json.dumps({"task": None, "command": "run"}).encode()
@@ -774,7 +833,8 @@ def test_worker评测中poll带上任务id_旧服务端点名就不再带(tmp_pa
     monkeypatch.setattr(judge, "_run_task", lambda task, slot: release.wait(10))
     assert judge.run_forever() == 0
     seen = [body.get("running") for body in bodies[:4]]
-    assert seen == ([None, [7], None, None] if old_server else [None, [7], [7], [7]])
+    # 手上没有任务也报空表；旧服务端第一次就点名，之后都不带
+    assert seen == ([[], None, None, None] if old_server else [[], [7], [7], [7]])
     assert all("features" in body for body in bodies)
 
 

@@ -106,6 +106,11 @@ function authHeaders(): Record<string, string> {
  */
 async function ensureOk(response: Response): Promise<void> {
   if (response.status === 401) {
+    // 登录时口令输错也是 401，但那时没有会话可失效：显示服务端的原话
+    const denied = await readJson(response)
+    if (denied?.code === 'bad_credentials' && typeof denied.detail === 'string') {
+      throw new ApiError(401, denied.detail, denied.code)
+    }
     setToken(null)
     onUnauthorized?.()
     throw new ApiError(401, '登录已失效，请重新登录', 'unauthorized')

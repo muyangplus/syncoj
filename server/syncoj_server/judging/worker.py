@@ -46,6 +46,8 @@ log = logging.getLogger("syncoj.judge")
 
 DEFAULT_POLL_SECONDS = 5.0
 MAX_BLOB_BYTES = 1024 * 1024 * 1024
+#: 数据包缓存的总量上限；超过时先删最久没用的（正在用的不删）
+MAX_CACHE_BYTES = 5 * 1024 * 1024 * 1024
 #: 交结果 / 报出错时网络断了或服务端 5xx：依次等这么多秒再试，合计约 5 分钟（够服务端重启一次）
 SUBMIT_RETRY_SECONDS = (1, 2, 5, 10, 20, 30, 60, 60, 120)
 
@@ -102,6 +104,23 @@ class Transport:
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read(64 * 1024)
 
+    def download(self, path: str, target: Path) -> int:
+        """把响应体边下边写进 ``target``，返回 HTTP 状态（非 200 时不写）。数据包可达 1 GB，不能整个读进内存。"""
+        req = urllib.request.Request(self.base_url + path, method="GET")
+        req.add_header("Authorization", "Bearer " + self.token)
+        try:
+            with self._opener.open(req, timeout=self.timeout) as response, target.open("wb") as out:
+                left = MAX_BLOB_BYTES + 1
+                while left > 0:
+                    chunk = response.read(min(1 << 20, left))
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    left -= len(chunk)
+                return response.status
+        except urllib.error.HTTPError as exc:
+            return exc.code
+
 
 class Worker:
     def __init__(
@@ -144,6 +163,8 @@ class Worker:
         self._report_running = True
         self._wake = threading.Event()
         self._fetch_lock = threading.Lock()
+        #: 并发位 → 正在用的数据包，清理缓存时不碰
+        self._in_use: Dict[int, Path] = {}
 
     def stop(self, *_args) -> None:
         self._stop = True
@@ -157,15 +178,52 @@ class Worker:
         with self._fetch_lock:  # 并发位同时取同一份数据包时只下载一次
             if target.is_file() and _sha256_of(target) == sha256:
                 return target
-            status, data = self.transport.request("GET", "/api/v1/judge/tasks/%d/blobs/%s" % (task_id, sha256))
-            if status != 200:
-                raise RuntimeError("取内容 %s 失败：HTTP %d" % (sha256[:12], status))
-            if hashlib.sha256(data).hexdigest() != sha256:
-                raise RuntimeError("取到的内容与 sha256 不符：%s" % sha256[:12])
             tmp = target.with_name(target.name + ".part")
-            tmp.write_bytes(data)
-            os.replace(str(tmp), str(target))
+            try:
+                status = self.transport.download("/api/v1/judge/tasks/%d/blobs/%s" % (task_id, sha256), tmp)
+                if status != 200:
+                    raise RuntimeError("取内容 %s 失败：HTTP %d" % (sha256[:12], status))
+                if _sha256_of(tmp) != sha256:
+                    raise RuntimeError("取到的内容与 sha256 不符：%s" % sha256[:12])
+                os.replace(str(tmp), str(target))
+            finally:
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass  # 正常路径上已经改名走了
             return target
+
+    def _testdata(self, task_id: int, sha256: str, slot: int) -> Path:
+        """取数据包（按 sha256 缓存），并把缓存总量压回上限。"""
+        target = self.cache_dir / ("%s.zip" % sha256)
+        self._in_use[slot] = target
+        self._fetch(task_id, sha256, target)
+        with self._fetch_lock:
+            os.utime(str(target), None)  # 记下"刚用过"，清理时先删最久没用的
+            self._prune_cache()
+        return target
+
+    def _prune_cache(self) -> None:
+        packs = []
+        for path in self.cache_dir.glob("*.zip"):
+            try:
+                info = path.stat()
+            except OSError:
+                continue
+            packs.append((info.st_mtime, info.st_size, path))
+        total = sum(size for _, size, _ in packs)
+        keep = set(self._in_use.values())
+        for _, size, path in sorted(packs, key=lambda item: item[0]):
+            if total <= MAX_CACHE_BYTES:
+                return
+            if path in keep:
+                continue
+            try:
+                path.unlink()
+            except OSError as exc:
+                log.warning("清理数据包缓存 %s 失败：%s", path.name, exc)
+                continue
+            total -= size
 
     def poll(self, want: int) -> Optional[Dict[str, Any]]:
         """报状态，``want`` = 1 时顺带领任务。返回领到的任务（没有为 None），命令记进 ``self.command``。
@@ -173,7 +231,8 @@ class Worker:
         服务端太旧（没有 ``/poll``，404）时退回旧的 ``/lease``：照样能评，只是收不到命令。
         """
         body = dict(self.status, slots=self.slots, poll_seconds=self.poll_seconds, want=1 if want else 0)
-        if self._active and self._report_running:
+        if self._report_running:
+            # 手上没有也报空表：服务端据此发现"派了、但响应丢在路上"的任务，尽快退回队列
             body["running"] = sorted(self._active.values())
         status, raw = self.transport.request("POST", "/api/v1/judge/poll", body)
         # 服务端比评测机旧，不认 ``features`` / ``running``（请求体多一个键就 422，错误里点名这个
@@ -290,7 +349,7 @@ class Worker:
     def _judge(self, task: Dict[str, Any], slot: int = 0) -> runner.JudgeOutcome:
         task_id = int(task["id"])
         testdata_sha = task["testdata"]["sha256"]
-        testdata = self._fetch(task_id, testdata_sha, self.cache_dir / ("%s.zip" % testdata_sha))
+        testdata = self._testdata(task_id, testdata_sha, slot)
         # 放在缓存目录下：Windows 上缓存目录禁止低完整性进程读，别的选手程序读不到这份代码
         work = Path(tempfile.mkdtemp(prefix="syncoj-judge-src-", dir=str(self.cache_dir)))
         on_phase = lambda phase: self._phase(task_id, phase)  # noqa: E731

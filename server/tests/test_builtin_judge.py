@@ -82,6 +82,12 @@ class ClientTransport(worker.Transport):
         response = self.client.request(method, path, json=body, headers={"Authorization": "Bearer " + self.token})
         return response.status_code, response.content
 
+    def download(self, path, target):
+        status, content = self.request("GET", path)
+        if status == 200:
+            target.write_bytes(content)
+        return status
+
 
 def make_worker(client, token, tmp_path) -> worker.Worker:
     run_as = "nobody" if hasattr(os, "geteuid") and os.geteuid() == 0 else None

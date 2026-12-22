@@ -2075,6 +2075,64 @@
         "title": "ConfirmIn",
         "type": "object"
       },
+      "ContestCloneIn": {
+        "additionalProperties": false,
+        "description": "复制场次（§4.12）。时间不沿用原场次：不传就是不限制。",
+        "properties": {
+          "copy_players": {
+            "default": true,
+            "title": "Copy Players",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ContestCloneIn",
+        "type": "object"
+      },
       "ContestCreate": {
         "additionalProperties": false,
         "properties": {
@@ -2570,6 +2628,194 @@
           "bytes_done"
         ],
         "title": "DeployProgress",
+        "type": "object"
+      },
+      "DeployScheduleCreate": {
+        "additionalProperties": false,
+        "description": "定时下发（§5.8）。",
+        "properties": {
+          "anchor": {
+            "enum": [
+              "start",
+              "at"
+            ],
+            "title": "Anchor",
+            "type": "string"
+          },
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "integer"
+          },
+          "confirm_before_start": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Before Start"
+          },
+          "dest_dir": {
+            "default": "",
+            "maxLength": 512,
+            "title": "Dest Dir",
+            "type": "string"
+          },
+          "mode": {
+            "default": "overwrite",
+            "maxLength": 16,
+            "title": "Mode",
+            "type": "string"
+          },
+          "offset_minutes": {
+            "default": 0,
+            "maximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Offset Minutes",
+            "type": "integer"
+          },
+          "player_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Player Ids",
+            "type": "array"
+          },
+          "release_at": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release At"
+          },
+          "target_group": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Group"
+          },
+          "target_kind": {
+            "default": "all",
+            "maxLength": 16,
+            "title": "Target Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id",
+          "anchor"
+        ],
+        "title": "DeployScheduleCreate",
+        "type": "object"
+      },
+      "DeployScheduleOut": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor": {
+            "title": "Anchor",
+            "type": "string"
+          },
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "integer"
+          },
+          "before_start": {
+            "default": false,
+            "title": "Before Start",
+            "type": "boolean"
+          },
+          "contest_id": {
+            "title": "Contest Id",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "dest_dir": {
+            "title": "Dest Dir",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "offset_minutes": {
+            "title": "Offset Minutes",
+            "type": "integer"
+          },
+          "release_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release At"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "target_desc": {
+            "title": "Target Desc",
+            "type": "string"
+          },
+          "target_kind": {
+            "title": "Target Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "contest_id",
+          "asset_id",
+          "filename",
+          "size",
+          "target_kind",
+          "target_desc",
+          "dest_dir",
+          "mode",
+          "anchor",
+          "offset_minutes",
+          "created_at"
+        ],
+        "title": "DeployScheduleOut",
         "type": "object"
       },
       "DeployTargetOut": {
@@ -6564,6 +6810,34 @@
           }
         },
         "title": "Page[ContestOut]",
+        "type": "object"
+      },
+      "Page_DeployScheduleOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeployScheduleOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "title": "Page[DeployScheduleOut]",
         "type": "object"
       },
       "Page_DeployTaskOut_": {
@@ -13086,6 +13360,180 @@
         ]
       }
     },
+    "/api/v1/admin/contests/{contest_id}/clone": {
+      "post": {
+        "description": "复制场次：题目、评测设置、数据包、名单与选手。新场次是「筹备中」。",
+        "operationId": "clone_contest_api_v1_admin_contests__contest_id__clone_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContestCloneIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clone Contest",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/deploy-schedules": {
+      "get": {
+        "description": "还没发出的定时下发，先到点的在前。发出后转成下发任务，不再列在这里。",
+        "operationId": "list_deploy_schedules_api_v1_admin_contests__contest_id__deploy_schedules_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "每页条数",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "每页条数",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "起始位置",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "起始位置",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DeployScheduleOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Deploy Schedules",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "排一次定时下发。早于开考的固定时间要原样输入场次标识。",
+        "operationId": "create_deploy_schedule_api_v1_admin_contests__contest_id__deploy_schedules_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeployScheduleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployScheduleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Deploy Schedule",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/contests/{contest_id}/deploys": {
       "get": {
         "operationId": "list_deploys_api_v1_admin_contests__contest_id__deploys_get",
@@ -15842,6 +16290,49 @@
           }
         },
         "summary": "Unarchive Contest",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/deploy-schedules/{schedule_id}": {
+      "delete": {
+        "description": "撤销定时下发。已经发出的回 409 —— 不能让教师以为拦下来了。",
+        "operationId": "delete_deploy_schedule_api_v1_admin_deploy_schedules__schedule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Deploy Schedule",
         "tags": [
           "admin"
         ]

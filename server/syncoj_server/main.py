@@ -26,10 +26,12 @@ from .api import admin as admin_api
 from .api import admin_archive as admin_archive_api
 from .api import admin_backup as admin_backup_api
 from .api import admin_bindings as admin_bindings_api
+from .api import admin_clone as admin_clone_api
 from .api import admin_judge as admin_judge_api
 from .api import admin_preflight as admin_preflight_api
 from .api import admin_problem_io as admin_problem_io_api
 from .api import admin_restore as admin_restore_api
+from .api import admin_schedule as admin_schedule_api
 from .api import admin_score_stats as admin_score_stats_api
 from .api import admin_similarity as admin_similarity_api
 from .api import admin_tokens as admin_tokens_api
@@ -121,10 +123,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_archive_api.router)
     app.include_router(admin_backup_api.router)
     app.include_router(admin_bindings_api.router)
+    app.include_router(admin_clone_api.router)
     app.include_router(admin_judge_api.router)
     app.include_router(admin_preflight_api.router)
     app.include_router(admin_problem_io_api.router)
     app.include_router(admin_restore_api.router)
+    app.include_router(admin_schedule_api.router)
     app.include_router(admin_score_stats_api.router)
     app.include_router(admin_similarity_api.router)
     app.include_router(admin_tokens_api.router)

@@ -86,7 +86,7 @@
 | 提交答案 | `1.in 1.ans 2.in 2.ans`（输入发给选手；答案文件名默认 `<题目>1.out`、`<题目>2.out`，`config.json` 的 `answer_pattern` / `answer_files` 可改） | `<题目>/<题目>1.out` 等 |
 | 交互 | `1.in interactor.cpp`（testlib `registerInteraction`；`.ans` 可缺；要再判一次时放 `checker.cpp`，它读 interactor 写的 `tout`） | `<题目>/<题目>.cpp`，标准输入输出、每次输出后 `fflush` |
 
-提交答案题：Agent 自动多收答案扩展名的文件（只收题目目录下、名字前缀对得上的，编译出的 `a.out` 不收）；缺文件的点判 WA 并写明文件名。交互题只能用标准输入输出；只有 isolate / rlimit 评测机能评（「评测机」卡片后端下方列出能评的题型），没有能评的评测机时「任务」卡片显示「交互 N 待评·无评测机」。isolate 评测机多占一段 box 编号放 checker / interactor（`--trusted-box-id`，默认 +500）。
+提交答案题：Agent 自动多收答案扩展名的文件（只收题目目录下、名字前缀对得上的，编译出的 `a.out` 不收）；缺文件的点判 WA 并写明文件名。交互题只能用标准输入输出；只有 isolate 评测机能评，rlimit（选手程序与评测侧同一账号，能读到答案）和 winjob 不领交互题（「评测机」卡片后端下方列出能评的题型），没有能评的评测机时「任务」卡片显示「交互 N 待评·无评测机」。isolate 评测机多占一段 box 编号放 checker / interactor（`--trusted-box-id`，默认 +500）。
 
 ## 评测状态
 

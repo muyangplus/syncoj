@@ -21,6 +21,7 @@ import PageShell from '@/components/PageShell.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import ProblemJudgeDialog from '@/components/ProblemJudgeDialog.vue'
 import JudgeExportDialog from '@/components/JudgeExportDialog.vue'
+import AccessTokensDialog from '@/components/AccessTokensDialog.vue'
 import JudgeImportDialog from '@/components/JudgeImportDialog.vue'
 import { usePolling } from '@/composables/usePolling'
 import { useContestStore } from '@/stores/contest'
@@ -157,6 +158,7 @@ const UNSERVABLE_LABEL: Record<string, string> = { grader: '函数交互', answe
 // ---- 导入 / 导出题目配置 ----
 
 const importOpen = ref(false)
+const tokensOpen = ref(false)
 const exportOpen = ref(false)
 const exportFormat = ref<JudgeExportFormat>('syncoj')
 
@@ -362,6 +364,9 @@ function openPlayerTimeline(): void {
             </el-dropdown-menu>
           </template>
         </el-dropdown>
+        <el-button @click="tokensOpen = true">
+          <el-icon><Key /></el-icon>访问令牌
+        </el-button>
       </template>
     <el-table v-loading="loading" :data="problems">
       <el-table-column label="题目" width="160">
@@ -690,6 +695,7 @@ function openPlayerTimeline(): void {
       :task-id="taskDetailId"
       @adopt="(task) => adoptTask(task.id)"
     />
+    <AccessTokensDialog v-model="tokensOpen" />
     <ScoreTimelineDialog
       v-model="timelineOpen"
       :contest-id="contest.currentId"

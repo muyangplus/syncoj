@@ -2,7 +2,7 @@
 /** 导入题目评测配置：上传 → 预览（逐题改标识、选动作）→ 应用。 */
 import { computed, ref, watch } from 'vue'
 import type { UploadFile } from 'element-plus'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 import { JUDGE_IMPORT_FORMATS, judgeIoApi } from '@/api'
 import type { JudgeImportFormat } from '@/api'
@@ -93,7 +93,7 @@ function reset(): void {
   rows.value = []
 }
 
-async function submit(): Promise<void> {
+async function submit(confirmOverwrite = false): Promise<void> {
   if (!props.contestId || !preview.value) return
   applying.value = true
   conflictKey.value = null
@@ -102,11 +102,26 @@ async function submit(): Promise<void> {
       token: preview.value.token,
       items: rows.value.map((row) => ({ key: row.item.key, ident: row.ident.trim(), action: row.action })),
       set_builtin: setBuiltin.value,
+      confirm_overwrite: confirmOverwrite,
     })
     ElMessage.success(`新建 ${result.created} · 覆盖 ${result.updated}`)
     emit('imported', result.problems ?? [])
     visible.value = false
   } catch (err) {
+    if (err instanceof ApiError && err.code === 'contest_in_progress' && !confirmOverwrite) {
+      const idents = (err.details?.idents as string[] | undefined) ?? []
+      try {
+        await ElMessageBox.confirm(`场次进行中，数据与评测设置会立即换掉：${idents.join('、')}`, '仍要覆盖？', {
+          type: 'warning',
+          confirmButtonText: '仍要覆盖',
+          cancelButtonText: '取消',
+        })
+      } catch {
+        return
+      }
+      await submit(true)
+      return
+    }
     if (err instanceof ApiError && typeof err.details?.key === 'string') {
       conflictKey.value = err.details.key
     }
@@ -253,7 +268,7 @@ function rowClass({ row }: { row: Row }): string {
           type="primary"
           :loading="applying"
           :disabled="!importing"
-          @click="submit"
+          @click="submit()"
         >
           导入 {{ importing }} 道
         </el-button>

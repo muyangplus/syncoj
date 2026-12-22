@@ -27,6 +27,7 @@ from .api import admin_bindings as admin_bindings_api
 from .api import admin_judge as admin_judge_api
 from .api import admin_problem_io as admin_problem_io_api
 from .api import admin_restore as admin_restore_api
+from .api import admin_tokens as admin_tokens_api
 from .api import admin_update as admin_update_api
 from .api import judge as judge_api
 from .api import judge_dist as judge_dist_api
@@ -37,6 +38,7 @@ from .config import Settings, default_settings
 from .context import AppContext
 from .paths import PathValidationError
 from .services import discovery
+from .services.access_tokens import INTEGRATION_API_VERSION
 from .services.announce import run_announcer
 from .services.discovery import run_discovery_responder
 from .tasks.flush import run_maintenance_loop
@@ -105,6 +107,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_judge_api.router)
     app.include_router(admin_problem_io_api.router)
     app.include_router(admin_restore_api.router)
+    app.include_router(admin_tokens_api.router)
     app.include_router(admin_update_api.router)
     app.include_router(judge_api.router)
     app.include_router(judge_dist_api.router)
@@ -119,11 +122,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.get("/healthz", tags=["meta"])
     async def healthz(request: Request) -> dict:
+        """探活。``ok`` / ``version`` / ``integration_api`` 是对外稳定字段（docs/reference/integration-api.md）。"""
         live_ctx: AppContext = request.app.state.ctx
         agents = live_ctx.registry.all()
         return {
             "ok": live_ctx.db.healthcheck(),
             "version": __version__,
+            # 对外接口的版本：外部程序据此判断这台服务端认不认访问令牌。不兼容的改动才加 1
+            "integration_api": INTEGRATION_API_VERSION,
             "agents_total": len(agents),
             "agents_online": sum(1 for a in agents if a.online),
             "web_ui": _frontend_enabled(settings),

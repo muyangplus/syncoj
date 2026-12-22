@@ -281,6 +281,42 @@ class RosterEntry(Base, TimestampMixin):
     )
 
 
+class AccessToken(Base):
+    """给外部程序（出题工作台）用的访问令牌：只能列场次、预览导入、确认导入。
+
+    只存哈希，明文只在签发时出现一次。吊销留行（审计要能对上是哪一枚），不提供删除。
+    """
+
+    __tablename__ = "access_token"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(64), nullable=False)
+    token_hash = Column(String(64), nullable=False, unique=True)
+    #: 签发人的用户名；这个账号停用或不在了，令牌也跟着失效
+    created_by = Column(String(64), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    #: NULL = 不过期
+    expires_at = Column(DateTime, nullable=True)
+    revoked_at = Column(DateTime, nullable=True)
+    last_used_at = Column(DateTime, nullable=True)
+    last_used_ip = Column(String(64), nullable=True)
+    use_count = Column(Integer, nullable=False, default=0)
+    #: True = 不限场次；False = 只限 ``access_token_contest`` 里那几场。单独一列而不是"没有行 = 全部"：
+    #: 限定的场次删掉后关联行随之消失，那时应当什么都不能碰，而不是变成全部都能碰
+    all_contests = Column(Boolean, nullable=False, default=False)
+
+
+class AccessTokenContest(Base):
+    """访问令牌限定的场次。场次删除时级联删掉：SQLite 会复用 id，留着就会放行到新场次。"""
+
+    __tablename__ = "access_token_contest"
+
+    token_id = Column(Integer, ForeignKey("access_token.id", ondelete="CASCADE"), primary_key=True)
+    contest_id = Column(Integer, ForeignKey("contest.id", ondelete="CASCADE"), primary_key=True)
+
+    __table_args__ = (Index("ix_access_token_contest", "contest_id"),)
+
+
 class BootstrapKey(Base, TimestampMixin):
     """镜像内置的统一注册密钥。
 

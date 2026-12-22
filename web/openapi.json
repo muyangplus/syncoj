@@ -6543,6 +6543,34 @@
         "title": "Page[RosterOut]",
         "type": "object"
       },
+      "Page_SimilarityPairOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarityPairOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "title": "Page[SimilarityPairOut]",
+        "type": "object"
+      },
       "Page_SourceFileOut_": {
         "properties": {
           "items": {
@@ -9560,6 +9588,284 @@
           }
         },
         "title": "SetAgentContestIn",
+        "type": "object"
+      },
+      "SimilarityFileOut": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "title": "SimilarityFileOut",
+        "type": "object"
+      },
+      "SimilarityIn": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          }
+        },
+        "title": "SimilarityIn",
+        "type": "object"
+      },
+      "SimilarityOut": {
+        "additionalProperties": false,
+        "description": "代码相似度比对的进度与概况（§13.2）。重新比对期间仍给出上一次的结果。",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarityProblemOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SimilaritySkippedOut"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "default": "idle",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "title": "SimilarityOut",
+        "type": "object"
+      },
+      "SimilarityPairDetailOut": {
+        "additionalProperties": false,
+        "properties": {
+          "left_file": {
+            "$ref": "#/components/schemas/SimilarityFileOut"
+          },
+          "pair": {
+            "$ref": "#/components/schemas/SimilarityPairOut"
+          },
+          "right_file": {
+            "$ref": "#/components/schemas/SimilarityFileOut"
+          }
+        },
+        "required": [
+          "pair",
+          "left_file",
+          "right_file"
+        ],
+        "title": "SimilarityPairDetailOut",
+        "type": "object"
+      },
+      "SimilarityPairOut": {
+        "additionalProperties": false,
+        "description": "两份相似的代码。只是数字，不代表任何结论。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "identical": {
+            "default": false,
+            "title": "Identical",
+            "type": "boolean"
+          },
+          "left": {
+            "$ref": "#/components/schemas/SimilarityPlayerOut"
+          },
+          "left_covered": {
+            "default": 0,
+            "title": "Left Covered",
+            "type": "integer"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "right": {
+            "$ref": "#/components/schemas/SimilarityPlayerOut"
+          },
+          "right_covered": {
+            "default": 0,
+            "title": "Right Covered",
+            "type": "integer"
+          },
+          "similarity": {
+            "title": "Similarity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "problem",
+          "similarity",
+          "left",
+          "right"
+        ],
+        "title": "SimilarityPairOut",
+        "type": "object"
+      },
+      "SimilarityPlayerOut": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "default": "",
+            "title": "Group",
+            "type": "string"
+          },
+          "player_id": {
+            "title": "Player Id",
+            "type": "integer"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat"
+          }
+        },
+        "required": [
+          "player_id",
+          "player_no"
+        ],
+        "title": "SimilarityPlayerOut",
+        "type": "object"
+      },
+      "SimilarityProblemOut": {
+        "additionalProperties": false,
+        "properties": {
+          "compared": {
+            "default": 0,
+            "title": "Compared",
+            "type": "integer"
+          },
+          "found": {
+            "default": 0,
+            "title": "Found",
+            "type": "integer"
+          },
+          "ident": {
+            "title": "Ident",
+            "type": "string"
+          },
+          "listed": {
+            "default": 0,
+            "title": "Listed",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "ident"
+        ],
+        "title": "SimilarityProblemOut",
+        "type": "object"
+      },
+      "SimilaritySkippedOut": {
+        "additionalProperties": false,
+        "description": "有代码但没参加比对的。",
+        "properties": {
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player_no",
+          "problem",
+          "reason"
+        ],
+        "title": "SimilaritySkippedOut",
         "type": "object"
       },
       "SimpleAck": {
@@ -14361,6 +14667,272 @@
           }
         },
         "summary": "Contest Score Stats",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/similarity": {
+      "get": {
+        "description": "比对的进度与概况。结果只在内存里，服务端重启后回到 ``idle``。",
+        "operationId": "similarity_status_api_v1_admin_contests__contest_id__similarity_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Similarity Status",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "开始比对本场现在收到的代码，立即返回，在后台的低优先级子进程里算。\n\n服务端上有**任何**场次正在考时回 409 ``contest_in_progress``，确认后带 ``force`` 再来；\n已经有一场在算时回 409 ``similarity_running``。",
+        "operationId": "start_similarity_api_v1_admin_contests__contest_id__similarity_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimilarityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Similarity",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/similarity/pairs": {
+      "get": {
+        "description": "相似的代码对，从高到低。还没比对过时是空列表。",
+        "operationId": "list_similarity_pairs_api_v1_admin_contests__contest_id__similarity_pairs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "problem",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Problem"
+            }
+          },
+          {
+            "description": "相似度下限（百分数）",
+            "in": "query",
+            "name": "min_similarity",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "相似度下限（百分数）",
+              "maximum": 100,
+              "minimum": 0,
+              "title": "Min Similarity",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "考号或姓名包含",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "考号或姓名包含",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "每页条数",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "每页条数",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "起始位置",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "起始位置",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SimilarityPairOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Similarity Pairs",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/similarity/pairs/{pair_id}": {
+      "get": {
+        "description": "一对代码的全文与相同片段所在的行。给的是**比对时**的那一版，之后选手再改也不变。",
+        "operationId": "get_similarity_pair_api_v1_admin_contests__contest_id__similarity_pairs__pair_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pair_id",
+            "required": true,
+            "schema": {
+              "title": "Pair Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarityPairDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Similarity Pair",
         "tags": [
           "admin"
         ]

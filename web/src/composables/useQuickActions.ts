@@ -85,8 +85,8 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
         label: '成绩',
         icon: 'Trophy',
         group: '代码与评测',
-        // 统计只从成绩页的二级菜单进入
-        match: ['scores-stats'],
+        // 统计与代码相似度只从成绩页的二级菜单进入
+        match: ['scores-stats', 'scores-similarity'],
       },
     ],
   },

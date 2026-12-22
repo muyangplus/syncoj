@@ -120,7 +120,7 @@
 
 * 小项：选手删掉的文件在 `source/` 里仍留着、照样被评测（要不要清待定）。
 
-**推迟（本轮不做）**：`api/admin.py` 与 `agent/main.py` 的整体拆分；TLS + pinning；全局 person 表；"blob 已有就直接物化免上传"（要限定在本人历史出现过的 sha，需单独设计）。
+**推迟（本轮不做）**：`api/admin.py` 与 `agent/main.py` 的整体拆分；TLS + pinning；全局 person 表。
 
 ### 10.6 功能扩展（2026-12 选定）
 

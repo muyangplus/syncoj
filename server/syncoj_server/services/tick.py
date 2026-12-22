@@ -150,6 +150,7 @@ def run(
                 rules=rules,
                 oversize=payload.stats.scan_oversize,
             )
+            collect.need_upload = upload.reuse_stored(ctx, session, identity, collect.need_upload, now)
         runtime = ctx.registry.get(identity.agent_id)
         events, edge_state = _edge_triggered(runtime, collect.events)
         record_events(

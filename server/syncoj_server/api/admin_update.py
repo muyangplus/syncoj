@@ -10,8 +10,16 @@ from .. import __version__
 from ..context import AppContext
 from ..errors import ApiError
 from ..models import EventLog, iso_utc
-from ..schemas import ChangelogEntryOut, ChangelogOut, SelfUpdateInstallIn, SelfUpdateOut, SelfUpdateSettings
+from ..schemas import (
+    ChangelogEntryOut,
+    ChangelogOut,
+    SelfUpdateInstallIn,
+    SelfUpdateOut,
+    SelfUpdateSettings,
+    SupportInfoOut,
+)
 from ..services import self_update
+from ..services.support_info import support_info
 from .admin import AdminIdentity, require_admin
 from .deps import get_ctx
 
@@ -73,6 +81,15 @@ def get_changelog(
     ])
 
 
+@router.get("/support-info", response_model=SupportInfoOut)
+def get_support_info(
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> SupportInfoOut:
+    """报问题用的诊断信息：版本、环境、设置与计数，不含人名、场次名与地址。"""
+    return SupportInfoOut(text=support_info(ctx))
+
+
 @router.put("/settings/update", response_model=SelfUpdateOut)
 def save_update_settings(
     payload: SelfUpdateSettings,
@@ -102,7 +119,7 @@ def save_update_settings(
                 ),
                 meta_json=json.dumps({"by": admin.username, "changed": changed}, ensure_ascii=False),
             ))
-    if "source" in changed:
+    if "source" in changed or "channel" in changed:
         ctx.updater.forget()
     return _status(ctx)
 

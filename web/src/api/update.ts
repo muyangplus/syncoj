@@ -2,13 +2,16 @@
 
 import { request } from './client'
 import { paths } from './endpoints'
-import type { ChangelogOut, SelfUpdateOut, SelfUpdateSettings } from './types'
+import type { ChangelogOut, SelfUpdateOut, SelfUpdateSettings, SupportInfoOut } from './types'
 
 export const updateApi = {
   /** 当前状态与设置。不联网，装的过程中用它看进度。 */
   status: (signal?: AbortSignal) => request<SelfUpdateOut>(paths.update(), { signal }),
 
   changelog: (signal?: AbortSignal) => request<ChangelogOut>(paths.updateChangelog(), { signal }),
+
+  /** 报问题用的诊断信息（纯文本）。 */
+  supportInfo: () => request<SupportInfoOut>(paths.supportInfo()),
 
   /** 立即问一次更新来源；失败原因在返回值的 `error` 里。 */
   check: () => request<SelfUpdateOut>(paths.updateCheck(), { method: 'POST' }),

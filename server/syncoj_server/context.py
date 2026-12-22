@@ -14,6 +14,7 @@ from typing import Any, Optional, Set
 from .config import Settings
 from .db import Database
 from .registry import AgentRegistry
+from .services.disk import DiskWatch
 from .services.diagnostics import DiagnosticsRateLimiter
 from .services.paircodes import PairCodeCache
 from .services.ratelimit import RateLimiter
@@ -95,6 +96,9 @@ class AppContext:
     )
     #: 服务端自更新（§7.6）：上次检查的结果、下载进度、等着安装的版本。只在内存里
     updater: Updater = field(default_factory=Updater)
+    #: 整站备份（§7.7）与磁盘余量提醒（§7.8）的运行状态
+    backup: Any = field(default_factory=lambda: _new_backup_runner())
+    disk_watch: DiskWatch = field(default_factory=DiskWatch)
     #: 自带评测刚交回结果的场次 id。后台成绩扫描平时跳过已结束（closed）的场次，
     #: 但考后评测（智能模式「已结束」、手动重测）的结果要进矩阵：在这里的场次照扫一次
     judge_dirty_contests: Set[int] = field(default_factory=set)
@@ -148,6 +152,12 @@ def _new_announcer():
     from .services.announce import Announcer
 
     return Announcer()
+
+
+def _new_backup_runner():
+    from .services.backup import BackupRunner
+
+    return BackupRunner()
 
 
 def _new_local_judge():

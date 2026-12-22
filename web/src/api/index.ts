@@ -33,6 +33,7 @@ export type { InstallPolicy } from './releases'
 export { installApi, absolute, bootstrapCommand, uninstallCommand } from './install'
 export { metaApi } from './meta'
 export { settingsApi } from './settings'
+export { backupApi } from './backup'
 export { updateApi } from './update'
 export { playerPageApi } from './playerPage'
 export type {

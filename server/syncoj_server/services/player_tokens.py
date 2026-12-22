@@ -47,7 +47,7 @@ __all__ = [
 TOKEN_TTL_SECONDS = 8 * 3600
 
 _VERSION = "v1"
-_SECRET_NAME = "player-token.key"
+SECRET_NAME = "player-token.key"
 _lock = threading.Lock()
 
 
@@ -64,7 +64,7 @@ def load_or_create_secret(data_root: Path) -> bytes:
     加锁是为了"两个请求同时第一次登录"时不各生成一把、后写的覆盖先写的，
     让先签出去的那枚令牌立刻失效。
     """
-    path = Path(data_root) / _SECRET_NAME
+    path = Path(data_root) / SECRET_NAME
     with _lock:
         try:
             text = path.read_text(encoding="ascii").strip()

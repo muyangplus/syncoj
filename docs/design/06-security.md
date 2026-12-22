@@ -10,6 +10,7 @@
 | 路径 | 服务端**独立**做 `resolve()` + 白名单校验，绝不信任 Agent 上报的相对路径 |
 | 完整性 | 上传/下载双向 SHA256（防传坏，不防中间人）；升级包另有 RSA 签名（本文 §6.1）。**自举链没有签名保护**（本文 §6.2） |
 | 本地密钥 | 开发机放 `.key/`（两道 gitignore + 0600/0700），**有则自动加载、无则升级整体关闭**；生产用 `SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` 指到服务端账号专属目录（../design/07-ops-and-install.md §7.1） |
+| 备份 | 含数据库与密钥：目录 0700、密钥与数据库 0600；权限收不紧的盘上不放密钥；管理端不能下载、不能改存放位置（../design/07-ops-and-install.md §7.7） |
 | 隔离 | 服务端专用用户；`source/` 对评测器只读；Agent 以选手账号 + `ProtectSystem=strict` 等沙箱运行，`NoNewPrivileges=yes`；需要 root 的升级切换与卸载由 root 管理单元验签后执行（ADR-0012） |
 | 审计 | 登录、注册、下发、回收、文件消失、批量重写、升级全进 `event_log` |
 

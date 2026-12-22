@@ -21,7 +21,7 @@
 | [`README.md`](README.md) | 文档地图与全量清单 |
 | [`quickstart.md`](quickstart.md) | 教师开考流程、配对、两个端口、目录约定 |
 | [`install-agent.md`](install-agent.md) | 安装入口与参数、注册单元、运行身份、目录与下发、卸载、排障 |
-| [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、服务端发现与主动通告、Agent 发版、GitHub Release、系统更新、systemd 245 冒烟、命令行等价流程、心跳排障 |
+| [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、服务端发现与主动通告、Agent 发版、GitHub Release、系统更新、备份与恢复、磁盘预警、systemd 245 冒烟、命令行等价流程、心跳排障 |
 | [`judge.md`](judge.md) | 自带评测：第一次评测、自动评测与版本、评测机管理、风险筛选、题型与数据包、导入导出题目配置 |
 
 ### 参考
@@ -79,6 +79,7 @@
 | [`decisions/ADR-0018-multi-roster-binding.md`](decisions/ADR-0018-multi-roster-binding.md) | 一机绑多份名单：按场次名单取人、同名建议 |
 | [`decisions/ADR-0019-cloud-machine-config.md`](decisions/ADR-0019-cloud-machine-config.md) | 机器配置由管理端云控：随心跳下发、不随包更新 |
 | [`decisions/ADR-0020-server-self-update.md`](decisions/ADR-0020-server-self-update.md) | 服务端自更新：默认开启、比赛过程中暂停、来源与代理源 |
+| [`decisions/ADR-0021-site-backup.md`](decisions/ADR-0021-site-backup.md) | 整站备份：内容共用一份、含密钥、恢复只走命令行 |
 
 ## 文档之间的关系
 

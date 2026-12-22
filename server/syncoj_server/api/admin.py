@@ -106,6 +106,7 @@ from ..schemas import (
     DeployTargetOut,
     DeployTaskOut,
     DiagnosticsOut,
+    DiskOut,
     EventOut,
     FileClearIn,
     JudgeRunClearIn,
@@ -165,6 +166,7 @@ from ..services import (
     access_tokens,
     contest_time,
     discovery,
+    disk,
     enrollment,
     install_policy,
     matching,
@@ -3288,6 +3290,10 @@ def health(
         agents_total=len(agents),
         agents_online=sum(1 for a in agents if a.online),
         data_root=str(ctx.settings.data_root),
+        disks=[
+            DiskOut(label=label, free_bytes=usage.free, total_bytes=usage.total, level=usage.level)
+            for label, usage in disk.watched(ctx.settings)
+        ],
     )
 
 
@@ -3527,6 +3533,7 @@ def upload_asset(
     资产是什么"从落盘那一刻起就只能是那个 zip。
     """
     filename = _validate_asset_filename(Path(file.filename or "unnamed").name)
+    disk.ensure_room(ctx, file.size)
 
     if package_zip:
         return _upload_packaged_asset(

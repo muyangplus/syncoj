@@ -262,3 +262,32 @@ def test_文档写全了对外接口(app) -> None:
 def test_文档里的场次状态与代码一致() -> None:
     (line,) = [row for row in DOC.read_text(encoding="utf-8").splitlines() if row.startswith("- `status`：")]
     assert tuple(re.findall(r"`(\w+)`", line)[1:]) == ContestStatus.ALL
+
+
+# ---------------------------------------------------------------- 工作台启动命令 ---- #
+
+
+def test_工作台启动命令_能改_留空恢复默认_改动进审计日志(client: TestClient, admin_headers: dict) -> None:
+    url = "%s/settings/workbench" % ADMIN
+    default = client.get(url, headers=admin_headers).json()["command"]
+    assert default == "npx @muyangplus/oi-workbench panel"
+    changed = client.put(url, json={"command": "  npx oi-workbench@next panel "}, headers=admin_headers)
+    assert changed.json() == {"command": "npx oi-workbench@next panel"}
+    assert client.get(url, headers=admin_headers).json() == changed.json()
+    assert client.put(url, json={"command": ""}, headers=admin_headers).json()["command"] == default
+    with client.app.state.ctx.db.session() as session:
+        rows = session.execute(select(EventLog.message).where(EventLog.category == "workbench")).scalars().all()
+    assert len(rows) == 2 and "npx oi-workbench@next panel" in rows[0]
+
+
+@pytest.mark.parametrize("command", ["a\nb", "x" * 301, "npx w panel --token syncoj_abc"])
+def test_工作台启动命令_多行_太长_带令牌都拒绝(client: TestClient, admin_headers: dict, command: str) -> None:
+    response = client.put("%s/settings/workbench" % ADMIN, json={"command": command}, headers=admin_headers)
+    assert response.status_code == 400, response.text
+
+
+def test_工作台启动命令_访问令牌读不到也改不了(client: TestClient, admin_headers: dict) -> None:
+    headers = bearer(issue(client, admin_headers)["token"])
+    url = "%s/settings/workbench" % ADMIN
+    assert client.get(url, headers=headers).status_code in (401, 403)
+    assert client.put(url, json={"command": "x"}, headers=headers).status_code in (401, 403)

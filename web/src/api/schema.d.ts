@@ -2897,6 +2897,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/workbench": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workbench Settings
+         * @description 「用 OI 工作台出题」里显示的启动命令。
+         */
+        get: operations["get_workbench_settings_api_v1_admin_settings_workbench_get"];
+        /**
+         * Update Workbench Settings
+         * @description 改启动命令；留空恢复默认。服务端只显示它，从不执行。
+         */
+        put: operations["update_workbench_settings_api_v1_admin_settings_workbench_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/support-info": {
         parameters: {
             query?: never;
@@ -8860,6 +8884,17 @@ export interface components {
             /** Url */
             url: string;
         };
+        /**
+         * WorkbenchSettings
+         * @description 「用 OI 工作台出题」入口的设置。
+         */
+        WorkbenchSettings: {
+            /**
+             * Command
+             * @default
+             */
+            command: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -13738,6 +13773,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SelfUpdateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_workbench_settings_api_v1_admin_settings_workbench_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchSettings"];
+                };
+            };
+        };
+    };
+    update_workbench_settings_api_v1_admin_settings_workbench_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkbenchSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchSettings"];
                 };
             };
             /** @description Validation Error */

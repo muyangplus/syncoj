@@ -218,6 +218,8 @@ export const paths = {
     `${ADMIN}/contests/${contestId}/judge-export/preview`,
   contestJudgeExport: (contestId: number) => `${ADMIN}/contests/${contestId}/judge-export`,
   // ---- 对外访问令牌 ----
+  /** 「用 OI 工作台出题」显示的启动命令。 */
+  workbenchSettings: () => `${ADMIN}/settings/workbench`,
   accessTokens: () => `${ADMIN}/access-tokens`,
   accessTokenRevoke: (tokenId: number) => `${ADMIN}/access-tokens/${tokenId}/revoke`,
   problemJudgeExport: (problemId: number) => `${ADMIN}/problems/${problemId}/judge-export`,

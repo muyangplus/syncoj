@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from ..judging.precheck import count_flags
 from ..judging.runner import LANGUAGES
@@ -610,6 +610,24 @@ def leased_task(session, task_id: int, worker_id: int) -> Optional[JudgeTask]:
     if task is None or task.status != RUNNING or task.worker_id != worker_id:
         return None
     return task
+
+
+def renew_leases(session, worker_id: int, task_ids: Iterable[int], now: Optional[datetime] = None) -> None:
+    """评测机报告这些任务还在评：把租约延到从现在起的一整段。
+
+    数据点多的任务会超过一段租约，不续的话会被派给另一台重评、先评完的那份反而交不进去。
+    只续仍在它名下的（已被取消、重测替换或改派的不动）；用一条带条件的 UPDATE，和领任务并发时
+    不会把别人刚领走的抢回来。
+    """
+    ids = sorted({int(item) for item in task_ids})
+    if not ids:
+        return
+    session.execute(
+        update(JudgeTask)
+        .where(JudgeTask.id.in_(ids), JudgeTask.status == RUNNING, JudgeTask.worker_id == worker_id)
+        .values(lease_until=(now or utcnow()) + timedelta(seconds=LEASE_SECONDS))
+        .execution_options(synchronize_session=False)
+    )
 
 
 def result_path(ctx, contest_slug: str, player_no: str, ident: str) -> Path:

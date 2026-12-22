@@ -2853,6 +2853,7 @@ export interface paths {
         /**
          * Poll
          * @description 自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。
+         *     ``running`` 里仍在它名下的任务续租 15 分钟。
          *
          *     有命令（``stop`` / ``restart``）时不发任务：评测机要做的是评完手上的然后退出。
          *     暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。
@@ -4760,6 +4761,8 @@ export interface components {
              * @default 5
              */
             poll_seconds: number;
+            /** Running */
+            running?: number[] | null;
             /**
              * Slots
              * @default 1

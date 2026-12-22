@@ -3451,6 +3451,21 @@
             "title": "Poll Seconds",
             "type": "number"
           },
+          "running": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 64,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running"
+          },
           "slots": {
             "default": 1,
             "maximum": 64.0,
@@ -16387,7 +16402,7 @@
     },
     "/api/v1/judge/poll": {
       "post": {
-        "description": "自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。\n\n有命令（``stop`` / ``restart``）时不发任务：评测机要做的是评完手上的然后退出。\n暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。",
+        "description": "自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。\n``running`` 里仍在它名下的任务续租 15 分钟。\n\n有命令（``stop`` / ``restart``）时不发任务：评测机要做的是评完手上的然后退出。\n暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。",
         "operationId": "poll_api_v1_judge_poll_post",
         "requestBody": {
           "content": {

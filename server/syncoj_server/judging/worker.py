@@ -135,6 +135,10 @@ class Worker:
         self.command = "run"
         #: 服务端要求的新并发数；与 ``slots`` 不同时 ``main`` 以它重启
         self.restart_slots: Optional[int] = None
+        #: 并发位 → 正在评的任务 id，随 poll 报给服务端续租（只由主循环改）
+        self._active: Dict[int, int] = {}
+        #: 服务端认不认 ``running``（旧服务端 422 后不再报）
+        self._report_running = True
         self._wake = threading.Event()
         self._fetch_lock = threading.Lock()
 
@@ -166,12 +170,20 @@ class Worker:
         服务端太旧（没有 ``/poll``，404）时退回旧的 ``/lease``：照样能评，只是收不到命令。
         """
         body = dict(self.status, slots=self.slots, poll_seconds=self.poll_seconds, want=1 if want else 0)
+        if self._active and self._report_running:
+            body["running"] = sorted(self._active.values())
         status, raw = self.transport.request("POST", "/api/v1/judge/poll", body)
-        if status == 422 and "features" in self.status and b"features" in raw:
-            # 服务端比评测机旧，不认 ``features``（请求体多一个键就 422，错误里点名这个字段）：
-            # 不报能力，照常 poll。别的 422 不是这个原因，不能因此丢掉能力
-            self.status.pop("features")
-            body.pop("features")
+        # 服务端比评测机旧，不认 ``features`` / ``running``（请求体多一个键就 422，错误里点名这个
+        # 字段）：去掉它点名的，照常 poll。别的 422 不是这个原因，不能因此丢掉能力
+        unknown = [key for key in ("features", "running")
+                   if status == 422 and key in body and b'"%s"' % key.encode() in raw]
+        if unknown:
+            for key in unknown:
+                body.pop(key)
+            if "features" in unknown:
+                self.status.pop("features")
+            if "running" in unknown:
+                self._report_running = False
             status, raw = self.transport.request("POST", "/api/v1/judge/poll", body)
         if status == 404:
             if not want:
@@ -310,6 +322,7 @@ class Worker:
             for slot, thread in list(running.items()):
                 if not thread.is_alive():
                     del running[slot]
+                    self._active.pop(slot, None)
             if self._stop and not running:
                 break
             free = [slot for slot in range(self.slots) if slot not in running]
@@ -326,6 +339,7 @@ class Worker:
                 thread = threading.Thread(target=self._slot_main, args=(task, slot),
                                           name="judge-slot-%d" % slot, daemon=True)
                 running[slot] = thread
+                self._active[slot] = int(task["id"])
                 thread.start()
                 if len(free) > 1:
                     continue  # 还有空位：马上再领

@@ -218,6 +218,7 @@ def run(
         file_count=collect.seen_files + collect.new_files,
         disk_free=payload.stats.disk_free,
         last_error=payload.stats.last_error,
+        client_ts=payload.ts,
         scan_missing=payload.stats.scan_missing,
         scan_skipped=collect.skipped_unmatched,
     )

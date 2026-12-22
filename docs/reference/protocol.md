@@ -274,7 +274,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `agent_version` | string | 否 | ≤32 |
 | `machine_id` | string | 是 | 1–128；与凭据不符 → `409 machine_mismatch` |
 | `hostname` | string | 否 | ≤128；未配对 / 无场次时每次 tick 更新服务端记录的主机名 |
-| `ts` | int | 是 | ≥0 |
+| `ts` | int | 是 | ≥0；机器此刻的 Unix 秒。服务端只拿它算时钟偏差给教师看，**不参与**考试时间窗等任何判定 |
 | `scan_root` | string | 否 | ≤512 |
 | `scan` | array | 否 | 全量文件索引，不含内容；≤50000 条。元素：`path`（≤1024）、`sha256`（64 位十六进制）、`size`（≥0）、`mtime`（≥0） |
 | `scan_complete` | bool | 是 | 本轮是否完整覆盖全部扫描根；`false` → 服务端跳过删除判定 |

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from sqlalchemy import select
 
 from conftest import do_tick
@@ -87,3 +89,11 @@ def test_扫描不完整只在状态变化时记一条(client, enrolled, app) ->
     do_tick(client, enrolled["token"], [], machine_id=enrolled["machine_id"],
             scan_complete=False)
     assert count() == 2, "状态消失后再出现要再记"
+
+
+def test_机器时钟偏差按服务端时间算(client, admin_headers, contest, enrolled) -> None:
+    url = "/api/v1/admin/contests/%d/agents" % contest["id"]
+    for drift in (600, -600):
+        do_tick(client, enrolled["token"], [], machine_id=enrolled["machine_id"], ts=int(time.time()) + drift)
+        row = client.get(url, headers=admin_headers).json()["items"][0]
+        assert abs(row["clock_offset"] - drift) <= 5

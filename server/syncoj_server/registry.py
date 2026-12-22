@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
-from .models import utcnow
+from .models import unix_seconds, utcnow
 
 __all__ = ["AgentRuntime", "AgentRegistry"]
 
@@ -56,6 +56,8 @@ class AgentRuntime:
     file_count: int = 0
     disk_free: Optional[int] = None
     last_error: Optional[str] = None
+    #: 机器时钟减服务端时钟（秒），含一次网络往返的误差。只给人看，不参与任何判定
+    clock_offset: Optional[int] = None
     #: 本机上当前不存在的扫描根（最近一次心跳报的）。页面写一句"选手目录还没建"。
     scan_missing: List[str] = field(default_factory=list)
     #: 最近一次心跳里被题目预设挡掉的文件数（0 = 没有被挡掉的）。
@@ -92,6 +94,7 @@ class AgentRuntime:
             "file_count": self.file_count,
             "disk_free": self.disk_free,
             "last_error": self.last_error,
+            "clock_offset": self.clock_offset,
             "scan_missing": list(self.scan_missing),
             "scan_skipped": int(self.scan_skipped),
             "tick_count": self.tick_count,
@@ -166,6 +169,7 @@ class AgentRegistry:
         file_count: int = 0,
         disk_free: Optional[int] = None,
         last_error: Optional[str] = None,
+        client_ts: Optional[int] = None,
         scan_missing: Optional[List[str]] = None,
         scan_skipped: Optional[int] = None,
     ) -> Optional[AgentRuntime]:
@@ -188,6 +192,8 @@ class AgentRegistry:
             runtime.file_count = file_count
             runtime.disk_free = disk_free
             runtime.last_error = last_error
+            if client_ts is not None:
+                runtime.clock_offset = client_ts - unix_seconds(now)
             if scan_missing is not None:
                 # 每一轮都覆盖：缺失是"此刻的事实"，不是累积的告警 ——
                 # 目录建好之后它必须自己从列表上消失

@@ -1555,6 +1555,8 @@ class AgentRuntimeOut(_Base):
     file_count: int = 0
     disk_free: Optional[int] = None
     last_error: Optional[str] = None
+    #: 机器时钟比服务端快多少秒（负数是慢）；这次服务端启动后还没心跳过的为空
+    clock_offset: Optional[int] = None
     tick_count: int = 0
     #: 这台机器上**当前不存在**的扫描根（最近一次心跳报的，最多 5 条）。
     #:

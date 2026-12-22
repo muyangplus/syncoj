@@ -179,7 +179,7 @@ kbd {
 }
 .palette-list li.active {
   background: var(--sj-primary-soft);
-  color: var(--sj-primary);
+  color: var(--sj-primary-text);
 }
 .palette-list li.disabled {
   opacity: 0.5;

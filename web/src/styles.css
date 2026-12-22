@@ -18,13 +18,16 @@
   --sj-border-strong: #d5d9e3;
   --sj-text: #1d2433;
   --sj-text-2: #5b6478;
-  --sj-text-3: #8a92a6;
+  --sj-text-3: #687087;
 
+  /* 主色用于填充、图标与描边；浅色底上的文字用 primary-text（对比度 ≥ 4.5） */
   --sj-primary: #5aa2ff;
+  --sj-primary-text: #1d6bd0;
+  --sj-primary-hover: #3d8bf2;
   --sj-primary-soft: #eff6ff;
-  --sj-success: #16a34a;
+  --sj-success: #15803d;
   --sj-success-soft: #e9f8ef;
-  --sj-warning: #d97706;
+  --sj-warning: #b45309;
   --sj-warning-soft: #fff5e6;
   --sj-danger: #dc2626;
   --sj-danger-soft: #fdecec;
@@ -53,10 +56,35 @@
   --el-color-primary-light-8: #deecff;
   --el-color-primary-light-9: #eff6ff;
   --el-color-primary-dark-2: #4882cc;
-  --el-color-success: #16a34a;
-  --el-color-warning: #d97706;
+  --el-color-info: #687087;
+  --el-color-success: #15803d;
+  --el-color-success-light-3: #5ba677;
+  --el-color-success-light-5: #8ac09e;
+  --el-color-success-light-7: #b9d9c5;
+  --el-color-success-light-8: #cdeedb;
+  --el-color-success-light-9: #e9f8ef;
+  --el-color-success-dark-2: #116631;
+  --el-color-warning: #b45309;
+  --el-color-warning-light-3: #ca8753;
+  --el-color-warning-light-5: #daa984;
+  --el-color-warning-light-7: #e8cbb5;
+  --el-color-warning-light-8: #fde3bd;
+  --el-color-warning-light-9: #fff5e6;
+  --el-color-warning-dark-2: #904207;
   --el-color-danger: #dc2626;
+  --el-color-danger-light-3: #e66767;
+  --el-color-danger-light-5: #ee9292;
+  --el-color-danger-light-7: #f4bebe;
+  --el-color-danger-light-8: #f8d4d4;
+  --el-color-danger-light-9: #fce9e9;
+  --el-color-danger-dark-2: #b01e1e;
   --el-color-error: #dc2626;
+  --el-color-error-light-3: #e66767;
+  --el-color-error-light-5: #ee9292;
+  --el-color-error-light-7: #f4bebe;
+  --el-color-error-light-8: #f8d4d4;
+  --el-color-error-light-9: #fce9e9;
+  --el-color-error-dark-2: #b01e1e;
   --el-border-radius-base: 6px;
   --el-border-radius-small: 4px;
   --el-font-family: var(--sj-font);
@@ -78,9 +106,11 @@ html.dark {
   --sj-border-strong: #333a48;
   --sj-text: #e6e9f0;
   --sj-text-2: #aab1c2;
-  --sj-text-3: #7a8294;
+  --sj-text-3: #8b93a7;
 
   --sj-primary: #5aa2ff;
+  --sj-primary-text: #7bb5ff;
+  --sj-primary-hover: #3d8bf2;
   --sj-primary-soft: rgba(90, 162, 255, 0.14);
   --sj-success: #34d399;
   --sj-success-soft: rgba(52, 211, 153, 0.12);
@@ -103,6 +133,44 @@ html.dark {
   --el-color-primary-light-8: #24364f;
   --el-color-primary-light-9: #1e2839;
   --el-color-primary-dark-2: #7bb5ff;
+  --el-color-info: #8b93a7;
+  --el-color-success: #34d399;
+  --el-color-success-light-3: #2b9c76;
+  --el-color-success-light-5: #26775e;
+  --el-color-success-light-7: #205246;
+  --el-color-success-light-8: #1d403b;
+  --el-color-success-light-9: #1a2d2f;
+  --el-color-success-dark-2: #5ddcad;
+  --el-color-warning: #fbbf24;
+  --el-color-warning-light-3: #b78e24;
+  --el-color-warning-light-5: #896d24;
+  --el-color-warning-light-7: #5b4c23;
+  --el-color-warning-light-8: #453c23;
+  --el-color-warning-light-9: #2e2b23;
+  --el-color-warning-dark-2: #fccc50;
+  --el-color-danger: #f87171;
+  --el-color-danger-light-3: #b4575a;
+  --el-color-danger-light-5: #88464a;
+  --el-color-danger-light-7: #5a353a;
+  --el-color-danger-light-8: #442c33;
+  --el-color-danger-light-9: #2d242b;
+  --el-color-danger-dark-2: #f98d8d;
+  --el-color-error: #f87171;
+  --el-color-error-light-3: #b4575a;
+  --el-color-error-light-5: #88464a;
+  --el-color-error-light-7: #5a353a;
+  --el-color-error-light-8: #442c33;
+  --el-color-error-light-9: #2d242b;
+  --el-color-error-dark-2: #f98d8d;
+  /* Element Plus 的暗色变量选择器比 :root 更具体，这里要重新指一遍 */
+  --el-border-color: var(--sj-border-strong);
+  --el-border-color-light: var(--sj-border);
+  --el-border-color-lighter: var(--sj-border);
+  --el-text-color-primary: var(--sj-text);
+  --el-text-color-regular: var(--sj-text-2);
+  --el-text-color-secondary: var(--sj-text-3);
+  --el-bg-color-page: var(--sj-bg);
+  --el-fill-color-light: var(--sj-surface-2);
   --el-bg-color: var(--sj-surface);
   --el-bg-color-overlay: var(--sj-surface);
   --el-fill-color-blank: var(--sj-surface);
@@ -155,9 +223,9 @@ body {
 
 .page-header {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   margin-bottom: 20px;
   flex-wrap: wrap;
 }
@@ -166,6 +234,7 @@ body {
   margin: 0;
   font-size: 22px;
   font-weight: 650;
+  line-height: 32px;
   letter-spacing: -0.01em;
 }
 
@@ -200,6 +269,24 @@ body {
 
 .sj-stack > * + * {
   margin-top: 16px;
+}
+
+/* 数字卡片行：四张一行，放不下时两张一行，不留单张落尾 */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+@media (max-width: 1080px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .stat-grid {
+    gap: 10px;
+  }
 }
 
 /* 区块标题（旧页面沿用的 .section-title / .list-head） */
@@ -238,6 +325,15 @@ body {
   background: var(--sj-text-3);
 }
 
+.status-dot.idle {
+  background: var(--sj-border-strong);
+}
+
+.status-dot.danger {
+  background: var(--sj-danger);
+  box-shadow: 0 0 0 3px var(--sj-danger-soft);
+}
+
 .status-dot.warning {
   background: var(--sj-warning);
   box-shadow: 0 0 0 3px var(--sj-warning-soft);
@@ -267,8 +363,49 @@ body {
   font-size: 12.5px;
 }
 
+/* 最后一行不再叠一条线：下面紧跟卡片边框或分页器的分隔线 */
+.el-table .el-table__inner-wrapper::before {
+  display: none;
+}
+.el-table__body > tbody > tr:last-child > td.el-table__cell {
+  border-bottom: none;
+}
+
+/* 行内操作：与同行文字对齐，首个操作与表头左对齐 */
+.el-table .cell .el-button.is-link {
+  vertical-align: middle;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* 窄屏放不下固定操作列：改为随表格横向滚动，不再盖住正文 */
+@media (max-width: 760px) {
+  /* Element Plus 自己写了 !important，这里靠更高的特异性盖过去 */
+  .el-table.el-table .el-table__cell.el-table__cell.el-table-fixed-column--right {
+    position: static !important;
+  }
+}
+
 .el-button {
   font-weight: 500;
+}
+
+/* 主色文字（链接按钮、朴素按钮、标签）用深一档，保证浅色底上读得清 */
+.el-button--primary.is-link,
+.el-button--primary.is-text,
+.el-button--primary.is-plain {
+  --el-button-text-color: var(--sj-primary-text);
+}
+.el-button--primary.is-link {
+  --el-button-hover-link-text-color: var(--sj-primary-hover);
+}
+.el-button--primary:not(.is-link, .is-text, .is-plain) {
+  --el-button-hover-bg-color: var(--sj-primary-hover);
+  --el-button-hover-border-color: var(--sj-primary-hover);
+}
+.el-tag--primary.el-tag--light,
+.el-tag--primary.el-tag--plain {
+  --el-tag-text-color: var(--sj-primary-text);
 }
 
 .el-dialog {
@@ -321,6 +458,37 @@ body {
 }
 .el-table .cell .el-dropdown {
   vertical-align: middle;
+}
+
+/* 工具条自己有 gap，不再叠加 Element Plus 的按钮外边距 */
+.toolbar > .el-button,
+.toolbar > .el-dropdown,
+.section-extra > .el-button,
+.section-extra > .el-dropdown {
+  margin-left: 0;
+}
+
+/* 进度条的百分比默认跟着条的粗细放大，这里与表格正文同级 */
+.el-progress__text {
+  min-width: 40px;
+  font-size: 12.5px !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 键盘焦点与动效 ---- */
+
+:where(a, button, [tabindex]):focus-visible {
+  outline: 2px solid var(--sj-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
 
 /* ---- 风险标注（§12.11）：评测记录行的左边框，风险优先 ---- */

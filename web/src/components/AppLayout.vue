@@ -25,7 +25,26 @@ const serverOk = ref<boolean | null>(null)
 const onlineCount = ref(0)
 const totalCount = ref(0)
 const palette = ref<InstanceType<typeof CommandPalette> | null>(null)
-const collapsed = ref(false)
+const COLLAPSED_KEY = 'syncoj.sidebarCollapsed'
+
+function readCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(COLLAPSED_KEY) === '1'
+  } catch {
+    return false // 隐私模式
+  }
+}
+
+const collapsed = ref(readCollapsed())
+
+function toggleCollapsed(): void {
+  collapsed.value = !collapsed.value
+  try {
+    window.localStorage.setItem(COLLAPSED_KEY, collapsed.value ? '1' : '0')
+  } catch {
+    /* 隐私模式 */
+  }
+}
 const aboutOpen = ref(false)
 
 function covers(item: NavItem, name: unknown): boolean {
@@ -93,13 +112,13 @@ onMounted(async () => {
 <template>
   <div class="shell" :class="{ collapsed }">
     <aside class="sidebar">
-      <div class="brand" @click="router.push({ name: 'dashboard' })">
+      <RouterLink class="brand" :to="{ name: 'dashboard' }" aria-label="工作台">
         <span class="brand-mark">S</span>
         <span v-if="!collapsed" class="brand-text">
           <span class="brand-name">SyncOJ</span>
           <span class="brand-sub">考场同步评测</span>
         </span>
-      </div>
+      </RouterLink>
 
       <nav class="nav">
         <div v-for="group in NAV_GROUPS" :key="group.title" class="nav-group">
@@ -174,7 +193,13 @@ onMounted(async () => {
       </nav>
 
       <div class="sidebar-foot">
-        <button type="button" class="foot-btn" :title="collapsed ? '展开侧栏' : '收起侧栏'" @click="collapsed = !collapsed">
+        <button
+          type="button"
+          class="foot-btn"
+          :title="collapsed ? '展开侧栏' : '收起侧栏'"
+          :aria-label="collapsed ? '展开侧栏' : '收起侧栏'"
+          @click="toggleCollapsed"
+        >
           <el-icon><component :is="collapsed ? 'Expand' : 'Fold'" /></el-icon>
         </button>
       </div>
@@ -188,13 +213,13 @@ onMounted(async () => {
           <span class="crumb-page">{{ currentTitle }}</span>
         </div>
 
-        <button type="button" class="search" @click="palette?.show()">
-          <el-icon><Search /></el-icon>
-          <span>搜索页面或操作</span>
-          <kbd>{{ isMac ? '⌘' : 'Ctrl' }} K</kbd>
-        </button>
-
         <div class="topbar-right">
+          <button type="button" class="search" @click="palette?.show()">
+            <el-icon><Search /></el-icon>
+            <span>搜索页面或操作</span>
+            <kbd>{{ isMac ? '⌘' : 'Ctrl' }} K</kbd>
+          </button>
+
           <el-select
             v-if="contests.contests.length"
             :model-value="contests.currentId ?? undefined"
@@ -246,7 +271,7 @@ onMounted(async () => {
           </el-button>
 
           <el-tooltip :content="serverOk === false ? '服务端无响应' : '在线机器 / 已注册机器'">
-            <button type="button" class="pill" @click="router.push({ name: 'overview' })">
+            <button type="button" class="pill" :class="{ down: serverOk === false }" @click="router.push({ name: 'overview' })">
               <span class="status-dot" :class="serverOk === false ? 'offline' : 'online'" />
               {{ onlineCount }} / {{ totalCount }}
             </button>
@@ -273,7 +298,12 @@ onMounted(async () => {
           </el-dropdown>
 
           <el-tooltip :content="theme === 'dark' ? '切换到浅色' : '切换到深色'">
-            <button type="button" class="icon-btn" @click="toggleTheme">
+            <button
+              type="button"
+              class="icon-btn"
+              :aria-label="theme === 'dark' ? '切换到浅色' : '切换到深色'"
+              @click="toggleTheme"
+            >
               <el-icon><component :is="theme === 'dark' ? 'Sunny' : 'Moon'" /></el-icon>
             </button>
           </el-tooltip>
@@ -349,7 +379,8 @@ onMounted(async () => {
   gap: 10px;
   height: var(--sj-topbar-h);
   padding: 0 18px;
-  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
   border-bottom: 1px solid var(--sj-border);
 }
 .brand-mark {
@@ -417,7 +448,7 @@ onMounted(async () => {
 }
 .nav-item.active {
   background: var(--sj-primary-soft);
-  color: var(--sj-primary);
+  color: var(--sj-primary-text);
   font-weight: 600;
 }
 .nav-icon {
@@ -442,7 +473,7 @@ onMounted(async () => {
   color: var(--sj-text);
 }
 .nav-parent.parent-active {
-  color: var(--sj-primary);
+  color: var(--sj-primary-text);
 }
 .nav-caret {
   margin-left: auto;
@@ -531,9 +562,8 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   height: 34px;
-  width: 260px;
+  width: 220px;
   padding: 0 10px;
-  margin-left: 12px;
   border: 1px solid var(--sj-border);
   border-radius: 8px;
   background: var(--sj-surface-2);
@@ -610,9 +640,25 @@ onMounted(async () => {
   height: 32px;
   border-radius: 50%;
   background: var(--sj-primary-soft);
-  color: var(--sj-primary);
+  color: var(--sj-primary-text);
   font-weight: 600;
   cursor: pointer;
+}
+
+/* all: unset 会连同全局的焦点环一起清掉，这里补回来 */
+.nav-parent:focus-visible,
+.foot-btn:focus-visible,
+.search:focus-visible,
+.pill:focus-visible,
+.icon-btn:focus-visible,
+.avatar:focus-visible {
+  outline: 2px solid var(--sj-primary);
+  outline-offset: 2px;
+}
+.nav-item:focus-visible,
+.nav-parent:focus-visible,
+.brand:focus-visible {
+  outline-offset: -2px;
 }
 
 .content {
@@ -624,7 +670,7 @@ onMounted(async () => {
   margin-bottom: 16px;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1180px) {
   .search {
     display: none;
   }
@@ -645,20 +691,45 @@ onMounted(async () => {
     padding: 16px;
   }
 }
-/* 手机宽度：面包屑让位，场次框收窄，快捷操作只留图标 */
+/* 手机宽度：面包屑让位，场次框吃掉剩余宽度，快捷操作只留图标 */
 @media (max-width: 520px) {
+  .sidebar,
+  .collapsed .sidebar {
+    width: 52px;
+  }
+  .brand {
+    justify-content: center;
+    padding: 0;
+  }
+  .nav,
+  .sidebar-foot {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .nav-item {
+    justify-content: center;
+    padding: 0;
+  }
   .crumbs,
   .quick-label {
     display: none;
   }
   .contest-select {
-    width: 104px;
+    flex: 1;
+    width: auto;
+    min-width: 0;
   }
   .topbar {
     padding: 0 10px;
   }
   .topbar-right {
+    flex: 1;
+    min-width: 0;
     gap: 6px;
+  }
+  /* 在线数工作台上有；断连时才占这个位置 */
+  .pill:not(.down) {
+    display: none;
   }
   .pill {
     padding: 0 8px;

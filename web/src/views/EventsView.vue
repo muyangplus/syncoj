@@ -53,6 +53,8 @@ const CATEGORIES = [
   'cloud_config_applied',
   'cloud_config_rejected',
   'runtime_settings',
+  'self_update',
+  'self_update_settings',
   // 回收与代码
   'file_deleted',
   'file_restored',

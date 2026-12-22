@@ -27,6 +27,7 @@ from .api import admin_archive as admin_archive_api
 from .api import admin_bindings as admin_bindings_api
 from .api import admin_judge as admin_judge_api
 from .api import admin_problem_io as admin_problem_io_api
+from .api import admin_update as admin_update_api
 from .api import judge as judge_api
 from .api import judge_dist as judge_dist_api
 from .api import agent as agent_api
@@ -40,6 +41,7 @@ from .services.announce import run_announcer
 from .services.discovery import run_discovery_responder
 from .tasks.flush import run_maintenance_loop
 from .tasks.judge import run_judge_scan_loop
+from .tasks.self_update import run_self_update_loop
 from .tasks.smart_judge import run_smart_judge_loop
 
 __all__ = ["create_app"]
@@ -62,6 +64,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             asyncio.ensure_future(run_smart_judge_loop(ctx)),
             asyncio.ensure_future(run_discovery_responder(ctx)),
             asyncio.ensure_future(run_announcer(ctx)),
+            asyncio.ensure_future(run_self_update_loop(ctx)),
         ]
         try:
             yield
@@ -103,6 +106,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_bindings_api.router)
     app.include_router(admin_judge_api.router)
     app.include_router(admin_problem_io_api.router)
+    app.include_router(admin_update_api.router)
     app.include_router(judge_api.router)
     app.include_router(judge_dist_api.router)
 

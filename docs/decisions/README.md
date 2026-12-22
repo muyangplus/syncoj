@@ -40,3 +40,4 @@
 | [ADR-0017](ADR-0017-problem-format-import.md) | 题目配置导入导出折算成现有数据包，模型只加 IO 文件名两列 |
 | [ADR-0018](ADR-0018-multi-roster-binding.md) | 一台机器绑多份名单：`agent_binding`、按场次名单取人、同名建议 |
 | [ADR-0019](ADR-0019-cloud-machine-config.md) | 机器配置由管理端云控：随心跳下发、不随包更新，取代逐键 `config_policy` |
+| [ADR-0020](ADR-0020-server-self-update.md) | 服务端自更新：默认开启、比赛过程中默认暂停，sha256 不经过镜像 |

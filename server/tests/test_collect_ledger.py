@@ -8,6 +8,7 @@ need_upload 被截断、时间窗 409），下一轮就被判成"没变、已存
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from sqlalchemy import create_engine, select, text
@@ -15,6 +16,7 @@ from sqlalchemy import create_engine, select, text
 from conftest import agent_headers, do_tick as tick, scan_entry as entry, sha256_of
 from syncoj_server.migrations import migrate
 from syncoj_server.models import SourceFile
+from syncoj_server.storage import materialize
 
 V1 = b"int main(){return 1;}\n"
 V2 = b"int main(){return 2;}\n"
@@ -221,3 +223,61 @@ def test_scan_complete_是必填字段(client, enrolled) -> None:
         headers=agent_headers(token),
     )
     assert response.status_code == 422
+
+
+# --------------------------------------------------------------------------- #
+# source/ 与 blobs/ 互不影响
+# --------------------------------------------------------------------------- #
+
+
+def test_就地改_source_里的文件不影响存档(client, enrolled, settings, app) -> None:
+    """曾经是硬链接：评测器改一份，存档与内容相同的其他选手一起变。"""
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    tick(client, token, [entry(PATH, V1)], machine_id=mid)
+    assert upload(client, token, PATH, V1).status_code == 200
+
+    with source_file(settings).open("ab") as handle:
+        handle.write(b"// changed\n")
+
+    blob = app.state.ctx.blobs.path_for(sha256_of(V1))
+    assert blob.read_bytes() == V1
+    assert not list(source_file(settings).parent.glob("*.syncoj-tmp"))
+
+
+def test_损坏的存档在重新收到同一份内容时修好(app, tmp_path: Path) -> None:
+    blobs = app.state.ctx.blobs
+    sha, _ = blobs.put_bytes(V1)
+    blobs.path_for(sha).write_bytes(b"broken")
+
+    blobs.put_bytes(V1)
+
+    assert blobs.path_for(sha).read_bytes() == V1
+
+
+def test_老版本留下的硬链接换成独立副本(tmp_path: Path) -> None:
+    blob, dest = tmp_path / "blob", tmp_path / "src" / "a.cpp"
+    blob.write_bytes(V1)
+    dest.parent.mkdir()
+    os.link(str(blob), str(dest))
+
+    materialize(blob, dest)
+
+    assert not os.path.samefile(str(blob), str(dest))
+    assert dest.read_bytes() == V1
+
+
+# --------------------------------------------------------------------------- #
+# 超过大小上限 ≠ 被删了
+# --------------------------------------------------------------------------- #
+
+
+def test_涨过大小上限的文件不算已消失(client, enrolled, settings, app) -> None:
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    tick(client, token, [entry(PATH, V1)], machine_id=mid)
+    assert upload(client, token, PATH, V1).status_code == 200
+
+    tick(client, token, [], machine_id=mid, stats={"scan_oversize": [PATH]})
+    assert ledger_row(app).deleted_at is None, "还在磁盘上，只是太大没收"
+
+    tick(client, token, [], machine_id=mid)
+    assert ledger_row(app).deleted_at is not None, "真的不见了才算消失"

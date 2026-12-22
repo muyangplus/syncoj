@@ -105,12 +105,18 @@ class BlobStore:
         return self.put_stream(io.BytesIO(data), max_bytes=len(data), expected_sha256=expected_sha256)
 
     def _commit(self, tmp_path: Path, sha256: str) -> None:
-        """把临时文件搬到最终位置。已存在则丢弃临时文件（去重）。"""
+        """把临时文件搬到最终位置。已存在且内容完好则丢弃临时文件（去重）。
+
+        已存在的那份要重新算一遍哈希：老版本把 blob 硬链接到 source/，有人就地改了
+        source/ 里的文件，blob 也跟着坏了。坏了就用手上这份好的换掉。
+        """
         final = self.path_for(sha256)
         final.parent.mkdir(parents=True, exist_ok=True)
         if final.exists():
-            tmp_path.unlink(missing_ok=True)
-            return
+            if _file_sha256(final) == sha256:
+                tmp_path.unlink(missing_ok=True)
+                return
+            log.warning("blob %s 的内容已损坏，用新收到的完好内容替换", sha256)
         try:
             os.replace(tmp_path, final)
         except OSError:
@@ -136,27 +142,22 @@ class BlobStore:
         return removed
 
 
-def materialize(blob: Path, dest: Path) -> None:
-    """把 blob 呈现到 ``dest``。
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(_CHUNK), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
-    优先硬链接（同分区零拷贝、零额外磁盘占用）。跨分区或文件系统不支持时
-    回落到拷贝。两种情况下 ``dest`` 都是普通只读文件，评测器无需感知区别。
+
+def materialize(blob: Path, dest: Path) -> None:
+    """把 blob 复制到 ``dest``（临时名 + 改名，读的人看不到半截）。
+
+    **不用硬链接**：那样 ``source/`` 里的文件与 ``blobs/`` 是同一份，评测器或教师就地
+    改了一个，内容相同的其他选手与存档会一起变。代码文件很小，多占的磁盘可以忽略。
+    老版本留下的硬链接在这里被换成独立的副本。
     """
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.exists():
-        try:
-            if os.path.samefile(blob, dest):
-                return
-        except OSError:
-            pass
-        dest.unlink()
-
-    try:
-        os.link(blob, dest)
-        return
-    except OSError:
-        pass
-
     tmp = dest.with_name(dest.name + ".syncoj-tmp")
     try:
         shutil.copyfile(blob, tmp)

@@ -44,4 +44,4 @@
 | §12.5 评测语义 / §12.8 题目配置导入导出 / §12.9 版本历史、自动评测与分数 timeline / §12.10 评测机管理 / §12.11 风险标注与筛选 / §12.12 智能自动评测 / §12.13 题型 / §12.14 部分分与 checker 协议 / §12.15 评测侧工作目录与双进程交互 / §12.16 评测状态 | [`docs/design/10-builtin-judge.md`](docs/design/10-builtin-judge.md) |
 
 `design/` 记现状，ADR 记否决的方案与代价；§0 每行指向对应 ADR。
-操作步骤：[`docs/quickstart.md`](docs/quickstart.md)、[`docs/install-agent.md`](docs/install-agent.md)、[`docs/operate.md`](docs/operate.md)。文档总入口：[`docs/README.md`](docs/README.md)。
+操作步骤：[`docs/quickstart.md`](docs/quickstart.md)、[`docs/install-agent.md`](docs/install-agent.md)、[`docs/judge.md`](docs/judge.md)、[`docs/operate.md`](docs/operate.md)。文档总入口：[`docs/README.md`](docs/README.md)。

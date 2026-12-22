@@ -4,9 +4,11 @@
 |---|---|---|
 | 教师 | 建场次、导名单、配对机器、发文件、收成绩 | [`quickstart.md`](quickstart.md) |
 | 装机人员 | 装 Agent、排障、卸载 | [`install-agent.md`](install-agent.md) |
-| 运维 | 部署服务端、发版、自带评测、排障 | [`operate.md`](operate.md) |
+| 教师 / 运维 | 自带评测、评测机、导入导出题目包 | [`judge.md`](judge.md) |
+| 运维 | 部署服务端、发版、排障 | [`operate.md`](operate.md) |
 | 开发者 | 协议字段、API 形状、配置项、成绩格式 | [`reference/`](reference/) |
 | 改设计 | 架构现状、已否决方案 | [`design/`](design/)、[`decisions/`](decisions/) |
+| 参与开发 | 起开发环境、跑检查、硬规则、提交约定 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) |
 
 ## 全量文件清单
 
@@ -19,7 +21,8 @@
 | [`README.md`](README.md) | 文档地图与全量清单 |
 | [`quickstart.md`](quickstart.md) | 教师开考流程、配对、两个端口、目录约定 |
 | [`install-agent.md`](install-agent.md) | 安装入口与参数、注册单元、运行身份、目录与下发、卸载、排障 |
-| [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、服务端发现与主动通告、Agent 发版、GitHub Release、systemd 245 冒烟、自带评测、导入导出题目配置、心跳排障 |
+| [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、服务端发现与主动通告、Agent 发版、GitHub Release、systemd 245 冒烟、命令行等价流程、心跳排障 |
+| [`judge.md`](judge.md) | 自带评测：第一次评测、自动评测与版本、评测机管理、风险筛选、题型与数据包、导入导出题目配置 |
 
 ### 参考
 
@@ -82,6 +85,7 @@ DESIGN.md                 § 编号 -> docs/design/*.md 映射表
 docs/README.md            本页
 ├── quickstart.md         教师
 ├── install-agent.md      装机
+├── judge.md              自带评测
 ├── operate.md            运维
 ├── reference/            字段与约定（改代码同步改）
 ├── design/               现状设计
@@ -103,7 +107,7 @@ SyncOJ/
 │   ├── packaging/            install.py / build_bundle.py / bootstrap.sh
 │   ├── tools/                py38 门禁、协议 fixture 生成
 │   └── tests/
-├── scripts/                  check.py（检查步骤）、check.sh / check.ps1、release.py、smoke_systemd245.py
+├── scripts/                  check.py（检查步骤）、check.sh / check.ps1、release.py、collect_licenses.py、smoke_systemd245.py
 └── web/                      管理界面（Vue3 + TS + Vite + Element Plus）
     ├── src/api/              client、资源声明、生成的类型
     ├── src/composables/      useList / useMutation
@@ -112,93 +116,4 @@ SyncOJ/
     └── openapi.json          由 server/tools/dump_openapi.py 导出（入库）
 ```
 
-## 开发约定
-
-| 规则 | 守卫 |
-|---|---|
-| Agent 代码兼容 Python 3.8：`python agent/tools/check_py38.py agent/` | `check.py`、CI |
-| 协议改动同步 `server/syncoj_server/schemas.py`、`agent/syncoj_agent/` 报文构造、`docs/reference/protocol.md` | `server/tests/test_agent_contract.py` |
-| 路径校验服务端与 `agent/syncoj_agent/safepath.py` 各自独立实现 | `test_path_validation_parity` |
-| 前端类型不手写；改服务端模型后运行下方命令 | `check.py` 校验 `web/openapi.json` 同步 |
-
-```bash
-python server/tools/dump_openapi.py && (cd web && npm run gen:types)
-```
-
-## 跑全部检查
-
-```bash
-./scripts/check.sh          # Linux / CI / Windows Git bash
-```
-
-```powershell
-.\scripts\check.ps1         # Windows PowerShell 5.1 / pwsh 7
-```
-
-| 参数 / 变量 | 作用 |
-|---|---|
-| （默认） | 跑完全部步骤后汇总 |
-| `--fail-fast` | 第一处失败即停 |
-| `--list` | 列出步骤名 |
-| `--only <步骤>` | 只跑指定步骤 |
-| `--skip-web` | 跳过前端两步 |
-| `PYTHON` | 指定解释器；默认先找仓库 `.venv`，再找系统中可运行的 Python ≥ 3.8 |
-
-步骤：`py38` → `ps1-bom` → `versions` → `agent-tests` → `server-tests` → `openapi` → `web-types`（重新生成后逐字节比对）→ `web-build`（入口对账 + `typecheck` + `build`）。步骤只写在 `scripts/check.py`。
-
-⚠️ `.ps1` 须保留 UTF-8 BOM 与 CRLF，丢失 BOM 会使 Windows PowerShell 5.1 解析失败（`ps1-bom` 步骤检查）。
-
-## 状态
-
-| 里程碑 | 状态 |
-|---|---|
-| M1 骨架：enroll / tick / 在线状态 / 管理后台 | ✅ |
-| M2 回收：扫描 / 上传 / 内容寻址存储 / `source/` 落盘 / 删除审计 | ✅ |
-| M3 下发：资产管理 / 任务编排（全员·按人·按分组）/ Range 断点续传 / 进度聚合 | ✅ |
-| M4 成绩：结果扫描回写 / 成绩矩阵 / 手工补录 / 原始记录 | ✅ |
-| M5 运维：RSA 签名自更新 / 安全解包 / 自动回滚 / 幂等安装器 / 可复现打包 | ✅ |
-| 管理界面 + 初始化闭环（建场次 / 导名单 / 维护题目 / 机器配对） | ✅ |
-| 代码归题：题目 glob / 文件台账归类 / 路径试算 / 三层可配置 | ✅ |
-| 交付视图：「未交」「已待评测」「已出成绩」、交题进度 | ✅ |
-| 名单库：全局名单、场次默认名单、一键应用 | ✅ |
-| 永久配对：统一密钥 + 六位配对码 + 指纹自愈 + 克隆告警 | ✅ |
-| 一机多名单绑定 + 按姓名匹配机器 | ✅ |
-| 场次归档 | ✅ |
-| API 形状统一：列表信封 / 统一错误体 / 名称确认删除 | ✅ |
-| 局域网发现：UDP 探测 + 签名应答 | ✅ |
-| 服务端主动通告：UDP 通告 + 挑战应答 +「召集机器」 | ✅ |
-| 自带评测：`syncoj-judge` 评测机 + isolate / rlimit 沙箱 | ✅ |
-| 安装入口：`/install` 装机页 + 从服务端直接安装 | ✅ |
-| 公开端口：默认 80，仅装机页与选手页 | ✅ |
-| 选手页公告：取自下发的 `NOTICE.md` | ✅ |
-| 考试时间窗：窗口外拒收，到点自动置「已结束」 | ✅ |
-| 发布：推 `v<版本号>` 标签或在 Actions 手动运行，生成 GitHub Release | ✅ |
-
-## 快速开始（开发）
-
-```bash
-# 服务端
-python -m venv server/.venv
-server/.venv/Scripts/activate      # Linux: source server/.venv/bin/activate
-pip install -e "server[dev]"
-syncoj-server init                 # 建库 + 生成管理员口令
-syncoj-server serve --host 0.0.0.0
-
-# 管理界面（开发模式，热更新）
-cd web && npm install
-npm run dev                        # http://localhost:5173，API 代理到 :8000
-
-# 管理界面（构建后由服务端托管）
-npm run build                      # 产出 web/dist；服务端启动时自动挂载，缺失时只提供 API 与 /docs
-
-# Agent
-python agent/run_agent.py --check                          # 内置默认配置自检
-python agent/run_agent.py --config agent/config.example.ini --check
-python agent/run_agent.py --once
-```
-
-| 情况 | 结果 |
-|---|---|
-| `--check` 不带 `--config` | 用内置默认值（`ca_file` 空、服务端 `https://127.0.0.1:8000`） |
-| 带 `agent/config.example.ini` | 读取 `/etc/syncoj/ca.pem`；先填真实路径 |
-| 直接运行 `syncoj_agent/main.py` | `ImportError: attempted relative import with no known parent package`；须经 `run_agent.py` 启动 |
+开发环境、检查与硬规则 → 见 [`../CONTRIBUTING.md`](../CONTRIBUTING.md)；里程碑与待办 → 见 [`design/08-milestones-and-open.md`](design/08-milestones-and-open.md)。

@@ -1,6 +1,6 @@
 ## 12. 系统自带沙箱评测
 
-> **状态**：已实现（2026-11），与外部评测器对接**并存、按题选择**。用法见 `reference/judge-result.md` 第 6 节，取舍见 ADR-0016。
+> **状态**：已实现（2026-11），与外部评测器对接**并存、按题选择**。操作步骤见 `docs/judge.md`，格式与接口见 `reference/judge-result.md` 第 6 节，取舍见 ADR-0016。
 > 代码：`server/syncoj_server/judging/`（`testdata` / `sandbox` / `runner` / `worker`，只用标准库、兼容 3.8）、`services/builtin_judge.py`、`api/judge.py`、`api/admin_judge.py`。
 
 ### 12.1 目标与边界

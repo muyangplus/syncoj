@@ -31,7 +31,7 @@
 
    预期：「选手状态」列出名单里的选手。
 6. 「场次管理」→ 该行「题目」→ 登记题目。标识用作目录名与代码文件名；「代码路径」不确定时留空。
-   已有 LemonLime / HOJ / Hydro 等题目包时：「评测」→「题目」卡片 →「导入题目配置」（→ 见 [`operate.md`](operate.md)「导入导出题目配置」）。
+   已有 LemonLime / HOJ / Hydro 等题目包时：「评测」→「题目」卡片 →「导入题目配置」（→ 见 [`judge.md`](judge.md)「导入导出题目配置」）。
 7. 装 Agent（→ 见 [`install-agent.md`](install-agent.md)）：
 
    ```bash
@@ -42,7 +42,7 @@
 8. 「机器配对」→ 待配对机器行「配对」，或「按码配对」输入机器桌面上的六位配对码 → 选名单条目。预期：机器桌面上的「配对码.txt」消失；「选手状态」该选手「最后心跳」开始刷新。其他名单里有同名的人时弹出「同名建议」→「同时绑定」。
 9. 收成绩，二选一：
    - 外部评测器（LemonLime / Arbiter）输出到 `judge_result/`（→ 见 [`reference/judge-result.md`](reference/judge-result.md)）；
-   - 自带评测：「评测」页（→ 见 [`operate.md`](operate.md)「自带评测」）。
+   - 自带评测：「评测」页（→ 见 [`judge.md`](judge.md)）。
 
    预期：「成绩」矩阵出现分数；自带评测的格子可点开看测试点明细。
 

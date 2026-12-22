@@ -19,6 +19,23 @@
 - **更新通道**：可以改成接收测试版。
 - **复制诊断信息**：右上角头像菜单里一键复制版本、环境与计数，报问题时贴上；不含人名与地址。
 - **比赛过程中默认暂停**：有场次进行中或两小时内开考时不检查也不安装，可在更新设置里改。
+- **访问令牌**：「评测」→「题目」→「访问令牌」给出题工作台这类外部程序签发令牌，只能列场次和导入题目；可吊销、设有效期、限定场次，使用记录进审计日志。
+
+### 行为变化
+
+- 场次进行中导入题目配置、覆盖已有题目时要再确认一次；直接调接口的要带 `confirm_overwrite: true`，否则 `409 contest_in_progress`。
+
+### 对外接口
+
+外部程序可以依赖的接口从这一版起固定下来（`docs/reference/integration-api.md`），以后每次改动都写在这一节。
+
+- 稳定接口：`GET /healthz`、`GET /api/v1/admin/contests`、`POST …/judge-import/preview`、`POST …/judge-import/apply`。后三个认访问令牌（`Authorization: Bearer syncoj_…`）。
+- `/healthz` 新增 `integration_api`（现在是 1）；预览新增 `contest_in_progress`；确认导入新增 `confirm_overwrite`。
+
+### 修复
+
+- **isolate 评测机编译失败**：Ubuntu 上所有 C / C++ 提交都判 CE（`execve("g++"): No such file or directory`）。评测机现在把编译器解析成沙箱里看得见的完整路径；没装编译器时记系统错误（SE），不再算选手编译错误。已装好的评测机要重跑一次安装命令才会换上新程序；之后重测受影响的题目时要勾「不复用已有结果」，否则会沿用原来的 CE。
+- **isolate 评测机开了 `--cgroups` 时时间和内存偏大**：编译与前面测试点的用量会累计到后面的测试点上，交互题会因此误报系统错误。现在每个测试点单独计。
 
 ## 0.6.0（2026-12-22）
 

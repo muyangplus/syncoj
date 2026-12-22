@@ -91,6 +91,10 @@ ERROR_CODES = {
     "forbidden": "没有权限执行这个操作",
     "token_expired": "登录已过期，请重新登录",
     "bad_credentials": "用户名或密码不对",
+    #: 对外访问令牌（出题工作台等外部程序，docs/reference/integration-api.md）
+    "access_token_invalid": "访问令牌无效或已被吊销",
+    "access_token_expired": "访问令牌已过期",
+    "access_token_scope": "访问令牌不能用于这个场次",
     # 机器注册与配对
     "pairing_required": "这台机器还没有配对到名单里的任何人",
     "machine_revoked": "这台机器已被作废",

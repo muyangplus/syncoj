@@ -170,6 +170,27 @@ router.beforeEach(async (to) => {
   return true
 })
 
+/**
+ * 服务端更新后，还开着的旧页面要加载的分块已经不在了：点菜单会毫无反应。整页打开目标地址，换成新前端。
+ * 10 秒内只做一次 —— 服务端正在重启时同样加载不到，不能反复刷新。
+ */
+const RELOADED_KEY = 'syncoj.reloadedAt'
+let chunkMissing = false
+window.addEventListener('vite:preloadError', () => {
+  chunkMissing = true
+})
+router.onError((_error, to) => {
+  if (!chunkMissing) return
+  chunkMissing = false
+  try {
+    if (Date.now() - Number(window.sessionStorage.getItem(RELOADED_KEY) ?? 0) < 10_000) return
+    window.sessionStorage.setItem(RELOADED_KEY, String(Date.now()))
+  } catch {
+    return
+  }
+  window.location.assign(to.fullPath)
+})
+
 router.afterEach((to) => {
   const title = to.meta.title as string | undefined
   document.title = title ? `${title} · SyncOJ` : 'SyncOJ 管理台'

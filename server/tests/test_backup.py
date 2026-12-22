@@ -366,6 +366,19 @@ def test_场次进行中推迟_结束后马上补_最多推迟一天(site) -> No
     assert runner.tick(site, due + timedelta(hours=25))
 
 
+def test_场次刚结束就重启_补的那一份不丢(site, monkeypatch) -> None:
+    assert site.backup.tick(site)
+    set_status(site, "running")
+    assert not site.backup.tick(site)
+    set_status(site, "closed")
+    # 自动更新请服务端退出，正在做的那一份中断
+    site.backup._stop.set()
+    assert not site.backup.tick(site) and count(site) == 1
+    restarted = backup.BackupRunner()
+    assert restarted.tick(site) and count(site) == 2
+    assert not restarted.tick(site)
+
+
 def test_关掉后不自动备份(site) -> None:
     with site.db.session() as session:
         backup.save_settings(session, {"enabled": False})

@@ -570,6 +570,8 @@ def export(problems: List[ExportProblem], open_blob: OpenBlob, zf: Any) -> Dict[
             continue
         try:
             with open_testdata(problem, open_blob) as (zf_in, testdata):
+                if testdata.subtask_rules:
+                    notices[problem.id].append(notice("subtask_rules_dropped"))
                 tasks.append(_export_task(problem, zf_in, testdata, zf, root, notices[problem.id]))
         except FileNotFoundError:
             notices[problem.id].append(notice("missing_file", path="%s/testdata.zip" % problem.ident))

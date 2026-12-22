@@ -388,3 +388,64 @@ def test_逃出进程组的子进程按账号与启动时刻清掉(tmp_path) -> 
         for proc in (old, young):
             proc.kill()
             proc.wait()
+
+
+# ---------------------------------------------------- 子任务依赖与计分方式 ---- #
+
+
+def _rules(subtasks: list, statuses: dict) -> list:
+    """用给定的各点结果直接算分：``statuses`` 是 测试点 → 得分比例（0 = WA，1 = AC，其余 PA）。"""
+    cases = [testdata.Case(name=name, input="", answer=None) for name in statuses]
+    subs = testdata._parse_subtasks(cases, {"subtasks": subtasks})
+    results = []
+    for name, ratio in statuses.items():
+        status = "AC" if ratio == 1 else "WA" if ratio == 0 else "PA"
+        results.append(runner.CaseResult(name, status, 0, 0, 0, ratio=ratio))
+    outcome = runner._score(testdata.Testdata(cases=cases, subtasks=subs), results, True, [])
+    assert outcome.score == sum(item["score"] for item in outcome.subtasks)
+    return outcome.subtasks
+
+
+@pytest.mark.parametrize("scoring, expected", [("min", 0), ("max", 90), ("sum", 45)])
+def test_子任务计分方式(scoring, expected) -> None:
+    (result,) = _rules([{"score": 90, "cases": ["1", "2", "3"], "scoring": scoring}], {"1": 1, "2": 0.5, "3": 0})
+    assert result["score"] == expected and result.get("scoring", "min") == scoring
+
+
+def test_三个点平均都满分时不因浮点少一分() -> None:
+    (result,) = _rules([{"score": 100, "cases": ["1", "2", "3"], "scoring": "sum"}], {"1": 1, "2": 1, "3": 1})
+    assert result["score"] == 100
+
+
+def test_依赖没得满就记0分_并沿依赖传下去() -> None:
+    # 3 依赖 2、2 依赖 1：1 只得一半时后面全 0；写在前面的子任务也可以依赖后面的
+    chain = [{"score": 20, "cases": ["1"]}, {"score": 30, "cases": ["2"], "depends": [1]},
+             {"score": 50, "cases": ["3"], "depends": [2, 2]}]
+    half = _rules(chain, {"1": 0.5, "2": 1, "3": 1})
+    assert [item["score"] for item in half] == [10, 0, 0] and half[2]["blocked"] and half[2]["depends"] == [2]
+    assert [item["score"] for item in _rules(chain, {"1": 1, "2": 1, "3": 1})] == [20, 30, 50]
+    later = [{"score": 40, "cases": ["1"], "depends": [2]}, {"score": 0, "cases": ["2"]}]
+    assert [item["score"] for item in _rules(later, {"1": 1, "2": 1})] == [40, 0]
+    assert [item["score"] for item in _rules(later, {"1": 1, "2": 0})] == [0, 0]
+
+
+@pytest.mark.parametrize("extra, message", [
+    ({"depends": [1]}, "是它自己"),
+    ({"depends": [3]}, "不存在"),
+    ({"depends": [0]}, "不存在"),
+    ({"depends": ["2"]}, "序号数组"),
+    ({"depends": [True]}, "序号数组"),
+    ({"depends": [2]}, "成环"),
+    ({"scoring": "avg"}, "scoring"),
+])
+def test_子任务规则写错当场报出来(extra, message) -> None:
+    subtasks = [dict({"score": 1, "cases": ["1"]}, **extra), {"score": 1, "cases": ["2"], "depends": [1]}]
+    with pytest.raises(testdata.TestdataError, match=message):
+        _rules(subtasks, {"1": 1, "2": 1})
+
+
+def test_不写新键时摘要与结果都和以前一样(tmp_path) -> None:
+    (result,) = _rules([{"score": 5, "cases": ["1"]}], {"1": 1})
+    assert result == {"index": 1, "score": 5, "max_score": 5, "cases": ["1"]}
+    with zipfile.ZipFile(str(ab_data(tmp_path))) as archive:
+        assert "subtask_rules" not in testdata.parse_testdata(archive).summary()

@@ -74,6 +74,7 @@ MESSAGES: Dict[str, str] = {
     "ergodic_as_default": "「遇错即停」已改为逐点计分，非满分时得分可能偏高",
     "languages_mapped": "编译参数取 {flags}",
     "statement_dropped": "题面、标签等未导入",
+    "subtask_rules_dropped": "子任务的依赖与计分方式未导出，按捆绑写出，得分可能不同",
     "dependency_dropped": "子任务依赖已丢弃，得分可能偏高",
     "limits_collapsed": "各测试点时限/内存不同，已统一为 {time} ms / {memory} MB",
     "limits_defaulted": "{what}未知，已设为 {value}",

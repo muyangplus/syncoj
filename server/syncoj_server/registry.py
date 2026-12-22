@@ -106,6 +106,9 @@ class AgentRegistry:
     def __init__(self, offline_after_seconds: int = 180) -> None:
         self._lock = threading.Lock()
         self._agents: Dict[int, AgentRuntime] = {}
+        #: 各机器最近一次心跳报的磁盘余量。单独放：还干不了活的机器（未配对、场次没开）
+        #: 不在 ``_agents`` 里，而开考前检查恰好要看它们（§4.13）
+        self._disk_free: Dict[int, int] = {}
         self._offline_after = offline_after_seconds
 
     # ---------------------------------------------------------------- #
@@ -187,6 +190,7 @@ class AgentRegistry:
                 runtime.scan_root = scan_root
             runtime.file_count = file_count
             runtime.disk_free = disk_free
+            self._set_disk(agent_id, disk_free)
             runtime.last_error = last_error
             if scan_missing is not None:
                 # 每一轮都覆盖：缺失是"此刻的事实"，不是累积的告警 ——
@@ -198,6 +202,17 @@ class AgentRegistry:
             if was_offline:
                 log.info("agent %s (%s) 恢复在线", agent_id, runtime.player_no)
             return runtime
+
+    def _set_disk(self, agent_id: int, disk_free: Optional[int]) -> None:
+        if disk_free is None:
+            self._disk_free.pop(agent_id, None)
+        else:
+            self._disk_free[agent_id] = disk_free
+
+    def note_disk(self, agent_id: int, disk_free: Optional[int]) -> None:
+        """还干不了活的机器的心跳：只记磁盘余量，不进在线列表。"""
+        with self._lock:
+            self._set_disk(agent_id, disk_free)
 
     def note_download(self, agent_id: int, *, done: bool = False) -> None:
         """这台机器开始 / 完成一次下载（见 ``AgentRuntime.busy_until``）。中途断开的不会有
@@ -227,6 +242,11 @@ class AgentRegistry:
     def get(self, agent_id: int) -> Optional[AgentRuntime]:
         with self._lock:
             return self._agents.get(agent_id)
+
+    def disk_free(self, agent_id: int) -> Optional[int]:
+        """最近一次心跳报的磁盘余量；服务端重启后还没心跳过则为 ``None``。"""
+        with self._lock:
+            return self._disk_free.get(agent_id)
 
     def all(self, contest_id: Optional[int] = None) -> List[AgentRuntime]:
         with self._lock:

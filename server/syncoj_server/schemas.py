@@ -1629,6 +1629,62 @@ class AgentRuntimeOut(_Base):
     bindings: List[AgentBindingOut] = Field(default_factory=list)
 
 
+class PreflightMachineOut(_Base):
+    """开考前检查里的一台机器。``issues``：offline / unpaired / low_disk / outdated。"""
+
+    agent_id: int
+    machine_id: str
+    hostname: Optional[str] = None
+    #: 以下三项为空 = 未配对
+    player_no: Optional[str] = None
+    player_name: Optional[str] = None
+    seat: Optional[str] = None
+    online: bool
+    last_seen_at: Optional[str] = None
+    agent_version: Optional[str] = None
+    #: 空 = 服务端启动后它还没报过
+    disk_free: Optional[int] = None
+    issues: List[Literal["offline", "unpaired", "low_disk", "outdated"]] = Field(default_factory=list)
+
+
+class PreflightPlayerOut(_Base):
+    id: int
+    player_no: str
+    name: Optional[str] = None
+    seat: Optional[str] = None
+
+
+class PreflightProblemOut(_Base):
+    """自带评测的题缺数据包：``missing`` = 没上传，``lost`` = 登记过但文件不在了。"""
+
+    id: int
+    ident: str
+    title: Optional[str] = None
+    issue: Literal["missing", "lost"]
+
+
+class PreflightOut(_Base):
+    """开考前检查（§4.13）。三个列表只含有问题的项；各 ``*_count`` 是台数。"""
+
+    contest_id: int
+    checked_at: str
+    #: 当前铺开的 Agent 版本；空 = 没有铺开过，不判版本落后
+    latest_agent_version: Optional[str] = None
+    disk_min_bytes: int
+    player_count: int
+    #: 配对到本场选手的机器台数
+    machine_count: int
+    problem_count: int
+    offline_count: int
+    #: 在线但没配对的机器（全服务端，不分场次）
+    unpaired_count: int
+    low_disk_count: int
+    outdated_count: int
+    machines: List[PreflightMachineOut] = Field(default_factory=list)
+    players_without_machine: List[PreflightPlayerOut] = Field(default_factory=list)
+    problems: List[PreflightProblemOut] = Field(default_factory=list)
+
+
 class DiagnosticsOut(_Base):
     """一台机器**最新一份**诊断包（管理端 ``GET .../diagnostics``）。
 
@@ -2164,6 +2220,12 @@ class JudgeSubtaskOut(_Base):
     score: int
     max_score: int
     cases: List[str] = Field(default_factory=list)
+    #: 计分方式：取各点得分比例的最低 / 最高 / 平均值
+    scoring: Literal["min", "max", "sum"] = "min"
+    #: 依赖的子任务序号（从 1 起）
+    depends: List[int] = Field(default_factory=list)
+    #: 依赖的子任务没有全部得满，所以记 0 分
+    blocked: bool = False
 
 
 class JudgePrecheckFindingOut(_Base):

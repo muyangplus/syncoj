@@ -21,7 +21,7 @@ import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from sqlalchemy import delete, func, select, update
 
@@ -54,6 +54,9 @@ TRADITIONAL = "traditional"
 PROBLEM_TYPES = ("traditional", "grader", "answer_only", "interactive")
 #: 评测机在 features 里用 ``type:<题型>`` 报它能评的题型
 TYPE_FEATURE_PREFIX = "type:"
+#: 子任务依赖与计分方式：旧评测机不认数据包里的这两个键、会按捆绑算错分，所以只派给报了这项能力的。
+#: 数据包用到时摘要（``testdata_info``）里有同名的键
+SUBTASK_RULES = "subtask_rules"
 
 #: 触发方式：收到新版本自动排 / 智能模式判断"可能写完了"才排（§12.12）/ 教师排（评最新版）/
 #: 教师指定历史版本重测
@@ -442,12 +445,16 @@ def worker_types(features: Optional[Iterable[str]]) -> Tuple[str, ...]:
     return tuple(types)
 
 
+def needs_subtask_rules(problem: Problem) -> bool:
+    return bool(testdata_info(problem).get(SUBTASK_RULES))
+
+
 def lease_next(ctx, worker_id: int, now: Optional[datetime] = None,
-               types: Iterable[str] = (TRADITIONAL,)) -> Optional[Lease]:
-    """领下一个任务（只领 ``types`` 里的题型；不能评的任务留在队列里、不消耗次数）。
+               types: Iterable[str] = (TRADITIONAL,), features: Iterable[str] = ()) -> Optional[Lease]:
+    """领下一个任务（只领 ``types`` 里的题型、``features`` 够用的题；不能评的任务留在队列里、不消耗次数）。
     没交代码的、题目配置不对的就地了结，接着找下一个。"""
     with _LEASE_LOCK:
-        return _lease_next(ctx, worker_id, now or utcnow(), tuple(types))
+        return _lease_next(ctx, worker_id, now or utcnow(), tuple(types), frozenset(features))
 
 
 def version_for(session, source: SourceFile) -> SourceVersion:
@@ -489,8 +496,12 @@ def _reusable(session, task: JudgeTask) -> Optional[JudgeTask]:
     ).scalar_one_or_none()
 
 
-def _lease_next(ctx, worker_id: int, now: datetime, types: Tuple[str, ...] = (TRADITIONAL,)) -> Optional[Lease]:
-    kind = func.coalesce(Problem.problem_type, TRADITIONAL)
+def _lease_next(ctx, worker_id: int, now: datetime, types: Tuple[str, ...] = (TRADITIONAL,),
+                features: FrozenSet[str] = frozenset()) -> Optional[Lease]:
+    able = func.coalesce(Problem.problem_type, TRADITIONAL).in_(types)
+    if SUBTASK_RULES not in features:
+        # 摘要是服务端自己写的 JSON，这个键只在用到时才写
+        able = able & (func.instr(func.coalesce(Problem.testdata_info, ""), '"%s"' % SUBTASK_RULES) == 0)
     with ctx.db.session() as session:
         while True:
             task = session.execute(
@@ -501,8 +512,8 @@ def _lease_next(ctx, worker_id: int, now: datetime, types: Tuple[str, ...] = (TR
                      & (JudgeTask.not_before.is_(None) | (JudgeTask.not_before <= now)))
                     | ((JudgeTask.status == RUNNING) & (JudgeTask.lease_until < now))
                 )
-                # 题目已删的任务照样领出来就地了结；其余只领这台评测机能评的题型
-                .where(Problem.id.is_(None) | kind.in_(types))
+                # 题目已删的任务照样领出来就地了结；其余只领这台评测机能评的
+                .where(Problem.id.is_(None) | able)
                 # 优先级高的先领（§12.12），同级先排先领
                 .order_by(JudgeTask.priority.desc(), JudgeTask.id)
                 .limit(1)
@@ -840,11 +851,9 @@ def progress(session, contest_id: int, now: Optional[datetime] = None) -> Dict[s
         .join(Player, JudgeTask.player_id == Player.id)
         .where(JudgeTask.id.in_(latest), JudgeTask.status == FAILED)
     ).all()
-    types = {
-        row.ident: problem_type_of(row)
-        for row in session.execute(select(Problem).where(Problem.contest_id == contest_id)).scalars()
-    }
-    servable = online_types(session, now)
+    problems = session.execute(select(Problem).where(Problem.contest_id == contest_id)).scalars()
+    abilities = online_abilities(session, now)
+    lacking = {row.ident: _lacking(row, abilities) for row in problems}
     counts = {QUEUED: 0, RUNNING: 0, DONE: 0, FAILED: 0, CANCELLED: 0}
     phases = {"compiling": 0, "judging": 0}
     delayed = 0
@@ -855,8 +864,8 @@ def progress(session, contest_id: int, now: Optional[datetime] = None) -> Dict[s
             delayed += 1
         if row.status == RUNNING and row.phase in phases:
             phases[row.phase] += 1
-        kind = types.get(row.problem, TRADITIONAL)
-        if row.status == QUEUED and kind not in servable:
+        kind = lacking.get(row.problem)
+        if row.status == QUEUED and kind:
             unservable[kind] = unservable.get(kind, 0) + 1
     for status, count in finished:
         counts[status] = int(count)
@@ -874,14 +883,28 @@ def progress(session, contest_id: int, now: Optional[datetime] = None) -> Dict[s
             "unservable": unservable}
 
 
-def online_types(session, now: datetime) -> set:
-    """在线、没暂停的评测机合起来能评的题型（全局评测服务关着时照算，那是另一回事）。"""
+def online_abilities(session, now: datetime) -> List[Tuple[Tuple[str, ...], FrozenSet[str]]]:
+    """在线、没暂停的评测机各自的 (能评的题型, 报的能力)（全局评测服务关着时照算，那是另一回事）。"""
     from ..models import JudgeWorker
     from . import judge_workers
 
-    types = set()
+    abilities = []
     for worker in session.execute(select(JudgeWorker)).scalars():
         if worker.enabled is False or not judge_workers.is_online(worker, now):
             continue
-        types.update(worker_types((worker.features or "").split(",")))
-    return types
+        features = (worker.features or "").split(",")
+        abilities.append((worker_types(features), frozenset(features)))
+    return abilities
+
+
+def _lacking(problem: Problem, abilities: Sequence[Tuple[Tuple[str, ...], FrozenSet[str]]]) -> Optional[str]:
+    """没有在线评测机能评这道题时，缺的是什么：题型，或 ``subtask_rules``。能评为 None。
+
+    要**同一台**评测机样样都行：两台各会一半，谁也领不走这道题。"""
+    kind = problem_type_of(problem)
+    capable = [features for types, features in abilities if kind in types]
+    if not capable:
+        return kind
+    if needs_subtask_rules(problem) and not any(SUBTASK_RULES in features for features in capable):
+        return SUBTASK_RULES
+    return None

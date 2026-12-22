@@ -449,6 +449,8 @@ def _export_one(problem: ExportProblem, k: int, open_blob: OpenBlob, zf: Any) ->
     dry_run = bool(getattr(zf, "dry_run", False))
     folder = "problem_%d" % k
     with open_testdata(problem, open_blob) as (zf_in, testdata):
+        if testdata.subtask_rules:
+            warnings.append(notice("subtask_rules_dropped"))
         in_subtask: Dict[str, int] = {}
         for index, sub in enumerate(testdata.subtasks, 1):
             for name in sub.cases:

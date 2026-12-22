@@ -104,6 +104,18 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '成绩' },
       },
       {
+        path: 'scores/stats',
+        name: 'scores-stats',
+        component: () => import('@/views/ScoreStatsView.vue'),
+        meta: { title: '成绩 · 统计与排名' },
+      },
+      {
+        path: 'scores/similarity',
+        name: 'scores-similarity',
+        component: () => import('@/views/SimilarityView.vue'),
+        meta: { title: '成绩 · 代码相似度' },
+      },
+      {
         path: 'events',
         name: 'events',
         component: () => import('@/views/EventsView.vue'),

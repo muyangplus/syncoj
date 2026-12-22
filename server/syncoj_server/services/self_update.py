@@ -45,7 +45,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import __version__, keys
@@ -94,7 +94,7 @@ MIRROR_PRESETS = (
 CHECK_INTERVAL = timedelta(hours=24)
 #: 上次检查或下载失败时
 RETRY_INTERVAL = timedelta(hours=6)
-#: 草稿场次在这段时间内就要开考时，也不自动重启。
+#: 草稿场次在开考时间前后这么久之内，也不自动重启。
 CONTEST_LEAD = timedelta(hours=2)
 
 HTTP_TIMEOUT = 30
@@ -219,12 +219,13 @@ def contest_reason(session: Session) -> Optional[str]:
         select(Contest.name)
         .where(
             Contest.status == ContestStatus.DRAFT,
-            Contest.starts_at >= now,
             Contest.starts_at <= now + CONTEST_LEAD,
+            # 过了开考时间还是草稿：多半是忘了点「进行中」，随时会点；指定了场次的机器已经在交代码
+            or_(Contest.ends_at > now, Contest.starts_at >= now - CONTEST_LEAD),
         )
         .limit(1)
     ).scalar_one_or_none()
-    return "场次「%s」即将开始" % soon if soon is not None else None
+    return "场次「%s」到了考试时间或即将开始" % soon if soon is not None else None
 
 
 def judging_reason(session: Session) -> Optional[str]:
@@ -841,6 +842,7 @@ class Updater:
             return "服务端账号对程序目录没有写权限"
         # 整个子目录会被换掉：里面不能有这台服务端自己的数据
         for label, path in (("数据目录", ctx.settings.data_root), ("密钥目录", ctx.settings.key_dir),
+                            ("备份目录", ctx.settings.backup_dir),
                             ("发布签名私钥", ctx.settings.release_signing_key),
                             ("Python 环境", Path(sys.prefix))):
             if path is None:

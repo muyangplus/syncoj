@@ -77,6 +77,9 @@ TREES = ("source", "judge_result")
 
 #: 场次进行中最多推迟这么久：忘了结束的场次不能让备份永远停着
 MAX_POSTPONE = timedelta(hours=24)
+#: 数据目录里的标记：见过进行中的场次，它结束后还欠一份备份。落在盘上而不是记在内存里 ——
+#: 场次一结束，自动更新或关机往往紧跟着就来，重启后也得把这一份补上
+OWED_NAME = ".backup-owed"
 RETRY_INTERVAL = timedelta(hours=1)
 
 _CHUNK = 1024 * 1024
@@ -716,8 +719,6 @@ class BackupRunner:
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._started_at = utcnow()
-        #: 见过进行中的场次：它一结束就补一份，不等到第二天
-        self._after_contest = False
         self.running = False
         self.error: Optional[str] = None
         self.failed_at: Optional[datetime] = None
@@ -736,13 +737,14 @@ class BackupRunner:
         with ctx.db.session() as session:
             settings = load_settings(session)
             contest = contest_reason(session)
-        if contest:
-            self._after_contest = True
+        owed = ctx.settings.data_root / OWED_NAME
         self.waiting = None
         if not settings["enabled"]:
             return False
+        if contest and not owed.exists():
+            owed.touch()
         due_at = self.next_run(ctx.settings, settings["hour"])
-        if due_at > now and (contest or not self._after_contest):
+        if due_at > now and (contest or not owed.exists()):
             return False
         if contest and now - due_at < MAX_POSTPONE:
             self.waiting = contest
@@ -787,7 +789,10 @@ class BackupRunner:
                 ctx.settings, trigger, settings["keep"], settings["include_keys"], self._stop.is_set
             )
             self.error = self.failed_at = None
-            self._after_contest = False
+            try:
+                (ctx.settings.data_root / OWED_NAME).unlink()
+            except FileNotFoundError:
+                pass
             problems = summary["problems"]
             self._record(
                 ctx, "warning" if problems else "info",

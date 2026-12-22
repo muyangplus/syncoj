@@ -395,6 +395,9 @@ def test_空闲时自动装_服务退出后才换文件(app, updater: Updater) -
 @pytest.mark.parametrize("fields", [
     {"status": "running"}, {"status": "frozen"},
     {"status": "draft", "starts_at": utcnow() + timedelta(hours=1)},
+    # 到点了还没点「进行中」
+    {"status": "draft", "starts_at": utcnow() - timedelta(minutes=5)},
+    {"status": "draft", "starts_at": utcnow() - timedelta(hours=3), "ends_at": utcnow() + timedelta(hours=1)},
 ])
 def test_比赛过程中默认不检查也不装(app, updater: Updater, fields: dict) -> None:
     _contest(app.state.ctx, **fields)
@@ -402,6 +405,13 @@ def test_比赛过程中默认不检查也不装(app, updater: Updater, fields: 
     _wait()
     assert updater.checked_at is None and updater.pending is None
     _save(app.state.ctx, during_contest=True)
+    updater.tick(app.state.ctx)
+    _wait()
+    assert updater.pending is not None
+
+
+def test_早就过了时间的草稿不挡更新(app, updater: Updater) -> None:
+    _contest(app.state.ctx, status="draft", starts_at=utcnow() - timedelta(days=3))
     updater.tick(app.state.ctx)
     _wait()
     assert updater.pending is not None
@@ -530,6 +540,9 @@ def test_不能自己装的几种情况(app, updater: Updater) -> None:
     assert updater.install_blocker(ctx) is None
     ctx.settings.data_root = root / "server" / "data"
     assert "数据目录" in updater.install_blocker(ctx)
+    ctx.settings.data_root = root / "runtime"
+    ctx.settings.backup_dir = root / "server" / "backups"
+    assert "备份目录" in updater.install_blocker(ctx)
     updater.request_exit = None
     assert "serve" in updater.install_blocker(ctx)
     (root / ".git").mkdir()

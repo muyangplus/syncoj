@@ -413,7 +413,7 @@ class Installer(
             self.report.note("共 %d 处改动" % self.report.changes)
             self.report.note("查看状态: systemctl status %s" % SERVICE_NAME)
             self.report.note("查看日志: journalctl -u %s -n 30" % SERVICE_NAME)
-        if self.install_policy.bootstrap_key_policy or self.install_policy.config_policy:
+        if self.install_policy.bootstrap_key_policy:
             self.report.note("生效的安装策略：%s" % self.install_policy.describe())
         mode, mode_origin = self.resolve_upgrade_mode()
         self.report.note(

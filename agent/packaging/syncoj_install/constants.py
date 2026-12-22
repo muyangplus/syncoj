@@ -81,26 +81,15 @@ BOOTSTRAP_KEY_POLICY_REPLACE = "replace"
 #: 教师勾了"携带密钥"，安装器却按"已有一份就不动"静默跳过，机器永远注册不上。
 DEFAULT_BOOTSTRAP_KEY_POLICY_WITH_BUNDLE = BOOTSTRAP_KEY_POLICY_REPLACE
 
-#: ``agent.ini`` 逐键三态。没提到的键一律 ``keep``。
-POLICY_KEY_CONFIG = "config_policy"
-CONFIG_POLICY_KEEP = "keep"
-CONFIG_POLICY_DEFAULT = "default"
-CONFIG_POLICY_FORCE = "force"
-CONFIG_POLICY_VALUES = (CONFIG_POLICY_KEEP, CONFIG_POLICY_DEFAULT, CONFIG_POLICY_FORCE)
-
 #: 自更新模式。默认 apply（下载 → 验签 → 切换 → 自动重启）。
 POLICY_KEY_UPGRADE_MODE = "upgrade_mode"
 UPGRADE_MODES = ("apply", "stage", "off")
 DEFAULT_UPGRADE_MODE = "apply"
 
-#: 包内策略文件的常规名字（顶层）。**也接受任何顶层 ``*.json`` 里的这三个键**：
+#: 包内策略文件的常规名字（顶层）。**也接受任何顶层 ``*.json`` 里的这两个键**：
 #: 服务端那半的容器格式未必就是这个名字，而"名字猜错 → 策略静默不生效"是最难
 #: 发现的一类集成事故。
 POLICY_JSON_FILENAME = "install_policy.json"
-
-#: "我们上次写进 ``agent.ini`` 的那份内容"快照。
-#: ``config_policy=default`` 靠它判断"这个键有没有被人改过"。
-CONFIG_SNAPSHOT_FILENAME = CONFIG_FILENAME + ".syncoj-default"
 
 #: 被替换下来的旧注册密钥备份前缀（同目录，0600 属主 root）。
 #: 覆盖一份共享密钥是不可逆的 —— 留一份比事后重新签发便宜。

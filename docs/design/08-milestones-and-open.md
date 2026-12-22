@@ -68,7 +68,7 @@
 
 - 「运行参数」（「机器配对」页）现只有三个整数秒（`services/runtime_settings.py`，整间机房粒度、非法值拒绝）；加布尔开关需同步界面与校验。
 - `docs/reference/protocol.md` 的 tick 响应加下发项（时区名 / 时间基准 / 偏差回执），`agent/tools/build_fixture.py` 契约样本重生成。
-- 时区名若走配置项：`docs/reference/config-keys.md` 与 `CONFIG_POLICY_KEYS` 同步（文档守卫逐键对账）。
+- 时区名若走配置项：`docs/reference/config-keys.md` 与 `agent/config.example.ini` 同步（文档守卫逐键对账）。
 - 客户机时间**不参与**考试时间窗判定（服务端算，选手页倒计时也取服务端时间），要写进协议文档。
 
 ### 10.3 已知限制
@@ -110,7 +110,7 @@
 
 **还没做**：
 
-* **按 uuid 认回已配对机器**需原机离线或出示旧 token（与还原卡场景、注册重试窗口对齐），可由 root 管理单元持有凭据；删 `config_policy` 逐键合并器。
+* **按 uuid 认回已配对机器**需原机离线或出示旧 token（与还原卡场景、注册重试窗口对齐），可由 root 管理单元持有凭据。
 * **安装器**（已拆成 `syncoj_install/` 包 + zip 单文件分发）：先 plan 后 apply；届时测试宿主沙箱（`conftest._installer_never_touches_the_host`）可收回（现在留作安全网）。
 * 小项：选手删掉的文件在 `source/` 里仍留着、照样被评测（要不要清待定）。
 

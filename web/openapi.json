@@ -2505,13 +2505,6 @@
             "title": "Bundle",
             "type": "string"
           },
-          "config_policy": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Config Policy",
-            "type": "object"
-          },
           "installer": {
             "title": "Installer",
             "type": "string"
@@ -7439,20 +7432,6 @@
             "title": "Channel",
             "type": "string"
           },
-          "config_policy": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Config Policy"
-          },
           "include_bootstrap_key": {
             "default": false,
             "title": "Include Bootstrap Key",
@@ -7533,13 +7512,6 @@
           "channel": {
             "title": "Channel",
             "type": "string"
-          },
-          "config_policy": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Config Policy",
-            "type": "object"
           },
           "created_at": {
             "title": "Created At",
@@ -7623,7 +7595,7 @@
       },
       "ReleaseSourceOut": {
         "additionalProperties": false,
-        "description": "本机有没有可构建的 Agent 源码、会打出哪个版本。\n\n``available=False`` 时 ``reason`` 一定是一句能直接显示的中文 ——\n这个接口设计成\"永远 200\"，因为\"没有源码\"是一种正常状态而不是错误。\n\n``public_url`` 是会被内嵌进包里的服务端地址。装 50 台机器时机器就靠它找\n服务端，所以它要在这里露出来：教师需要知道这个包\"能不能自己找到服务器\"，\n而不是装完 50 台之后才发现每台都得手填一次。\n\n``config_policy_keys`` / ``config_policy_defaults`` 是逐键策略的**规范清单**\n与默认值，由服务端给而不是前端自己抄一份：界面要能列出\"可以逐键覆盖哪些键\"，\n而抄一份清单的后果是两边漂 —— 漂的那一天教师配了一条**服务端不认识**的键，\n表现是\"策略没生效\"（甚至报错），而界面上看不出哪里不对。",
+        "description": "本机有没有可构建的 Agent 源码、会打出哪个版本。\n\n``available=False`` 时 ``reason`` 一定是一句能直接显示的中文 ——\n这个接口设计成\"永远 200\"，因为\"没有源码\"是一种正常状态而不是错误。\n\n``public_url`` 是会被内嵌进包里的服务端地址。装 50 台机器时机器就靠它找\n服务端，所以它要在这里露出来：教师需要知道这个包\"能不能自己找到服务器\"，\n而不是装完 50 台之后才发现每台都得手填一次。",
         "properties": {
           "agent_root": {
             "anyOf": [
@@ -7639,20 +7611,6 @@
           "available": {
             "title": "Available",
             "type": "boolean"
-          },
-          "config_policy_defaults": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Config Policy Defaults",
-            "type": "object"
-          },
-          "config_policy_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Config Policy Keys",
-            "type": "array"
           },
           "public_key": {
             "anyOf": [

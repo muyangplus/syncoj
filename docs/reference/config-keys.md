@@ -1,9 +1,7 @@
 # `agent.ini` 逐键说明
 
 - 权威来源：[`../../agent/config.example.ini`](../../agent/config.example.ini)。
-- 本页键清单 = `agent/config.example.ini` = `server/syncoj_server/services/install_policy.py::CONFIG_POLICY_KEYS`。
-- 对账测试：`server/tests/test_docs.py`（本页 ⇄ 示例文件、本页 ⇄ `CONFIG_POLICY_KEYS`）、`test_install_policy.py`（示例文件 ⇄ `CONFIG_POLICY_KEYS`）。
-- 本页的键 = 发布「高级选项」里逐键策略（`config_policy`）可覆盖的全部键。
+- 本页键清单 = `agent/config.example.ini`，由 `server/tests/test_docs.py` 对账。
 - 默认路径：`/etc/syncoj/agent.ini`，属主 root，权限 `0644`（运行账号可读不可改）。
 
 ## 逐键
@@ -60,17 +58,9 @@
 | `SYNCOJ_SCAN_ROOTS` | `scan.roots`（同样按运行账号展开占位符） |
 | `SYNCOJ_LOG_STDERR` | `log.to_stderr` |
 
-## 安装策略（`config_policy`）
+## 安装器怎么写这份文件
 
-键名 = 上表的 `<段>.<键>`，每键三态：
-
-| 取值 | 行为 |
-|---|---|
-| `keep`（默认） | 不改动，缺失的键也不补 |
-| `default` | 只更新未被改动过的键（机器上缺这个键，或值等于安装器上次写入的值） |
-| `force` | 无条件写成新值 |
-
-- 不在策略范围内：`credential.json`、`machine_uuid`、`machine_id`、缓存等状态与凭据文件。
+- 首次安装整份生成；机器上已有时一个字节都不动，`--force-config` 整份重建。
 - `upgrade.mode` 默认 `apply`；安装器在机器上没有发布公钥时写 `off`。
 - `upgrade.mode=apply` 要求版本化目录 + `current` 软链布局，且 `upgrade.public_key` 非空，否则升级失败。
 - 默认值取舍 → 见 [`ADR-0013`](../decisions/ADR-0013-install-policy-defaults.md)。

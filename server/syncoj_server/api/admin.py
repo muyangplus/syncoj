@@ -5738,13 +5738,12 @@ def _release_out(
             # 报 ``#id`` 而不是空字符串：界面上要能回答"这个包附带过密钥吗"。
             label = "#%d" % key_id
     # 策略按同一份 helper 展开：界面上要显示"这一版发出去的是什么"，而库里
-    # 只存教师改过的那些键（``config_policy`` 因此被补成完整映射）。
+    # 没配过的列是 NULL，按默认值补。
     #
     # ``has_bundled_key`` 用 ``bootstrap_key_id``：迁移之前建的记录没有策略列，
     # 但"这个包夹带过密钥"记在这一列上 —— 不给它，老记录会显示成"不覆盖"。
     policy = install_policy.build_install_policy(
         bootstrap_key_policy=row.bootstrap_key_policy,
-        config_policy=install_policy.load_config_policy(row.config_policy_json),
         upgrade_mode=row.upgrade_mode,
         has_bundled_key=row.bootstrap_key_id is not None,
     )
@@ -5763,7 +5762,6 @@ def _release_out(
         bootstrap_key_label=label,
         bootstrap_key_revoked=revoked,
         bootstrap_key_policy=policy["bootstrap_key_policy"],
-        config_policy=policy["config_policy"],
         upgrade_mode=policy["upgrade_mode"],
     )
 
@@ -5848,9 +5846,6 @@ def _store_release(
             # 构建出来的策略抹成默认值 —— 那个包还在外面，机器会照着它行动。
             if policy is not None:
                 existing.bootstrap_key_policy = policy.bootstrap_key_policy
-                existing.config_policy_json = install_policy.dump_config_policy(
-                    policy.config_policy
-                )
                 existing.upgrade_mode = policy.upgrade_mode
             session.flush()
             row = existing
@@ -5864,9 +5859,6 @@ def _store_release(
                 notes=notes or None,
                 bootstrap_key_id=bootstrap_key_id,
                 bootstrap_key_policy=policy.bootstrap_key_policy if policy else None,
-                config_policy_json=(
-                    install_policy.dump_config_policy(policy.config_policy) if policy else None
-                ),
                 upgrade_mode=policy.upgrade_mode if policy else None,
             )
             session.add(row)
@@ -5947,10 +5939,6 @@ def release_source(
         public_key=probe.public_key,
         public_url=probe.public_url,
         reason=probe.reason,
-        config_policy_keys=list(install_policy.CONFIG_POLICY_KEYS),
-        # 默认值按"没夹带密钥"算 —— 它只是给界面看的起点（全部"不改"）；
-        # 真正要不要覆盖由每一版自己的 bootstrap_key_id 决定。
-        config_policy_defaults=install_policy.config_policy_payload({}),
     )
 
 
@@ -6017,7 +6005,7 @@ def build_release(
             {"source_version": probe.version, "given": version},
         )
 
-    # 三条安装策略在这里**先校验再动手**：非法就当场 400，而不是打出一个包之后
+    # 两条安装策略在这里**先校验再动手**：非法就当场 400，而不是打出一个包之后
     # 才在半路发现问题（那时临时文件、可能还有一把刚签发的密钥都已经产生了）。
     # 校验放在版本号之后：先说清"你这个版本号不对"，比先说"upgrade_mode 拼错了"
     # 更贴近提交者眼前那件要改的事。
@@ -6025,7 +6013,6 @@ def build_release(
         policy = install_policy.resolve_policy(
             include_bootstrap_key=payload.include_bootstrap_key,
             bootstrap_key_policy=payload.bootstrap_key_policy,
-            config_policy=payload.config_policy,
             upgrade_mode=payload.upgrade_mode,
         )
     except install_policy.UpgradePolicyError as exc:
@@ -6086,7 +6073,7 @@ def build_release(
         # （没人从局域网打开过界面、也没配 public_url）时不写，机器那边还有
         # 局域网发现兜着 —— 但**绝不退化成 127.0.0.1**，那会让 50 台机器各自找自己。
         #
-        # 三条策略也一起写进包内 ``install_policy.json``：离线装机时机器读的是它，
+        # 两条策略也一起写进包内 ``install_policy.json``：离线装机时机器读的是它，
         # 而不是台账（那时它可能连不上服务端）。传的是同一个 helper 的产物 ——
         # 台账与升级清单里那三条因此与包里逐字相同。
         built_version, size, sha256 = packaging.build_agent_bundle(

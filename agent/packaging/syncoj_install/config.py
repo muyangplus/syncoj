@@ -1,16 +1,16 @@
-"""写 ``agent.ini``：服务端地址、公钥、逐键的安装策略。"""
+"""写 ``agent.ini``：服务端地址、公钥、自更新模式。"""
 
 from __future__ import annotations
 
+import configparser
 import json
 import os
 import shutil
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Optional, Tuple
 
 from .constants import (
-    BOOTSTRAP_KEY_FILENAME, CONFIG_POLICY_FORCE, CONFIG_POLICY_KEEP, CONFIG_SNAPSHOT_FILENAME,
-    DEFAULT_SERVER_URL, PUBLIC_KEY_FILENAME, RELEASES_DIR,
+    BOOTSTRAP_KEY_FILENAME, DEFAULT_SERVER_URL, PUBLIC_KEY_FILENAME, RELEASES_DIR,
     SERVER_URL_FILENAME,
 )
 from .discovery import discover, machine_id_hint
@@ -32,23 +32,17 @@ class ConfigSteps:
                 existing_text = None
 
         if existing_text is not None and not self.options.force_config:
-            # 教师很可能已经改过扫描目录。**默认一个字节都不动**（config_policy
-            # 全部 keep）—— 想改某个键，得由策略或 --force-config 明确说了算。
-            actions = self._config_policy_actions()
-            if not actions:
-                self.report.skip("配置已存在，保持不变: %s" % self.config_path)
-                self.report.note(
-                    "（如需重建请加 --force-config；包内 config_policy 也可以逐键指定 "
-                    "keep / default / force）"
-                )
-                # 回执要说"盘上实际是什么"，而不是"策略想写什么"
-                existing_values, _ = self._parse_ini_text(existing_text)
-                self.effective_upgrade_mode = existing_values.get("upgrade.mode")
-                self.effective_upgrade_mode_origin = "配置文件里现有的值"
-                # **内容一个字不改，但属主 / 权限照样收回来**：老安装把它 0600 交给了
-                # 当时的运行账号，不改的话选手仍能改它，换了运行账号还会读不到。
-                self._protect_config_file()
-                return
+            # 已有的配置**一个字节都不动**：里面有现场改过的值。统一改机器配置走
+            # 管理端的云控（ADR-0019），整份重建走 --force-config。
+            self.report.skip("配置已存在，保持不变: %s" % self.config_path)
+            self.report.note("（如需重建请加 --force-config）")
+            # 回执要说"盘上实际是什么"，而不是"策略想写什么"
+            self.effective_upgrade_mode = self._existing_upgrade_mode(existing_text)
+            self.effective_upgrade_mode_origin = "配置文件里现有的值"
+            # **内容一个字不改，但属主 / 权限照样收回来**：老安装把它 0600 交给了
+            # 当时的运行账号，不改的话选手仍能改它，换了运行账号还会读不到。
+            self._protect_config_file()
+            return
 
         server_url, origin = self.resolve_server_url(version)
         self.report.note("服务端地址: %s（%s）" % (server_url, origin))
@@ -90,37 +84,15 @@ class ConfigSteps:
             run_user=self.run_user,
         )
 
-        if existing_text is not None and not self.options.force_config:
-            # 逐键三态：只动策略点名、且确实该动的键，注释与其它键原样保留
-            merged, changed = self._merge_config_policy(existing_text, content)
-            if changed:
-                self.report.action(
-                    "按安装策略更新配置：%s" % "、".join(sorted(changed))
-                )
-                content = merged
-            else:
-                self.report.skip("策略点名的键都没有变化（都被人改过或没指定）")
-                content = existing_text
-
         if self.report.dry_run:
             self.report.plan("写入 %s" % self.config_path)
-            self.report.plan(
-                "同时保存一份「我们上次写的」快照 → %s（config_policy=default 靠它判断）"
-                % (self.config_dir / CONFIG_SNAPSHOT_FILENAME)
-            )
             return
 
         if content != existing_text:
             self._service_stale = True
         self._write_config_file(self.config_path, content, 0o644)
         self._protect_config_file()
-        self._write_config_snapshot(content)
         self.report.action("已写入 %s" % self.config_path)
-        if existing_text is None or self.options.force_config:
-            self.report.note(
-                "后续重装会以「上次由安装器写下的值」为基准判断哪些键还没被人改过 "
-                "（见 config_policy）"
-            )
 
     def _write_config_file(self, path: Path, content: str, mode: int = 0o600) -> None:
         """原子写入，权限默认 0600。``newline="\\n"`` 必须在（目标机是 Linux）。"""
@@ -131,171 +103,15 @@ class ConfigSteps:
         os.chmod(str(tmp), mode)
         os.replace(str(tmp), str(path))
 
-    def _write_config_snapshot(self, content: str) -> None:
-        """把**这次写进去的**内容存成快照，供下次 ``config_policy=default`` 判断
-        "这个键有没有被人改过"（快照缺失 → 按"人可能改过"处理，即保留）。"""
-        snapshot = self.config_dir / CONFIG_SNAPSHOT_FILENAME
-        try:
-            self._write_config_file(snapshot, content)
-        except OSError as exc:
-            self.report.warn(
-                "保存配置快照失败：%s（下次 default 档会按「可能被人改过」处理，即保留）"
-                % exc
-            )
-            return
-        self.report.note("已保存配置快照 %s" % snapshot)
-
-    def _config_policy_actions(self) -> "Dict[str, str]":
-        """策略里真正要处理的键（去掉 ``keep``）：``section.key`` -> default/force。"""
-        return {
-            key: action
-            for key, action in self.install_policy.config_policy.items()
-            if action != CONFIG_POLICY_KEEP
-        }
-
     @staticmethod
-    def _parse_ini_text(text: str) -> "Tuple[dict, dict]":
-        """把 INI 文本解析成 ``(键值, 位置)``。
-
-        ``位置`` 用来把改动写回**原文件**（保留注释与顺序）。键名一律小写 ——
-        INI 的键名大小写不敏感，而策略里的键名是 ``section.key`` 这种小写形式。
-        """
-        import configparser
-
-        parser = configparser.ConfigParser()
-        parser.optionxform = str.lower
+    def _existing_upgrade_mode(text: str) -> Optional[str]:
+        """现有配置里的 ``upgrade.mode``；文件坏了或没写就是 ``None``。"""
+        parser = configparser.ConfigParser(interpolation=None)
         try:
             parser.read_string(text)
         except configparser.Error:
-            return {}, {}
-        values: Dict[str, str] = {}
-        positions: Dict[str, int] = {}
-        section = ""
-        for index, line in enumerate(text.splitlines()):
-            stripped = line.strip()
-            if stripped.startswith("[") and stripped.endswith("]"):
-                section = stripped[1:-1].strip().lower()
-                continue
-            if not section or "=" not in stripped or stripped.startswith((";", "#")):
-                continue
-            key = stripped.split("=", 1)[0].strip().lower()
-            dotted = "%s.%s" % (section, key)
-            values[dotted] = parser.get(section, key, fallback="").strip()
-            positions.setdefault(dotted, index)
-        return values, positions
-
-    def _merge_config_policy(
-        self, existing_text: str, rendered: str
-    ) -> "Tuple[str, List[str]]":
-        """按策略把**新渲染的配置**里的值逐键合进**现有配置**。
-
-        返回 ``(最终文本, 实际改动的键)``。语义：
-
-        * ``keep``    —— 不碰（策略没提到的键一律是它）
-        * ``default`` —— 只更新"没人动过"的键：文件里没有这个键，或者它的值等于
-          快照里那份（= 上次由安装器写下的值）。快照缺失 → 当作"人可能改过" → 保留。
-        * ``force``   —— 无条件写成新值
-
-        **状态与凭据文件不在本方法的作用域里**（它们不走 agent.ini），这一条不设开关。
-        """
-        actions = self._config_policy_actions()
-        if not actions:
-            return existing_text, []
-
-        existing_values, positions = self._parse_ini_text(existing_text)
-        new_values, _ = self._parse_ini_text(rendered)
-        snapshot_path = self.config_dir / CONFIG_SNAPSHOT_FILENAME
-        snapshot_values: Dict[str, str] = {}
-        if snapshot_path.is_file():
-            try:
-                snapshot_values, _ = self._parse_ini_text(
-                    snapshot_path.read_text(encoding="utf-8")
-                )
-            except (OSError, UnicodeDecodeError):
-                snapshot_values = {}
-
-        changed: List[str] = []
-        updates: Dict[str, Tuple[str, str]] = {}  # dotted -> (section, value)
-        for dotted, action in actions.items():
-            section, _, key = dotted.partition(".")
-            if dotted not in new_values:
-                # 新配置里都没有这个键 —— 策略点名了一个不存在的键，说清楚
-                self.report.warn("安装策略点名的键在新配置里不存在：%s（已忽略）" % dotted)
-                continue
-            value = new_values[dotted]
-            if action == CONFIG_POLICY_FORCE:
-                pass
-            else:  # default
-                if dotted in existing_values and dotted not in snapshot_values:
-                    # 快照缺失（老机器）或这个键没写进过快照 → 按"人可能改过"处理
-                    continue
-                if (
-                    dotted in existing_values
-                    and dotted in snapshot_values
-                    and existing_values[dotted] != snapshot_values[dotted]
-                ):
-                    # 值被人改过 → 不覆盖（default 的全部意义所在）
-                    continue
-            if existing_values.get(dotted) == value and dotted in existing_values:
-                continue
-            updates[dotted] = (section, value)
-            changed.append(dotted)
-
-        if not updates:
-            return existing_text, []
-
-        lines = existing_text.splitlines()
-        appended: Dict[str, List[str]] = {}
-        for dotted, (section, value) in updates.items():
-            index = positions.get(dotted)
-            if index is not None:
-                original = lines[index]
-                prefix = original[: len(original) - len(original.lstrip())]
-                lines[index] = "%s%s = %s" % (prefix, dotted.split(".", 1)[1], value)
-            else:
-                appended.setdefault(section, []).append(
-                    "%s = %s" % (dotted.split(".", 1)[1], value)
-                )
-
-        text = "\n".join(lines)
-        if not text.endswith("\n"):
-            text += "\n"
-        for section, entries in appended.items():
-            if self._section_exists(text, section):
-                text = self._insert_into_section(text, section, entries)
-            else:
-                text += "\n[%s]\n%s\n" % (section, "\n".join(entries))
-        return text, changed
-
-    @staticmethod
-    def _section_exists(text: str, section: str) -> bool:
-        return any(
-            line.strip().lower() == "[%s]" % section for line in text.splitlines()
-        )
-
-    @staticmethod
-    def _insert_into_section(text: str, section: str, entries: "List[str]") -> str:
-        """把 ``entries`` 追加到该 section 的末尾（下一个 section 头之前）。"""
-        lines = text.splitlines()
-        header = "[%s]" % section
-        start = None
-        for index, line in enumerate(lines):
-            if line.strip().lower() == header.lower():
-                start = index
-                break
-        if start is None:  # pragma: no cover - 调用方刚判过
-            return text
-        end = len(lines)
-        for index in range(start + 1, len(lines)):
-            stripped = lines[index].strip()
-            if stripped.startswith("[") and stripped.endswith("]"):
-                end = index
-                break
-        new_lines = lines[:end] + entries + lines[end:]
-        out = "\n".join(new_lines)
-        if not out.endswith("\n"):
-            out += "\n"
-        return out
+            return None
+        return parser.get("upgrade", "mode", fallback="").strip() or None
 
     def resolve_server_url(self, version: str) -> "Tuple[str, str]":
         """定出 ``server.url``，返回 ``(地址, 这个地址是哪来的)``。

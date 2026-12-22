@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
-import { CONFIG_POLICY_CHOICES, UPGRADE_MODE_CHOICES, releaseApi, bootstrapKeyApi } from '@/api'
+import { UPGRADE_MODE_CHOICES, releaseApi, bootstrapKeyApi } from '@/api'
 import type {
   BootstrapKeyOut,
   ReleaseOut,
@@ -92,40 +92,14 @@ const includeBootstrapKey = ref(false)
  */
 const bootstrapKeyPolicy = ref<'keep' | 'replace'>('replace')
 
-/** 逐键策略。默认全部"不改" —— 升级包不该顺手改掉考场机器的配置。 */
-const configPolicy = reactive<Record<string, 'keep' | 'default' | 'force'>>({})
-
 /** 自更新模式。默认 `apply`：发出去就是为了让它生效。 */
 const upgradeMode = ref<'apply' | 'stage' | 'off'>('apply')
 
-/** 高级选项那一块折叠着 —— 三条策略都有默认值，多数发版不需要动它们。 */
+/** 高级选项那一块折叠着 —— 两条策略都有默认值，多数发版不需要动它们。 */
 const advancedActive = ref<string[]>([])
 
-/**
- * 逐键策略的**分组视图**。
- *
- * 键名与默认值都从服务端来（`/releases/source`）：前端自己抄一份清单，漂的那天
- * 教师配了一条服务端不认识的键，表现是"策略没生效"，而界面上看不出哪里不对。
- */
-const configPolicyGroups = computed(() => {
-  const groups: { section: string; keys: { key: string; name: string }[] }[] = []
-  for (const key of source.value?.config_policy_keys ?? []) {
-    const [section, name] = key.split('.')
-    let group = groups.find((item) => item.section === section)
-    if (!group) {
-      group = { section, keys: [] }
-      groups.push(group)
-    }
-    group.keys.push({ key, name })
-  }
-  return groups
-})
-
-/** 把所有逐键策略恢复成"不改"，并把其它选项恢复成默认值。 */
+/** 把高级选项恢复成默认值。 */
 function resetPolicies(): void {
-  for (const key of source.value?.config_policy_keys ?? []) {
-    configPolicy[key] = 'keep'
-  }
   bootstrapKeyPolicy.value = 'replace'
   upgradeMode.value = 'apply'
   includeBootstrapKey.value = false
@@ -187,31 +161,6 @@ async function copyText(value: string | undefined, what: string): Promise<void> 
 }
 
 /**
- * 这些键是**机器自己的事实**（它连哪个服务端、以谁的身份跑、装在哪、信任哪把钥）。
- *
- * 逐键策略默认全"不改"本来就是对的，这里只是把它在界面上标出来：把一台机器改去
- * 连别的服务端、或者换掉它的运行账号，是**重装那台机器**该做的事，而不是发一次版
- * 顺手带过去的副作用。列表只影响提示，不影响能不能改 —— 真需要时教师仍然能改。
- */
-const MACHINE_FACT_KEYS = [
-  'server.url',
-  'agent.run_user',
-  'agent.state_dir',
-  'agent.machine_id',
-  'upgrade.install_root',
-  'upgrade.public_key',
-]
-
-/**
- * 版本历史那一行里"改了几个配置键"。
- *
- * 只数**偏离默认**的：界面拿到的是补全过的完整映射，直接数条数会永远显示 20。
- */
-function configTouchCount(release: ReleaseOut): number {
-  return Object.values(release.config_policy ?? {}).filter((value) => value !== 'keep').length
-}
-
-/**
  * 给空机器的安装命令。
  *
  * 一台什么都没有的机器上只有 shell，所以起头那一下必须是 curl —— 而机器该去哪个
@@ -240,10 +189,6 @@ const build = useMutation(
       {
         // 没勾"附带密钥"时这一项无从谈起，只能是 keep —— 服务端也会拒 replace
         bootstrap_key_policy: includeBootstrapKey.value ? bootstrapKeyPolicy.value : 'keep',
-        // 只把**偏离默认**的那些键发过去：留一堆 keep 只会让回执与审计难以阅读
-        config_policy: Object.fromEntries(
-          Object.entries(configPolicy).filter(([, value]) => value !== 'keep'),
-        ),
         upgrade_mode: upgradeMode.value,
       },
     ),
@@ -546,28 +491,6 @@ const editSave = useMutation(
               </el-radio>
             </el-radio-group>
           </div>
-
-          <div class="policy-row">
-            <span class="policy-label">agent.ini 逐键更新</span>
-            <div v-for="group in configPolicyGroups" :key="group.section" class="policy-group">
-              <div class="policy-section mono">[{{ group.section }}]</div>
-              <div v-for="item in group.keys" :key="item.key" class="policy-key">
-                <span class="mono policy-key-name">{{ item.name }}</span>
-                <el-radio-group v-model="configPolicy[item.key]" :disabled="!canBuild">
-                  <el-radio-button
-                    v-for="choice in CONFIG_POLICY_CHOICES"
-                    :key="choice.value"
-                    :value="choice.value"
-                  >
-                    {{ choice.label }}
-                  </el-radio-button>
-                </el-radio-group>
-                <el-tag v-if="MACHINE_FACT_KEYS.includes(item.key)" type="warning" effect="plain">
-                  机器自有
-                </el-tag>
-              </div>
-            </div>
-          </div>
         </el-collapse-item>
       </el-collapse>
     </SectionCard>
@@ -635,9 +558,6 @@ const editSave = useMutation(
           <template #default="{ row }">
             <el-tag effect="plain">{{ row.upgrade_mode }}</el-tag>
             <span v-if="row.bootstrap_key_policy === 'replace'" class="cell-sub"> · 覆盖注册密钥</span>
-            <span v-if="configTouchCount(row)" class="cell-sub">
-              · {{ configTouchCount(row) }} 个配置键
-            </span>
           </template>
         </el-table-column>
 
@@ -780,28 +700,6 @@ const editSave = useMutation(
   font-size: 13px;
   color: var(--sj-text-2);
   margin-bottom: 4px;
-}
-
-.policy-group {
-  margin-top: 8px;
-}
-
-.policy-section {
-  font-size: 12px;
-  color: var(--sj-text-3);
-  margin-bottom: 4px;
-}
-
-.policy-key {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 4px;
-}
-
-.policy-key-name {
-  width: 150px;
-  font-size: 12px;
 }
 
 .install-row {

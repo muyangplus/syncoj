@@ -342,7 +342,6 @@ def install_ledger(ctx: AppContext = Depends(get_ctx)) -> InstallLedgerOut:
             bootstrap=INSTALL_BOOTSTRAP_PATH,
             **install_policy.build_install_policy(
                 bootstrap_key_policy=row.bootstrap_key_policy,
-                config_policy=install_policy.load_config_policy(row.config_policy_json),
                 upgrade_mode=row.upgrade_mode,
                 # 迁移之前建的记录没有策略列，可它确实夹带过密钥 —— 判据用
                 # bootstrap_key_id，否则那批记录会被当成"教师选了不覆盖"

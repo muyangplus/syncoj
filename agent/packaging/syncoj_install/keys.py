@@ -13,7 +13,7 @@ from typing import Optional, Tuple
 
 from .constants import (
     BOOTSTRAP_KEY_FILENAME, BOOTSTRAP_KEY_POLICY_REPLACE, DEFAULT_UPGRADE_MODE,
-    POLICY_JSON_FILENAME, POLICY_KEY_BOOTSTRAP_KEY, POLICY_KEY_CONFIG, POLICY_KEY_UPGRADE_MODE,
+    POLICY_JSON_FILENAME, POLICY_KEY_BOOTSTRAP_KEY, POLICY_KEY_UPGRADE_MODE,
     RELEASES_DIR, REPLACED_KEY_PREFIX,
 )
 from .policy import InstallPolicy, parse_install_policy
@@ -120,7 +120,7 @@ class KeySteps:
     def _has_policy_keys(data: dict) -> bool:
         return any(
             key in data
-            for key in (POLICY_KEY_BOOTSTRAP_KEY, POLICY_KEY_CONFIG, POLICY_KEY_UPGRADE_MODE)
+            for key in (POLICY_KEY_BOOTSTRAP_KEY, POLICY_KEY_UPGRADE_MODE)
         )
 
     def load_install_policy(self, source: Optional[Path]) -> InstallPolicy:
@@ -144,7 +144,6 @@ class KeySteps:
                     if key
                     in (
                         POLICY_KEY_BOOTSTRAP_KEY,
-                        POLICY_KEY_CONFIG,
                         POLICY_KEY_UPGRADE_MODE,
                     )
                 }
@@ -158,7 +157,6 @@ class KeySteps:
                     if key
                     in (
                         POLICY_KEY_BOOTSTRAP_KEY,
-                        POLICY_KEY_CONFIG,
                         POLICY_KEY_UPGRADE_MODE,
                     )
                 }

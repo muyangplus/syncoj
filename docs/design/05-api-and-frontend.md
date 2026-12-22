@@ -100,6 +100,7 @@ web/src/api/schema.d.ts                ← 生成物，不要手改
 
 * 语义同在线改正文：同一 asset id 换 `sha256`/`size`，已完成/已失败目标重排回 `PENDING`。
 * **库里没有密码字段**：密码只在自动生成/更新的 `password.txt` 文本资产里，可读回、可下发。审计事件**不写密码**。
+* **在子进程里算**（`services/zip_process.py`）：纯 Python 加密约 1.9 MB/s、全程占 GIL，留在服务端进程里会拖慢所有心跳。请求仍等到算完才返回；期间不占数据库会话，写库前核对文件没被改过，改过回 `409 asset_changed`。密码经标准输入传给子进程，不进命令行。
 * `password.txt` **单件语义**：更新同一条，不每次新建。
 * 决定 **ZipCrypto**；否决 AES：学生用的 **Archive Manager**（GNOME file-roller）打不开 AES 包。口径：挡随手翻看，不挡有心人（`password.txt` 本身是明文），不称"安全加密"。密码按 UTF-8；不支持 ZIP64（>4GB / >65535 条目回 400）。
 

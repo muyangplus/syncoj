@@ -10,7 +10,7 @@
 
 import { request } from './client'
 import { paths } from './endpoints'
-import type { MachineConfig, RuntimeSettingsOut, RuntimeSettingsUpdate } from './types'
+import type { MachineConfig, RuntimeSettingsOut, RuntimeSettingsUpdate, WorkbenchSettings } from './types'
 
 export const settingsApi = {
   runtime: (signal?: AbortSignal) =>
@@ -30,4 +30,11 @@ export const settingsApi = {
   /** 整份替换；机器下一次心跳时生效。 */
   saveMachineConfig: (payload: MachineConfig) =>
     request<MachineConfig>(paths.machineConfig(), { method: 'PUT', body: payload }),
+
+  /** OI 工作台的启动命令。 */
+  workbench: () => request<WorkbenchSettings>(paths.workbenchSettings()),
+
+  /** 留空恢复默认。 */
+  saveWorkbench: (command: string) =>
+    request<WorkbenchSettings>(paths.workbenchSettings(), { method: 'PUT', body: { command } }),
 }

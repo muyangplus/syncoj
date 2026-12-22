@@ -292,6 +292,9 @@ def export_problems(
                 included.append(problem)
             else:
                 notices[problem.id].append(notice("no_testdata"))
+        for problem in included:
+            if problem.files:
+                notices[problem.id].append(notice("files_not_exported", count=len(problem.files)))
     if not included:
         raise ProblemIoError("no_exportable")
 

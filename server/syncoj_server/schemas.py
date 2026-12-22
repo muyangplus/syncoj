@@ -1413,6 +1413,24 @@ class JudgeProblemConfigOut(_Base):
     stack_limit_mb: Optional[int] = None
 
 
+class ProblemFileOut(BaseModel):
+    """题目的一个题面 / 附件文件（ADR-0021）。"""
+
+    id: int
+    kind: Literal["statement", "attachment"]
+    #: 在题面 / 附件目录里的相对路径
+    path: str
+    size: int
+    sha256: str
+
+
+class ProblemFileListOut(BaseModel):
+    items: List[ProblemFileOut]
+    total: int
+    limit: int
+    offset: int
+
+
 class JudgeAnswerRefOut(_Base):
     """提交答案题的一个答案文件（``path`` / ``sha256`` 为空 = 这个点没交）。"""
 
@@ -1521,6 +1539,9 @@ class JudgeImportItemOut(_Base):
     problem_type: str = "traditional"
     compare_mode: str = "both"
     stack_limit_mb: Optional[int] = None
+    #: 包里带的题面 / 附件文件数；只存档，不下发给选手
+    statement_files: int = 0
+    attachments: int = 0
     warnings: List[NoticeOut] = Field(default_factory=list)
     errors: List[NoticeOut] = Field(default_factory=list)
 
@@ -1630,6 +1651,8 @@ class AgentRuntimeOut(_Base):
     file_count: int = 0
     disk_free: Optional[int] = None
     last_error: Optional[str] = None
+    #: 机器时钟比服务端快多少秒（负数是慢）；这次服务端启动后还没心跳过的为空
+    clock_offset: Optional[int] = None
     tick_count: int = 0
     #: 这台机器上**当前不存在**的扫描根（最近一次心跳报的，最多 5 条）。
     #:
@@ -2541,6 +2564,13 @@ class BackupsOut(_Base):
     waiting: Optional[str] = None
     #: 新的在前
     items: List[BackupItemOut]
+
+
+class WorkbenchSettings(_Base):
+    """「用 OI 工作台出题」入口的设置。"""
+
+    #: 在出题人自己电脑上运行的启动命令；``PUT`` 时留空 = 恢复默认
+    command: str = Field(default="", max_length=1000)
 
 
 class SelfUpdateSettings(_Base):

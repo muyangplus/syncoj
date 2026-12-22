@@ -54,6 +54,11 @@ class BlobStore:
         except ValueError:
             return False
 
+    def intact(self, sha256: str) -> bool:
+        """这份内容在，而且没有损坏（要读一遍全文）。"""
+        path = self.path_for(sha256)
+        return path.is_file() and _file_sha256(path) == sha256
+
     def open(self, sha256: str) -> BinaryIO:
         return self.path_for(sha256).open("rb")
 

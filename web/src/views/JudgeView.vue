@@ -30,6 +30,7 @@ import { FLAG_FILTERS, flagParam, flagRowClass } from '@/utils/judgeFlags'
 import { TRIGGER_FILTERS, triggerLabel, triggerParams } from '@/utils/judgeTrigger'
 import { compareModeShort, judgeStatus, problemTypeLabel, taskStatusCode } from '@/utils/judgeStatus'
 import JudgeStatusTag from '@/components/JudgeStatusTag.vue'
+import WorkbenchDialog from '@/components/WorkbenchDialog.vue'
 
 const contest = useContestStore()
 const router = useRouter()
@@ -165,6 +166,7 @@ const UNSERVABLE_LABEL: Record<string, string> = {
 
 const importOpen = ref(false)
 const tokensOpen = ref(false)
+const workbenchOpen = ref(false)
 const exportOpen = ref(false)
 const exportFormat = ref<JudgeExportFormat>('syncoj')
 
@@ -373,6 +375,7 @@ function openPlayerTimeline(): void {
         <el-button @click="tokensOpen = true">
           <el-icon><Key /></el-icon>访问令牌
         </el-button>
+        <el-button @click="workbenchOpen = true">用 OI 工作台出题</el-button>
       </template>
     <el-table v-loading="loading" :data="problems">
       <el-table-column label="题目" width="160">
@@ -398,7 +401,8 @@ function openPlayerTimeline(): void {
       <el-table-column label="时限 / 内存" width="130">
         <template #default="{ row }">
           <template v-if="row.judge_mode === 'builtin' && row.problem_type !== 'answer_only'">
-            {{ row.time_limit_ms ?? 1000 }} ms / {{ row.memory_limit_mb ?? 256 }} MB<template v-if="row.stack_limit_mb"> · 栈 {{ row.stack_limit_mb }} MB</template>
+            {{ row.time_limit_ms ?? 1000 }} ms / {{ row.memory_limit_mb ?? 256 }} MB
+            <div v-if="row.stack_limit_mb">栈 {{ row.stack_limit_mb }} MB</div>
           </template>
           <span v-else class="muted">—</span>
         </template>
@@ -702,6 +706,7 @@ function openPlayerTimeline(): void {
       @adopt="(task) => adoptTask(task.id)"
     />
     <AccessTokensDialog v-model="tokensOpen" />
+    <WorkbenchDialog v-model="workbenchOpen" />
     <ScoreTimelineDialog
       v-model="timelineOpen"
       :contest-id="contest.currentId"

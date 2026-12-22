@@ -84,6 +84,18 @@ export function formatSince(
   return `${Math.floor(value / 86400)} 天前`
 }
 
+/** 机器时钟与服务端差多少才值得说：网络往返与取整本身就有几秒误差。 */
+const CLOCK_OFFSET_WORTH_SHOWING = 30
+
+/** 「时间快 3 分钟」；差得不多或还不知道时是空串。 */
+export function clockOffsetLabel(seconds: number | null | undefined): string {
+  if (seconds == null || Math.abs(seconds) < CLOCK_OFFSET_WORTH_SHOWING) return ''
+  const abs = Math.abs(seconds)
+  const [size, unit] =
+    abs < 120 ? [1, '秒'] : abs < 7200 ? [60, '分钟'] : abs < 172800 ? [3600, '小时'] : [86400, '天']
+  return `时间${seconds > 0 ? '快' : '慢'} ${Math.round(abs / size)} ${unit}`
+}
+
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || Number.isNaN(bytes)) return '—'
   if (bytes < 1024) return `${bytes} B`
@@ -178,6 +190,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   judge_service: '评测服务开关',
   judge_import: '导入题目配置',
   access_token: '访问令牌',
+  workbench: 'OI 工作台',
   scores_clear: '清空成绩',
   // 审计
   events_clear: '清空日志',

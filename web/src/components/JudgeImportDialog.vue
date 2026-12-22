@@ -226,6 +226,9 @@ function rowClass({ row }: { row: Row }): string {
               {{ row.item.cases }} · {{ row.item.subtasks }} · {{ row.item.total_score }}
             </template>
             <span v-else class="muted">—</span>
+            <div v-if="row.item.statement_files || row.item.attachments" class="nowrap">
+              题面 {{ row.item.statement_files }} · 附件 {{ row.item.attachments }}
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="checker" width="90">

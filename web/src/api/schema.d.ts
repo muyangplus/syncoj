@@ -2352,6 +2352,50 @@ export interface paths {
         patch: operations["update_problem_api_v1_admin_problems__problem_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/problems/{problem_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Problem Files
+         * @description 题目的题面与附件：题面在前，按路径排序。
+         */
+        get: operations["list_problem_files_api_v1_admin_problems__problem_id__files_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/problems/{problem_id}/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Problem File
+         * @description 下载一个题面 / 附件文件（字节不变，一律当附件下载，不在浏览器里打开）。
+         */
+        get: operations["download_problem_file_api_v1_admin_problems__problem_id__files__file_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Problem File
+         * @description 删除一个题面 / 附件文件，不可恢复。
+         */
+        delete: operations["delete_problem_file_api_v1_admin_problems__problem_id__files__file_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/problems/{problem_id}/judge": {
         parameters: {
             query?: never;
@@ -2846,6 +2890,30 @@ export interface paths {
          * @description 改更新设置（整份替换），立即生效。
          */
         put: operations["save_update_settings_api_v1_admin_settings_update_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/workbench": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workbench Settings
+         * @description 「用 OI 工作台出题」里显示的启动命令。
+         */
+        get: operations["get_workbench_settings_api_v1_admin_settings_workbench_get"];
+        /**
+         * Update Workbench Settings
+         * @description 改启动命令；留空恢复默认。服务端只显示它，从不执行。
+         */
+        put: operations["update_workbench_settings_api_v1_admin_settings_workbench_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3790,6 +3858,8 @@ export interface components {
             agent_version?: string | null;
             /** Bindings */
             bindings?: components["schemas"]["AgentBindingOut"][];
+            /** Clock Offset */
+            clock_offset?: number | null;
             /** Contest Id */
             contest_id: number;
             /**
@@ -5454,6 +5524,11 @@ export interface components {
              */
             action: "create" | "update" | "skip";
             /**
+             * Attachments
+             * @default 0
+             */
+            attachments: number;
+            /**
              * Cases
              * @default 0
              */
@@ -5508,6 +5583,11 @@ export interface components {
             source_name: string;
             /** Stack Limit Mb */
             stack_limit_mb?: number | null;
+            /**
+             * Statement Files
+             * @default 0
+             */
+            statement_files: number;
             /**
              * Subtasks
              * @default 0
@@ -7392,6 +7472,36 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** ProblemFileListOut */
+        ProblemFileListOut: {
+            /** Items */
+            items: components["schemas"]["ProblemFileOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * ProblemFileOut
+         * @description 题目的一个题面 / 附件文件（ADR-0021）。
+         */
+        ProblemFileOut: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "statement" | "attachment";
+            /** Path */
+            path: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+        };
         /** ProblemImportOut */
         ProblemImportOut: {
             /**
@@ -8775,6 +8885,17 @@ export interface components {
             sig: string;
             /** Url */
             url: string;
+        };
+        /**
+         * WorkbenchSettings
+         * @description 「用 OI 工作台出题」入口的设置。
+         */
+        WorkbenchSettings: {
+            /**
+             * Command
+             * @default
+             */
+            command: string;
         };
     };
     responses: never;
@@ -12623,6 +12744,104 @@ export interface operations {
             };
         };
     };
+    list_problem_files_api_v1_admin_problems__problem_id__files_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                problem_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemFileListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_problem_file_api_v1_admin_problems__problem_id__files__file_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                problem_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_problem_file_api_v1_admin_problems__problem_id__files__file_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                problem_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_problem_judge_api_v1_admin_problems__problem_id__judge_put: {
         parameters: {
             query?: never;
@@ -13556,6 +13775,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SelfUpdateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_workbench_settings_api_v1_admin_settings_workbench_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchSettings"];
+                };
+            };
+        };
+    };
+    update_workbench_settings_api_v1_admin_settings_workbench_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkbenchSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchSettings"];
                 };
             };
             /** @description Validation Error */

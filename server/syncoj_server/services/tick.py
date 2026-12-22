@@ -158,6 +158,7 @@ def run(
                 held=restore.held,
                 oversize=payload.stats.scan_oversize,
             )
+            collect.need_upload = upload.reuse_stored(ctx, session, identity, collect.need_upload, now)
         runtime = ctx.registry.get(identity.agent_id)
         events, edge_state = _edge_triggered(runtime, collect.events)
         record_events(
@@ -225,6 +226,7 @@ def run(
         file_count=collect.seen_files + collect.new_files,
         disk_free=payload.stats.disk_free,
         last_error=payload.stats.last_error,
+        client_ts=payload.ts,
         scan_missing=payload.stats.scan_missing,
         scan_skipped=collect.skipped_unmatched,
     )

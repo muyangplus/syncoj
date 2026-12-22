@@ -187,6 +187,9 @@ export const paths = {
   problem: (problemId: number) => `${ADMIN}/problems/${problemId}`,
   // ---- 自带评测（§12）----
   problemJudge: (problemId: number) => `${ADMIN}/problems/${problemId}/judge`,
+  /** 题面与附件（ADR-0021）：列表；后面加文件 id 是下载 / 删除。 */
+  problemFiles: (problemId: number) => `${ADMIN}/problems/${problemId}/files`,
+  problemFile: (problemId: number, fileId: number) => `${ADMIN}/problems/${problemId}/files/${fileId}`,
   problemTestdata: (problemId: number) => `${ADMIN}/problems/${problemId}/testdata`,
   contestBuiltinJudge: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/builtin`,
   contestBuiltinJudgeCancel: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/builtin/cancel`,
@@ -215,6 +218,8 @@ export const paths = {
     `${ADMIN}/contests/${contestId}/judge-export/preview`,
   contestJudgeExport: (contestId: number) => `${ADMIN}/contests/${contestId}/judge-export`,
   // ---- 对外访问令牌 ----
+  /** 「用 OI 工作台出题」显示的启动命令。 */
+  workbenchSettings: () => `${ADMIN}/settings/workbench`,
   accessTokens: () => `${ADMIN}/access-tokens`,
   accessTokenRevoke: (tokenId: number) => `${ADMIN}/access-tokens/${tokenId}/revoke`,
   problemJudgeExport: (problemId: number) => `${ADMIN}/problems/${problemId}/judge-export`,

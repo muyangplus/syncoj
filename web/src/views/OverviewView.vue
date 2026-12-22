@@ -24,7 +24,7 @@ import RosterPersonPicker from '@/components/RosterPersonPicker.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
 import { useContestStore } from '@/stores/contest'
-import { formatBytes, formatSince, formatTime } from '@/utils/format'
+import { clockOffsetLabel, formatBytes, formatSince, formatTime } from '@/utils/format'
 
 const contest = useContestStore()
 
@@ -785,11 +785,15 @@ function handleCommand(
               <div v-if="row.agent?.scan_skipped" class="scan-missing">
                 已跳过 {{ row.agent.scan_skipped }} 个不符合题目预设的文件
               </div>
+              <div v-if="clockOffsetLabel(row.agent?.clock_offset)" class="scan-missing">
+                {{ clockOffsetLabel(row.agent?.clock_offset) }}
+              </div>
               <span
                 v-if="
                   !row.agent?.last_error &&
                   !row.agent?.scan_missing?.length &&
-                  !row.agent?.scan_skipped
+                  !row.agent?.scan_skipped &&
+                  !clockOffsetLabel(row.agent?.clock_offset)
                 "
                 class="muted"
               >

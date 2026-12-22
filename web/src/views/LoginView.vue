@@ -59,6 +59,7 @@ onMounted(() => {
         :model="form"
         :rules="rules"
         label-position="top"
+        hide-required-asterisk
         class="login-form"
         @submit.prevent="submit"
       >

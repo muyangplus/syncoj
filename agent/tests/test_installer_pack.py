@@ -62,6 +62,8 @@ def test_单文件安装器把自己原样装成管理单元脚本_且那份能�
     layout = [
         "--prefix", tmp_path / "opt", "--config-dir", tmp_path / "etc", "--state-dir", tmp_path / "state",
         "--unit-dir", tmp_path / "units", "--admin-dir", tmp_path / "admin", "--user", "nobody",
+        # 子进程里没有 conftest 的沙箱：不指开就会去看（root 下还会删）宿主的 /etc/sudoers.d
+        "--helper-dir", tmp_path / "helper", "--sudoers-path", tmp_path / "sudoers",
         "--skip-user", "--skip-python-check",
     ]
     # PATH 里没有 systemctl：只写文件，不碰宿主的服务

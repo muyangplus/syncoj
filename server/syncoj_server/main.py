@@ -29,6 +29,8 @@ from .api import admin_clone as admin_clone_api
 from .api import admin_judge as admin_judge_api
 from .api import admin_problem_io as admin_problem_io_api
 from .api import admin_schedule as admin_schedule_api
+from .api import admin_score_stats as admin_score_stats_api
+from .api import admin_similarity as admin_similarity_api
 from .api import admin_tokens as admin_tokens_api
 from .api import admin_update as admin_update_api
 from .api import judge as judge_api
@@ -80,6 +82,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                     await task
             # 本机评测机（§12.10）随服务端一起停
             await asyncio.get_running_loop().run_in_executor(None, ctx.local_judge.shutdown)
+            ctx.similarity.shutdown()
             ctx.tick_executor.shutdown()
             ctx.upload_executor.shutdown()
             ctx.db.dispose()
@@ -112,6 +115,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_judge_api.router)
     app.include_router(admin_problem_io_api.router)
     app.include_router(admin_schedule_api.router)
+    app.include_router(admin_score_stats_api.router)
+    app.include_router(admin_similarity_api.router)
     app.include_router(admin_tokens_api.router)
     app.include_router(admin_update_api.router)
     app.include_router(judge_api.router)

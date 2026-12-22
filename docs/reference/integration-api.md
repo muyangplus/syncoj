@@ -69,7 +69,7 @@ Authorization: Bearer syncoj_…
 }
 ```
 
-- `status`：`draft` / `running` / `frozen` / `finished` / `archived`。
+- `status`：`draft`（筹备中）/ `running`（进行中）/ `frozen`（封榜）/ `closed`（已结束）/ `archived`（已归档）。
 - `starts_at`、`ends_at`：UTC，`null` = 不限。
 
 ### `POST /api/v1/admin/contests/{id}/judge-import/preview?format=syncoj`

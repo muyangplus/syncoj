@@ -5,6 +5,8 @@
     python scripts/release.py versions --tag v0.2.0    # 外加：标签是否就是 v<版本号>
     python scripts/release.py notes --tag v0.2.0       # CHANGELOG.md 里这一版的更新内容
     python scripts/release.py build --out dist         # 产物（需要先 npm run build 出 web/dist）
+    python scripts/release.py sign --out dist --tag v0.2.0   # 给服务端自更新用的签名清单
+    python scripts/release.py genkey                   # 生成上面用的签名密钥（一次性）
 
 产物（都在 ``--out`` 下，外加一份 ``SHA256SUMS``）：
 
@@ -18,6 +20,11 @@
     ``install.py --bundle … --public-key …``；平时走服务端「发布当前版本」更省事。
 ``install.py`` / ``bootstrap.sh``
     独立安装器与在线自举脚本，与包里的是同一份。
+
+``release.signed.json``（``sign`` 生成，不在 ``SHA256SUMS`` 里）
+    服务端自更新认的签名清单：版本号、部署包 sha256、最近各版的更新内容。私钥在仓库的
+    Actions secret ``SYNCOJ_UPDATE_SIGNING_KEY``，公钥在 ``server/syncoj_server/release_keys.json``。
+    它与 Agent 的发布签名是两回事：那把私钥每台服务端各有一把。
 
 版本号的唯一来源是代码本身：``server/pyproject.toml``、``server/syncoj_server/__init__.py``、
 ``agent/syncoj_agent/__init__.py``、``web/package.json`` 四处必须相同，标签必须是 ``v<版本号>``。
@@ -33,14 +40,17 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import importlib.util
 import io
 import json
+import os
 import re
 import runpy
 import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -53,8 +63,17 @@ VERSION_SOURCES = {
     "agent/syncoj_agent/__init__.py": r'^__version__\s*=\s*"([^"]+)"',
 }
 
-#: 与服务端 ``validate_release_version`` 同一口径的子集：数字段 + 可选的预发布后缀。
-VERSION_PATTERN = re.compile(r"^[0-9]+(\.[0-9]+){1,3}([.-]?(a|b|rc|dev)[0-9]*)?$")
+#: 与服务端 ``validate_release_version`` 同一口径的子集：数字段 + 可选的测试版后缀
+#: （``0.7.0-beta1``）。后缀里不能有点：Agent 比版本号时会把它当成又一段数字。
+VERSION_PATTERN = re.compile(r"^[0-9]+(\.[0-9]+){1,3}(-(alpha|beta|rc)[0-9]+)?$")
+
+RELEASE_KEYS = REPO_ROOT / "server" / "syncoj_server" / "release_keys.json"
+SIGNING_SECRET = "SYNCOJ_UPDATE_SIGNING_KEY"
+#: 与 ``services/self_update.py`` 的 ``MANIFEST_NAME`` / ``MANIFEST_TAG`` 一致
+MANIFEST_NAME = "release.signed.json"
+MANIFEST_TAG = b"syncoj-server-release-v1\n"
+#: 清单里带最近这么多版的更新内容，隔几版再升级也看得全
+MANIFEST_CHANGELOG = 30
 
 
 class ReleaseError(Exception):
@@ -194,6 +213,88 @@ def build(out: Path, tag: Optional[str] = None) -> List[Path]:
     return artifacts
 
 
+# --------------------------------------------------------------------------- #
+# 签名清单
+# --------------------------------------------------------------------------- #
+
+
+def _signing():
+    """服务端的 ``signing.py``：只用标准库，单独载入就不必先装服务端依赖。"""
+    path = REPO_ROOT / "server" / "syncoj_server" / "services" / "signing.py"
+    spec = importlib.util.spec_from_file_location("_syncoj_signing", str(path))
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def changelog_entries() -> List[Dict[str, Optional[str]]]:
+    text = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    pieces = re.split(r"(?m)^## ([0-9]\S*?)（(\d{4}-\d{2}-\d{2})）[ \t]*$", text)
+    return [
+        {"version": version, "notes": body.strip(), "published_at": date}
+        for version, date, body in zip(pieces[1::3], pieces[2::3], pieces[3::3])
+    ][:MANIFEST_CHANGELOG]
+
+
+def signed_manifest(package: Path, version: str, pem: str, keys: List[Dict[str, str]]) -> bytes:
+    signing = _signing()
+    with tempfile.TemporaryDirectory() as where:
+        path = Path(where) / "key.pem"
+        path.touch(mode=0o600)
+        path.write_text(pem.strip() + "\n", encoding="utf-8")
+        try:
+            key = signing.load_signing_key(path)
+        except (signing.DerError, ValueError):
+            raise ReleaseError("%s 不是能用的 RSA 私钥（要整个 PEM 文件的内容）" % SIGNING_SECRET)
+    if key.public_key_dict() not in keys:
+        raise ReleaseError("签名私钥（key_id %s）的公钥不在 %s 里，服务端会拒绝这个发布"
+                           % (key.key_id, RELEASE_KEYS.relative_to(REPO_ROOT)))
+    entries = changelog_entries()
+    payload = json.dumps({
+        "version": version,
+        "sha256": hashlib.sha256(package.read_bytes()).hexdigest(),
+        "published_at": next((e["published_at"] for e in entries if e["version"] == version), None),
+        "changelog": entries,
+    }, ensure_ascii=False, sort_keys=True)
+    signature = key.sign(MANIFEST_TAG + payload.encode("utf-8"))
+    return (json.dumps({
+        "key_id": key.key_id, "payload": payload, "signature": signing.b64url_encode(signature),
+    }, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def sign(out: Path, tag: Optional[str] = None) -> Optional[Path]:
+    """写签名清单。仓库里还没有公钥、也没给私钥时跳过（服务端此时也不要求签名）。"""
+    version = check_versions(tag)
+    keys = json.loads(RELEASE_KEYS.read_text(encoding="utf-8"))
+    pem = os.environ.get(SIGNING_SECRET, "")
+    if not pem.strip():
+        if not keys:
+            return None
+        raise ReleaseError("没有 %s：服务端只认签过名的发布，不签就没人能更新到这一版" % SIGNING_SECRET)
+    target = out / MANIFEST_NAME
+    target.write_bytes(signed_manifest(out / ("syncoj-%s.tar.gz" % version), version, pem, keys))
+    return target
+
+
+def genkey(out: Path) -> None:
+    """生成签名密钥：私钥写到仓库外的 ``out``，公钥追加进 ``release_keys.json``。"""
+    if REPO_ROOT == out.parent or REPO_ROOT in out.parents:
+        raise ReleaseError("私钥不能放在仓库里：%s" % out)
+    signing = _signing()
+    try:
+        key = signing.generate_keypair(out, bits=3072)
+    except (OSError, RuntimeError) as exc:
+        raise ReleaseError(str(exc))
+    keys = json.loads(RELEASE_KEYS.read_text(encoding="utf-8")) + [key.public_key_dict()]
+    RELEASE_KEYS.write_bytes((json.dumps(keys, indent=2) + "\n").encode("utf-8"))
+    print("私钥：%s（不要发给任何人，也不要提交）" % out)
+    print("公钥已写进 %s，提交它" % RELEASE_KEYS.relative_to(REPO_ROOT))
+    print("把私钥存成仓库的 Actions secret，名字是 %s：" % SIGNING_SECRET)
+    print("    gh secret set %s < %s" % (SIGNING_SECRET, out))
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="SyncOJ 发布：版本号对账与产物构建")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -206,6 +307,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_build = sub.add_parser("build", help="构建发布产物")
     p_build.add_argument("--out", default="dist")
     p_build.add_argument("--tag", default=None)
+    p_sign = sub.add_parser("sign", help="生成签名清单（私钥取自环境变量 %s）" % SIGNING_SECRET)
+    p_sign.add_argument("--out", default="dist")
+    p_sign.add_argument("--tag", default=None)
+    p_genkey = sub.add_parser("genkey", help="生成服务端更新的签名密钥（一次性）")
+    p_genkey.add_argument("--out", default="~/syncoj-update-signing-key.pem", help="私钥写到哪，必须在仓库外")
     args = parser.parse_args(argv)
 
     try:
@@ -219,6 +325,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
         if args.command == "notes":
             print(changelog_section(check_versions(args.tag)))
+            return 0
+        if args.command == "sign":
+            signed = sign(Path(args.out).resolve(), args.tag)
+            print("  %s" % signed if signed else "跳过签名：release_keys.json 里还没有公钥")
+            return 0
+        if args.command == "genkey":
+            genkey(Path(args.out).expanduser().resolve())
             return 0
         for path in build(Path(args.out).resolve(), args.tag):
             print("  %s（%d 字节）" % (path.relative_to(REPO_ROOT) if REPO_ROOT in path.parents else path,

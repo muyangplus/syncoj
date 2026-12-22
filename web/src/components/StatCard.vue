@@ -1,5 +1,7 @@
 <script setup lang="ts">
-/** 工作台上的一个数字卡片。 */
+/** 一个数字卡片。页面监听了 click 才是按钮，否则只是静态数字。 */
+import { computed, getCurrentInstance } from 'vue'
+
 defineProps<{
   label: string
   value: string | number
@@ -11,10 +13,19 @@ defineProps<{
   progress?: number | null
 }>()
 defineEmits<{ click: [] }>()
+
+const instance = getCurrentInstance()
+const clickable = computed(() => Boolean(instance?.vnode.props?.onClick))
 </script>
 
 <template>
-  <button type="button" class="stat" :class="tone ?? 'primary'" @click="$emit('click')">
+  <component
+    :is="clickable ? 'button' : 'div'"
+    :type="clickable ? 'button' : undefined"
+    class="stat"
+    :class="[tone ?? 'primary', { clickable }]"
+    @click="$emit('click')"
+  >
     <div class="stat-top">
       <span class="stat-label">{{ label }}</span>
       <span v-if="icon" class="stat-icon"><el-icon><component :is="icon" /></el-icon></span>
@@ -24,7 +35,7 @@ defineEmits<{ click: [] }>()
     <div v-if="progress !== undefined && progress !== null" class="stat-bar">
       <span :style="{ width: `${Math.max(0, Math.min(100, progress))}%` }" />
     </div>
-  </button>
+  </component>
 </template>
 
 <style scoped>
@@ -39,11 +50,13 @@ defineEmits<{ click: [] }>()
   border: 1px solid var(--sj-border);
   border-radius: var(--sj-radius);
   box-shadow: var(--sj-shadow);
-  cursor: pointer;
   transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
   min-width: 0;
 }
-.stat:hover {
+.stat.clickable {
+  cursor: pointer;
+}
+.stat.clickable:hover {
   border-color: var(--sj-border-strong);
   box-shadow: var(--sj-shadow-lg);
   transform: translateY(-1px);
@@ -75,6 +88,15 @@ defineEmits<{ click: [] }>()
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 520px) {
+  .stat {
+    padding: 12px 14px;
+  }
+  .stat-value {
+    font-size: 21px;
+  }
 }
 .stat-sub {
   font-size: 12px;

@@ -179,7 +179,7 @@ class Contest(Base, TimestampMixin):
     #: 语义是 ``[starts_at, ends_at)``：**到点那一刻就算结束**。宁可早一秒截止，
     #: 也不要让"最后一秒"的提交落进一个没人打算再收的场次里。
     #: 到点后 ``tasks/flush.py`` 会把 ``running`` 自动置成 ``closed``（那是给人看的
-    #: 状态）；而"收不收代码"只看这两个时间（见 ``api/agent.py`` 的上传门禁）——
+    #: 状态）；而"收不收代码"只看这两个时间（见 ``services/upload.py`` 的上传门禁）——
     #: 后台循环是周期跑的，"到点那一刻"不能靠等它。
     starts_at = Column(DateTime, nullable=True)
     ends_at = Column(DateTime, nullable=True)
@@ -473,7 +473,7 @@ class Agent(Base, TimestampMixin):
     scan_skipped = Column(Integer, nullable=True)
     #: 教师点过「要一份诊断」，等**下一次心跳**取走的一次性标记。
     #:
-    #: 只存"待取"这一个事实，取走即置空（见 ``api/agent.py`` 的
+    #: 只存"待取"这一个事实，取走即置空（见 ``services/tick.py`` 的
     #: ``_take_diagnostics_request``）—— 机器没收到就让教师再点一次。
     #: 落库而不是只放内存：服务端重启不该把教师刚点的请求吞掉。
     diagnostics_requested_at = Column(DateTime, nullable=True)
@@ -916,7 +916,7 @@ class EventLog(Base):
 
 
 class RuntimeSetting(Base):
-    """一项**运行参数**（心跳节奏、离线判定）。
+    """一项**运行参数**（心跳节奏、离线判定；云控配置整份占一格 JSON）。
 
     为什么是 key-value 而不是"每个参数一列"：这三项是同一类东西（都是秒数、都由
     同一个对话框改、都在同一个地方校验），而它们以后还会长（教师可能还要调
@@ -932,7 +932,7 @@ class RuntimeSetting(Base):
     __tablename__ = "runtime_setting"
 
     key = Column(String(64), primary_key=True)
-    value = Column(String(64), nullable=False)
+    value = Column(Text, nullable=False)
     updated_at = Column(DateTime, default=utcnow, nullable=False)
 
 
@@ -969,7 +969,7 @@ class AgentRelease(Base, TimestampMixin):
     #: 非空 = 已撤回，不再下发
     yanked_at = Column(DateTime, nullable=True)
 
-    # ---- 随包带下去的安装策略（三条，见 services/install_policy.py）----
+    # ---- 随包带下去的安装策略（两条，见 services/install_policy.py）----
     #
     # 存在发布记录上而不是只留在包内：装机台账与升级清单都要**在不读包**的情况下
     # 报出策略（台账要鉴权之外的免登录访问、升级清单只是一次 tick 的响应）。
@@ -979,9 +979,7 @@ class AgentRelease(Base, TimestampMixin):
     # 建的记录没有这些值，而它们的实际行为就是"不改配置、密钥不动、按默认模式升级"。
     #: 机器上已有的注册密钥要不要被包内那把覆盖（``keep`` / ``replace``）
     bootstrap_key_policy = Column(String(16), nullable=True)
-    #: ``agent.ini`` 逐键三态，形如 ``{"scan.roots": "force"}``。空 = 全不改。
-    #: 存 JSON 文本而不是单列拆开：键集合以后还会长，一列一个键的写法每加一个键
-    #: 都要来改一次表结构。
+    #: 已停用（逐键更新 ``agent.ini`` 由云控取代，ADR-0019）。列留着，不读不写。
     config_policy_json = Column(Text, nullable=True)
     #: 自更新模式（``apply`` / ``stage`` / ``off``）
     upgrade_mode = Column(String(16), nullable=True)

@@ -33,6 +33,7 @@ import {
   formatBytes,
   formatTime,
 } from '@/utils/format'
+import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import { renderMarkdown } from '@/utils/markdown'
 
 /** 登录令牌放 sessionStorage：关掉标签页就忘，考场机器上不留到下一个人。 */
@@ -269,7 +270,8 @@ const serverNow = computed(() => {
 const serverClock = computed(() => {
   const moment = serverNow.value
   if (!moment) return ''
-  return moment.toLocaleTimeString('zh-CN', { hour12: false })
+  // 与同一行的开考 / 结束时间用同一个显示时区，不跟浏览器走
+  return formatTime(moment.toISOString()).slice(11)
 })
 
 /**
@@ -374,6 +376,7 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
           <el-button text :loading="loading" @click="load">
             <el-icon><Refresh /></el-icon>刷新
           </el-button>
+          <ThemeSwitch />
         </div>
       </header>
 
@@ -537,7 +540,7 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
                 </template>
               </el-table-column>
 
-              <el-table-column label="完成时间" width="150">
+              <el-table-column label="完成时间" width="166">
                 <template #default="{ row }">
                   <span class="cell-sub">{{ formatTime(row.finished_at) }}</span>
                 </template>
@@ -776,7 +779,7 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
   padding: 14px 22px;
   border-radius: var(--sj-radius);
   background: var(--sj-primary-soft);
-  color: var(--sj-primary);
+  color: var(--sj-primary-text);
 }
 
 .countdown.ended {
@@ -794,6 +797,13 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
   font-weight: 700;
   letter-spacing: 1px;
   line-height: 1.25;
+}
+
+/* 手机上倒计时独占一行 */
+@media (max-width: 640px) {
+  .countdown {
+    flex: 1 1 100%;
+  }
 }
 
 /* ---- 公告（Markdown，已消毒） ---- */
@@ -884,7 +894,7 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
 }
 
 .notice-text.md :deep(a) {
-  color: var(--sj-primary);
+  color: var(--sj-primary-text);
 }
 
 .notice-text.md :deep(img) {

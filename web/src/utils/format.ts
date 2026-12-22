@@ -99,7 +99,7 @@ export function percent(done: number, total: number): number {
 const EVENT_CATEGORY_LABELS: Record<string, string> = {
   // 注册与配对
   enroll: '注册',
-  enroll_conflict: '注册冲突（指纹撞在线机器）',
+  enroll_conflict: '注册冲突（原机还在线）',
   enroll_ambiguous: '注册歧义（多台共用指纹）',
   bind: '机器配对',
   agent_rebind: '机器改派',
@@ -108,8 +108,23 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   agent_uninstall: '卸载机器',
   bootstrap_key: '统一密钥',
   machines_clear: '清空待配对机器',
+  bootstrap_key_rejected: '统一密钥被拒',
+  pairing_required: '等待配对',
+  pairing_wait: '等待场次',
+  identity_changed: '身份变更',
+  server_address_changed: '服务端地址变更',
+  uninstall_handoff: '卸载已交接',
+  uninstall_failed: '卸载失败',
+  // 机器配置
+  machine_config: '修改云控配置',
+  cloud_config_applied: '云控配置生效',
+  cloud_config_rejected: '云控配置被拒',
+  runtime_settings: '修改运行参数',
   // 场次与选手
   contest_delete: '删除场次',
+  contest_archive: '归档场次',
+  contest_unarchive: '取消归档',
+  contest_auto_closed: '到点结束场次',
   roster_apply: '应用名单',
   player_delete: '删除选手',
   players_clear: '清空选手',
@@ -122,6 +137,8 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   deploy_cancelled: '下发取消',
   deploy_delete: '删除下发任务',
   deploy_failed: '下发失败',
+  asset_text_edited: '在线改正文',
+  asset_zip_password: '压缩包加密',
   problem_import: '题目登记',
   problem_clear: '清空题目',
   // 成绩
@@ -135,10 +152,15 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   scores_clear: '清空成绩',
   // 审计
   events_clear: '清空日志',
+  admin_password_reset: '重置管理员密码',
   // Agent 侧上报
   bulk_rewrite: '批量重写',
   scan_rejected: '扫描拒绝',
   scan_incomplete: '扫描不完整',
+  scan_missing: '扫描目录缺失',
+  scan_error: '扫描出错',
+  scan_too_large: '扫描文件过多',
+  scan_identity_mismatch: '扫描身份不符',
   scan_no_match: '不符合题目预设',
   oversize_skipped: '超限跳过',
   upload_rejected: '上传被拒',
@@ -149,8 +171,19 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   diagnostics_received: '收到诊断包',
   // 发布
   release_uploaded: '发布上传',
+  release_built: '发布构建',
   release_rollout: '发布铺开',
   release_yank: '发布撤回',
+  upgrade_staged: '升级已下载',
+  upgrade_handoff: '升级已交接',
+  upgrade_activated: '升级已切换',
+  upgrade_failed: '升级失败',
+  upgrade_activate_failed: '升级切换失败',
+  upgrade_bad_manifest: '升级清单不合法',
+  upgrade_no_key: '升级缺少公钥',
+  upgrade_rolled_back: '升级已回滚',
+  upgrade_rollback_failed: '升级回滚失败',
+  upgrade_skipped_rolled_back: '跳过回滚过的版本',
 }
 
 export function eventCategoryLabel(category: string): string {

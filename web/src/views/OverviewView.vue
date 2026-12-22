@@ -500,7 +500,7 @@ function handleCommand(
     @retry="list.reload"
   >
     <template #sub>
-      <p v-if="health" class="cell-sub">
+      <p v-if="health" class="cell-sub server-line">
         <span class="status-dot" :class="health.ok ? 'online' : 'offline'" />
         服务端{{ health.ok ? '正常' : '异常' }} · 全库机器 {{ health.agents_online }} /
         {{ health.agents_total }} 台在线 · 数据目录 <code>{{ health.data_root }}</code>
@@ -528,7 +528,7 @@ function handleCommand(
       </el-dropdown>
     </template>
 
-    <div class="stats">
+    <div class="stat-grid">
       <StatCard
         label="在线"
         :value="`${summary.online} / ${summary.total}`"
@@ -592,14 +592,16 @@ function handleCommand(
         @update:pageSize="list.setPageSize"
       >
         <template #columns>
-          <el-table-column label="选手" width="150">
+          <el-table-column label="选手" min-width="130">
             <template #default="{ row }">
               <div class="mono">{{ row.player.player_no }}</div>
-              <div class="cell-sub">{{ row.player.name || '—' }}</div>
+              <div class="cell-sub">
+                {{ row.player.name || '—' }}<template v-if="row.player.seat"> · {{ row.player.seat }}</template>
+              </div>
             </template>
           </el-table-column>
 
-          <el-table-column label="状态" width="90">
+          <el-table-column label="状态" width="78">
             <template #default="{ row }">
               <el-tag :type="row.player.online ? 'success' : 'info'" effect="light">
                 {{ row.player.online ? '在线' : '离线' }}
@@ -607,26 +609,22 @@ function handleCommand(
             </template>
           </el-table-column>
 
-          <el-table-column label="座位" width="90">
-            <template #default="{ row }">
-              <span class="cell-sub">{{ row.player.seat || '—' }}</span>
-            </template>
-          </el-table-column>
-
           <el-table-column label="最后心跳" width="160">
             <template #default="{ row }">
               <div>{{ formatSince(row.agent?.seconds_since_tick, '从未') }}</div>
-              <div class="cell-sub">{{ formatTime(row.player.last_tick_at) }}</div>
+              <div v-if="row.player.last_tick_at" class="cell-sub">
+                {{ formatTime(row.player.last_tick_at) }}
+              </div>
             </template>
           </el-table-column>
 
-          <el-table-column label="代码文件" width="90" align="right">
+          <el-table-column label="代码文件" width="84" align="right">
             <template #default="{ row }">
               <span :class="{ muted: row.player.file_count === 0 }">{{ row.player.file_count }}</span>
             </template>
           </el-table-column>
 
-          <el-table-column label="交题进度" width="150">
+          <el-table-column label="交题进度" width="134">
             <template #default="{ row }">
               <el-tooltip
                 v-if="row.progress"
@@ -636,7 +634,7 @@ function handleCommand(
                   `未交 ${row.progress.missing} 题`
                 "
               >
-                <span>
+                <span class="progress">
                   <el-tag v-if="row.progress.missing > 0" type="warning" effect="plain">
                     未交 {{ row.progress.missing }}
                   </el-tag>
@@ -650,14 +648,16 @@ function handleCommand(
             </template>
           </el-table-column>
 
-          <el-table-column label="机器" min-width="200">
+          <el-table-column label="机器" min-width="180">
             <template #default="{ row }">
               <template v-if="row.agent">
                 <div class="mono">{{ row.agent.hostname || '—' }}</div>
-                <div class="cell-sub">
-                  Agent {{ row.agent.agent_version || '未知' }}
-                  <span v-if="row.agent.scan_root"> · {{ row.agent.scan_root }}</span>
-                </div>
+                <el-tooltip :content="row.agent.scan_root || ''" :disabled="!row.agent.scan_root">
+                  <div class="cell-sub">
+                    <span class="mono">{{ row.agent.machine_id?.slice(0, 16) }}</span>
+                    · Agent {{ row.agent.agent_version || '未知' }}
+                  </div>
+                </el-tooltip>
                 <div v-if="(row.agent.bindings ?? []).length > 1" class="cell-sub">
                   <div v-for="item in row.agent.bindings" :key="item.roster_id">
                     {{ item.roster_name }} · {{ item.player_no }}{{ item.name ? ` · ${item.name}` : '' }}
@@ -668,19 +668,13 @@ function handleCommand(
             </template>
           </el-table-column>
 
-          <el-table-column label="机器码" width="150">
-            <template #default="{ row }">
-              <span class="mono muted">{{ row.agent?.machine_id?.slice(0, 16) || '—' }}</span>
-            </template>
-          </el-table-column>
-
-          <el-table-column label="磁盘剩余" width="100" align="right">
+          <el-table-column label="磁盘剩余" width="88" align="right">
             <template #default="{ row }">
               <span class="cell-sub">{{ formatBytes(row.agent?.disk_free ?? null) }}</span>
             </template>
           </el-table-column>
 
-          <el-table-column label="异常" min-width="160">
+          <el-table-column label="异常" min-width="120">
             <template #default="{ row }">
               <el-tooltip v-if="row.agent?.last_error" :content="row.agent.last_error">
                 <span class="error-text">{{ row.agent.last_error }}</span>
@@ -899,11 +893,14 @@ function handleCommand(
 </template>
 
 <style scoped>
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
-  margin-bottom: 16px;
+.server-line {
+  margin: 4px 0 0;
+}
+.progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
 }
 
 .empty-actions {

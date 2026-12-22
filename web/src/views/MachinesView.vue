@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
@@ -14,6 +14,7 @@ import type {
   BootstrapKeyIssuedOut,
   BootstrapKeyOut,
   CloneAlertOut,
+  MachineConfig,
   PendingMachineOut,
   RuntimeSettingsOut,
 } from '@/api/types'
@@ -21,6 +22,7 @@ import ConfirmByNameDialog from '@/components/ConfirmByNameDialog.vue'
 import DataTable from '@/components/DataTable.vue'
 import DiagnosticsDialog from '@/components/DiagnosticsDialog.vue'
 import FormDialog from '@/components/FormDialog.vue'
+import MachineConfigDialog from '@/components/MachineConfigDialog.vue'
 import PageShell from '@/components/PageShell.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import BindingSuggestionsDialog from '@/components/BindingSuggestionsDialog.vue'
@@ -275,6 +277,29 @@ const saveRuntime = useMutation(() => settingsApi.saveRuntime(runtimeForm.value)
 })
 
 // --------------------------------------------------------------------------- //
+// 云控配置：集中设置、随心跳下发给全部机器
+// --------------------------------------------------------------------------- //
+
+const machineConfigOpen = ref(false)
+const machineConfig = ref<MachineConfig | null>(null)
+
+const machineConfigSummary = computed(() => {
+  if (!machineConfig.value) return '—'
+  const count = Object.values(machineConfig.value).filter((value) => value != null).length
+  return count ? `已设置 ${count} 项` : '未设置'
+})
+
+async function loadMachineConfig(): Promise<void> {
+  try {
+    machineConfig.value = await settingsApi.machineConfig()
+  } catch {
+    // 同运行参数：读不到不影响页面，打开对话框时再报错
+  }
+}
+
+onMounted(() => void loadMachineConfig())
+
+// --------------------------------------------------------------------------- //
 // 移除待配对的机器
 // --------------------------------------------------------------------------- //
 
@@ -351,6 +376,7 @@ function askClearPending(): void {
 
 function onMore(command: string): void {
   if (command === 'runtime') void openRuntime()
+  else if (command === 'machine-config') machineConfigOpen.value = true
   else if (command === 'settings') settingsOpen.value = true
   else if (command === 'clear') askClearPending()
 }
@@ -503,6 +529,7 @@ function pairCodeLeft(row: PendingMachineOut): { expired: boolean; text: string 
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item command="runtime" :icon="'Timer'">运行参数</el-dropdown-item>
+            <el-dropdown-item command="machine-config" :icon="'Operation'">云控配置</el-dropdown-item>
             <el-dropdown-item command="settings" :icon="'Setting'">装机设置</el-dropdown-item>
             <el-dropdown-item
               command="clear"
@@ -726,8 +753,19 @@ function pairCodeLeft(row: PendingMachineOut): { expired: boolean; text: string 
           </div>
           <div v-else class="cell-sub">—</div>
         </div>
+        <div class="setting-item">
+          <div class="setting-head">
+            <span class="setting-name">云控配置</span>
+            <el-button @click="machineConfigOpen = true">
+              <el-icon><Operation /></el-icon>修改云控配置
+            </el-button>
+          </div>
+          <div class="cell-sub">{{ machineConfigSummary }}</div>
+        </div>
       </div>
     </SectionCard>
+
+    <MachineConfigDialog v-model="machineConfigOpen" @loaded="machineConfig = $event" />
 
     <el-drawer v-model="settingsOpen" title="装机设置：统一注册密钥" size="880px">
       <el-button type="primary" style="margin-bottom: 12px" @click="issueOpen = true">

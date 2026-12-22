@@ -115,7 +115,7 @@ ALLOWED_TOP_LEVEL: Set[str] = {
     "lzma", "marshal", "math", "mimetypes", "multiprocessing", "netrc",
     "numbers", "operator", "os", "pathlib", "pdb", "pickle", "pkgutil",
     "platform", "plistlib", "pprint", "pwd", "queue", "random", "re",
-    "resource", "secrets", "select", "selectors", "shlex", "shutil",
+    "resource", "runpy", "secrets", "select", "selectors", "shlex", "shutil",
     "signal", "site", "smtplib", "socket", "socketserver", "sqlite3",
     "ssl", "stat", "statistics", "string", "struct", "subprocess", "sys",
     "syslog", "tarfile", "tempfile", "textwrap", "threading", "time",

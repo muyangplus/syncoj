@@ -35,6 +35,7 @@ import http.server
 import io
 import json
 import os
+import runpy
 import shutil
 import socket
 import subprocess
@@ -87,7 +88,7 @@ class Standalone:
         self.bootstrap = tmp_path / "syncoj-bootstrap.standalone"
         self.bootstrap.mkdir()
         self.installer = self.bootstrap / "install.py"
-        shutil.copyfile(str(PACKAGING / "install.py"), str(self.installer))
+        self.installer.write_bytes(runpy.run_path(str(PACKAGING / "syncoj_install" / "pack.py"))["single_file_bytes"]())
 
         self.cwd = tmp_path / "cwd"
         self.cwd.mkdir()

@@ -24,12 +24,13 @@
 | `syncoj-agent-enroll.service` | **root**（oneshot；装机时 enable 并立刻跑一次） | 读 `/etc/syncoj/bootstrap.key`，换回本机凭据，写进状态目录并交给运行账号 |
 | `syncoj-agent.service` | **运行账号**（= 执行安装的账号） | 只读凭据；**无凭据时等待**，不读密钥 |
 
+- 注册单元执行的是 `/usr/lib/syncoj/install.py --provision`：单文件安装器自带一份 Agent 代码。不执行 `current/` 里的（2026-12 修订）：那份随自更新换掉，等于让每个发布版本每次开机都以 root 跑一遍。代价：注册用的代码版本停在上次装机时，凭据文件格式须保持向后兼容。
 - 服务拿到凭据前每 `REGISTRATION_POLL_SECONDS` 检查一次凭据，日志写明该查哪个单元。
 - "服务不自己注册"同时保证选手账号拿不到注册密钥。
 
 ## 后果
 
-- 排障先看注册单元：`systemctl status syncoj-agent-enroll.service`、`journalctl -u syncoj-agent-enroll.service -n 30`。注册失败原文（密钥被吊销、还没配对、`agent.ini` 属主不对、被限速、扫描目录父目录不存在…）都在那里，排障表见 [`../install-agent.md`](../install-agent.md)。
+- 排障先看注册单元：`systemctl status syncoj-agent-enroll.service`、`journalctl -u syncoj-agent-enroll.service -n 30`。注册失败原文（密钥被吊销、还没配对、`agent.ini` 读不出来、被限速、扫描目录父目录不存在…）都在那里，排障表见 [`../install-agent.md`](../install-agent.md)。
 - 出现 `Start request repeated too quickly` 表示 systemd 已停止重启：修复根因后 `systemctl reset-failed syncoj-agent`，先起注册单元、再起服务。
 - 代价：多一个单元；服务重启不会再注册，重新注册须显式运行注册单元（开机时它也会运行）。
 
@@ -37,7 +38,7 @@
 
 * **服务本体自己注册**（用 root 跑服务，或服务里 `sudo`）：即该故障的成因，且破坏"选手拿不到注册密钥"。
 * **放宽密钥权限让选手可读**：学生可注册任意机器。
-* **密钥写进 `agent.ini`**：该文件 chown 给选手账号；还可能被 `config_policy` 合并覆盖。
+* **密钥写进 `agent.ini`**：该文件选手账号可读。
 * **无凭据即失败退出**：撞 `StartLimit` 后停止，日志不提示注册单元。
 * **注册单元用 `Restart=`**：oneshot 重启语义跨版本不一致（[ADR-0008](ADR-0008-systemd-unit-hardening.md)）；有限重试写在 `ExecStart` 的 shell 循环里。
 * **服务每次启动都重新注册**：重注册应是显式动作（运行注册单元），不应每次启动都改凭据。

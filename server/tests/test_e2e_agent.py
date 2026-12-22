@@ -148,11 +148,12 @@ def build_agent_config(
     scan_root=None,
     prefix: str = "none",
     machine_id: str = "machine-e2e",
+    deploy_root=None,
 ):
     from syncoj_agent.config import AgentConfig
 
     state_dir = workdir / "state"
-    deploy_root = workdir / "deploy"
+    deploy_root = deploy_root or workdir / "deploy"
     state_dir.mkdir(parents=True, exist_ok=True)
     deploy_root.mkdir(parents=True, exist_ok=True)
 
@@ -615,9 +616,8 @@ def test_desktop_layout_end_to_end(
         desktop,  # 占位，会被 scan_root 覆盖
         scan_root=desktop / "{player_no}",
         prefix="none",
+        deploy_root=desktop,  # 与 agent.ini 的默认值一致
     )
-    # 下发根目录 = 桌面（与 agent.ini 的默认值一致）
-    config.deploy_root = desktop
 
     try:
         # 第一轮：注册 + 领下发任务 + 下载题面

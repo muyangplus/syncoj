@@ -122,6 +122,7 @@ export type MetaOut = S['MetaOut']
 /** 运行参数：心跳节奏与离线判定。整间机房生效，改完立即生效。 */
 export type RuntimeSettingsOut = S['RuntimeSettingsOut']
 export type RuntimeSettingsUpdate = S['RuntimeSettingsUpdate']
+export type MachineConfig = S['MachineConfig']
 
 /** 成绩单元格的解析状态。定义在后端 `models.JudgeRun.parse_status`。 */
 export type ParseStatus = 'ok' | 'unparsed' | 'manual' | 'missing'

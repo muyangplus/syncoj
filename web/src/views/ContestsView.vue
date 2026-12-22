@@ -49,10 +49,13 @@ async function refreshAll(): Promise<void> {
  * 两个都留空是**默认**、也是最容易看错的一种状态，所以它必须显示成"不限"而不是
  * 空白 —— 空白会被读成"这一列没数据"，而这一列恰恰决定"到点还收不收卷"。
  */
-function windowLabel(row: ContestOut): string {
-  const start = row.starts_at ? formatTime(row.starts_at).slice(5, 16) : '不限'
-  const end = row.ends_at ? formatTime(row.ends_at).slice(5, 16) : '不限'
-  return `${start} → ${end}`
+function shortTime(iso: string | null | undefined): string {
+  return iso ? formatTime(iso).slice(5, 16) : '不限'
+}
+
+function readyLabel(row: ContestOut): string {
+  if (!row.player_count) return '无选手'
+  return row.online_count ? '' : '无机器在线'
 }
 
 // --------------------------------------------------------------------------- //
@@ -242,7 +245,7 @@ function clearDetail(count: number): string {
             </template>
           </el-table-column>
 
-          <el-table-column label="名称" min-width="200">
+          <el-table-column label="名称" min-width="220">
             <template #default="{ row }">
               <div>{{ row.name }}</div>
               <div class="cell-sub">
@@ -259,27 +262,25 @@ function clearDetail(count: number): string {
             </template>
           </el-table-column>
 
-          <el-table-column label="考试时间" width="180">
+          <el-table-column label="考试时间" width="140">
             <template #default="{ row }">
               <el-tooltip :content="`${row.starts_at ?? '不限'} → ${row.ends_at ?? '不限'}`">
-                <span :class="{ muted: !row.starts_at && !row.ends_at }">
-                  {{ windowLabel(row) }}
+                <span v-if="row.starts_at || row.ends_at" class="window">
+                  <span>{{ shortTime(row.starts_at) }}</span>
+                  <span class="muted">至 {{ shortTime(row.ends_at) }}</span>
                 </span>
+                <span v-else class="muted">不限</span>
               </el-tooltip>
             </template>
           </el-table-column>
 
-          <el-table-column label="选手" width="90" align="right">
+          <el-table-column label="在线 / 选手" width="110" align="right">
             <template #default="{ row }">
-              <span :class="{ muted: !row.player_count }">{{ row.player_count }} 名</span>
-            </template>
-          </el-table-column>
-
-          <el-table-column label="在线" width="100" align="right">
-            <template #default="{ row }">
-              <span :class="{ 'online-text': row.online_count > 0 }">
-                {{ row.online_count }} / {{ row.player_count }}
-              </span>
+              <div>
+                <span :class="row.online_count ? 'online-text' : 'muted'">{{ row.online_count }}</span>
+                / {{ row.player_count }}
+              </div>
+              <div v-if="readyLabel(row)" class="cell-sub">{{ readyLabel(row) }}</div>
             </template>
           </el-table-column>
 
@@ -290,7 +291,7 @@ function clearDetail(count: number): string {
             </template>
           </el-table-column>
 
-          <el-table-column label="创建时间" width="170">
+          <el-table-column label="创建时间" width="164">
             <template #default="{ row }">
               <el-tooltip :content="row.created_at">
                 <span class="cell-sub">{{ formatTime(row.created_at) }}</span>
@@ -298,15 +299,7 @@ function clearDetail(count: number): string {
             </template>
           </el-table-column>
 
-          <el-table-column label="就绪" width="120">
-            <template #default="{ row }">
-              <el-tag v-if="row.player_count === 0" type="warning" effect="plain">无选手</el-tag>
-              <el-tag v-else-if="row.online_count === 0" type="info" effect="plain">无机器在线</el-tag>
-              <el-tag v-else type="success" effect="light">运行中</el-tag>
-            </template>
-          </el-table-column>
-
-          <el-table-column label="操作" width="220" fixed="right">
+          <el-table-column label="操作" width="190" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click="openProblems(row.id)">
                 题目
@@ -400,6 +393,12 @@ function clearDetail(count: number): string {
 .online-text {
   color: var(--el-color-success);
   font-weight: 600;
+}
+.window {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 .danger-text {
   color: var(--el-color-danger);

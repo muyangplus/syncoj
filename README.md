@@ -32,7 +32,8 @@ Python 3.8.10）；服务端：内网单机 Python 3.8+，管理端口 8000，�
 |---|---|
 | 建场次、导名单、配对机器、收成绩 | [`docs/quickstart.md`](docs/quickstart.md) |
 | 给考试机装 Agent | [`docs/install-agent.md`](docs/install-agent.md) |
-| 部署、发版、自带评测机、排障 | [`docs/operate.md`](docs/operate.md) |
+| 自带评测、评测机、导入题目包 | [`docs/judge.md`](docs/judge.md) |
+| 部署、发版、排障 | [`docs/operate.md`](docs/operate.md) |
 | 协议、接口、配置项 | [`docs/reference/`](docs/reference/) · 设计 [`docs/design/`](docs/design/) · 决策 [`docs/decisions/`](docs/decisions/) |
 
 全部文档清单：[`docs/README.md`](docs/README.md)。开发：[`CONTRIBUTING.md`](CONTRIBUTING.md)。安全：[`SECURITY.md`](SECURITY.md)。

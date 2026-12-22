@@ -1,16 +1,13 @@
-"""安装策略：``bootstrap_key_policy`` / ``config_policy`` / ``upgrade_mode``。
+"""安装策略：``bootstrap_key_policy`` / ``upgrade_mode``。
 
-发布包（顶层 ``install_policy.json``）与服务端装机台账都可以带这三样 —— 键名是
+发布包（顶层 ``install_policy.json``）与服务端装机台账都可以带这两样 —— 键名是
 **冻结的接口**。机器侧在**装机**时按它们行动：
 
 * ``bootstrap_key_policy``：包内带了注册密钥时，机器上已有的那把要不要被覆盖
   （默认 ``replace``，**先备份旧的**）。现场就是被"旧的已吊销密钥挡住新的"坑到的。
-* ``config_policy``：``agent.ini`` 逐键三态 —— ``keep``（默认，一个字节不动）/
-  ``default``（只更新"没人动过"的键）/ ``force``（无条件覆盖）。
 * ``upgrade_mode``：写进 ``agent.ini`` 的自更新模式，默认 ``apply``。
 
-**永不改**：状态与凭据文件（``credential.json`` / ``machine_uuid`` / ``machine_id``
-/ 哈希缓存）—— 这条不设开关。
+**永不改**：机器上已有的 ``agent.ini``（除非 ``--force-config``）与状态、凭据文件。
 """
 
 from __future__ import annotations
@@ -84,16 +81,11 @@ def read_values(path: Path) -> dict:
     return {section: dict(parser.items(section)) for section in parser.sections()}
 
 
-def seed_config(instance, text: str, *, snapshot: str = None) -> Path:
-    """在配置目录里放一份"机器上已有的 agent.ini"（可选带快照）。"""
+def seed_config(instance, text: str) -> Path:
+    """在配置目录里放一份"机器上已有的 agent.ini"。"""
     instance.config_dir.mkdir(parents=True, exist_ok=True)
     path = instance.config_dir / instance.agent_module.CONFIG_FILENAME
     _write_text(path, text)
-    if snapshot is not None:
-        _write_text(
-            instance.config_dir / instance.agent_module.CONFIG_SNAPSHOT_FILENAME,
-            snapshot,
-        )
     return path
 
 
@@ -126,7 +118,6 @@ def test_包内策略文件会被读到(installer, workdir: Path) -> None:
             {
                 "upgrade_mode": "stage",
                 "bootstrap_key_policy": "keep",
-                "config_policy": {"scan.interval": "force"},
             }
         ),
         encoding="utf-8",
@@ -136,7 +127,6 @@ def test_包内策略文件会被读到(installer, workdir: Path) -> None:
 
     assert policy.upgrade_mode == "stage"
     assert policy.bootstrap_key_policy == "keep"
-    assert policy.config_action("scan", "interval") == "force"
     assert policy.origin == "包内策略"
 
 
@@ -165,17 +155,14 @@ def test_策略名认不出来时警告并忽略(installer_module, installer) ->
         {
             "upgrade_mode": "sometimes",
             "bootstrap_key_policy": "nope",
-            "config_policy": {"scan.interval": "maybe", "nosuchkey": "force", "bad": 1},
         },
         report=instance.report,
     )
 
     assert policy.upgrade_mode == ""
     assert policy.bootstrap_key_policy == ""
-    assert policy.config_action("scan", "interval") == installer_module.CONFIG_POLICY_KEEP
     warning = texts(messages, "warn")
     assert "upgrade_mode" in warning and "bootstrap_key_policy" in warning, warning
-    assert "maybekey" or "maybe" in warning, warning
 
 
 # --------------------------------------------------------------------------- #
@@ -242,7 +229,7 @@ def test_包内不带密钥时机器上那把不动(
 
 
 # --------------------------------------------------------------------------- #
-# 2) config_policy：逐键三态
+# 2) 已有的 agent.ini
 # --------------------------------------------------------------------------- #
 
 
@@ -262,110 +249,27 @@ def test_默认策略下老配置一个字节都不动(installer, installer_modu
     assert path.read_bytes() == before
 
 
-def test_default_只补齐缺失的键(installer, workdir: Path, installer_module) -> None:
-    """机器上没有这个键 = 用的就是默认值 → 可以写成新的。"""
+def test_老包里的_config_policy_不再生效(installer, installer_module) -> None:
+    """逐键更新已由云控取代（ADR-0019）；老包还带着它，不能再去改机器上的文件。"""
     instance = installer()
     seed_release(instance)
     instance.install_policy = policy_for(
-        installer_module, {"config_policy": {"upgrade.mode": "default"}}
+        installer_module, {"config_policy": {"scan.interval": "force"}}
     )
     path = seed_config(instance, OLD_CONFIG)
+    before = path.read_bytes()
 
     instance.write_config(PORT)
 
-    values = read_values(path)
-    assert values["upgrade"]["mode"] == "apply"
-    assert values["scan"]["interval"] == "30", "没点名的键不许动"
-
-
-def test_default_不覆盖被人改过的键(installer, installer_module) -> None:
-    """**default 的全部意义**：值被人改过 → 保留，哪怕它是"模板默认"。"""
-    instance = installer()
-    seed_release(instance, version=PORT, public_key=True)
-    instance.install_policy = policy_for(
-        installer_module, {"config_policy": {"scan.interval": "default"}}
-    )
-    # 快照里是安装器上次写下的值；现场被教师改成了 47 —— 故意用一个**不等于任何
-    # 默认值**的数，这样"被默认值盖掉"也会被这条抓住
-    teacher = OLD_CONFIG.replace("interval = 30", "interval = 47")
-    seed_config(instance, teacher, snapshot="[scan]\ninterval = 60\n")
-
-    instance.write_config(PORT)
-
-    assert read_values(instance.config_path)["scan"]["interval"] == "47", "教师改的值被覆盖了"
-
-
-def test_default_在快照缺失时按人改过处理(installer, installer_module) -> None:
-    """老机器没有快照 → 安全侧：当作"人可能改过"，保留。"""
-    instance = installer()
-    seed_release(instance)
-    instance.install_policy = policy_for(
-        installer_module, {"config_policy": {"scan.interval": "default"}}
-    )
-    teacher = OLD_CONFIG.replace("interval = 30", "interval = 47")
-    path = seed_config(instance, teacher)  # 故意不给快照
-
-    instance.write_config(PORT)
-
-    assert read_values(path)["scan"]["interval"] == "47"
-
-
-def test_force_无条件覆盖(installer, installer_module) -> None:
-    from syncoj_agent.config import AgentConfig
-
-    instance = installer()
-    seed_release(instance)
-    instance.install_policy = policy_for(
-        installer_module, {"config_policy": {"scan.interval": "force"}}
-    )
-    teacher = OLD_CONFIG.replace("interval = 30", "interval = 47")
-    path = seed_config(instance, teacher, snapshot="[scan]\ninterval = 60\n")
-
-    instance.write_config(PORT)
-
-    values = read_values(path)
-    # 期望值从**唯一来源**取（配置默认），别在测试里再抄一个数：改默认值时
-    # 这条不会假红，而"三处不一致"另有专门的用例盯着
-    assert values["scan"]["interval"] == str(AgentConfig.load(None).scan_interval)
-    assert values["scan"]["interval"] != "47", "force 应当覆盖教师改过的值"
-    # 注释与其它内容原样保留
-    assert "教师手工改过这一行" in path.read_text(encoding="utf-8")
-
-
-def test_逐键更新不碰其它内容(installer, installer_module) -> None:
-    """只改点名的键：注释、顺序、没点名的键都得原样留着。"""
-    from syncoj_agent.config import AgentConfig
-
-    instance = installer()
-    seed_release(instance)
-    instance.install_policy = policy_for(
-        installer_module, {"config_policy": {"scan.interval": "force"}}
-    )
-    text = OLD_CONFIG.replace("interval = 30", "interval = 47") + (
-        "\n[extra]\n; 教师自己加的东西\nmine = 1\n"
-    )
-    path = seed_config(instance, text, snapshot="[scan]\ninterval = 60\n")
-
-    instance.write_config(PORT)
-
-    after = path.read_text(encoding="utf-8")
-    assert "教师手工改过这一行" in after
-    assert "教师自己加的东西" in after
-    assert read_values(path)["extra"]["mine"] == "1"
-    assert read_values(path)["scan"]["interval"] == str(
-        AgentConfig.load(None).scan_interval
-    )
+    assert path.read_bytes() == before
 
 
 def test_force_config_仍然整份重建(installer, installer_module) -> None:
-    """显式 ``--force-config`` 是操作员说的"覆盖它"，优先级高于逐键策略。"""
+    """显式 ``--force-config`` 是操作员说的"覆盖它"。"""
     from syncoj_agent.config import AgentConfig
 
     instance = installer(["--force-config"])
     seed_release(instance)
-    instance.install_policy = policy_for(
-        installer_module, {"config_policy": {"scan.interval": "default"}}
-    )
     path = seed_config(instance, OLD_CONFIG)
 
     instance.write_config(PORT)
@@ -375,49 +279,6 @@ def test_force_config_仍然整份重建(installer, installer_module) -> None:
     assert read_values(path)["scan"]["interval"] == str(
         AgentConfig.load(None).scan_interval
     )
-
-
-def test_每次写配置都会留下快照(installer, installer_module) -> None:
-    instance = installer()
-    seed_release(instance)
-    instance.write_config(PORT)
-
-    snapshot = instance.config_dir / instance.agent_module.CONFIG_SNAPSHOT_FILENAME
-    assert snapshot.is_file()
-    assert snapshot.read_text(encoding="utf-8") == instance.config_path.read_text(
-        encoding="utf-8"
-    )
-
-
-def test_状态与凭据文件永远不在策略的作用域里(
-    installer, installer_module
-) -> None:
-    """``credential.json`` / ``machine_uuid`` 之类不设开关，也不许被顺手改掉。"""
-    instance = installer()
-    seed_release(instance)
-    instance.install_policy = policy_for(
-        installer_module,
-        {
-            "config_policy": {
-                # 有人试图用策略点名状态文件：它们不是 agent.ini 的键 → 忽略并警告
-                "state.credential": "force",
-                "agent.state_dir": "force",
-            }
-        },
-    )
-    instance.state_dir.mkdir(parents=True, exist_ok=True)
-    credential = instance.state_dir / "credential.json"
-    machine_uuid = instance.state_dir / "machine_uuid"
-    credential.write_text('{"token": "x"}\n', encoding="utf-8")
-    machine_uuid.write_text("uuid\n", encoding="utf-8")
-    seed_config(instance, OLD_CONFIG)
-    messages = collect(instance)
-
-    instance.write_config(PORT)
-
-    assert credential.read_text(encoding="utf-8") == '{"token": "x"}\n'
-    assert machine_uuid.read_text(encoding="utf-8") == "uuid\n"
-    assert "不存在" in texts(messages, "warn"), texts(messages, "warn")
 
 
 # --------------------------------------------------------------------------- #
@@ -480,14 +341,14 @@ def test_没有公钥时自动降级成_off(installer, installer_module) -> None
 def test_老配置里的_mode_off_在默认策略下不会被改(installer, installer_module) -> None:
     """**这是用户特别点名的场景。**
 
-    老机器上写死的 ``mode = off`` 属于"机器已有配置"：默认策略是 keep，
-    安装器不许把它悄悄改成 apply（想改就得 force 或 --force-config）。
+    老机器上写死的 ``mode = off`` 属于"机器已有配置"：
+    安装器不许把它悄悄改成 apply（想改用云控或 --force-config）。
     """
     instance = installer()
     seed_release(instance)
     old = "[upgrade]\nmode = off\ninstall_root = /opt/syncoj\n"
-    path = seed_config(instance, old, snapshot=old)
-    # 包带了"apply"策略，但 config_policy 没点名 upgrade.mode → keep
+    path = seed_config(instance, old)
+    # 包带了"apply"策略，但已有的配置不随包更新
     instance.install_policy = policy_for(
         installer_module, {"upgrade_mode": "apply"}
     )

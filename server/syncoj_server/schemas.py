@@ -309,7 +309,7 @@ class TickResponse(_Base):
     #: 就等于"教师点过"，过期后服务端自然不再下发。
     uninstall_token: Optional[str] = None
     #: 教师点过「要一份诊断」且这台机器这一轮把它取走了：``true`` 只出现**一次**，
-    #: 服务端在返回它的同时就把标记清掉（见 ``api/agent.py`` 的
+    #: 服务端在返回它的同时就把标记清掉（见 ``services/tick.py`` 的
     #: ``_take_diagnostics_request``）。机器没收到就让教师再点一次 —— 不重发。
     diagnostics_request: bool = False
     config: Dict[str, Any]
@@ -1254,6 +1254,8 @@ class JudgePollIn(_Base):
     boot_id: Optional[str] = Field(default=None, max_length=32)
     #: 评测机的能力：``slots`` = 认响应里下发的并发数
     features: Optional[List[str]] = Field(default=None, max_length=16)
+    #: 手上还在评的任务 id：服务端据此续租。不带 = 旧评测机，租约到期照旧回队列
+    running: Optional[List[int]] = Field(default=None, max_length=64)
 
 
 class JudgeGoodbyeIn(_Base):
@@ -1968,12 +1970,10 @@ class ReleaseOut(_Base):
     #: 那把密钥已经吊销了。**吊销不会动版本记录**，所以这一位是界面判断"还要不要
     #: 显示吊销按钮"的唯一依据。
     bootstrap_key_revoked: bool = False
-    #: 这一版随包带下去的三条安装策略（见 ``services/install_policy.py``）。
+    #: 这一版随包带下去的两条安装策略（见 ``services/install_policy.py``）。
     #: 界面要能显示"这一版发出去的是什么"，否则事后问"这批机器为什么升成 apply 了"
     #: 只能靠翻审计。
     bootstrap_key_policy: str = "keep"
-    #: 逐键策略的**完整映射**（每个可配键都有值，没提到的按不改）。
-    config_policy: Dict[str, str] = Field(default_factory=dict)
     upgrade_mode: str = "apply"
 
 
@@ -2007,10 +2007,9 @@ class InstallLedgerOut(_Base):
     bootstrap: str
     #: 随这个包带下去的安装策略。空机器装机器时就要按它行动，所以它必须在这里 ——
     #: 机器不会去翻发布记录，而且装机入口刻意不鉴权，不能只给发布列表里的那份。
-    #: 与包内 ``install_policy.json``、升级清单里那三条**是同一份真相**
+    #: 与包内 ``install_policy.json`` 里那两条**是同一份真相**
     #: （都出自 ``services/install_policy.py`` 的同一个 helper）。
     bootstrap_key_policy: str = "keep"
-    config_policy: Dict[str, str] = Field(default_factory=dict)
     upgrade_mode: str = "apply"
 
 
@@ -2023,11 +2022,6 @@ class ReleaseSourceOut(_Base):
     ``public_url`` 是会被内嵌进包里的服务端地址。装 50 台机器时机器就靠它找
     服务端，所以它要在这里露出来：教师需要知道这个包"能不能自己找到服务器"，
     而不是装完 50 台之后才发现每台都得手填一次。
-
-    ``config_policy_keys`` / ``config_policy_defaults`` 是逐键策略的**规范清单**
-    与默认值，由服务端给而不是前端自己抄一份：界面要能列出"可以逐键覆盖哪些键"，
-    而抄一份清单的后果是两边漂 —— 漂的那一天教师配了一条**服务端不认识**的键，
-    表现是"策略没生效"（甚至报错），而界面上看不出哪里不对。
     """
 
     available: bool
@@ -2036,8 +2030,6 @@ class ReleaseSourceOut(_Base):
     public_key: Optional[str] = None
     public_url: Optional[str] = None
     reason: Optional[str] = None
-    config_policy_keys: List[str] = Field(default_factory=list)
-    config_policy_defaults: Dict[str, str] = Field(default_factory=dict)
 
 
 class ReleaseBuildIn(_Base):
@@ -2067,13 +2059,6 @@ class ReleaseBuildIn(_Base):
     #: 显式给 ``keep`` 与"没给"是两件事，必须分清：否则教师没法在附带密钥的同时
     #: 保住机器上那把手改过的旧钥。
     bootstrap_key_policy: Optional[str] = Field(default=None, max_length=16)
-    #: ``agent.ini`` 逐键三态：``keep`` 不改 / ``default`` 只更新没人动过的 /
-    #: ``force`` 强制覆盖。没提到的键一律 ``keep``。
-    #:
-    #: 键名是 ``<段>.<键>``（如 ``scan.roots``），取值只能是那三态之一；两条都由
-    #: 服务端的规范清单校验（``services/install_policy.py``），非法一律 400 ——
-    #: 静默丢弃会让教师以为策略生效了。
-    config_policy: Optional[Dict[str, str]] = Field(default=None)
     #: 自更新模式：``apply`` / ``stage`` / ``off``。默认 ``apply``。
     upgrade_mode: Optional[str] = Field(default=None, max_length=16)
 
@@ -2134,6 +2119,24 @@ class RuntimeSettingsUpdate(_Base):
     tick_idle_seconds: Optional[int] = Field(default=None, ge=5, le=3600)
     tick_active_seconds: Optional[int] = Field(default=None, ge=1, le=60)
     offline_after_seconds: Optional[int] = Field(default=None, ge=10, le=86400)
+
+
+class MachineConfig(_Base):
+    """云控配置。每一项 ``null`` = 不管，机器用自己 ``agent.ini`` 里的值。
+
+    读与写同一个形状，``PUT`` 是**整份替换**。取值规则见 ``services/machine_config.py``。
+    """
+
+    #: 回收目录，可用占位符 ``{desktop}`` / ``{home}`` / ``{player_no}`` / ``{contest_slug}``
+    scan_roots: Optional[List[str]] = None
+    #: 上报路径前缀：``none`` / ``auto`` / 字面量
+    scan_prefix: Optional[str] = None
+    #: 下发文件的落地目录，以 ``{desktop}`` 或 ``{home}`` 开头
+    deploy_root: Optional[str] = None
+    pairing_show_on_desktop: Optional[bool] = None
+    pairing_file_name: Optional[str] = None
+    log_level: Optional[Literal["DEBUG", "INFO", "WARNING", "ERROR"]] = None
+    upgrade_mode: Optional[Literal["apply", "stage", "off"]] = None
 
 
 class MetaOut(_Base):

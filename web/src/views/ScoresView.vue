@@ -524,7 +524,9 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
       <template v-if="view && view.columns.length" #extra>
         <div class="legend">
           <span class="legend-item"><i class="swatch full" />满分</span>
-          <span class="legend-item"><i class="swatch mid" />部分分</span>
+          <span class="legend-item"><i class="swatch high" />≥ 60%</span>
+          <span class="legend-item"><i class="swatch mid" />≥ 30%</span>
+          <span class="legend-item"><i class="swatch low" />&lt; 30%</span>
           <span class="legend-item"><i class="swatch zero" />0 分</span>
           <span class="legend-item"><i class="swatch pending" />待评测</span>
           <span class="legend-item"><i class="swatch unparsed" />未解析</span>
@@ -548,7 +550,7 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
                   aria-label="版本与分数"
                   @click="openTimeline(row.player_id, row.player_no, null)"
                 >
-                  <el-icon><TrendCharts /></el-icon>
+                  <el-icon><DataLine /></el-icon>
                 </el-button>
               </el-tooltip>
             </div>
@@ -814,7 +816,7 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
   flex-wrap: wrap;
   gap: 12px;
   font-size: 12px;
-  color: var(--sj-text-3);
+  color: var(--sj-text-2);
 }
 
 .legend-item {
@@ -834,6 +836,16 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
 .swatch.full {
   background: var(--sj-success-soft);
   border-color: var(--sj-success);
+}
+
+.swatch.high {
+  background: var(--sj-primary-soft);
+  border-color: var(--sj-primary);
+}
+
+.swatch.low {
+  background: var(--sj-warning-soft);
+  border-color: var(--sj-danger);
 }
 
 .swatch.mid {
@@ -912,7 +924,6 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
   margin-top: 1px;
   font-size: 11px;
   font-weight: 500;
-  opacity: 0.8;
 }
 
 .score-manual {
@@ -935,11 +946,10 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
 .score-block.is-full {
   --block-fg: var(--sj-success);
   --block-bg: var(--sj-success-soft);
-  --block-border: var(--sj-success);
 }
 
 .score-block.is-high {
-  --block-fg: var(--sj-primary);
+  --block-fg: var(--sj-primary-text);
   --block-bg: var(--sj-primary-soft);
 }
 
@@ -956,7 +966,6 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
 .score-block.is-zero {
   --block-fg: var(--sj-danger);
   --block-bg: var(--sj-danger-soft);
-  --block-border: var(--sj-danger);
 }
 
 .score-block.is-plain {
@@ -979,7 +988,7 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
 }
 
 .score-block.is-pending {
-  --block-fg: var(--sj-primary);
+  --block-fg: var(--sj-primary-text);
   --block-border: var(--sj-primary);
   --block-bg: var(--sj-primary-soft);
 }

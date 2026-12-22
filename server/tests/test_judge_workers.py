@@ -714,3 +714,106 @@ def test_别的422不会丢掉能力位(tmp_path) -> None:
     with pytest.raises(RuntimeError):
         judge.run_once()
     assert "features" in judge.status
+
+
+def test_poll报在评任务则续租_只续自己名下的(client, admin_headers, issued, queued) -> None:
+    from syncoj_server.models import JudgeTask
+    from syncoj_server.services import builtin_judge
+
+    ctx = client.app.state.ctx
+    task = poll(client, issued["token"], want=1)["task"]
+
+    def expire() -> None:
+        with ctx.db.session() as session:
+            session.get(JudgeTask, task["id"]).lease_until = utcnow() - timedelta(seconds=1)
+
+    other = client.post("/api/v1/admin/judge-workers", json={"name": "评测机2"}, headers=admin_headers).json()
+
+    expire()
+    poll(client, issued["token"], running=[task["id"]])
+    with ctx.db.session() as session:
+        left = session.get(JudgeTask, task["id"]).lease_until - utcnow()
+    assert left > timedelta(seconds=builtin_judge.LEASE_SECONDS - 60)
+    assert poll(client, other["token"], want=1)["task"] is None, "还在评的任务不能改派"
+
+    # 别的评测机报这个 id 不算数；没人续租的到期改派
+    expire()
+    poll(client, other["token"], running=[task["id"]])
+    again = poll(client, other["token"], want=1)["task"]
+    assert again and again["id"] == task["id"] and again["attempt"] == 2
+    # 已改派：原来那台再报也抢不回来
+    poll(client, issued["token"], running=[task["id"]])
+    with ctx.db.session() as session:
+        assert session.get(JudgeTask, task["id"]).worker_id == other["id"]
+
+
+@pytest.mark.parametrize("old_server", [False, True])
+def test_worker评测中poll带上任务id_旧服务端点名就不再带(tmp_path, monkeypatch, old_server) -> None:
+    import json
+    import threading
+
+    release = threading.Event()
+    bodies = []
+
+    class Server(worker.Transport):
+        def __init__(self) -> None:
+            pass
+
+        def request(self, method, path, body=None):
+            bodies.append(dict(body))
+            if old_server and "running" in body:
+                return 422, b'{"detail": [{"type": "extra_forbidden", "loc": ["body", "running"]}]}'
+            if len(bodies) == 1:
+                return 200, json.dumps({"task": {"id": 7}, "command": "run"}).encode()
+            if len(bodies) >= 4:
+                release.set()
+                return 200, json.dumps({"task": None, "command": "stop"}).encode()
+            return 200, json.dumps({"task": None, "command": "run"}).encode()
+
+    judge = worker.Worker(Server(), lambda: None, tmp_path / "cache", backend="isolate", poll_seconds=0.02)
+    monkeypatch.setattr(judge, "_run_task", lambda task, slot: release.wait(10))
+    assert judge.run_forever() == 0
+    seen = [body.get("running") for body in bodies[:4]]
+    assert seen == ([None, [7], None, None] if old_server else [None, [7], [7], [7]])
+    assert all("features" in body for body in bodies)
+
+
+@pytest.mark.parametrize("broken", ["result", "fail"])
+def test_交结果遇到断网或5xx会重试_4xx不重试(tmp_path, monkeypatch, broken) -> None:
+    from syncoj_server.judging import runner
+
+    replies = [OSError("connection refused"), (503, b""), (200, b"{}")]
+    paths, waits = [], []
+
+    class Server(worker.Transport):
+        def __init__(self) -> None:
+            pass
+
+        def request(self, method, path, body=None):
+            paths.append(path)
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+    judge = worker.Worker(Server(), lambda: None, tmp_path / "cache", backend="isolate")
+    monkeypatch.setattr(worker.time, "sleep", waits.append)
+
+    def outcome(task, slot):
+        if broken == "fail":
+            raise RuntimeError("沙箱起不来")
+        return runner.JudgeOutcome(score=100, max_score=100, status="AC")
+
+    monkeypatch.setattr(judge, "_judge", outcome)
+    task = {"id": 5, "player_no": "S001", "problem": {"ident": "ab"}}
+    judge._run_task(task, 0)
+    assert paths == ["/api/v1/judge/tasks/5/%s" % broken] * 3 and waits == [1, 2]
+
+    replies[:] = [(404, b"")]
+    judge._run_task(task, 0)
+    assert len(paths) == 4 and waits == [1, 2]
+
+    # 一直连不上：试满就放弃，不把并发位的线程带崩
+    replies[:] = [OSError("down")] * (len(worker.SUBMIT_RETRY_SECONDS) + 1)
+    judge._run_task(task, 0)
+    assert not replies

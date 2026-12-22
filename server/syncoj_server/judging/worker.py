@@ -46,6 +46,8 @@ log = logging.getLogger("syncoj.judge")
 
 DEFAULT_POLL_SECONDS = 5.0
 MAX_BLOB_BYTES = 1024 * 1024 * 1024
+#: 交结果 / 报出错时网络断了或服务端 5xx：依次等这么多秒再试，合计约 5 分钟（够服务端重启一次）
+SUBMIT_RETRY_SECONDS = (1, 2, 5, 10, 20, 30, 60, 60, 120)
 
 #: 各后端是否隔离（报给服务端，界面据此标"不隔离"）。不在表里的后端先报未知，
 #: 评完第一个任务后按结果里的 ``isolated`` 更正。
@@ -135,6 +137,10 @@ class Worker:
         self.command = "run"
         #: 服务端要求的新并发数；与 ``slots`` 不同时 ``main`` 以它重启
         self.restart_slots: Optional[int] = None
+        #: 并发位 → 正在评的任务 id，随 poll 报给服务端续租（只由主循环改）
+        self._active: Dict[int, int] = {}
+        #: 服务端认不认 ``running``（旧服务端 422 后不再报）
+        self._report_running = True
         self._wake = threading.Event()
         self._fetch_lock = threading.Lock()
 
@@ -166,12 +172,20 @@ class Worker:
         服务端太旧（没有 ``/poll``，404）时退回旧的 ``/lease``：照样能评，只是收不到命令。
         """
         body = dict(self.status, slots=self.slots, poll_seconds=self.poll_seconds, want=1 if want else 0)
+        if self._active and self._report_running:
+            body["running"] = sorted(self._active.values())
         status, raw = self.transport.request("POST", "/api/v1/judge/poll", body)
-        if status == 422 and "features" in self.status and b"features" in raw:
-            # 服务端比评测机旧，不认 ``features``（请求体多一个键就 422，错误里点名这个字段）：
-            # 不报能力，照常 poll。别的 422 不是这个原因，不能因此丢掉能力
-            self.status.pop("features")
-            body.pop("features")
+        # 服务端比评测机旧，不认 ``features`` / ``running``（请求体多一个键就 422，错误里点名这个
+        # 字段）：去掉它点名的，照常 poll。别的 422 不是这个原因，不能因此丢掉能力
+        unknown = [key for key in ("features", "running")
+                   if status == 422 and key in body and b'"%s"' % key.encode() in raw]
+        if unknown:
+            for key in unknown:
+                body.pop(key)
+            if "features" in unknown:
+                self.status.pop("features")
+            if "running" in unknown:
+                self._report_running = False
             status, raw = self.transport.request("POST", "/api/v1/judge/poll", body)
         if status == 404:
             if not want:
@@ -228,7 +242,7 @@ class Worker:
             outcome = self._judge(task, slot)
         except Exception as exc:  # noqa: BLE001 - 评测系统自己的问题一律 SE、退回队列
             log.exception("评测 #%d 出错", task_id)
-            self.transport.request("POST", "/api/v1/judge/tasks/%d/fail" % task_id, {"message": str(exc)[:2000]})
+            self._submit("/api/v1/judge/tasks/%d/fail" % task_id, {"message": str(exc)[:2000]})
             return
         self.status["isolated"] = bool(outcome.isolated)
         document = outcome.to_result_json()
@@ -236,9 +250,29 @@ class Worker:
             "score": document.pop("score"), "max_score": document.pop("max_score"),
             "status": document.pop("status"), "detail": document,
         }
-        status, raw = self.transport.request("POST", "/api/v1/judge/tasks/%d/result" % task_id, body)
-        if status != 200:
+        status = self._submit("/api/v1/judge/tasks/%d/result" % task_id, body)
+        if status is not None and status != 200:
             log.warning("交结果 #%d 失败：HTTP %d（任务可能已被重测替换）", task_id, status)
+
+    def _submit(self, path: str, body: Dict[str, Any]) -> Optional[int]:
+        """交结果 / 报出错。连不上或 5xx 时退避重试：评了几分钟的结果不能因为网络抖一下就白评。
+
+        返回最后的 HTTP 状态；始终连不上返回 None（任务等租约到期回队列）。4xx 不重试。
+        """
+        for wait in SUBMIT_RETRY_SECONDS + (None,):
+            try:
+                status = self.transport.request("POST", path, body)[0]  # type: Optional[int]
+                problem = "HTTP %d" % status
+            except Exception as exc:  # noqa: BLE001 - 网络错误的类型很杂，一律当成连不上
+                status, problem = None, str(exc)
+            if status is not None and status < 500:
+                return status
+            if wait is None:
+                log.error("%s 交不上去（%s），放弃：任务等租约到期回队列", path, problem)
+                return status
+            log.warning("%s 交不上去（%s），%d 秒后重试", path, problem, wait)
+            time.sleep(wait)
+        return None  # pragma: no cover - 上面的循环必然返回
 
     def _factory_for(self, slot: int) -> Callable[[], sb.Sandbox]:
         if slot == 0:
@@ -310,6 +344,7 @@ class Worker:
             for slot, thread in list(running.items()):
                 if not thread.is_alive():
                     del running[slot]
+                    self._active.pop(slot, None)
             if self._stop and not running:
                 break
             free = [slot for slot in range(self.slots) if slot not in running]
@@ -326,6 +361,7 @@ class Worker:
                 thread = threading.Thread(target=self._slot_main, args=(task, slot),
                                           name="judge-slot-%d" % slot, daemon=True)
                 running[slot] = thread
+                self._active[slot] = int(task["id"])
                 thread.start()
                 if len(free) > 1:
                     continue  # 还有空位：马上再领

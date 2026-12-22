@@ -215,7 +215,7 @@ def test_render_config_contains_all_settings(installer) -> None:
 def test_render_config_has_no_place_to_put_a_secret(installer) -> None:
     """**密钥只能以路径形式进配置，绝不以内容形式。**
 
-    ``agent.ini`` 会被 chown 给选手账号 —— 学生读得到里面的每一个字节，
+    ``agent.ini`` 对所有账号可读 —— 学生读得到里面的每一个字节，
     而那把钥匙能注册整间机房。最可靠的判据是"这个函数的参数里根本没有能塞进
     密钥的地方"：只要没有这个入口，将来谁也没法顺手把它写进去。
     """
@@ -356,23 +356,16 @@ def make_installer(installer, workdir: Path, user: str, *, quiet: bool = True, a
     return instance
 
 
-def test_config_is_handed_to_the_user_the_agent_runs_as(
-    installer, workdir: Path, monkeypatch
-) -> None:
-    """配置文件必须 chown 给 `--user` 指定的那个用户，权限收紧到 0600。
+def test_config_is_root_owned_but_readable(installer, workdir: Path, monkeypatch) -> None:
+    """``agent.ini`` 归 root、0644：运行账号要读得到（否则装完起不来），但不能改 ——
 
-    这条测试是为一个真实故障写的：安装器是 root 跑的，文件默认属主是 root，
-    `chmod 0640` 给的是 **root 组**的读权限。而 systemd 单元里写的是
-    `User=<选手登录用户>` —— 那个用户既不是 root 也不在 root 组，
-    结果是 **Agent 读不到自己的配置，装完起不来**。它报的是权限错误，
-    看起来像是"安装没做对"，很难想到是 chown 漏了。
-
-    沙箱里没法真的 chown 到别的用户，所以这里拦住的是**调用意图**。
+    root 的注册单元会把统一注册密钥发给这份文件里写的服务端地址。
+    沙箱里没法真的 chown，所以这里拦住的是**调用意图**。
     """
     calls = []
     monkeypatch.setattr(
         shutil, "chown",
-        lambda path, user=None, group=None: calls.append(("chown", str(path), user)),
+        lambda path, user=None, group=None: calls.append(("chown", str(path), user, group)),
     )
     monkeypatch.setattr(
         os, "chmod", lambda path, mode: calls.append(("chmod", str(path), mode))
@@ -380,38 +373,31 @@ def test_config_is_handed_to_the_user_the_agent_runs_as(
 
     instance = make_installer(installer, workdir, "student")
     instance.config_path.write_text("; x\n", encoding="utf-8")
-    instance._restrict_config_to_run_user()
+    instance._protect_config_file()
 
     target = str(instance.config_path)
-    assert ("chown", target, "student") in calls, (
-        "没有把配置 chown 给运行用户 —— Agent 会读不到配置而启动失败"
-    )
-    assert ("chmod", target, 0o600) in calls, (
-        "配置权限应当是 0600：它没有别的账号需要读，而收紧权限没有代价"
-    )
-    # 不能再出现 0640 —— 那正是这个 bug 的成因
-    assert ("chmod", target, 0o640) not in calls
+    assert calls == [("chmod", target, 0o644), ("chown", target, "root", "root")]
 
 
 def test_config_chown_failure_is_reported_not_swallowed(
     installer, workdir: Path, monkeypatch, capsys
 ) -> None:
-    """chown 失败（比如 ``--skip-user`` 时用户不存在）必须**说出来**。
+    """chown 失败（比如没有用 root 跑）必须**说出来**。
 
-    静默跳过会把"装完起不来"变成一道需要现场排查的谜题。
+    静默跳过等于选手仍能改这份配置，而没人知道。
     """
     def boom(path, user=None, group=None):
-        raise LookupError("no such user")
+        raise PermissionError("not root")
 
     monkeypatch.setattr(shutil, "chown", boom)
 
     instance = make_installer(installer, workdir, "no-such-user", quiet=False)
     instance.config_path.write_text("; x\n", encoding="utf-8")
-    instance._restrict_config_to_run_user()  # 不能抛
+    instance._protect_config_file()  # 不能抛
 
     printed = capsys.readouterr().out
-    assert "no-such-user" in printed, "chown 失败被吞掉了：屏幕上连提都没提"
-    assert "chown" in printed, "应当直接给出可照抄的补救命令"
+    assert "not root" in printed, "chown 失败被吞掉了：屏幕上连提都没提"
+    assert "chown root:root" in printed, "应当直接给出可照抄的补救命令"
 
 
 def test_generated_files_use_lf_even_when_built_on_windows(installer, workdir: Path) -> None:

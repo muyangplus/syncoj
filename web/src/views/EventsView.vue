@@ -48,6 +48,11 @@ const CATEGORIES = [
   'bind',
   'bootstrap_key',
   'machines_clear',
+  // 机器配置
+  'machine_config',
+  'cloud_config_applied',
+  'cloud_config_rejected',
+  'runtime_settings',
   // 回收与代码
   'file_deleted',
   'file_restored',
@@ -75,6 +80,7 @@ const CATEGORIES = [
   'scores_clear',
   // 发布
   'release_uploaded',
+  'release_built',
   'release_rollout',
   'release_yank',
   // 日志自身：清空日志会留下这一条，它可以作为"上次是谁清的"的入口

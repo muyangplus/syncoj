@@ -50,12 +50,13 @@ python -m venv .venv && .venv/bin/pip install -e "server[dev]"
 | `SYNCOJ_DISCOVERY_MIN_PROBE` | `640` | 探测报文最小字节数 |
 | `SYNCOJ_ANNOUNCE` | `true` | 服务端主动通告 |
 | `SYNCOJ_ANNOUNCE_PORT` | `45872` | 通告 UDP 端口 |
-| `SYNCOJ_DEFAULT_FILE_PATTERN` | 内置 | 题目未配代码路径时的默认 glob |
+| `SYNCOJ_TZ` | `+08:00` | 界面显示用的时区：固定偏移（`+08:00` / `-05:30` / `+8`）、`UTC`，或 `Asia/Shanghai` 等中国时区别名；库里一律存 UTC |
+| `SYNCOJ_DEFAULT_FILE_PATTERN` | `{ident}/{ident}.cpp` | 题目未配代码路径时的默认 glob |
 | `SYNCOJ_JUDGE_LOCAL_RUN_AS` | `nobody` | 本机评测机用 rlimit 后端且服务端以 root 运行时，选手程序的运行账号 |
 
 ⚠️ 改 `SYNCOJ_DISCOVERY_PORT` / `SYNCOJ_ANNOUNCE_PORT` 需整间机房 Agent 同步修改。
 
-Agent 装机 → 见 [`install-agent.md`](install-agent.md)。
+Agent 装机 → 见 [`install-agent.md`](install-agent.md)；自带评测与评测机 → 见 [`judge.md`](judge.md)。
 
 ## 密钥从哪来：`.key/`
 
@@ -157,7 +158,7 @@ sudo python3 install.py --bundle ./x.tar.gz --no-discover                 # 禁�
 命令行等价：
 
 ```bash
-python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-0.1.0.tar.gz
+python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 ```
 
 | 拒绝情况 | 现象 | 处理 |
@@ -206,112 +207,6 @@ python scripts/smoke_systemd245.py --keep   # 失败后保留容器与临时目�
 ```
 
 覆盖：umask 0 安装、日志与配对码、注册单元不跟随符号链接、升级切换、启动守卫回滚、主动通告切换、授权卸载、评测机一键安装与远程卸载（`ExecStopPost=+` 经 `systemd-run` 卸干净）。CI 同样运行。
-
-## 自带评测
-
-1. 「场次管理」→ 该行「题目」→ 登记题目（已登记则跳过）。
-2. 「评测」→「题目」卡片 → 该题「设置」：评测方式选「自带评测」，填时限（ms）/ 内存（MB）/ 输入输出 / 编译参数，上传数据包。预期：数据包上传时即校验，结构不对直接报错。
-3. 「评测」→「评测机」卡片 →「添加评测机」→ 输入名称 →「签发令牌」。预期：对话框给出令牌（只显示一次）与 Linux / Windows 两条安装命令，各带「复制」。
-4. 在评测机上运行对应命令：
-
-   ```bash
-   # Linux：有 isolate 用 isolate；没有会询问是否用 rlimit（加 --yes 不询问）
-   curl -fsSL http://10.0.0.5:8000/judge/install.sh | sudo bash -s -- <令牌>
-   ```
-
-   ```powershell
-   # Windows：「以管理员身份运行」的 PowerShell；需先装 Python 3.8+ 与 MinGW-w64 g++（加进系统 PATH）
-   $p = Join-Path $env:TEMP syncoj-judge-install.ps1; iwr -UseBasicParsing http://10.0.0.5:8000/judge/install.ps1 -OutFile $p; & $p -Token '<令牌>'
-   ```
-
-   预期：脚本最后打印「评测机已启动」；「评测机」卡片中该评测机为在线，显示后端、主机、版本。已装好 `syncoj-judge` 时也可用对话框里的「手动运行」命令。
-
-   只有服务端一台 Linux 机器时：卡片头「本机评测机」→「启动」。预期：表格多出「本机评测机」一行并在线；「停止」后它评完手上的任务退出。非 Linux 服务端上该按钮禁用，标「仅 Linux」。
-5. 「评测」→「任务」卡片 → 选「全部自带评测题目」或某题 →「评测 / 重测」（或顶栏「快捷操作」→「评测全部题目」）。场次未结束时服务端回 409 `contest_in_progress`，界面弹「仍要评测？」，确认后带 `force` 排队。预期：进度条显示排队 / 评测中 / 完成 / 失败计数；失败行列出考号、题目、失败原因与「重测本题」。
-6. 「成绩」：矩阵出现分数；点格子看测试点明细。
-
-自动评测与版本（§12.9）：
-
-1. 「评测」→「任务」卡片 →「自动评测」选「每次改动」，按需改「合并 N 秒内的连续改动」（默认 60）。预期：选手保存某题代码后，进度显示「等待改动停止」，到点后评测；改回评过的代码时直接复用结果，评测机不动。
-   评测机少、选手多时选「智能」（§12.12）：只在「可能写完了」时评。预期：选手写完一题换到下一题约 3 分钟后、或停手 10 分钟后，「评测记录」出现触发「智能·换题」/「智能·空闲」；距结束 15 分钟内每人每题未评的最新版本各评一次（「智能·将结束」）；机器掉线时评它的最新版本（「智能·掉线」）；场次结束后全员每题最新版本评一遍（「智能·已结束」，评过的直接复用）。排队数超过评测机并发总数 × 队列倍数时只评后三类。
-   阈值建议（展开在模式下方，单位秒）：
-
-   | 标签 | 默认 | 建议 |
-   |---|---|---|
-   | 稳定 | 180 | 题目短、选手常小改时 120；想更少评测时 300 |
-   | 空闲 | 600 | 大于「稳定」；长考题 900–1200 |
-   | 结束前 | 900 | 评测机慢、选手多时 1200–1800；0 = 不用 |
-   | 冷却 | 300 | 评测机吃紧时 600 |
-   | 队列倍数 | 20 | 单台单并发评测机、50 人以上的场次 5–10 |
-2. 只评一个人 / 一道题：「任务」卡片选题目与选手 →「评测 / 重测」；要真跑不复用，勾「不复用已有结果」。
-3. 看分数变化：「成绩」→ 选手列「版本与分数」图标（全部题目小图），或格子明细 →「版本」；「评测」→「评测记录」行「版本」。点图上的点或表格行选中版本。
-4. 重测过去的版本：版本表该行「重测」。预期：结果出现在 timeline 与「评测记录」（触发 = 历史版本），成绩矩阵不变。
-5. 改用某个版本的成绩：该行「采用」→ 确认。预期：矩阵该格换成那一版的分数，版本表标「计入成绩」。手工录入的格子先在「成绩」清除再采用。
-
-| `syncoj-judge` 参数 | 默认 | 说明 |
-|---|---|---|
-| `--server` | 必填 | 服务端管理端口地址 |
-| `--token-file` | 必填 | 评测机令牌文件 |
-| `--backend` | `isolate` | `isolate`（需先装 isolate）/ `rlimit`（不隔离网络与文件系统，仅开发自测） |
-| `--run-as` | — | `rlimit` 以 root 运行时必需：选手程序用此账号跑 |
-| `--box-id` | `0` | isolate box 编号，同机多个 worker 各不相同 |
-| `--trusted-box-id` | `--box-id` + 500 | isolate 评测侧 box（checker / interactor / grader）的起始编号，并发位依次 +1；要在 0..999、与选手 box 号段不重叠，同机各 worker 的号段也不能重叠 |
-| `--isolate` | `isolate` | isolate 可执行文件路径 |
-| `--cgroups` | 关 | isolate 用 cgroup 统计内存 |
-| `--cache-dir` | `~/.cache/syncoj-judge` | 数据包缓存目录 |
-| `--box-dir` | 系统临时目录 | `rlimit` / `winjob` 的工作目录所在 |
-| `--slots` | `1` | 同时评几个任务（大于 1 只能用 isolate）；管理端改了并发数时评测机会以新值重启自己 |
-| `--poll` | `5` 秒 | 轮询间隔（评测中也按它报状态） |
-| `--log-file` | stderr | 日志文件 |
-| `--install-manifest` | pyz 旁的 `install.json` | 安装方式；远程卸载时据此清理（安装脚本自动传） |
-| `--once` | 关 | 评一个任务后退出 |
-| `--verbose` / `-v` | 关 | 调试日志 |
-
-管理评测机（「评测机」卡片该行）：
-
-1. 「领任务」开关：关 = 暂停，不再领新任务，手上的评完照常交；打开重新领。
-2. 改并发数：「并发」列的数字框改成 N（1–64）。预期：0.6 秒后提交，下一次轮询（默认 5 秒内）送达，评测机评完手上的任务后以 `--slots N` 重启，列里「当前」消失。只有 isolate 后端可改；rlimit / winjob 显示「仅 isolate」；旧版本评测机只显示数字（到那台机器上改 `--slots` 后重启，或先升级）。
-3. 「更多」→「停止」/「重启」：下一次轮询（默认 5 秒内）送达，评完手上的任务后退出 / 以同样参数重启。离线或旧版本评测机上不可用，到那台机器上 `systemctl stop|restart syncoj-judge`（Windows：计划任务「SyncOJ Judge」）。
-4. 「更多」→「改名」。
-5. 「更多」→「卸载」→ 输入名称确认。预期：状态列出现「卸载中」；评测机评完手上的任务后从表格里消失（审计日志「评测机卸载」）。之后那台机器上：Linux 几秒内 `systemctl status syncoj-judge` 报单元不存在，`/opt/syncoj-judge`、`/etc/syncoj-judge`、`/var/cache/syncoj-judge` 与账号 `syncoj-judge` / `syncoj-judge-run` 都删了；Windows 2 分钟内两个计划任务「SyncOJ Judge」「SyncOJ Judge Cleanup」与 `%ProgramData%\SyncOJ\judge` 都删了。离线或旧版本评测机上不可用：到那台机器上手动卸载（Linux `sudo /opt/syncoj-judge/uninstall.sh`；Windows 以管理员运行 `%ProgramData%\SyncOJ\judge\uninstall.ps1`），再回来「吊销」。本机评测机没在跑时直接删掉这一行与 `<数据目录>/judge-local`。
-6. 「更多」→「吊销」→ 输入名称确认。预期：令牌立即失效，它正在评的任务立即回到队列。评测机程序留在那台机器上（之后连不上服务端，日志一直报 401）。
-
-暂停全部评测（例如考试中途要把 CPU 让给别的事）：「评测机」卡片头「评测服务」开关 → 关 → 确认。预期：所有评测机都不再领新任务，手上的评完照常交回；旁边「排队 N」保留不减（自动评测照常入队）。打开后按原顺序接着评。
-
-筛出有风险的评测记录（§12.11）：
-
-1. 「成绩」→「评测记录」卡片，或「评测」→「评测记录」卡片 → 第一个筛选框选「有风险」（或「有疑似违规」）。预期：只剩带红色（或黄色）左边框与「风险 N」/「疑似 N」标签的行；成绩矩阵里对应格子有红 / 黄细边框，分数颜色不变。
-2. 该行「明细」。预期：红框是风险（逃出进程组、篡改 checker、工作目录里的符号链接、预检拦截），黄框是疑似违规，风险在上。
-3. 展开「源码」，或点带行号的条目。预期：代码按行显示，标注的行黄 / 红底色，点条目滚到那一行。代码超过 1 MB 不显示。
-4. 风险只是标注，不改分；要处理就「手工录分」或在版本里改用别的结果。分级与条件 → [`reference/judge-result.md`](reference/judge-result.md) 第 8 节。
-
-题型与数据包（§12.13）：「设置」→「题型」选传统 / 函数交互 / 提交答案 / 交互，再上传对应的数据包。包里 `config.json` 写的 `type` 与所选题型不一致时弹「题型不一致」→「改为 X 并上传」。
-
-| 题型 | 数据包最小示例 | 选手交什么 |
-|---|---|---|
-| 传统 + 部分分 SPJ | `1.in 1.ans checker.cpp`（testlib：`quitp(0.5, …)` 或 `quitf(_pc(50), …)` 给一半分；testlib.h 不用放） | `<题目>/<题目>.cpp` |
-| 传统 + Lemon 老 spj | `1.in 1.ans spj.cpp config.json`，`config.json` 写 `{"checker_protocol": "lemon"}`（spj 把 0..满分写进第 5 个参数的文件） | 同上 |
-| 函数交互 | `1.in 1.ans grader.cpp sum.h`（grader 有 `main`，`#include "sum.h"` 后调用选手的函数） | `<题目>/<题目>.cpp`：只写函数，`#include "sum.h"`，不写 `main` |
-| 提交答案 | `1.in 1.ans 2.in 2.ans`（输入发给选手；答案文件名默认 `<题目>1.out`、`<题目>2.out`，`config.json` 的 `answer_pattern` / `answer_files` 可改） | `<题目>/<题目>1.out` 等 |
-| 交互 | `1.in interactor.cpp`（testlib `registerInteraction`；`.ans` 可缺；要再判一次时放 `checker.cpp`，它读 interactor 写的 `tout`） | `<题目>/<题目>.cpp`，标准输入输出、每次输出后 `fflush` |
-
-提交答案题：Agent 自动多收答案扩展名的文件（只收题目目录下、名字前缀对得上的，编译出的 `a.out` 不收）；缺文件的点判 WA 并写明文件名。交互题只能用标准输入输出；只有 isolate / rlimit 评测机能评（「评测机」卡片后端下方列出能评的题型），没有能评的评测机时「任务」卡片显示「交互 N 待评·无评测机」。isolate 评测机多占一段 box 编号放 checker / interactor（`--trusted-box-id`，默认 +500）。
-
-评测状态（§12.16）：标签显示代号，悬停看名称与说明。「任务」卡片计数 PD（排队）· CP（编译中）· JG（评测中）· 完成 · SF（提交失败，行尾「重新评测」）· SE（系统错误）· CA（已取消）。取消：「任务」卡片「取消评测」（全场），或「评测记录」行「取消」。CE 标签点开看编译信息。
-
-⚠️ 考试进行中评测的是未完成的代码。数据包格式、结果格式、接口 → 见 [`reference/judge-result.md`](reference/judge-result.md) 第 6 节、[`design/10-builtin-judge.md`](design/10-builtin-judge.md)。
-
-## 导入导出题目配置
-
-导入（LemonLime 比赛目录、HOJ / Hydro / QDUOJ 导出包、FPS XML、SyncOJ 原生包）：
-
-1. 「评测」→「题目」卡片 →「导入题目配置」→ 拖入 `.zip` / `.xml`；格式保持「自动识别」或手选。LemonLime 须把整个比赛目录（`.cdf` + `data/`）打成一个 zip。
-2. 预览表逐题核对：「题目」列可改标识，「动作」选新建 / 覆盖 / 跳过（有错误的题只能跳过）；「提示」列点开看每条错误与警告。
-3. 「设为自带评测」默认开（覆盖已有题目时把评测方式改为自带评测）→「导入 N 道」。预期：提示「新建 a · 覆盖 b」，题目列表刷新；标识冲突时对应行标红。
-
-导出：「评测」→「题目」卡片 →「导出」→ 选格式（SyncOJ / HOJ / LemonLime / Hydro）→ 勾选题目，核对每题下方的警告 →「下载 N 道」。单题：该题「设置」→ 数据包一栏「导出」；「下载」取原样数据包。
-
-⚠️ 暂存包 2 小时后失效，过期后重新上传。各格式映射、警告含义、上限 → 见 [`reference/problem-formats.md`](reference/problem-formats.md)。
 
 ## 命令行等价流程
 
@@ -368,7 +263,8 @@ df -h /; systemctl show syncoj-agent -p NRestarts -p ExecMainStatus -p User
 | `统一密钥文件 … 读不出来` + exit 1 | 旧版 Agent 自己读 root 只读密钥 | 升级；新版由 `syncoj-agent-enroll.service` 注册 |
 | `Start request repeated too quickly` | systemd 重启额度用完 | 修根因后 `systemctl reset-failed syncoj-agent && systemctl start syncoj-agent` |
 | 注册单元 `HTTP 403 bootstrap_key_revoked` | 服务端不认机器上的密钥 | 重新签发 → 覆盖 `/etc/syncoj/bootstrap.key`（0600、属主 root）→ 重跑注册单元 |
-| 注册单元 `Permission denied: '/etc/syncoj/agent.ini'` | 配置属主不是运行账号 | 重跑安装器，再清限流状态 |
+| 注册单元 `HTTP 409 machine_online` | 同一 `machine_uuid` 的机器还在线 | 原机重装：等它离线，自动重试；离线阈值调到 120 秒以上时要手工重跑注册单元。克隆机：删掉 `/etc/syncoj/machine_uuid` 与状态目录里的 `credential.json`、`machine_uuid` 后重跑安装器 |
+| 注册单元 `Permission denied: '/etc/syncoj/agent.ini'` | 老安装留下的 0600 配置，属主不是现在的运行账号 | 重跑安装器，再清限流状态 |
 | 服务在跑、日志安静、服务端无 tick | 无凭据，等待注册 | `systemctl status syncoj-agent-enroll` |
 | `activating (auto-restart)` | 起不来或起来就崩 | `journalctl -u syncoj-agent -n 50` |
 | 机器时间偏差大 | 配对码 / 令牌时效判断错误 | 校时（开 NTP） |

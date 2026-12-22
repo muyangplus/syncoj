@@ -90,7 +90,7 @@ const REPO = 'https://github.com/muyangplus/syncoj'
   font-size: 13px;
 }
 a {
-  color: var(--sj-primary);
+  color: var(--sj-primary-text);
   text-decoration: none;
 }
 a:hover {

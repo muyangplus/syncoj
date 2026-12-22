@@ -553,3 +553,22 @@ def test_改完之后选手页的公告正文跟着变(
     after = fetch_player(client, contest["slug"], player["player_no"])
     assert after.status_code == 200, after.text
     assert after.json()["notice"] == {"filename": "NOTICE.md", "content": "新公告\n"}
+
+
+def test_已取消的下发改正文后不重排(
+    client: TestClient, admin_headers: dict, contest: dict, player: dict, enrolled: dict
+) -> None:
+    """取消时已经落地的那台仍是 ``done``；排回 ``pending`` 也没有作业会发给它。"""
+    other = add_player(client, admin_headers, contest["id"], "S002")
+    asset = create_text(client, admin_headers, contest["id"], content="第一版\n")
+    task = deploy_to(client, admin_headers, contest["id"], asset["id"], [player["id"], other["id"]])
+    do_tick(client, enrolled["token"], [], machine_id=enrolled["machine_id"], completed_assets=[asset["id"]])
+    response = client.post("/api/v1/admin/deploys/%d/cancel" % task["id"], headers=admin_headers)
+    assert response.status_code == 200, response.text
+    before = target_states(client, asset["id"])
+
+    saved = save_text(client, admin_headers, contest["id"], asset["id"], "第二版\n")
+
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["requeued"] == 0
+    assert target_states(client, asset["id"]) == before

@@ -17,8 +17,8 @@ from sqlalchemy import select
 from ..context import AppContext
 from ..models import Agent, AgentRelease, Contest, EventLog, Problem, utcnow
 from ..policy import build_policy
-from ..schemas import DeployJob, TickRequest, UpgradeInfo
-from . import enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
+from ..schemas import DeployJob, RestoreFile, TickRequest, UpgradeInfo
+from . import code_restore, enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
 from .collect import CollectResult, reconcile_scan, record_events
 from .deploy import apply_deploy_reports, collect_deploy_jobs
 
@@ -48,6 +48,7 @@ class TickOutcome:
     bound: bool
     need_upload: List[str] = field(default_factory=list)
     deploy_jobs: List[DeployJob] = field(default_factory=list)
+    code_restore: List[RestoreFile] = field(default_factory=list)
     upgrade: Optional[UpgradeInfo] = None
     uninstall_token: Optional[str] = None
     diagnostics_request: bool = False
@@ -87,6 +88,7 @@ def run(
         # 拒（multipart 在进入处理函数前已经整包收下），结束之后的修改还会改写
         # 台账上的"最近一次扫描"。
         outside_window = upload.window_violation(session.get(Contest, identity.contest_id), now)
+        restore = code_restore.RestoreView()
         if foreign_scan or outside_window is not None:
             collect = CollectResult()
         if foreign_scan:
@@ -108,6 +110,8 @@ def run(
             # 「严格按题目预设回收」：只有**这一场配了题目**时才拿模式去过滤，
             # 一场都没配就照旧全收（理由见 services/collect.reconcile_scan 的 docstring）
             rules = problem_rules.rules_for(session, identity.contest_id, ctx.settings)
+            # 先看是不是换了机器：要恢复的文件这一轮不参与对账（§4.10）
+            restore = code_restore.observe(session, identity, payload.scan, payload.restore_report, now)
             collect = reconcile_scan(
                 session,
                 identity.player_id,
@@ -115,6 +119,7 @@ def run(
                 ctx.settings,
                 scan_complete=payload.scan_complete,
                 rules=rules,
+                held=restore.held,
             )
         runtime = ctx.registry.get(identity.agent_id)
         events, edge_state = _edge_triggered(runtime, collect.events)
@@ -189,7 +194,7 @@ def run(
 
     # 自适应周期：有活干就收紧，没活干就放宽。两个值都是**运行参数**（上面会话里
     # 现读的那一份）—— 教师改完下一轮就按新节奏走，不用重启服务端
-    active = bool(collect.need_upload or jobs or collect.deleted)
+    active = bool(collect.need_upload or jobs or collect.deleted or restore.active)
     next_tick = live.tick_active_seconds if active else live.tick_idle_seconds
 
     return TickOutcome(
@@ -197,6 +202,7 @@ def run(
         next_tick_seconds=next_tick,
         need_upload=collect.need_upload[:MAX_NEED_UPLOAD],
         deploy_jobs=jobs,
+        code_restore=restore.jobs,
         upgrade=upgrade,
         uninstall_token=uninstall_token,
         diagnostics_request=diagnostics_request,

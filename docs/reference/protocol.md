@@ -31,6 +31,7 @@
 | `POST /tick` | 任意有效凭据 | 3 |
 | `POST /files` | 能干活的凭据 | 4 |
 | `GET /assets/{asset_id}` | 能干活的凭据 | 5 |
+| `GET /code/{sha256}` | 能干活的凭据 | 5.1 |
 | `POST /events` | 任意有效凭据 | 6 |
 | `POST /diagnostics` | 任意有效凭据 | 6.1 |
 | `GET /releases/{release_id}` | 任意有效凭据 | 升级包下载；只给已铺开且未撤回的版本 |
@@ -281,6 +282,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `deploy_progress` | array | 否 | ≤1000；`{target_id, bytes_done≥0}`：本机分片已有字节数，只用于进度条 |
 | `deploy_done` | array | 否 | ≤1000；`{target_id, sha256(64)}`：已落地目标及落地内容的 sha256 |
 | `deploy_failed` | array | 否 | ≤1000；`{target_id, reason(≤300)}`：本轮未下成的目标与原因 |
+| `restore_report` | array | 否 | ≤1000；`{path, sha256, ok, reason(≤300)}`：恢复代码的回执（5.1）。**没有回执时整个字段省略** |
 | `release_public_key` | bool | 否 | 本机有无发布公钥（升级信任锚）；缺省 `false` |
 | `scanned_for` | object | 否 | 本轮扫描根按哪个身份展开：`player_no`（≤64）、`contest_slug`（≤128）；缺省按"一致" |
 | `stats.disk_free` | int | 否 | 字节 |
@@ -341,6 +343,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `next_tick_seconds` | int | 下次 tick 间隔 |
 | `need_upload` | string[] | 待上传路径，最多 500 条 |
 | `deploy_jobs` | array | 下发作业，字段见下表 |
+| `code_restore` | array | 换机后要写回本机的代码（5.1），通常为空 |
 | `upgrade` | object \| null | 已铺开且未撤回的版本；服务端无签名私钥时为 `null` |
 | `uninstall_token` | string \| null | 一次性卸载授权令牌；仅当教师请求过卸载且本机报过 `release_public_key=true` |
 | `diagnostics_request` | bool | 教师请求过诊断包 |
@@ -444,6 +447,22 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 - 请求了 Range 却收到 `200` → 丢弃本地分片，从头写入。
 - 只能下载下发给本选手的资源。
 
+## 5.1 恢复代码：`code_restore` 与 `GET /api/v1/agent/code/{sha256}`
+
+选手换了机器时，服务端在 tick 响应里带 `code_restore`（每轮最多 200 条），直到扫描结果或回执表明已到位。
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `path` | string | 与 `scan[].path` 同一口径（可能带扫描根前缀），Agent 反推本机位置 |
+| `sha256` | string | 内容哈希；内容从 `GET /api/v1/agent/code/{sha256}` 取 |
+| `size` | int | 字节数 |
+| `replaces` | string \| null | 允许替换的本机旧版本的 sha256；`null` = 仅当本机没有这个文件时写 |
+
+- 本机内容既不是 `sha256` 也不是 `replaces` → 不动它、不回执，由下一轮 `scan` 说明。
+- 写成功 / 写不成 → 下一轮 `restore_report` 回 `ok=true` / `ok=false` + `reason`；断网不算失败。
+- `GET /code/{sha256}`：`200` 完整内容（不支持 Range）；`403` 不在本机此刻的恢复清单里；`410` 内容缺失。
+- 双向兼容，协议版本不变：旧 Agent 忽略 `code_restore`；新 Agent 只在服务端派过作业后才带 `restore_report`。
+
 ---
 
 ## 6. `POST /api/v1/agent/events`
@@ -483,6 +502,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `scan_too_large` | 服务端 | `scan` 超过 `max_files_per_scan` 被截断 |
 | `scan_identity_mismatch` | 服务端 | `scanned_for` 与当前身份不符 |
 | `file_deleted` | 服务端 | 完整扫描中发现文件消失 |
+| `code_restore` | 服务端 | 换机开始恢复代码 / 恢复结束 / 教师手动恢复 |
 | `bulk_rewrite` | 服务端 | 单轮 ≥20 个文件内容变化 |
 | `offline` | 服务端 | 超时未 tick |
 | `enroll` | 服务端 | 注册 / 重新注册 |

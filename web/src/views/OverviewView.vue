@@ -7,6 +7,7 @@ import type { AdminHealth } from '@/api'
 import type {
   AgentRuntimeOut,
   BindingSuggestionOut,
+  CodeRestoreOut,
   PlayerOut,
   PlayerProgressOut,
 } from '@/api/types'
@@ -441,6 +442,51 @@ const revokeAgent = useMutation(() => {
   },
 })
 
+// 恢复代码：换机时自动进行，这里是手动再来一次
+const restoreOpen = ref(false)
+const restoreTarget = ref<PlayerOut | null>(null)
+const restoreIncludeDeleted = ref(false)
+
+function askRestore(player: PlayerOut): void {
+  restoreTarget.value = player
+  restoreIncludeDeleted.value = false
+  restoreOpen.value = true
+}
+
+const restoreCode = useMutation(() => {
+  const target = restoreTarget.value
+  if (!target) throw new Error('没有选中选手')
+  return playerApi.restoreCode(target.id, restoreIncludeDeleted.value)
+}, {
+  success: (result) => `将恢复 ${result.total} 个文件`,
+  onDone: async () => {
+    restoreOpen.value = false
+    restoreTarget.value = null
+    await list.reload()
+  },
+})
+
+function restoreTag(state: CodeRestoreOut): { type: 'success' | 'warning' | 'danger' | 'primary'; text: string } {
+  const count = `${state.restored}/${state.total}`
+  if (state.status === 'pending') {
+    return state.error
+      ? { type: 'warning', text: `恢复代码无响应 ${count}` }
+      : { type: 'primary', text: `恢复代码中 ${count}` }
+  }
+  if (state.status === 'failed') return { type: 'danger', text: `恢复代码失败 ${state.failed}` }
+  return state.kept
+    ? { type: 'warning', text: `已恢复 ${count}` }
+    : { type: 'success', text: `已恢复 ${count}` }
+}
+
+function restoreDetail(state: CodeRestoreOut): string {
+  const bits = [state.trigger === 'auto' ? '换机自动恢复' : '手动恢复', `到位 ${state.restored}`]
+  if (state.kept) bits.push(`保留本机内容 ${state.kept}`)
+  if (state.failed) bits.push(`失败 ${state.failed}`)
+  if (state.error) bits.push(state.error)
+  return bits.join(' · ')
+}
+
 // 诊断包：与「待配对机器」那一页共用同一个对话框组件
 const diagOpen = ref(false)
 const diagTarget = ref<AgentRuntimeOut | null>(null)
@@ -489,6 +535,7 @@ function handleCommand(
   else if (command === 'revoke') askRevokeAgent(agent)
   else if (command === 'uninstall') askUninstall(agent)
   else if (command === 'diagnostics') askDiagnostics(agent)
+  else if (command === 'restore') askRestore(row.player)
 }
 </script>
 
@@ -665,6 +712,14 @@ function handleCommand(
                 </div>
               </template>
               <span v-else class="muted">未配对</span>
+              <el-tooltip
+                v-if="row.player.code_restore"
+                :content="restoreDetail(row.player.code_restore)"
+              >
+                <el-tag :type="restoreTag(row.player.code_restore).type" effect="plain" size="small">
+                  {{ restoreTag(row.player.code_restore).text }}
+                </el-tag>
+              </el-tooltip>
             </template>
           </el-table-column>
 
@@ -713,6 +768,7 @@ function handleCommand(
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item command="diagnostics">诊断</el-dropdown-item>
+                    <el-dropdown-item command="restore">恢复代码</el-dropdown-item>
                     <el-dropdown-item command="rebind">改派</el-dropdown-item>
                     <!-- 命令名必须与 handleCommand 里的分支一致 -->
                     <el-dropdown-item command="contest">指定场次</el-dropdown-item>
@@ -883,6 +939,17 @@ function handleCommand(
       :impact="['授权 15 分钟内有效']"
       @confirm="uninstallAgent.run(undefined)"
     />
+
+    <FormDialog
+      v-model="restoreOpen"
+      :title="`恢复 ${restoreTarget?.player_no ?? ''} 的代码？`"
+      :submitting="restoreCode.pending.value"
+      confirm-text="恢复"
+      @submit="restoreCode.run(undefined)"
+    >
+      <p>机器上的旧版本将替换为最新回收的版本；改过的文件保留。</p>
+      <el-checkbox v-model="restoreIncludeDeleted">包括已消失的文件</el-checkbox>
+    </FormDialog>
 
     <DiagnosticsDialog
       v-model="diagOpen"

@@ -194,6 +194,15 @@ class DeployFailed(_Base):
     reason: str = Field(default="", max_length=300)
 
 
+class RestoreReport(_Base):
+    """一个恢复作业（§4.10）的结果。只在服务端派过恢复作业之后才会上报。"""
+
+    path: str = Field(max_length=1024)
+    sha256: str = Field(pattern=SHA256_PATTERN)
+    ok: bool
+    reason: str = Field(default="", max_length=300)
+
+
 class TickStats(_Base):
     disk_free: Optional[int] = Field(default=None, ge=0)
     last_error: Optional[str] = Field(default=None, max_length=1024)
@@ -250,6 +259,9 @@ class TickRequest(_Base):
     deploy_progress: List[DeployProgress] = Field(default_factory=list, max_length=1000)
     deploy_done: List[DeployDone] = Field(default_factory=list, max_length=1000)
     deploy_failed: List[DeployFailed] = Field(default_factory=list, max_length=1000)
+    #: 恢复代码的回执（§4.10）。Agent 只在有回执时才带这个字段：不认识它的旧服务端
+    #: 会把多出来的字段判成 422，而旧服务端也不会派恢复作业。
+    restore_report: List[RestoreReport] = Field(default_factory=list, max_length=1000)
     #: 这台机器上**有没有可用的发布公钥**（``/etc/syncoj/release-key.pub.json``，
     #: 也就是升级信任锚）。
     #:
@@ -282,6 +294,17 @@ class DeployJob(_Base):
     mode: str = "overwrite"
 
 
+class RestoreFile(_Base):
+    """要写回本机的一个代码文件（§4.10）。内容从 ``/api/v1/agent/code/{sha256}`` 取。"""
+
+    #: 上报口径的相对路径（与 ``scan[].path`` 相同，可能带扫描根前缀）
+    path: str
+    sha256: str
+    size: int
+    #: 允许替换的本机旧版本；``null`` = 只在本机没有这个文件时写
+    replaces: Optional[str] = None
+
+
 class UpgradeInfo(_Base):
     version: str
     url: str
@@ -300,6 +323,8 @@ class TickResponse(_Base):
     next_tick_seconds: int
     need_upload: List[str] = Field(default_factory=list)
     deploy_jobs: List[DeployJob] = Field(default_factory=list)
+    #: 换机后要写回本机的代码（§4.10）。旧 Agent 忽略
+    code_restore: List[RestoreFile] = Field(default_factory=list)
     upgrade: Optional[UpgradeInfo] = None
     #: 教师请求过卸载、且这台机器报过有发布公钥时，这里是一次性卸载授权令牌；
     #: 其余时候是 ``null``。Agent 拿它去验签，验过才执行删除。
@@ -845,6 +870,26 @@ class PlayerImportOut(_Base):
     players: List[PlayerOut] = Field(default_factory=list)
 
 
+class CodeRestoreIn(_Base):
+    #: 连选手目录里已经消失（删除 / 改名）的文件也恢复
+    include_deleted: bool = False
+
+
+class CodeRestoreOut(_Base):
+    """最近一次恢复代码的进展（§4.10）。"""
+
+    #: pending | done | failed
+    status: str
+    #: auto（换机自动）| manual
+    trigger: str
+    total: int
+    restored: int = 0
+    #: 机器上已有不同内容、保留没动的
+    kept: int = 0
+    failed: int = 0
+    error: Optional[str] = None
+
+
 class PlayerOut(_Base):
     id: int
     contest_id: int
@@ -856,6 +901,8 @@ class PlayerOut(_Base):
     online: bool = False
     file_count: int = 0
     last_tick_at: Optional[str] = None
+    #: 最近一次恢复代码；没恢复过为 null
+    code_restore: Optional[CodeRestoreOut] = None
 
 
 # --------------------------------------------------------------------------- #

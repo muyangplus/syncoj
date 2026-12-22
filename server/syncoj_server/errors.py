@@ -105,6 +105,8 @@ ERROR_CODES = {
     #: 上传了一个台账里**没有在等上传**的路径：没被扫描上报过、不属于任何题目、
     #: 或者已经存好了。上传端点只收 tick 要过的东西 —— 选手账号读得到 token，
     #: 不能让它绕过对账往 source/ 里写任意路径。
+    "player_no_machine": "这名选手还没有配对机器",
+    "nothing_to_restore": "没有可恢复的代码",
     "upload_not_requested": "这个文件当前不在待上传列表里",
     "roster_entry_taken": "这个人已经有一台机器了",
     "no_active_contest": "还没有包含你的场次",

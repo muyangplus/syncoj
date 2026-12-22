@@ -56,6 +56,7 @@ from ..protocol import MIN_AGENT_PROTOCOL_VERSION, outdated_detail
 from ..security import new_token
 from ..services import (
     announce,
+    code_restore,
     diagnostics,
     discovery,
     enrollment,
@@ -553,6 +554,24 @@ def download_asset(
         raise HTTPException(status_code=500, detail="资源内容损坏，大小与台账不符")
 
     return _range_response(blob_path, request)
+
+
+@router.get("/code/{sha256}")
+def download_code(
+    sha256: str,
+    ctx: AppContext = Depends(get_ctx),
+    identity: AgentIdentity = Depends(require_agent),
+) -> Response:
+    """换机恢复时取回自己的代码（§4.10）。只给**此刻正要发给这台机器**的那几份内容 ——
+    否则知道一个 sha256 就能拖走别人的代码。
+    """
+    with ctx.db.session() as session:
+        if not code_restore.allowed_sha(session, identity, sha256):
+            raise HTTPException(status_code=403, detail="这份代码不在本机的恢复清单里")
+    blob_path = ctx.blobs.path_for(sha256)
+    if not blob_path.is_file():
+        raise HTTPException(status_code=410, detail="代码内容缺失")
+    return FileResponse(blob_path, media_type="application/octet-stream")
 
 
 def _range_response(file_path: Path, request: Request) -> Response:

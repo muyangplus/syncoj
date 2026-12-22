@@ -32,6 +32,9 @@ from ..paths import safe_join
 from . import matching, problem_rules
 
 LEASE_SECONDS = 15 * 60
+#: 评测机没报在评的任务，派出去（或上次续租）超过这么多秒才退回队列。评测机交结果（含断网
+#: 重试）期间仍把它报在 ``running`` 里，所以这里只要盖住一次请求的往返
+LOST_LEASE_GRACE_SECONDS = 60
 MAX_ATTEMPTS = 3
 DEFAULT_TIME_LIMIT_MS = 1000
 DEFAULT_MEMORY_LIMIT_MB = 256
@@ -628,6 +631,30 @@ def renew_leases(session, worker_id: int, task_ids: Iterable[int], now: Optional
         .values(lease_until=(now or utcnow()) + timedelta(seconds=LEASE_SECONDS))
         .execution_options(synchronize_session=False)
     )
+
+
+def release_lost_leases(session, worker_id: int, held: Iterable[int], now: Optional[datetime] = None) -> int:
+    """评测机名下、但它没报在评的任务退回队列，返回退回的个数。
+
+    领任务的响应在路上丢了，评测机不知道自己领过，任务要白等一整段租约。只对会报
+    ``running`` 的评测机做；刚派出去不到 ``LOST_LEASE_GRACE_SECONDS`` 的不动。
+    """
+    now = now or utcnow()
+    leased_before = now + timedelta(seconds=LEASE_SECONDS - LOST_LEASE_GRACE_SECONDS)
+    conditions = [
+        JudgeTask.status == RUNNING,
+        JudgeTask.worker_id == worker_id,
+        JudgeTask.lease_until < leased_before,
+    ]
+    ids = sorted({int(item) for item in held})
+    if ids:
+        conditions.append(JudgeTask.id.notin_(ids))
+    return session.execute(
+        update(JudgeTask)
+        .where(*conditions)
+        .values(status=QUEUED, phase=None, worker_id=None, lease_until=None)
+        .execution_options(synchronize_session=False)
+    ).rowcount
 
 
 def result_path(ctx, contest_slug: str, player_no: str, ident: str) -> Path:

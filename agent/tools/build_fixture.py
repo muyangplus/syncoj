@@ -86,6 +86,9 @@ def build_fixture() -> Dict[str, Any]:
         deploy_failed=[{"target_id": 9, "reason": "写盘失败: [Errno 28] No space left on device"}],
         # 扫描根按哪个身份展开：放一份真实取值，服务端的 ScanIdentity 才有东西可校验
         scanned_for={"player_no": "S001", "contest_slug": "mock-1"},
+        restore_report=[
+            {"path": "main.cpp", "sha256": "a" * 64, "ok": False, "reason": "写盘失败: 磁盘已满"}
+        ],
     )
 
     return {

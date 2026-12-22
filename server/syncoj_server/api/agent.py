@@ -24,6 +24,7 @@ from typing import Any, Dict, Iterator, List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from sqlalchemy import select
+from starlette.background import BackgroundTask
 
 from ..context import AppContext
 from ..errors import ApiError
@@ -56,6 +57,7 @@ from ..protocol import MIN_AGENT_PROTOCOL_VERSION, outdated_detail
 from ..security import new_token
 from ..services import (
     announce,
+    code_restore,
     diagnostics,
     discovery,
     enrollment,
@@ -561,7 +563,30 @@ def download_asset(
     if expected_size and blob_path.stat().st_size != expected_size:
         raise HTTPException(status_code=500, detail="资源内容损坏，大小与台账不符")
 
-    return _range_response(blob_path, request)
+    response = _range_response(blob_path, request)
+    if response.status_code < 400:
+        # 下载期间 Agent 不发心跳：先记下"正忙"，发完再记一次，免得大文件下到一半被判离线
+        ctx.registry.note_download(identity.agent_id)
+        response.background = BackgroundTask(ctx.registry.note_download, identity.agent_id, done=True)
+    return response
+
+
+@router.get("/code/{sha256}")
+def download_code(
+    sha256: str,
+    ctx: AppContext = Depends(get_ctx),
+    identity: AgentIdentity = Depends(require_agent),
+) -> Response:
+    """换机恢复时取回自己的代码（§4.11）。只给**此刻正要发给这台机器**的那几份内容 ——
+    否则知道一个 sha256 就能拖走别人的代码。
+    """
+    with ctx.db.session() as session:
+        if not code_restore.allowed_sha(session, identity, sha256):
+            raise HTTPException(status_code=403, detail="这份代码不在本机的恢复清单里")
+    blob_path = ctx.blobs.path_for(sha256)
+    if not blob_path.is_file():
+        raise HTTPException(status_code=410, detail="代码内容缺失")
+    return FileResponse(blob_path, media_type="application/octet-stream")
 
 
 def _range_response(file_path: Path, request: Request) -> Response:

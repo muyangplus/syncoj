@@ -817,6 +817,35 @@ class SourceVersion(Base):
     )
 
 
+class CodeRestore(Base):
+    """换机恢复代码（§4.11），每名选手一行：现在是哪台机器在交代码，以及最近一次恢复的进展。
+
+    机器记 ``agent_id`` 与 ``machine_uuid`` 两样：同一台机器重装 / 快照还原后按指纹认回来时
+    ``agent_id`` 不变、UUID 是新的，本地代码同样没了，也要恢复。
+    """
+
+    __tablename__ = "code_restore"
+
+    player_id = Column(Integer, ForeignKey("player.id", ondelete="CASCADE"), primary_key=True)
+    agent_id = Column(Integer, ForeignKey("agent.id", ondelete="SET NULL"), nullable=True)
+    machine_uuid = Column(String(64), nullable=True)
+    #: 那台机器当时的主机名：机器删掉之后，审计里还说得出是从哪台换过来的
+    hostname = Column(String(128), nullable=True)
+    #: NULL = 没恢复过；pending / done / failed
+    status = Column(String(16), nullable=True)
+    #: auto（换机自动）| manual（教师点的）
+    trigger = Column(String(16), nullable=True)
+    #: 逐文件进展，JSON ``[{path, sha256, size, state, failures, reason?}]``
+    files_json = Column(Text, nullable=True)
+    #: 自上次有进展以来派发过几轮（旧 Agent 不认识恢复作业，靠它停止催促）
+    dispatches = Column(Integer, nullable=False, default=0)
+    last_error = Column(Text, nullable=True)
+    created_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (Index("ix_code_restore_agent", "agent_id"),)
+
+
 # --------------------------------------------------------------------------- #
 # 文件下发
 # --------------------------------------------------------------------------- #

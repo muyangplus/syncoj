@@ -61,6 +61,7 @@ export const paths = {
   /** 归档 / 取消归档（取消归档回到已结束）。 */
   contestArchive: (contestId: number) => `${ADMIN}/contests/${contestId}/archive`,
   contestUnarchive: (contestId: number) => `${ADMIN}/contests/${contestId}/unarchive`,
+  contestPreflight: (contestId: number) => `${ADMIN}/contests/${contestId}/preflight`,
 
   // ---- 名单库 ----
   rosters: () => `${ADMIN}/rosters`,

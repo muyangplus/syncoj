@@ -26,6 +26,7 @@ from .api import admin as admin_api
 from .api import admin_archive as admin_archive_api
 from .api import admin_bindings as admin_bindings_api
 from .api import admin_judge as admin_judge_api
+from .api import admin_preflight as admin_preflight_api
 from .api import admin_problem_io as admin_problem_io_api
 from .api import admin_restore as admin_restore_api
 from .api import admin_score_stats as admin_score_stats_api
@@ -111,6 +112,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_archive_api.router)
     app.include_router(admin_bindings_api.router)
     app.include_router(admin_judge_api.router)
+    app.include_router(admin_preflight_api.router)
     app.include_router(admin_problem_io_api.router)
     app.include_router(admin_restore_api.router)
     app.include_router(admin_score_stats_api.router)

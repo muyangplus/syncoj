@@ -1,5 +1,32 @@
 # 参与 SyncOJ 开发
 
+## 起开发环境
+
+```bash
+# 服务端
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e "server[dev]"
+syncoj-server init                 # 建库 + 生成管理员口令
+syncoj-server serve --host 0.0.0.0
+
+# 管理界面（热更新）
+cd web && npm install
+npm run dev                        # http://localhost:5173，API 代理到 :8000
+npm run build                      # 产出 web/dist；服务端启动时自动挂载，缺失时只提供 API 与 /docs
+
+# Agent
+python agent/run_agent.py --check  # 内置默认配置自检
+python agent/run_agent.py --config agent/config.example.ini --check
+python agent/run_agent.py --once
+```
+
+| 情况 | 结果 |
+|---|---|
+| `--check` 不带 `--config` | 用内置默认值（`ca_file` 空、服务端 `https://127.0.0.1:8000`） |
+| 带 `agent/config.example.ini` | 读取 `/etc/syncoj/ca.pem`；先填真实路径 |
+| 直接运行 `syncoj_agent/main.py` | `ImportError: attempted relative import with no known parent package`；须经 `run_agent.py` 启动 |
+
 ## 先跑检查
 
 提交前运行全部检查。步骤只写在 `scripts/check.py`；`check.sh`（Linux / Git bash）与 `check.ps1`（Windows）只负责选 Python 并转发参数：
@@ -12,8 +39,18 @@
 .\scripts\check.ps1
 ```
 
-步骤：py38 兼容门禁（Agent、服务端与 `scripts/` 各一遍）→ PowerShell 脚本编码 → Agent 测试 → 服务端测试 →（可选）Python 3.8 下的服务端测试 → `web/openapi.json` 与 schema 同步 → `schema.d.ts` 与 `openapi.json` 同步 → 前端入口对账 + typecheck + build。
-默认某步失败后继续跑完并汇总；`--fail-fast` 在第一处失败即停。
+| 步骤名 | 内容 |
+|---|---|
+| `py38` | py38 兼容门禁（Agent、服务端与 `scripts/` 各一遍） |
+| `ps1-bom` | `.ps1` 保留 UTF-8 BOM 与 CRLF（丢了 BOM，Windows PowerShell 5.1 解析失败） |
+| `versions` | 四处版本号一致 |
+| `agent-tests` / `server-tests` | Agent 测试 / 服务端测试 |
+| `py38-tests` | 可选：Python 3.8 下的服务端测试 |
+| `openapi` / `web-types` | `web/openapi.json` 与 schema 同步 / `schema.d.ts` 与 `openapi.json` 同步 |
+| `licenses` | 第三方许可证声明与依赖一致 |
+| `web-build` | 前端入口对账 + typecheck + build |
+
+默认某步失败后继续跑完并汇总；`--fail-fast` 在第一处失败即停。环境变量 `PYTHON` 指定解释器，默认先找仓库 `.venv`，再找系统里可运行的 Python ≥ 3.8。
 
 只跑一部分：
 
@@ -46,7 +83,7 @@ SYNCOJ_PY38=.venv38/bin/python ./scripts/check.sh --only py38-tests \
 | 增删或升级依赖（`web/package.json` 的 `dependencies`、`server/pyproject.toml` 的 `dependencies`、`judging/vendor/`）后运行 `python scripts/collect_licenses.py`，生成的 `THIRD-PARTY-LICENSES.md` 与 `web/src/legal/credits.generated.ts` 一起提交 | `check.py` 的 `licenses` 步骤 |
 | `docs/**` 每个文件列进 `docs/README.md`；`§` 引用落到设计文档标题；`README.md` ≤ 40 行、`DESIGN.md` ≤ 60 行 | `server/tests/test_docs.py` |
 
-规则清单另见 [`docs/README.md`](docs/README.md)「开发约定」。
+文档放哪、有哪些 → 见 [`docs/README.md`](docs/README.md)。
 
 ## 提交
 

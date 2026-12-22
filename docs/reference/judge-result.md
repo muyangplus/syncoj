@@ -238,6 +238,8 @@ curl -H "Authorization: Bearer <管理员令牌>" \
 
 ## 6. 自带评测（§12）
 
+操作步骤 → 见 [`../judge.md`](../judge.md)；本节是字段、格式与接口。
+
 ### 题目怎么配
 
 `PUT /api/v1/admin/problems/{id}/judge`：

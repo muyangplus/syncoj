@@ -726,6 +726,7 @@ def test_guarded_files_all_exist() -> None:
         "docs/quickstart.md",
         "docs/install-agent.md",
         "docs/operate.md",
+        "docs/judge.md",
         "docs/reference/protocol.md",
         "docs/reference/api-conventions.md",
         "docs/reference/judge-result.md",

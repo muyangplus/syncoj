@@ -54,7 +54,7 @@ sudo python3 install.py \
 
 # 2. 镜像预装离线包
 sudo python3 install.py \
-    --bundle ./syncoj-agent-0.1.0.tar.gz \
+    --bundle ./syncoj-agent-<版本>.tar.gz \
     --sha256 <校验和> \
     --server http://10.0.0.1:8000 \
     --bootstrap-key <签发出的密钥> \
@@ -80,7 +80,7 @@ python3 install.py --from-server --server http://x --dry-run
 |---|---|---|
 | `--bundle` / `--download-url` / `--from-server` / `--from-dir` | — | 安装包来源：本地 tar.gz / URL / 服务端当前已铺开版本 / 已解开的目录 |
 | `--sha256` | 空 | 安装包校验和 |
-| `--server` | 包内 `server.json`，否则局域网发现 | 显式给出则只用它 |
+| `--server` | 包内 `server.json`，否则局域网发现 | 显式给出则只用它；靠发现时须给 `--public-key` 才能验应答 |
 | `--no-discover` | 关 | 不做局域网发现 |
 | `--discover-address` | 广播 | 改为单播询问该地址 |
 | `--discover-timeout` | `1.5` 秒 | 等发现应答的时间 |
@@ -122,7 +122,7 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh \
 
 ### 建镜像
 
-⚠️ 母机上跑过 Agent 再做镜像，所有克隆机共用同一身份（`credential.json` + `machine_uuid`），成绩会对错人。
+⚠️ 母机上跑过 Agent 再做镜像，所有克隆机共用同一身份（`credential.json` + `machine_uuid`），成绩会对错人；安装器发现残留身份文件时告警并给出命令。
 
 1. 装 Agent。不要启动服务、不要跑 `--once`、不要跑 `--provision`。
 2. 母机已跑过时，删除状态目录里的 `credential.json` 与 `machine_uuid`。
@@ -162,7 +162,7 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh \
 
 | 日志 | 原因 | 处理 |
 |---|---|---|
-| `HTTP 403 bootstrap_key_revoked` / `bootstrap_key_invalid` | 服务端不认机器上的密钥（已吊销 / 换库 / 换服务器） | 「机器配对 → 装机设置」重新签发 → 覆盖 `/etc/syncoj/bootstrap.key`（0600、属主 root；安装器默认不替换已有密钥）→ 重跑注册单元 |
+| `HTTP 403 bootstrap_key_revoked` / `bootstrap_key_invalid` | 服务端不认机器上的密钥（已吊销 / 换库 / 换服务器） | 「机器配对」→「装机设置」重新签发 → 覆盖 `/etc/syncoj/bootstrap.key`（0600、属主 root；安装器默认不替换已有密钥）→ 重跑注册单元 |
 | `HTTP 403 pairing_required` | 凭据有效，未绑人 | 「机器配对」→ 该机器行「配对」 |
 | `Permission denied: '/etc/syncoj/agent.ini'` | 老安装留下的 0600 配置，属主不是现在的运行账号 | 重跑安装器（改成 root:root 0644）→ 清限流状态 |
 | `注册被限速（… 秒后可重试）` | 多台同时注册触发服务端限速 | 等待提示的秒数 |
@@ -210,7 +210,7 @@ journalctl -u syncoj-agent -n 30     # 第一行打印实际扫描目录
 
 | 操作 | 结果 |
 |---|---|
-| 「实际落点预览」 | 用第一位选手代入模板 |
+| 新建下发时的「落点」 | 用第一位选手代入模板的预览 |
 | 「写考场公告」→ 下发 | 生成 `NOTICE.md`；文件名大小写不敏感；多份取最后下发的；不下发则无公告 |
 | 「编辑」（`.txt` / `.md` 等，≤ 1 MB） | 已下发的副本重新排队，下一轮心跳生效；⚠️ 考试中修改会替换机器上的测试数据 |
 | 场次填「结束时间」 | 到点自动置为「已结束」，之后拒收上传；开考不自动触发；留空不自动结束 |
@@ -242,7 +242,7 @@ journalctl -u syncoj-agent -n 30     # 第一行打印实际扫描目录
 |---|---|
 | 不覆盖已有 `agent.ini` | `--force-config` |
 | 同版本不重复解压 | — |
-| 已是当前版本则不重启服务 | — |
+| 程序、配置、单元、密钥都没变则不重启服务 | — |
 
 ## 打包
 
@@ -289,7 +289,7 @@ python3 build_bundle.py --verify-signature /etc/syncoj/release-key.pem   # 另�
 
 ## 重装与卸载
 
-重装 = 再跑一次安装器（保留 `agent.ini`、凭据、配对、已有密钥；版本变化才重启服务）：
+重装 = 再跑一次安装器（保留 `agent.ini`、凭据、配对、已有密钥；程序、配置、单元、密钥有变化才重启服务）：
 
 ```bash
 curl -fsSL http://<服务端>/api/v1/agent/install/bootstrap.sh \

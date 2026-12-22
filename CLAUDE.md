@@ -80,4 +80,4 @@ python scripts/release.py versions                               # 四处版本�
 
 `DESIGN.md` 只是一张「§ 编号 → `docs/design/*.md`」映射表，代码注释里的 `DESIGN.md §X.Y` 引用按它找。
 `docs/design/` 记现状，`docs/decisions/`（ADR）记当初否掉了什么 —— 改已锁定决策（`docs/design/00-decisions.md`）之前先读对应 ADR。
-配置项见 `docs/reference/config-keys.md`（也与代码对账），成绩格式见 `docs/reference/judge-result.md`。
+自带评测的操作说明在 `docs/judge.md`。配置项见 `docs/reference/config-keys.md`（也与代码对账），成绩格式见 `docs/reference/judge-result.md`。

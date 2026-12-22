@@ -42,7 +42,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from syncoj_server.api import admin as admin_module
+from syncoj_server.api import admin_assets as admin_module
 from syncoj_server.models import Asset, DeployStatus, DeployTarget, DeployTask, EventLog
 from syncoj_server.services import zip_process, zipcrypto
 

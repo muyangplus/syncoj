@@ -1,6 +1,6 @@
 """管理端：一台机器绑多份名单（§4.6）—— 已配对机器列表、同名建议、名单级「按姓名匹配机器」。
 
-配对 / 改派 / 解绑三个老接口仍在 ``api/admin.py``（路径不变）；这里只放新加的几条，
+配对 / 改派 / 解绑三个老接口仍在 ``api/admin_agents.py``（路径不变）；这里只放新加的几条，
 路径同样在 ``/api/v1/admin`` 下。匹配规则是 ``services/name_match.py`` 里的纯函数，
 这里只负责从库里取数、把结论翻成接口形状。
 """
@@ -29,7 +29,8 @@ from ..schemas import (
 )
 from ..services import bindings as agent_bindings
 from ..services import name_match
-from .admin import AdminIdentity, _binding_out, _iso, require_admin
+from .admin import AdminIdentity, _iso, require_admin
+from .admin_agents import _binding_out
 from .deps import PageParams, get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])

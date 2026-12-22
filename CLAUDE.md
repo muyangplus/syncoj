@@ -49,7 +49,7 @@ python scripts/release.py versions                               # 四处版本�
 - **核心只有一个接口 `POST /api/v1/agent/tick`**：Agent 每次上报全量扫描索引（路径/sha256/size/mtime）与下载进度，
   服务端回 `need_upload`、`deploy_jobs`、`upgrade`、下一次 tick 间隔等。服务端持有全部状态，Agent 近乎无状态；
   通信是 HTTP 自适应轮询（有活 2s / 空闲 30s），刻意没有 WebSocket。字段规范在 `docs/reference/protocol.md`。
-- **服务端分层**：`api/`（`admin.py` 管理端、`agent.py` 机器端、`player.py` 免登录选手页、`meta.py`）→ `services/`（业务逻辑）
+- **服务端分层**：`api/`（`admin.py` 管理端的登录与公共部分、`admin_*.py` 按功能分的管理端接口、`agent.py` 机器端、`player.py` 免登录选手页、`meta.py`）→ `services/`（业务逻辑）
   → `models.py` / `db.py`。`main.py:create_app()` 是工厂（不在模块级建 app，避免 import 时建目录）。
   在线状态放内存 `registry.py`，`tasks/flush.py` 批量落库，`tasks/judge.py` 扫描结果目录回写成绩。
   自带评测（§12）：`judging/` 是只用标准库的评测机（`syncoj-judge`，沙箱 isolate / rlimit），经 `api/judge.py`

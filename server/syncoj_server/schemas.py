@@ -556,7 +556,7 @@ class ContestUpdate(_Base):
     """场次的可改字段。全部可选 —— 只改传了的。
 
     时间窗这里的"传了 ``null``"和"没传"是两件事，靠 pydantic 的
-    ``model_fields_set`` 区分（见 ``api/admin.py``）：前者是"清掉这个限制"，
+    ``model_fields_set`` 区分（见 ``api/admin_contests.py``）：前者是"清掉这个限制"，
     后者是"这次别动它"。只按 ``is not None`` 判断的话，教师永远清不掉一个
     填错的时间，而界面上看起来是保存成功了。
     """
@@ -1789,7 +1789,7 @@ class AssetOut(_Base):
     #:
     #: 列表页要逐行算这个字段，所以它**只看元数据、不打开 blob** —— 一屏资产
     #: 逐个读盘去验编码，会把一次列表请求变成几十次磁盘读。真正的编码/大小
-    #: 校验在 ``GET|PUT .../text`` 里做（见 ``api/admin.py``）。
+    #: 校验在 ``GET|PUT .../text`` 里做（见 ``api/admin_assets.py``）。
     editable: bool = False
 
 
@@ -1872,7 +1872,7 @@ class AssetZipPasswordIn(_Base):
     * ``old_password``：**已经在加密状态时必填**。资产是按内容寻址的（``sha256``
       决定内容），服务端手上只有加密后的字节，没有旧密码就读不出来、也就改不了。
       密码**不会被服务端单独保存**：它只活在 ``password.txt`` 这份文本资产里
-      （见 ``api/admin.py`` 的 ``set_asset_zip_password``）。
+      （见 ``api/admin_assets.py`` 的 ``set_asset_zip_password``）。
     """
 
     password: Optional[str] = Field(default=None, max_length=128)

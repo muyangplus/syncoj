@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
-from syncoj_server.models import Contest, DeployTarget, EventLog, utcnow
+from syncoj_server.models import Contest, DeployTarget, DeployTask, EventLog, utcnow
+from syncoj_server.services.deploy_schedule import run_due
 
 from conftest import bind_by_code, done_receipts
 from test_code_restore import V1, V2, swap  # noqa: F401
@@ -74,10 +75,8 @@ def test_已取消的不补发(client, admin_headers, swap, send) -> None:  # no
     old = swap()
     old.tick({})
     old.tick({}, deploy_done=done_receipts(client, [keep["id"], gone["id"]]))
-    # 已完成的任务不能从接口取消；另一名选手还没收到时可以，那时这名选手的目标仍是 done
+    # 接口不让取消全部完成的任务；有别人没收到时可以取消，这名选手的目标仍是 done
     with client.app.state.ctx.db.session() as session:
-        from syncoj_server.models import DeployTask
-
         session.get(DeployTask, task["id"]).cancelled_at = utcnow()
     assert sorted(names(swap().tick({}))) == ["exam/还没收到.pdf", "exam/题面.pdf"]
 
@@ -88,6 +87,24 @@ def test_开考前换机也补发(app, client, contest, swap, send) -> None:  # 
     statement, _ = send("题面.zip")
     receive(client, swap(), statement)
     assert names(swap().tick({})) == ["exam/题面.zip"]
+
+
+def test_没到点的定时下发不会因为换机提前发(app, client, admin_headers, contest, swap, send) -> None:  # noqa: F811
+    start = utcnow().replace(microsecond=0) + timedelta(hours=1)
+    with app.state.ctx.db.session() as session:
+        session.get(Contest, contest["id"]).starts_at = start
+    statement, _ = send("题面.zip")
+    password = upload_asset(client, contest, admin_headers, "password.txt", b"open sesame").json()
+    response = client.post(
+        "%s/contests/%d/deploy-schedules" % (ADMIN, contest["id"]),
+        json={"asset_id": password["id"], "anchor": "start"}, headers=admin_headers,
+    )
+    assert response.status_code < 300, response.text
+    receive(client, swap(), statement)
+    new = swap()
+    assert names(new.tick({})) == ["exam/题面.zip"]
+    assert len(run_due(app.state.ctx, start)) == 1
+    assert "password.txt" in names(new.tick({})), "到点照常发给新机器"
 
 
 def test_与选手代码同名的不补发(app, client, swap, send) -> None:  # noqa: F811

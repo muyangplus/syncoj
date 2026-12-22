@@ -50,6 +50,7 @@ __all__ = [
     "Asset",
     "DeployTask",
     "DeployTarget",
+    "DeploySchedule",
     "JudgeRun",
     "JudgeTask",
     "JudgeWorker",
@@ -929,6 +930,44 @@ class DeployTarget(Base):
         # 每次心跳都按选手查一遍待派发的目标
         Index("ix_deploy_target_player", "player_id", "status"),
     )
+
+
+class DeploySchedule(Base, TimestampMixin):
+    """一条**还没到点**的定时下发（§5.8）。一行 = 还在等；发出或撤销就删行，历史在审计里。
+
+    单独一张表、到点才建 :class:`DeployTask`，而不是给任务加一列"生效时间"：后者要求
+    每一处读下发目标的地方（心跳派发、机器下载、选手页清单与下载、公告）都记得判时间，
+    漏一处就提前泄题；降级回旧版服务端也会立刻全部发出去。现在没到点的东西对那些
+    地方根本不存在。
+    """
+
+    __tablename__ = "deploy_schedule"
+
+    id = Column(Integer, primary_key=True)
+    contest_id = Column(
+        Integer, ForeignKey("contest.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    asset_id = Column(
+        Integer, ForeignKey("asset.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    target_kind = Column(String(16), nullable=False, default="all")
+    #: ``target_kind = player`` 时的选手 id，JSON 数组
+    player_ids_json = Column(Text, nullable=True)
+    target_group = Column(String(64), nullable=True)
+    dest_dir = Column(String(512), nullable=False, default="")
+    mode = Column(String(16), nullable=False, default="overwrite")
+    #: ``start`` = 开考后 ``offset_minutes`` 分钟，跟着场次的开考时间走；``at`` = 固定在 ``release_at``
+    anchor = Column(String(8), nullable=False)
+    offset_minutes = Column(Integer, nullable=False, default=0)
+    release_at = Column(DateTime, nullable=True)
+    #: 排的时候场次有没有开考时间。原本有、后来被清掉（考试改期待定）就先不发
+    had_start = Column(Boolean, nullable=False, default=False)
+    #: 教师确认过"可以早于开考发"时，那一刻的开考时间。开考之后若推迟到比它更晚，确认作废
+    early_ok_start = Column(DateTime, nullable=True)
+    #: 到点了却没发的原因，变了才记一条审计
+    hold_reason = Column(String(200), nullable=True)
+
+    asset = relationship("Asset")
 
 
 # --------------------------------------------------------------------------- #

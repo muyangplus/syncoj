@@ -76,6 +76,10 @@ const CATEGORIES = [
   'deploy_created',
   'deploy_reissued',
   'deploy_cancelled',
+  'deploy_scheduled',
+  'deploy_schedule_cancelled',
+  'deploy_schedule_expired',
+  'deploy_schedule_held',
   'deploy_delete',
   // 题目与成绩
   'problem_import',

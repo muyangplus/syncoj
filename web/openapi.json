@@ -7691,6 +7691,294 @@
         "title": "PlayerUpsert",
         "type": "object"
       },
+      "PreflightMachineOut": {
+        "additionalProperties": false,
+        "description": "开考前检查里的一台机器。``issues``：offline / unpaired / low_disk / outdated。",
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "integer"
+          },
+          "agent_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Version"
+          },
+          "disk_free": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disk Free"
+          },
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostname"
+          },
+          "issues": {
+            "items": {
+              "enum": [
+                "offline",
+                "unpaired",
+                "low_disk",
+                "outdated"
+              ],
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "string"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
+          "player_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player No"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat"
+          }
+        },
+        "required": [
+          "agent_id",
+          "machine_id",
+          "online"
+        ],
+        "title": "PreflightMachineOut",
+        "type": "object"
+      },
+      "PreflightOut": {
+        "additionalProperties": false,
+        "description": "开考前检查（§4.13）。三个列表只含有问题的项；各 ``*_count`` 是台数。",
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "contest_id": {
+            "title": "Contest Id",
+            "type": "integer"
+          },
+          "disk_min_bytes": {
+            "title": "Disk Min Bytes",
+            "type": "integer"
+          },
+          "latest_agent_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Agent Version"
+          },
+          "low_disk_count": {
+            "title": "Low Disk Count",
+            "type": "integer"
+          },
+          "machine_count": {
+            "title": "Machine Count",
+            "type": "integer"
+          },
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/PreflightMachineOut"
+            },
+            "title": "Machines",
+            "type": "array"
+          },
+          "offline_count": {
+            "title": "Offline Count",
+            "type": "integer"
+          },
+          "outdated_count": {
+            "title": "Outdated Count",
+            "type": "integer"
+          },
+          "player_count": {
+            "title": "Player Count",
+            "type": "integer"
+          },
+          "players_without_machine": {
+            "items": {
+              "$ref": "#/components/schemas/PreflightPlayerOut"
+            },
+            "title": "Players Without Machine",
+            "type": "array"
+          },
+          "problem_count": {
+            "title": "Problem Count",
+            "type": "integer"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/PreflightProblemOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "unpaired_count": {
+            "title": "Unpaired Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contest_id",
+          "checked_at",
+          "disk_min_bytes",
+          "player_count",
+          "machine_count",
+          "problem_count",
+          "offline_count",
+          "unpaired_count",
+          "low_disk_count",
+          "outdated_count"
+        ],
+        "title": "PreflightOut",
+        "type": "object"
+      },
+      "PreflightPlayerOut": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat"
+          }
+        },
+        "required": [
+          "id",
+          "player_no"
+        ],
+        "title": "PreflightPlayerOut",
+        "type": "object"
+      },
+      "PreflightProblemOut": {
+        "additionalProperties": false,
+        "description": "自带评测的题缺数据包：``missing`` = 没上传，``lost`` = 登记过但文件不在了。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ident": {
+            "title": "Ident",
+            "type": "string"
+          },
+          "issue": {
+            "enum": [
+              "missing",
+              "lost"
+            ],
+            "title": "Issue",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "id",
+          "ident",
+          "issue"
+        ],
+        "title": "PreflightProblemOut",
+        "type": "object"
+      },
       "ProblemColumnOut": {
         "additionalProperties": false,
         "description": "成绩矩阵的一列。\n\n``declared=False`` 表示这个题目**只在评测结果里出现过，没在题目清单里登记**。\n仍然显示出来，避免因为漏登记而丢掉真实成绩；界面上应当标注提醒教师去补登记。",
@@ -14781,6 +15069,49 @@
           }
         },
         "summary": "Clear Players",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/preflight": {
+      "get": {
+        "description": "开考前检查：只列有问题的机器、没有机器的选手和缺数据包的题。只读。",
+        "operationId": "contest_preflight_api_v1_admin_contests__contest_id__preflight_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreflightOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Contest Preflight",
         "tags": [
           "admin"
         ]

@@ -8569,6 +8569,22 @@
             "title": "Current Version",
             "type": "string"
           },
+          "download_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Download Host"
+          },
+          "downloaded": {
+            "default": false,
+            "title": "Downloaded",
+            "type": "boolean"
+          },
           "downloaded_bytes": {
             "default": 0,
             "title": "Downloaded Bytes",
@@ -8732,15 +8748,16 @@
             "default": "auto",
             "enum": [
               "off",
-              "check",
+              "download",
               "auto"
             ],
             "title": "Mode",
             "type": "string"
           },
           "proxy_mode": {
-            "default": "direct",
+            "default": "auto",
             "enum": [
+              "auto",
               "direct",
               "mirror",
               "http"

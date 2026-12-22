@@ -1,6 +1,7 @@
 """服务端自更新（§7.6，ADR-0020）：检查新版本、下载校验、空闲时安装并重启。
 
-默认 ``auto``：每 6 小时检查一次，空闲时自动安装并重启。场次进行中（``during_contest`` 为假，
+默认 ``auto``：每天检查一次（失败 6 小时后重试），发现新版本先下载好，空闲时安装并重启。
+``download`` 只下载、等管理员点安装。场次进行中（``during_contest`` 为假，
 默认）既不检查也不安装；``mode = off`` 时只有管理员点「立即检查」才会联网。
 
 谁负责可信
@@ -30,6 +31,7 @@ import subprocess
 import sys
 import tarfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -68,18 +70,29 @@ DEFAULTS: Dict[str, Any] = {
     "mode": "auto",
     "during_contest": False,
     "source": "muyangplus/syncoj",
-    "proxy_mode": "direct",
+    "proxy_mode": "auto",
     "proxy_url": "",
 }
-MODES = ("off", "check", "auto")
-PROXY_MODES = ("direct", "mirror", "http")
+MODES = ("off", "download", "auto")
+PROXY_MODES = ("auto", "direct", "mirror", "http")
+#: 国内常用的 GitHub 加速镜像：界面上可直接选，``auto`` 在直连失败后依次试。
+#: 这类站点常失效，换名单时同步 ``UpdateDialog.vue``；搬错或搬假都过不了 sha256
+MIRROR_PRESETS = (
+    "https://gh-proxy.com/",
+    "https://gh-proxy.org/",
+    "https://github.ednovas.xyz/",
+    "https://fastgit.cc/",
+)
 
-#: 自动检查的间隔。GitHub 匿名接口每小时 60 次，离上限很远。
-CHECK_INTERVAL = timedelta(hours=6)
+CHECK_INTERVAL = timedelta(hours=24)
+#: 上次检查或下载失败时
+RETRY_INTERVAL = timedelta(hours=6)
 #: 草稿场次在这段时间内就要开考时，也不自动重启。
 CONTEST_LEAD = timedelta(hours=2)
 
 HTTP_TIMEOUT = 30
+#: 后面还有别的线路时，一条线路最多下这么久：直连常见的毛病是"连得上但几乎不动"
+ROUTE_SECONDS = 300
 MAX_METADATA_BYTES = 4 * 1024 * 1024
 MAX_PACKAGE_BYTES = 300 * 1024 * 1024
 MAX_UNPACKED_BYTES = 1024 * 1024 * 1024
@@ -92,6 +105,7 @@ GRACEFUL_SECONDS = 30
 WORK_DIR = ".syncoj-update"
 RESULT_NAME = "result.json"
 RESUME_NAME = "resume.json"
+PACKAGE_NAME = "package.tar.gz"
 #: 程序目录里属于这台服务端自己的东西：包里出现同名项一律拒装。
 PROTECTED = {".key", ".git", ".venv", "venv", "runtime", "data", WORK_DIR}
 
@@ -372,10 +386,41 @@ def download_package(
     settings: Dict[str, Any],
     target: Path,
     progress: Callable[[int, Optional[int]], None] = lambda done, total: None,
+) -> str:
+    """按线路逐条试，返回成功那条的主机名；全部失败时把每条的原因合成一句。"""
+    prefixes: Tuple[str, ...]
+    if settings["source"].startswith("https://"):
+        # 镜像只认 GitHub 的地址；自建来源的地址也不该交给公共站点
+        prefixes = ("",)
+    elif settings["proxy_mode"] == "mirror":
+        prefixes = (settings["proxy_url"],)
+    elif settings["proxy_mode"] == "auto":
+        prefixes = ("",) + MIRROR_PRESETS
+    else:
+        prefixes = ("",)
+    failures = []
+    for index, prefix in enumerate(prefixes):
+        url = prefix.rstrip("/") + "/" + release.package_url if prefix else release.package_url
+        host = urlsplit(url).hostname or ""
+        limit = ROUTE_SECONDS if index + 1 < len(prefixes) else None
+        try:
+            _download(url, release.sha256, settings, target, progress, limit)
+            return host
+        except UpdateError as exc:
+            log.warning("从 %s 下载安装包失败：%s", host, exc.detail)
+            failures.append(exc.detail if len(prefixes) == 1 else "%s：%s" % (host, exc.detail))
+    raise UpdateError("；".join(failures))
+
+
+def _download(
+    url: str,
+    sha256: str,
+    settings: Dict[str, Any],
+    target: Path,
+    progress: Callable[[int, Optional[int]], None],
+    limit: Optional[float],
 ) -> None:
-    url = release.package_url
-    if settings["proxy_mode"] == "mirror":
-        url = settings["proxy_url"].rstrip("/") + "/" + url
+    started = time.monotonic()
     digest = hashlib.sha256()
     done = 0
     try:
@@ -389,13 +434,26 @@ def download_package(
                 done += len(chunk)
                 if done > MAX_PACKAGE_BYTES:
                     raise UpdateError("安装包超过大小上限")
+                if limit is not None and time.monotonic() - started > limit:
+                    raise UpdateError("下载太慢，%d 秒没有下完" % limit)
                 digest.update(chunk)
                 handle.write(chunk)
                 progress(done, total)
     except (OSError, ValueError) as exc:
         raise _network_error("下载安装包", exc)
-    if digest.hexdigest() != release.sha256:
+    if digest.hexdigest() != sha256:
         raise UpdateError("安装包校验不通过（sha256 不一致），没有安装")
+
+
+def _matches(path: Path, sha256: str) -> bool:
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(chunk)
+    except OSError:
+        return False
+    return digest.hexdigest() == sha256
 
 
 def unpack(package: Path, version: str, target: Path) -> None:
@@ -553,6 +611,7 @@ def apply_update(update: PendingUpdate) -> bool:
         "finished_at": iso_utc(utcnow()),
     })
     shutil.rmtree(str(new), ignore_errors=True)
+    _unlink(update.work / PACKAGE_NAME)
     if error is None:
         log.warning("已更新到 %s（旧文件在 %s）", update.version, old)
     return error is None
@@ -567,6 +626,13 @@ def _roll_back(root: Path, new: Path, old: Path, swapped: List[str]) -> None:
         elif not (new / name).exists() and (root / name).exists():
             # 旧版本里没有的新文件：拿走
             os.rename(str(root / name), str(new / name))
+
+
+def _unlink(path: Path) -> None:
+    try:
+        path.unlink()
+    except OSError:
+        pass
 
 
 def restart_argv(argv: List[str]) -> List[str]:
@@ -604,6 +670,9 @@ class Updater:
         self.latest: Optional[Release] = None
         self.checked_at: Optional[datetime] = None
         self.error: Optional[str] = None
+        #: 安装包已下载并校验过的那个版本，以及它是从哪条线路下的
+        self.ready: Optional[str] = None
+        self.route: Optional[str] = None
         #: ``cli serve`` 挂上来的"请 uvicorn 退出"。没有它就没人在退出后换文件
         self.request_exit: Optional[Callable[[], None]] = None
         #: 解好包、等 uvicorn 退出后安装的那一份
@@ -651,7 +720,7 @@ class Updater:
 
     def forget(self) -> None:
         """更新来源换了：旧来源上看到的版本不作数。"""
-        self.latest = self.checked_at = self.error = None
+        self.latest = self.checked_at = self.error = self.ready = self.route = None
 
     def check(self, settings: Dict[str, Any]) -> None:
         """问一次更新来源。失败记进 ``error``，不抛。"""
@@ -673,7 +742,10 @@ class Updater:
             self.phase = "idle"
 
     def install(self, ctx, settings: Dict[str, Any], by: Optional[str]) -> bool:
-        """下载、校验、解包，然后请服务端退出去安装。``False`` = 已经有一个在进行。"""
+        """下载（下好了就跳过）、校验、解包，然后请服务端退出去安装。``False`` = 已经有一个在进行。"""
+        return self._start(ctx, settings, by, install=True)
+
+    def _start(self, ctx, settings: Dict[str, Any], by: Optional[str], install: bool) -> bool:
         release = self.available()
         blocker = self.install_blocker(ctx)
         if release is None or blocker is not None:
@@ -684,19 +756,28 @@ class Updater:
             self.phase = "downloading"
             self.downloaded, self.total, self.error = 0, None, None
         threading.Thread(
-            target=self._install, args=(ctx, settings, release, by), name="self-update", daemon=True
+            target=self._install, args=(ctx, settings, release, by, install), name="self-update", daemon=True
         ).start()
         return True
 
-    def _install(self, ctx, settings: Dict[str, Any], release: Release, by: Optional[str]) -> None:
+    def _install(self, ctx, settings: Dict[str, Any], release: Release, by: Optional[str],
+                 install: bool) -> None:
         assert self._root is not None
         work = self._root / WORK_DIR
-        package = work / "package.tar.gz"
+        package = work / PACKAGE_NAME
         try:
             work.mkdir(mode=0o700, exist_ok=True)
+            # 服务端重启过也不必重下：同一个文件，sha256 对得上就能用
+            if not _matches(package, release.sha256):
+                self.ready = None
+                self.route = download_package(release, settings, package, self._progress)
+            self.ready = release.version
+            if not install:
+                self._auto_tried_at = None
+                self.phase = "idle"
+                return
             shutil.rmtree(str(work / "new"), ignore_errors=True)
             (work / "new").mkdir()
-            download_package(release, settings, package, self._progress)
             unpack(package, release.version, work / "new")
             if by is None:
                 with ctx.db.session() as session:
@@ -704,7 +785,7 @@ class Updater:
                     reason = auto_blocker(session, current)
                     still_auto = current["mode"] == "auto"
                 if reason or not still_auto:
-                    # 下载期间开了场次，或者自动更新被关掉了：这次不装
+                    # 这期间开了场次，或者自动更新被关掉了：这次不装
                     log.info("暂不安装更新：%s", reason or "自动更新已关闭")
                     self._auto_tried_at = None
                     self.phase = "idle"
@@ -731,12 +812,10 @@ class Updater:
             self.pending = None
             self.error = exc.detail if isinstance(exc, UpdateError) else "更新失败：%s" % exc
             log.error("更新到 %s 失败：%s", release.version, self.error)
+            # 没下完的、解不开的都不留
+            self.ready = None
+            _unlink(package)
             self.phase = "idle"
-        finally:
-            try:
-                package.unlink()
-            except OSError:
-                pass
 
     def _progress(self, done: int, total: Optional[int]) -> None:
         self.downloaded, self.total = done, total
@@ -769,22 +848,26 @@ class Updater:
     # ---- 自动 ----
 
     def tick(self, ctx) -> None:
-        """后台循环的一轮：到点检查；``auto`` 且空闲时安装。场次进行中默认整轮跳过。"""
+        """后台循环的一轮：到点检查；有新版本就先下载好，``auto`` 且空闲时安装。场次进行中默认整轮跳过。"""
         with ctx.db.session() as session:
             settings = load_settings(session)
             paused = not settings["during_contest"] and contest_reason(session) is not None
             busy = auto_blocker(session, settings)
         if settings["mode"] == "off" or paused:
             return
-        if self.checked_at is None or utcnow() - self.checked_at >= CHECK_INTERVAL:
+        interval = RETRY_INTERVAL if self.error else CHECK_INTERVAL
+        if self.checked_at is None or utcnow() - self.checked_at >= interval:
             self.check(settings)
         release = self.available()
-        if settings["mode"] != "auto" or release is None or busy or self.install_blocker(ctx):
+        if release is None or self.install_blocker(ctx):
+            return
+        install = settings["mode"] == "auto" and not busy
+        if not install and self.ready == release.version:
             return
         if self._auto_tried_at == self.checked_at:
             return  # 这次检查之后试过了：等下一次检查再试，不反复下载
         failed = self.last_result()
-        if failed is not None and not failed.get("ok") and failed.get("version") == release.version:
+        if install and failed is not None and not failed.get("ok") and failed.get("version") == release.version:
             return  # 装过一次、换回来了：同一个版本不自动重试
         self._auto_tried_at = self.checked_at
-        self.install(ctx, settings, None)
+        self._start(ctx, settings, None, install)

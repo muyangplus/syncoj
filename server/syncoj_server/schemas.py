@@ -2142,14 +2142,15 @@ class MachineConfig(_Base):
 class SelfUpdateSettings(_Base):
     """服务端更新设置（§7.6）。读与写同一个形状，``PUT`` 是整份替换。"""
 
-    #: ``off`` 不联网 / ``check`` 只检查 / ``auto`` 空闲时自动安装并重启
-    mode: Literal["off", "check", "auto"] = "auto"
+    #: ``off`` 不联网 / ``download`` 下载好等人装 / ``auto`` 空闲时自动安装并重启
+    mode: Literal["off", "download", "auto"] = "auto"
     #: 场次进行中（或两小时内开考）是否照常自动检查与安装
     during_contest: bool = False
     #: GitHub 仓库 ``所有者/仓库名``，或返回同样 JSON 的 https 发布接口地址
     source: str = Field(default="muyangplus/syncoj", max_length=512)
-    #: ``direct`` 直连 / ``mirror`` 加速镜像（只搬安装包）/ ``http`` HTTP 代理
-    proxy_mode: Literal["direct", "mirror", "http"] = "direct"
+    #: ``auto`` 先直连，失败依次换公共加速镜像 / ``direct`` 只直连 /
+    #: ``mirror`` 指定加速镜像（镜像都只搬安装包）/ ``http`` HTTP 代理
+    proxy_mode: Literal["auto", "direct", "mirror", "http"] = "auto"
     proxy_url: str = Field(default="", max_length=512)
 
 
@@ -2172,6 +2173,10 @@ class SelfUpdateOut(_Base):
     published_at: Optional[str] = None
     checked_at: Optional[str] = None
     phase: Literal["idle", "checking", "downloading", "restarting"] = "idle"
+    #: 新版本的安装包已经下载并校验过
+    downloaded: bool = False
+    #: 安装包是从哪台主机下载的
+    download_host: Optional[str] = None
     downloaded_bytes: int = 0
     total_bytes: Optional[int] = None
     #: 上一次检查或下载的失败原因

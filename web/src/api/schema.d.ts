@@ -7159,6 +7159,13 @@ export interface components {
             checked_at?: string | null;
             /** Current Version */
             current_version: string;
+            /** Download Host */
+            download_host?: string | null;
+            /**
+             * Downloaded
+             * @default false
+             */
+            downloaded: boolean;
             /**
              * Downloaded Bytes
              * @default 0
@@ -7216,13 +7223,13 @@ export interface components {
              * @default auto
              * @enum {string}
              */
-            mode: "off" | "check" | "auto";
+            mode: "off" | "download" | "auto";
             /**
              * Proxy Mode
-             * @default direct
+             * @default auto
              * @enum {string}
              */
-            proxy_mode: "direct" | "mirror" | "http";
+            proxy_mode: "auto" | "direct" | "mirror" | "http";
             /**
              * Proxy Url
              * @default

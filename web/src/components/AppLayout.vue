@@ -50,9 +50,24 @@ const updateOpen = ref(false)
 /** 有新版本时头像上亮一个点。服务端自己定时检查，这里只读它的结果。 */
 const newVersion = ref<string | null>(null)
 
+/** 服务端更新后第一次打开管理端：显示一次更新内容。 */
+const SEEN_VERSION_KEY = 'syncoj.seenVersion'
+function showWhatsNew(current: string): void {
+  try {
+    const seen = window.localStorage.getItem(SEEN_VERSION_KEY)
+    if (seen === current) return
+    window.localStorage.setItem(SEEN_VERSION_KEY, current)
+    if (seen) updateOpen.value = true
+  } catch {
+    /* 隐私模式 */
+  }
+}
+
 async function refreshUpdate(): Promise<void> {
   try {
-    newVersion.value = (await updateApi.status()).latest_version ?? null
+    const status = await updateApi.status()
+    newVersion.value = status.latest_version ?? null
+    showWhatsNew(status.current_version)
   } catch {
     /* 下一轮再读 */
   }

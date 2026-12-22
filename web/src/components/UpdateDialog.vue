@@ -18,6 +18,14 @@ import { renderMarkdown } from '@/utils/markdown'
 const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ loaded: [value: SelfUpdateOut] }>()
 
+/** 国内常用的 GitHub 加速镜像，与服务端 `MIRROR_PRESETS` 一致。 */
+const MIRRORS = [
+  'https://gh-proxy.com/',
+  'https://gh-proxy.org/',
+  'https://github.ednovas.xyz/',
+  'https://fastgit.cc/',
+]
+
 const tab = ref<'changelog' | 'settings'>('changelog')
 const status = ref<SelfUpdateOut | null>(null)
 const entries = ref<ChangelogOut['entries']>([])
@@ -28,8 +36,26 @@ const form = reactive<SelfUpdateSettings>({
   mode: 'auto',
   during_contest: false,
   source: '',
-  proxy_mode: 'direct',
+  proxy_mode: 'auto',
   proxy_url: '',
+})
+
+const fromGithub = computed(() => !form.source.trim().startsWith('https://'))
+/** 下拉框里的一项：`auto` / `direct` / `http` / `custom`，或者某个内置镜像的地址。 */
+const proxy = computed<string>({
+  get: () => {
+    if (form.proxy_mode !== 'mirror') return form.proxy_mode
+    return MIRRORS.includes(form.proxy_url) ? form.proxy_url : 'custom'
+  },
+  set: (value) => {
+    if (value === 'auto' || value === 'direct' || value === 'http') {
+      form.proxy_mode = value
+      form.proxy_url = ''
+    } else {
+      form.proxy_mode = 'mirror'
+      form.proxy_url = value === 'custom' ? '' : value
+    }
+  },
 })
 
 const phase = computed(() => status.value?.phase ?? 'idle')
@@ -157,7 +183,12 @@ onBeforeUnmount(stopFollowing)
               </template>
               <el-tag v-else-if="status.checked_at && !status.error" type="success" effect="plain">已是最新</el-tag>
             </div>
-            <div class="muted">上次检查：{{ status.checked_at ? formatTime(status.checked_at) : '从未' }}</div>
+            <div class="muted">
+              上次检查：{{ status.checked_at ? formatTime(status.checked_at) : '从未' }}
+              <template v-if="status.downloaded">
+                · 已下载<template v-if="status.download_host">（{{ status.download_host }}）</template>
+              </template>
+            </div>
           </div>
           <div class="actions">
             <el-button :loading="check.pending.value" :disabled="working" @click="check.run(undefined)">
@@ -229,7 +260,7 @@ onBeforeUnmount(stopFollowing)
               <el-form-item label="自动更新">
                 <el-radio-group v-model="form.mode">
                   <el-radio-button value="auto">自动安装</el-radio-button>
-                  <el-radio-button value="check">只检查</el-radio-button>
+                  <el-radio-button value="download">只下载</el-radio-button>
                   <el-radio-button value="off">关闭</el-radio-button>
                 </el-radio-group>
               </el-form-item>
@@ -245,17 +276,26 @@ onBeforeUnmount(stopFollowing)
                 <el-input v-model="form.source" placeholder="所有者/仓库名，或 https:// 发布接口地址" />
               </el-form-item>
               <el-form-item label="代理源">
-                <el-radio-group v-model="form.proxy_mode">
-                  <el-radio-button value="direct">直连</el-radio-button>
-                  <el-radio-button value="mirror">加速镜像</el-radio-button>
-                  <el-radio-button value="http">HTTP 代理</el-radio-button>
-                </el-radio-group>
+                <el-select v-model="proxy" aria-label="代理源">
+                  <el-option value="auto" :label="fromGithub ? '自动（直连不通时换镜像）' : '自动'" />
+                  <el-option value="direct" label="直连" />
+                  <template v-if="fromGithub">
+                    <el-option
+                      v-for="item in MIRRORS"
+                      :key="item"
+                      :value="item"
+                      :label="`国内镜像 ${item.slice(8, -1)}`"
+                    />
+                    <el-option value="custom" label="其他镜像" />
+                  </template>
+                  <el-option value="http" label="HTTP 代理" />
+                </el-select>
               </el-form-item>
-              <el-form-item v-if="form.proxy_mode !== 'direct'" label="代理地址">
-                <el-input
-                  v-model="form.proxy_url"
-                  :placeholder="form.proxy_mode === 'mirror' ? 'https://镜像地址/' : 'http://127.0.0.1:7890'"
-                />
+              <el-form-item v-if="proxy === 'custom' && fromGithub" label="镜像地址">
+                <el-input v-model="form.proxy_url" placeholder="https://镜像地址/" />
+              </el-form-item>
+              <el-form-item v-else-if="proxy === 'http'" label="代理地址">
+                <el-input v-model="form.proxy_url" placeholder="http://127.0.0.1:7890" />
               </el-form-item>
               <el-form-item>
                 <el-button type="primary" :loading="save.pending.value" @click="save.run(undefined)">保存</el-button>

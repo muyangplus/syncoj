@@ -33,6 +33,8 @@ def _status(ctx: AppContext) -> SelfUpdateOut:
         published_at=latest.published_at if latest else None,
         checked_at=iso_utc(updater.checked_at) if updater.checked_at else None,
         phase=updater.phase,
+        downloaded=latest is not None and updater.ready == latest.version,
+        download_host=updater.route,
         downloaded_bytes=updater.downloaded,
         total_bytes=updater.total,
         error=updater.error,

@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
 import sys
 import tarfile
 from datetime import timedelta
@@ -101,7 +102,7 @@ def test_默认自动更新_比赛过程中暂停(client: TestClient, admin_head
 
 
 def test_保存设置_审计不写代理地址(app, client: TestClient, admin_headers: dict) -> None:
-    wanted = _settings(mode="check", source="school/fork", proxy_mode="http",
+    wanted = _settings(mode="download", source="school/fork", proxy_mode="http",
                        proxy_url="http://user:secret@10.0.0.1:7890")
     response = client.put(SETTINGS_URL, json=wanted, headers=admin_headers)
     assert response.status_code == 200, response.text
@@ -178,6 +179,45 @@ def test_镜像只搬安装包_搬错会被挡下(monkeypatch, tmp_path: Path) -
     web.pages[mirrored] = package + b"!"
     with pytest.raises(UpdateError, match="sha256"):
         self_update.download_package(release, settings, tmp_path / "p")
+
+
+def test_自动线路_直连不通或太慢就换镜像(monkeypatch, tmp_path: Path) -> None:
+    package = _package()
+    direct = "https://example.test/syncoj-%s.tar.gz" % NEW
+    first, second = (prefix + direct for prefix in self_update.MIRROR_PRESETS[:2])
+    web = _Web(monkeypatch, {
+        LIST: [_api(sha256=hashlib.sha256(package).hexdigest())], first: b"<html>", second: package,
+    })
+    release = self_update.fetch_latest(_settings())
+    assert self_update.download_package(release, _settings(), tmp_path / "p") == "gh-proxy.org"
+    assert web.seen == [LIST, direct, first, second]
+    assert (tmp_path / "p").read_bytes() == package
+
+    web.pages[direct] = package
+    web.pages[self_update.MIRROR_PRESETS[-1] + direct] = package
+    monkeypatch.setattr(self_update, "ROUTE_SECONDS", -1)
+    # 最后一条线路不限时
+    assert self_update.download_package(release, _settings(), tmp_path / "p") == "fastgit.cc"
+    with pytest.raises(UpdateError):
+        del web.pages[direct]
+        self_update.download_package(release, _settings(proxy_mode="direct"), tmp_path / "p")
+
+
+def test_界面上的镜像与服务端一致() -> None:
+    dialog = (REPO_ROOT / "web/src/components/UpdateDialog.vue").read_text(encoding="utf-8")
+    listed = dialog.split("const MIRRORS = [", 1)[1].split("]", 1)[0]
+    assert tuple(re.findall(r"'([^']+)'", listed)) == self_update.MIRROR_PRESETS
+
+
+def test_自建来源不走公共镜像(monkeypatch, tmp_path: Path) -> None:
+    source = "https://mirror.example/latest.json"
+    web = _Web(monkeypatch, {source: _api()})
+    for extra in ({}, {"proxy_mode": "mirror", "proxy_url": "https://gh-proxy.com/"}):
+        settings = _settings(source=source, **extra)
+        release = self_update.fetch_latest(settings)
+        with pytest.raises(UpdateError):
+            self_update.download_package(release, settings, tmp_path / "p")
+    assert not [url for url in web.seen if "gh-proxy" in url]
 
 
 def test_https_不许被转到明文地址() -> None:
@@ -297,13 +337,19 @@ def test_改名改到一半失败也能换回(tree: PendingUpdate, monkeypatch) 
 # ---- 自动 ----
 
 
+PACKAGE_URL = "https://example.test/syncoj-%s.tar.gz" % NEW
+
+
 @pytest.fixture()
-def updater(app, tmp_path: Path, monkeypatch) -> Updater:
+def web(monkeypatch) -> _Web:
     package = _package()
-    _Web(monkeypatch, {
-        LIST: [_api(sha256=hashlib.sha256(package).hexdigest())],
-        "https://example.test/syncoj-%s.tar.gz" % NEW: package,
+    return _Web(monkeypatch, {
+        LIST: [_api(sha256=hashlib.sha256(package).hexdigest())], PACKAGE_URL: package,
     })
+
+
+@pytest.fixture()
+def updater(app, tmp_path: Path, web: _Web) -> Updater:
     root = tmp_path / "app"
     root.mkdir()
     value = Updater(root=root)
@@ -368,13 +414,63 @@ def test_下载期间开了场次_这次不装(app, updater: Updater, monkeypatc
     assert updater.pending is None and updater.phase == "idle" and updater.exits == []
 
 
-@pytest.mark.parametrize("mode,checked", [("off", False), ("check", True)])
-def test_关闭与只检查(app, updater: Updater, mode: str, checked: bool) -> None:
-    _save(app.state.ctx, mode=mode)
+def test_关闭时不联网(app, updater: Updater, web: _Web) -> None:
+    _save(app.state.ctx, mode="off")
     updater.tick(app.state.ctx)
     _wait()
-    assert (updater.checked_at is not None) is checked
-    assert updater.pending is None
+    assert web.seen == [] and updater.checked_at is None
+
+
+def test_只下载_不安装_点安装时不再重下(app, updater: Updater, web: _Web) -> None:
+    ctx = app.state.ctx
+    _save(ctx, mode="download")
+    for _ in range(3):
+        updater.tick(ctx)
+        _wait()
+    assert updater.ready == NEW and updater.route == "example.test"
+    assert updater.pending is None and web.seen == [LIST, PACKAGE_URL]
+    # 服务端重启过：内存里的状态没了，文件还在
+    updater.ready = None
+    assert updater.install(ctx, _settings(), "admin")
+    _wait()
+    assert updater.pending is not None and web.seen == [LIST, PACKAGE_URL]
+
+
+def test_放着的安装包被改过就重下(app, updater: Updater, web: _Web) -> None:
+    ctx = app.state.ctx
+    _save(ctx, mode="download")
+    updater.tick(ctx)
+    _wait()
+    (updater._root / self_update.WORK_DIR / self_update.PACKAGE_NAME).write_bytes(b"x")
+    updater.install(ctx, _settings(), "admin")
+    _wait()
+    assert updater.pending is not None and web.seen.count(PACKAGE_URL) == 2
+
+
+def test_下载失败不每分钟重试_六小时后再来(app, updater: Updater, web: _Web) -> None:
+    ctx = app.state.ctx
+    del web.pages[PACKAGE_URL]
+    for _ in range(3):
+        updater.tick(ctx)
+        _wait()
+    assert web.seen.count(PACKAGE_URL) == 1 and web.seen.count(LIST) == 1
+    assert all(p.split("/")[2] in updater.error for p in self_update.MIRROR_PRESETS)
+    updater.checked_at -= timedelta(hours=7)
+    updater.tick(ctx)
+    _wait()
+    assert web.seen.count(LIST) == 2
+
+
+def test_有评测任务时先下好_跑完再装(app, updater: Updater, monkeypatch) -> None:
+    ctx = app.state.ctx
+    monkeypatch.setattr(self_update, "judging_reason", lambda session: "有评测任务在运行")
+    updater.tick(ctx)
+    _wait()
+    assert updater.ready == NEW and updater.pending is None
+    monkeypatch.setattr(self_update, "judging_reason", lambda session: None)
+    updater.tick(ctx)
+    _wait()
+    assert updater.pending is not None
 
 
 def test_装失败过的版本不自动重试(app, updater: Updater) -> None:

@@ -144,9 +144,9 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 取舍见 [ADR-0020](../decisions/ADR-0020-server-self-update.md)；操作见 [`../operate.md`](../operate.md)「系统更新」。代码在 `services/self_update.py`，设置存 `runtime_setting.self_update`，状态只在内存里。
 
-1. **检查**：后台循环每分钟醒一次，距上次检查满 6 小时才联网（启动一分钟后第一次）。读发布列表，取版本号最高的正式版；比当前新的各版说明一并带回。
-2. **暂停**：场次进行中 / 封榜，或草稿场次两小时内开考时整轮跳过（`during_contest` 可改）；有评测任务在运行时只检查不装。
-3. **下载**：安装包 `syncoj-<版本>.tar.gz` 按 sha256（发布接口的 `digest`，没有则取 `SHA256SUMS`）校验，解到 `<程序目录>/.syncoj-update/new`。拒绝链接、越界路径与 `.key`、`runtime` 等同名项。自动安装在这时再确认一次没有场次开始。
+1. **检查**：后台循环每分钟醒一次，距上次检查满 24 小时（上次失败则 6 小时）才联网（启动一分钟后第一次）。读发布列表，取版本号最高的正式版；比当前新的各版说明一并带回。
+2. **暂停**：场次进行中 / 封榜，或草稿场次两小时内开考时整轮跳过（`during_contest` 可改）；有评测任务在运行时先下载、不安装。
+3. **下载**：安装包 `syncoj-<版本>.tar.gz` 按 sha256（发布接口的 `digest`，没有则取 `SHA256SUMS`）校验，按代理源的线路逐条试，留在 `<程序目录>/.syncoj-update/package.tar.gz`；重启后 sha256 对得上就不重下。安装前解到同目录的 `new`，拒绝链接、越界路径与 `.key`、`runtime` 等同名项。自动安装在下载完后再确认一次没有场次开始。
 4. **安装**：请 uvicorn 退出，逐个顶层目录改名换入，旧的留在 `.syncoj-update/old`；`server/pyproject.toml` 除版本号外有变化才 `pip install -e`；子进程确认新版本能载入。任何一步失败换回旧文件。
 5. **重启**：同样的参数 `exec` 自己。更新前在跑的本机评测机重新拉起；失败记审计。
 

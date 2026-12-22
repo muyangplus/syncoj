@@ -29,6 +29,7 @@ const form = reactive({
   judge_mode: 'external' as 'external' | 'builtin',
   time_limit_ms: null as number | null,
   memory_limit_mb: null as number | null,
+  stack_limit_mb: null as number | null,
   io_mode: 'stdio' as 'stdio' | 'file' | 'auto',
   input_file: '',
   output_file: '',
@@ -56,6 +57,7 @@ watch(
     form.judge_mode = (problem.judge_mode as 'external' | 'builtin') || 'external'
     form.time_limit_ms = problem.time_limit_ms ?? null
     form.memory_limit_mb = problem.memory_limit_mb ?? null
+    form.stack_limit_mb = problem.stack_limit_mb ?? null
     form.io_mode = (problem.io_mode as 'stdio' | 'file' | 'auto') || 'stdio'
     form.input_file = problem.input_file ?? ''
     form.output_file = problem.output_file ?? ''
@@ -77,6 +79,7 @@ const save = useMutation(
       judge_mode: form.judge_mode,
       time_limit_ms: form.time_limit_ms || null,
       memory_limit_mb: form.memory_limit_mb || null,
+      stack_limit_mb: form.stack_limit_mb || null,
       io_mode: form.io_mode,
       input_file: (form.io_mode !== 'stdio' && form.input_file.trim()) || null,
       output_file: (form.io_mode !== 'stdio' && form.output_file.trim()) || null,
@@ -206,6 +209,9 @@ function formatSize(bytes: number): string {
         </el-form-item>
         <el-form-item label="内存（MB）">
           <el-input-number v-model="form.memory_limit_mb" :min="16" :max="4096" :step="16" placeholder="例如 256" />
+        </el-form-item>
+        <el-form-item label="栈（MB）">
+          <el-input-number v-model="form.stack_limit_mb" :min="4" :max="4096" :step="16" placeholder="不单独限制" />
         </el-form-item>
         <el-form-item label="输入输出">
           <el-radio-group v-model="form.io_mode">

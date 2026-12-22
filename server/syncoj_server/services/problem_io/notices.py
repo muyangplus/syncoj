@@ -64,6 +64,7 @@ MESSAGES: Dict[str, str] = {
     "score_truncated": "小数分值已向下取整",
     "scores_missing": "未给分值，按 100 分平分",
     "flags_dropped": "编译参数 {flags} 已丢弃",
+    "stack_limit_clamped": "栈限制超出范围，已改为 {mb} MB",
     "stack_limit_dropped": "栈限制 {mb} MB 已丢弃",
     "judge_mode_mismatch": "两处评测方式不一致，按 {mode} 导入",
     "checker_not_testlib": "checker 未使用 testlib，退出码 0 以外均判 WA",

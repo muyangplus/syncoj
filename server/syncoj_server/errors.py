@@ -72,6 +72,7 @@ CODE_BY_STATUS = {
     429: "rate_limited",
     500: "internal_error",
     503: "unavailable",
+    507: "disk_full",
 }
 
 #: 具名错误码清单。**加新码时同时加到这里**，否则等于悄悄引入一个没人知道的约定。
@@ -146,6 +147,8 @@ ERROR_CODES = {
     "no_signing_key": "这台服务端没有发布签名私钥",
     "no_public_url": "这台服务端还不知道自己的对外地址",
     "payload_too_large": "内容太大了",
+    #: 服务端磁盘快写满（§7.8）：占空间的上传先拒掉，余量留给选手代码
+    "disk_full": "服务端磁盘空间不足",
     "internal_error": "服务端出错了，请看服务端日志",
     "unavailable": "服务暂时不可用",
     # 业务
@@ -231,6 +234,10 @@ ERROR_CODES = {
     "testdata_type_mismatch": "数据包的题型与题目不一致",
     #: 改题型（§12.13）：已有的数据包按新题型校验不过
     "testdata_invalid_for_type": "已有的数据包不符合新题型",
+    #: 定时下发（§5.8）：时间已过、晚于结束时间，或场次没有开考时间可跟随
+    "release_time_invalid": "定时下发的时间不成立",
+    #: 定时下发早于开考，要原样输入场次标识确认（``details``：release_at / starts_at）
+    "release_before_start": "下发时间早于开考时间，会提前泄题",
     #: 题型与输入输出方式冲突（交互题只能用标准输入输出）
     "io_mode_conflict": "这个题型不能用这种输入输出方式",
 }

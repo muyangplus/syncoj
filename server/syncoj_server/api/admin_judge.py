@@ -58,7 +58,7 @@ from ..schemas import (
 )
 from ..security import hash_token, new_token
 from ..storage import BlobTooLarge
-from ..services import builtin_judge, judge_dist, judge_workers, smart_judge
+from ..services import builtin_judge, disk, judge_dist, judge_workers, smart_judge
 from ..services.judge import SCAN_LOCK, scan_contest_results
 from .admin import (
     AdminIdentity,
@@ -224,6 +224,7 @@ def upload_testdata(
     with ctx.db.session() as session:
         current = builtin_judge.problem_type_of(_load_problem(session, problem_id))
     kind = problem_type or current
+    disk.ensure_room(ctx, file.size)
     try:
         sha256, size = ctx.blobs.put_stream(file.file, max_bytes=MAX_TESTDATA_BYTES)
     except BlobTooLarge as exc:

@@ -109,6 +109,7 @@ from ..schemas import (
     DeployTargetOut,
     DeployTaskOut,
     DiagnosticsOut,
+    DiskOut,
     EventOut,
     FileClearIn,
     JudgeRunClearIn,
@@ -168,6 +169,7 @@ from ..services import (
     access_tokens,
     contest_time,
     discovery,
+    disk,
     enrollment,
     install_policy,
     matching,
@@ -181,7 +183,7 @@ from ..services import (
     uninstall,
     zipcrypto,
 )
-from ..services.deploy import validate_dest_template
+from ..services.deploy import create_task, resolve_target_players, validate_dest_template
 from ..services.signing import release_signing_message, validate_release_version
 from ..storage import BlobTooLarge, HashMismatch
 from .attachments import attachment_header, blob_response
@@ -3296,6 +3298,10 @@ def health(
         agents_total=len(agents),
         agents_online=sum(1 for a in agents if a.online),
         data_root=str(ctx.settings.data_root),
+        disks=[
+            DiskOut(label=label, free_bytes=usage.free, total_bytes=usage.total, level=usage.level)
+            for label, usage in disk.watched(ctx.settings)
+        ],
     )
 
 
@@ -3535,6 +3541,7 @@ def upload_asset(
     资产是什么"从落盘那一刻起就只能是那个 zip。
     """
     filename = _validate_asset_filename(Path(file.filename or "unnamed").name)
+    disk.ensure_room(ctx, file.size)
 
     if package_zip:
         return _upload_packaged_asset(
@@ -4483,18 +4490,8 @@ def delete_asset(
 # --------------------------------------------------------------------------- #
 
 
-@router.post("/contests/{contest_id}/deploys", response_model=DeployTaskOut)
-def create_deploy(
-    contest_id: int,
-    payload: DeployCreate,
-    ctx: AppContext = Depends(get_ctx),
-    admin: AdminIdentity = Depends(require_admin),
-) -> DeployTaskOut:
-    """创建下发任务。
-
-    注意这里**只建任务**，不推送。Agent 会在下一次 tick 里自己领走 ——
-    轮询架构下服务端没有"推"这个动作，这也意味着离线机器重连后会自动补上。
-    """
+def _deploy_dest_dir(payload: DeployCreate) -> str:
+    """校验落点与覆盖方式，返回可入库的目录模板。定时下发（``admin_schedule.py``）共用。"""
     # 顺序很重要：先剥掉末尾多余的斜杠（"exam/" 是教师的自然写法），
     # 再把剩下的部分交给校验。
     #
@@ -4515,6 +4512,22 @@ def create_deploy(
 
     if payload.mode not in ("overwrite", "skip_exist"):
         raise HTTPException(status_code=400, detail="mode 只能是 overwrite 或 skip_exist")
+    return dest_dir
+
+
+@router.post("/contests/{contest_id}/deploys", response_model=DeployTaskOut)
+def create_deploy(
+    contest_id: int,
+    payload: DeployCreate,
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> DeployTaskOut:
+    """创建下发任务。
+
+    注意这里**只建任务**，不推送。Agent 会在下一次 tick 里自己领走 ——
+    轮询架构下服务端没有"推"这个动作，这也意味着离线机器重连后会自动补上。
+    """
+    dest_dir = _deploy_dest_dir(payload)
 
     with ctx.db.session() as session:
         contest = session.get(Contest, contest_id)
@@ -4528,77 +4541,21 @@ def create_deploy(
         if not players:
             raise HTTPException(status_code=400, detail="下发目标为空，没有匹配到任何选手")
 
-        task = DeployTask(
-            contest_id=contest_id,
-            asset_id=asset.id,
-            target_kind=payload.target_kind,
-            target_desc=payload.target_group or _describe_targets(payload, players),
-            dest_dir=dest_dir,
-            mode=payload.mode,
-        )
-        session.add(task)
-        session.flush()
-
-        for player in players:
-            session.add(
-                DeployTarget(
-                    task_id=task.id,
-                    player_id=player.id,
-                    status=DeployStatus.PENDING,
-                )
-            )
-        session.flush()
-
-        session.add(
-            EventLog(
-                level="info",
-                category="deploy_created",
-                contest_id=contest_id,
-                message="下发 %s 给 %d 名选手，目标目录 %s"
-                % (asset.filename, len(players), dest_dir or "<根目录>"),
-            )
+        task = create_task(
+            session, asset, players,
+            target_kind=payload.target_kind, target_group=payload.target_group,
+            dest_dir=dest_dir, mode=payload.mode,
         )
         return _one_deploy_task_out(session, task, include_targets=False)
 
 
-def _resolve_target_players(session, contest_id: int, payload: DeployCreate):
-    if payload.target_kind == "all":
-        return list(
-            session.execute(
-                select(Player).where(Player.contest_id == contest_id).order_by(Player.player_no)
-            ).scalars()
+def _resolve_target_players(session, contest_id: int, payload: DeployCreate) -> List[Player]:
+    try:
+        return resolve_target_players(
+            session, contest_id, payload.target_kind, payload.player_ids, payload.target_group
         )
-    if payload.target_kind == "player":
-        if not payload.player_ids:
-            raise HTTPException(status_code=400, detail="target_kind=player 时必须给 player_ids")
-        return list(
-            session.execute(
-                select(Player).where(
-                    Player.contest_id == contest_id,
-                    Player.id.in_(payload.player_ids),
-                )
-            ).scalars()
-        )
-    if payload.target_kind == "group":
-        if not payload.target_group:
-            raise HTTPException(status_code=400, detail="target_kind=group 时必须给 target_group")
-        return list(
-            session.execute(
-                select(Player).where(
-                    Player.contest_id == contest_id,
-                    Player.group_name == payload.target_group,
-                )
-            ).scalars()
-        )
-    raise HTTPException(status_code=400, detail="target_kind 只能是 all / player / group")
-
-
-def _describe_targets(payload: DeployCreate, players) -> str:
-    if payload.target_kind == "all":
-        return "全员 %d 人" % len(players)
-    if payload.target_kind == "group":
-        return "分组「%s」 %d 人" % (payload.target_group, len(players))
-    return "指定 %d 人" % len(players)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/contests/{contest_id}/deploys", response_model=Page[DeployTaskOut])

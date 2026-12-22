@@ -24,10 +24,14 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from . import __version__, errors
 from .api import admin as admin_api
 from .api import admin_archive as admin_archive_api
+from .api import admin_backup as admin_backup_api
 from .api import admin_bindings as admin_bindings_api
+from .api import admin_clone as admin_clone_api
 from .api import admin_judge as admin_judge_api
+from .api import admin_preflight as admin_preflight_api
 from .api import admin_problem_io as admin_problem_io_api
 from .api import admin_restore as admin_restore_api
+from .api import admin_schedule as admin_schedule_api
 from .api import admin_score_stats as admin_score_stats_api
 from .api import admin_similarity as admin_similarity_api
 from .api import admin_tokens as admin_tokens_api
@@ -43,11 +47,13 @@ from .paths import PathValidationError
 from .services import discovery
 from .services.access_tokens import INTEGRATION_API_VERSION
 from .services.announce import run_announcer
+from .services.backup import serve_lock
 from .services.discovery import run_discovery_responder
 from .tasks.flush import run_maintenance_loop
 from .tasks.judge import run_judge_scan_loop
 from .tasks.self_update import run_self_update_loop
 from .tasks.smart_judge import run_smart_judge_loop
+from .tasks.storage import run_storage_loop
 
 __all__ = ["create_app"]
 
@@ -63,6 +69,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         log.info("SyncOJ 启动，数据目录 %s", settings.data_root)
+        lock = serve_lock(settings)
+        if not lock.acquire():
+            log.warning("另一个进程正在用数据目录 %s", settings.data_root)
         background = [
             asyncio.ensure_future(run_maintenance_loop(ctx)),
             asyncio.ensure_future(run_judge_scan_loop(ctx)),
@@ -70,6 +79,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             asyncio.ensure_future(run_discovery_responder(ctx)),
             asyncio.ensure_future(run_announcer(ctx)),
             asyncio.ensure_future(run_self_update_loop(ctx)),
+            asyncio.ensure_future(run_storage_loop(ctx)),
         ]
         try:
             yield
@@ -79,12 +89,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             for task in background:
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+            await asyncio.get_running_loop().run_in_executor(None, ctx.backup.stop)
             # 本机评测机（§12.10）随服务端一起停
             await asyncio.get_running_loop().run_in_executor(None, ctx.local_judge.shutdown)
             ctx.similarity.shutdown()
             ctx.tick_executor.shutdown()
             ctx.upload_executor.shutdown()
             ctx.db.dispose()
+            lock.release()
             log.info("SyncOJ 已停止")
 
     app = FastAPI(
@@ -109,10 +121,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(meta_api.router)
     app.include_router(admin_api.router)
     app.include_router(admin_archive_api.router)
+    app.include_router(admin_backup_api.router)
     app.include_router(admin_bindings_api.router)
+    app.include_router(admin_clone_api.router)
     app.include_router(admin_judge_api.router)
+    app.include_router(admin_preflight_api.router)
     app.include_router(admin_problem_io_api.router)
     app.include_router(admin_restore_api.router)
+    app.include_router(admin_schedule_api.router)
     app.include_router(admin_score_stats_api.router)
     app.include_router(admin_similarity_api.router)
     app.include_router(admin_tokens_api.router)

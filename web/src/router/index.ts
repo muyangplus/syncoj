@@ -62,6 +62,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '场次管理 · 已归档' },
       },
       {
+        path: 'preflight',
+        name: 'preflight',
+        component: () => import('@/views/PreflightView.vue'),
+        meta: { title: '开考前检查' },
+      },
+      {
         path: 'rosters',
         name: 'rosters',
         component: () => import('@/views/RostersView.vue'),

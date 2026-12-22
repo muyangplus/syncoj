@@ -61,6 +61,8 @@ export const paths = {
   /** 归档 / 取消归档（取消归档回到已结束）。 */
   contestArchive: (contestId: number) => `${ADMIN}/contests/${contestId}/archive`,
   contestUnarchive: (contestId: number) => `${ADMIN}/contests/${contestId}/unarchive`,
+  contestClone: (contestId: number) => `${ADMIN}/contests/${contestId}/clone`,
+  contestPreflight: (contestId: number) => `${ADMIN}/contests/${contestId}/preflight`,
 
   // ---- 名单库 ----
   rosters: () => `${ADMIN}/rosters`,
@@ -112,6 +114,8 @@ export const paths = {
   /** 运行参数：心跳节奏与离线判定。整间机房生效。 */
   runtimeSettings: () => `${ADMIN}/settings/runtime`,
   machineConfig: () => `${ADMIN}/settings/machine`,
+  backupSettings: () => `${ADMIN}/settings/backup`,
+  backups: () => `${ADMIN}/backups`,
   updateSettings: () => `${ADMIN}/settings/update`,
   update: () => `${ADMIN}/update`,
   updateChangelog: () => `${ADMIN}/update/changelog`,
@@ -169,6 +173,8 @@ export const paths = {
     `${ADMIN}/contests/${contestId}/assets/${assetId}/zip-password`,
   asset: (assetId: number) => `${ADMIN}/assets/${assetId}`,
   contestDeploys: (contestId: number) => `${ADMIN}/contests/${contestId}/deploys`,
+  contestDeploySchedules: (contestId: number) => `${ADMIN}/contests/${contestId}/deploy-schedules`,
+  deploySchedule: (scheduleId: number) => `${ADMIN}/deploy-schedules/${scheduleId}`,
   deploy: (taskId: number) => `${ADMIN}/deploys/${taskId}`,
   deployCancel: (taskId: number) => `${ADMIN}/deploys/${taskId}/cancel`,
   deployRetry: (taskId: number) => `${ADMIN}/deploys/${taskId}/retry`,

@@ -55,6 +55,9 @@ const CATEGORIES = [
   'runtime_settings',
   'self_update',
   'self_update_settings',
+  'backup',
+  'backup_settings',
+  'disk_space',
   // 回收与代码
   'file_deleted',
   'file_restored',
@@ -75,6 +78,10 @@ const CATEGORIES = [
   // 下发
   'deploy_created',
   'deploy_cancelled',
+  'deploy_scheduled',
+  'deploy_schedule_cancelled',
+  'deploy_schedule_expired',
+  'deploy_schedule_held',
   'deploy_delete',
   // 题目与成绩
   'problem_import',

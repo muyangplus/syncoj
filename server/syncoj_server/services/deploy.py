@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import List, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, DeployStatus, DeployTarget, DeployTask
+from ..models import Asset, DeployStatus, DeployTarget, DeployTask, EventLog, Player
 from ..paths import PathValidationError, validate_relpath
 from ..schemas import DeployJob
 
@@ -20,6 +20,9 @@ __all__ = [
     "MAX_CONSECUTIVE_FAILURES",
     "apply_deploy_reports",
     "collect_deploy_jobs",
+    "create_task",
+    "describe_targets",
+    "resolve_target_players",
     "expand_dest_template",
     "validate_dest_template",
     "DEST_PLAYER_TOKEN",
@@ -99,6 +102,75 @@ def validate_dest_template(raw: str) -> str:
     except PathValidationError as exc:
         raise ValueError("目标目录不合法: %s" % exc)
     return text
+
+
+def resolve_target_players(
+    session: Session,
+    contest_id: int,
+    target_kind: str,
+    player_ids: Sequence[int],
+    target_group: Optional[str],
+) -> List[Player]:
+    """下发目标 → 选手。参数不成立时抛 ``ValueError``（文案直接给教师看）。"""
+    stmt = select(Player).where(Player.contest_id == contest_id).order_by(Player.player_no)
+    if target_kind == "player":
+        if not player_ids:
+            raise ValueError("target_kind=player 时必须给 player_ids")
+        stmt = stmt.where(Player.id.in_(player_ids))
+    elif target_kind == "group":
+        if not target_group:
+            raise ValueError("target_kind=group 时必须给 target_group")
+        stmt = stmt.where(Player.group_name == target_group)
+    elif target_kind != "all":
+        raise ValueError("target_kind 只能是 all / player / group")
+    return list(session.execute(stmt).scalars())
+
+
+def describe_targets(target_kind: str, target_group: Optional[str], count: int) -> str:
+    if target_kind == "all":
+        return "全员 %d 人" % count
+    if target_kind == "group":
+        return "分组「%s」 %d 人" % (target_group, count)
+    return "指定 %d 人" % count
+
+
+def create_task(
+    session: Session,
+    asset: Asset,
+    players: Sequence[Player],
+    *,
+    target_kind: str,
+    target_group: Optional[str],
+    dest_dir: str,
+    mode: str,
+    prefix: str = "",
+) -> DeployTask:
+    """建一条下发任务与逐选手目标，并记审计。立即下发与定时下发（§5.8）共用。"""
+    task = DeployTask(
+        contest_id=asset.contest_id,
+        asset_id=asset.id,
+        target_kind=target_kind,
+        target_desc=target_group or describe_targets(target_kind, target_group, len(players)),
+        dest_dir=dest_dir,
+        mode=mode,
+    )
+    session.add(task)
+    session.flush()
+    session.add_all(
+        DeployTarget(task_id=task.id, player_id=player.id, status=DeployStatus.PENDING)
+        for player in players
+    )
+    session.add(
+        EventLog(
+            level="info",
+            category="deploy_created",
+            contest_id=asset.contest_id,
+            message="%s下发 %s 给 %d 名选手，目标目录 %s"
+            % (prefix, asset.filename, len(players), dest_dir or "<根目录>"),
+        )
+    )
+    session.flush()
+    return task
 
 
 #: 连续这么多次下载失败就判 FAILED、不再派发（管理端可以手工重试）。

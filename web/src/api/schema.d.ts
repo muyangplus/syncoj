@@ -311,6 +311,30 @@ export interface paths {
         patch: operations["rename_asset_api_v1_admin_assets__asset_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Backups
+         * @description 备份列表、进行状态与设置。
+         */
+        get: operations["list_backups_api_v1_admin_backups_get"];
+        put?: never;
+        /**
+         * Create Backup
+         * @description 立即备份一次。在后台跑，进度看 ``GET /backups`` 的 ``running``。
+         */
+        post: operations["create_backup_api_v1_admin_backups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/bootstrap-keys": {
         parameters: {
             query?: never;
@@ -638,6 +662,50 @@ export interface paths {
          *     就地替换，不是新建一条；回执里的 ``packaged`` 说明这次走的是哪条路。
          */
         post: operations["set_asset_zip_password_api_v1_admin_contests__contest_id__assets__asset_id__zip_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clone Contest
+         * @description 复制场次：题目、评测设置、数据包、名单与选手。新场次是「筹备中」。
+         */
+        post: operations["clone_contest_api_v1_admin_contests__contest_id__clone_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/deploy-schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Deploy Schedules
+         * @description 还没发出的定时下发，先到点的在前。发出后转成下发任务，不再列在这里。
+         */
+        get: operations["list_deploy_schedules_api_v1_admin_contests__contest_id__deploy_schedules_get"];
+        put?: never;
+        /**
+         * Create Deploy Schedule
+         * @description 排一次定时下发。早于开考的固定时间要原样输入场次标识。
+         */
+        post: operations["create_deploy_schedule_api_v1_admin_contests__contest_id__deploy_schedules_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1240,6 +1308,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contest Preflight
+         * @description 开考前检查：只列有问题的机器、没有机器的选手和缺数据包的题。只读。
+         */
+        get: operations["contest_preflight_api_v1_admin_contests__contest_id__preflight_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/problems": {
         parameters: {
             query?: never;
@@ -1475,6 +1563,26 @@ export interface paths {
          */
         post: operations["unarchive_contest_api_v1_admin_contests__contest_id__unarchive_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/deploy-schedules/{schedule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Deploy Schedule
+         * @description 撤销定时下发。已经发出的回 409 —— 不能让教师以为拦下来了。
+         */
+        delete: operations["delete_deploy_schedule_api_v1_admin_deploy_schedules__schedule_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2647,6 +2755,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Backup Settings
+         * @description 改备份设置（整份替换），立即生效。
+         */
+        put: operations["save_backup_settings_api_v1_admin_settings_backup_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/machine": {
         parameters: {
             query?: never;
@@ -3605,6 +3733,8 @@ export interface components {
             agents_total: number;
             /** Data Root */
             data_root: string;
+            /** Disks */
+            disks?: components["schemas"]["DiskOut"][];
             /** Ok */
             ok: boolean;
         };
@@ -3949,6 +4079,74 @@ export interface components {
              * @default 0
              */
             requeued: number;
+        };
+        /** BackupItemOut */
+        BackupItemOut: {
+            /** Added Bytes */
+            added_bytes: number;
+            /** Created At */
+            created_at: string;
+            /** Files */
+            files: number;
+            /** Has Keys */
+            has_keys: boolean;
+            /** Name */
+            name: string;
+            /** Problems */
+            problems?: string[];
+            /** Total Bytes */
+            total_bytes: number;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "auto" | "manual";
+            /** Version */
+            version: string;
+        };
+        /**
+         * BackupSettings
+         * @description 整站备份设置（§7.7）。读与写同一个形状，``PUT`` 是整份替换。
+         */
+        BackupSettings: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Hour
+             * @default 3
+             */
+            hour: number;
+            /**
+             * Include Keys
+             * @default true
+             */
+            include_keys: boolean;
+            /**
+             * Keep
+             * @default 7
+             */
+            keep: number;
+        };
+        /** BackupsOut */
+        BackupsOut: {
+            /** Directory */
+            directory: string;
+            /** Error */
+            error?: string | null;
+            /** Items */
+            items: components["schemas"]["BackupItemOut"][];
+            /** Next Run At */
+            next_run_at?: string | null;
+            /** Running */
+            running: boolean;
+            /** Same Disk */
+            same_disk: boolean;
+            settings: components["schemas"]["BackupSettings"];
+            /** Waiting */
+            waiting?: string | null;
         };
         /**
          * BindByCodeIn
@@ -4413,6 +4611,25 @@ export interface components {
             /** Confirm */
             confirm: string;
         };
+        /**
+         * ContestCloneIn
+         * @description 复制场次（§4.12）。时间不沿用原场次：不传就是不限制。
+         */
+        ContestCloneIn: {
+            /**
+             * Copy Players
+             * @default true
+             */
+            copy_players: boolean;
+            /** Ends At */
+            ends_at?: string | null;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug?: string | null;
+            /** Starts At */
+            starts_at?: string | null;
+        };
         /** ContestCreate */
         ContestCreate: {
             /** Default Roster Id */
@@ -4636,6 +4853,83 @@ export interface components {
             /** Target Id */
             target_id: number;
         };
+        /**
+         * DeployScheduleCreate
+         * @description 定时下发（§5.8）。
+         */
+        DeployScheduleCreate: {
+            /**
+             * Anchor
+             * @enum {string}
+             */
+            anchor: "start" | "at";
+            /** Asset Id */
+            asset_id: number;
+            /** Confirm Before Start */
+            confirm_before_start?: string | null;
+            /**
+             * Dest Dir
+             * @default
+             */
+            dest_dir: string;
+            /**
+             * Mode
+             * @default overwrite
+             */
+            mode: string;
+            /**
+             * Offset Minutes
+             * @default 0
+             */
+            offset_minutes: number;
+            /** Player Ids */
+            player_ids?: number[];
+            /** Release At */
+            release_at?: string | null;
+            /** Target Group */
+            target_group?: string | null;
+            /**
+             * Target Kind
+             * @default all
+             */
+            target_kind: string;
+        };
+        /** DeployScheduleOut */
+        DeployScheduleOut: {
+            /** Anchor */
+            anchor: string;
+            /** Asset Id */
+            asset_id: number;
+            /**
+             * Before Start
+             * @default false
+             */
+            before_start: boolean;
+            /** Contest Id */
+            contest_id: number;
+            /** Created At */
+            created_at: string;
+            /** Dest Dir */
+            dest_dir: string;
+            /** Filename */
+            filename: string;
+            /** Hold Reason */
+            hold_reason?: string | null;
+            /** Id */
+            id: number;
+            /** Mode */
+            mode: string;
+            /** Offset Minutes */
+            offset_minutes: number;
+            /** Release At */
+            release_at?: string | null;
+            /** Size */
+            size: number;
+            /** Target Desc */
+            target_desc: string;
+            /** Target Kind */
+            target_kind: string;
+        };
         /** DeployTargetOut */
         DeployTargetOut: {
             /**
@@ -4749,6 +5043,20 @@ export interface components {
             bytes: number;
             /** Received At */
             received_at: string;
+        };
+        /** DiskOut */
+        DiskOut: {
+            /** Free Bytes */
+            free_bytes: number;
+            /** Label */
+            label: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "ok" | "warning" | "critical";
+            /** Total Bytes */
+            total_bytes: number;
         };
         /**
          * EnrollRequest
@@ -6333,6 +6641,26 @@ export interface components {
              */
             total: number;
         };
+        /** Page[DeployScheduleOut] */
+        Page_DeployScheduleOut_: {
+            /** Items */
+            items?: components["schemas"]["DeployScheduleOut"][];
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
         /** Page[DeployTaskOut] */
         Page_DeployTaskOut_: {
             /** Items */
@@ -6955,6 +7283,96 @@ export interface components {
             player_no: string;
             /** Seat */
             seat?: string | null;
+        };
+        /**
+         * PreflightMachineOut
+         * @description 开考前检查里的一台机器。``issues``：offline / unpaired / low_disk / outdated。
+         */
+        PreflightMachineOut: {
+            /** Agent Id */
+            agent_id: number;
+            /** Agent Version */
+            agent_version?: string | null;
+            /** Disk Free */
+            disk_free?: number | null;
+            /** Hostname */
+            hostname?: string | null;
+            /** Issues */
+            issues?: ("offline" | "unpaired" | "low_disk" | "outdated")[];
+            /** Last Seen At */
+            last_seen_at?: string | null;
+            /** Machine Id */
+            machine_id: string;
+            /** Online */
+            online: boolean;
+            /** Player Name */
+            player_name?: string | null;
+            /** Player No */
+            player_no?: string | null;
+            /** Seat */
+            seat?: string | null;
+        };
+        /**
+         * PreflightOut
+         * @description 开考前检查（§4.13）。三个列表只含有问题的项；各 ``*_count`` 是台数。
+         */
+        PreflightOut: {
+            /** Checked At */
+            checked_at: string;
+            /** Contest Id */
+            contest_id: number;
+            /** Disk Min Bytes */
+            disk_min_bytes: number;
+            /** Latest Agent Version */
+            latest_agent_version?: string | null;
+            /** Low Disk Count */
+            low_disk_count: number;
+            /** Machine Count */
+            machine_count: number;
+            /** Machines */
+            machines?: components["schemas"]["PreflightMachineOut"][];
+            /** Offline Count */
+            offline_count: number;
+            /** Outdated Count */
+            outdated_count: number;
+            /** Player Count */
+            player_count: number;
+            /** Players Without Machine */
+            players_without_machine?: components["schemas"]["PreflightPlayerOut"][];
+            /** Problem Count */
+            problem_count: number;
+            /** Problems */
+            problems?: components["schemas"]["PreflightProblemOut"][];
+            /** Unpaired Count */
+            unpaired_count: number;
+        };
+        /** PreflightPlayerOut */
+        PreflightPlayerOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name?: string | null;
+            /** Player No */
+            player_no: string;
+            /** Seat */
+            seat?: string | null;
+        };
+        /**
+         * PreflightProblemOut
+         * @description 自带评测的题缺数据包：``missing`` = 没上传，``lost`` = 登记过但文件不在了。
+         */
+        PreflightProblemOut: {
+            /** Id */
+            id: number;
+            /** Ident */
+            ident: string;
+            /**
+             * Issue
+             * @enum {string}
+             */
+            issue: "missing" | "lost";
+            /** Title */
+            title?: string | null;
         };
         /**
          * ProblemColumnOut
@@ -8801,6 +9219,46 @@ export interface operations {
             };
         };
     };
+    list_backups_api_v1_admin_backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupsOut"];
+                };
+            };
+        };
+    };
+    create_backup_api_v1_admin_backups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupsOut"];
+                };
+            };
+        };
+    };
     list_bootstrap_keys_api_v1_admin_bootstrap_keys_get: {
         parameters: {
             query?: {
@@ -9364,6 +9822,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetZipPasswordSavedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clone_contest_api_v1_admin_contests__contest_id__clone_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContestCloneIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_deploy_schedules_api_v1_admin_contests__contest_id__deploy_schedules_get: {
+        parameters: {
+            query?: {
+                /** @description 每页条数 */
+                limit?: number;
+                /** @description 起始位置 */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DeployScheduleOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_deploy_schedule_api_v1_admin_contests__contest_id__deploy_schedules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeployScheduleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployScheduleOut"];
                 };
             };
             /** @description Validation Error */
@@ -10401,6 +10965,37 @@ export interface operations {
             };
         };
     };
+    contest_preflight_api_v1_admin_contests__contest_id__preflight_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreflightOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_problems_api_v1_admin_contests__contest_id__problems_get: {
         parameters: {
             query?: {
@@ -10802,6 +11397,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_deploy_schedule_api_v1_admin_deploy_schedules__schedule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleAck"];
                 };
             };
             /** @description Validation Error */
@@ -12758,6 +13384,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RosterMatchPreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_backup_settings_api_v1_admin_settings_backup_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupsOut"];
                 };
             };
             /** @description Validation Error */

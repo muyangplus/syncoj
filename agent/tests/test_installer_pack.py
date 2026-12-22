@@ -31,10 +31,27 @@ def run(script: Path, *args, cwd: Path):
 
 def test_同一份源码每次打出同样的字节且带全部模块(installer_module, single: Path) -> None:
     assert installer_module.single_file_bytes() == single.read_bytes()
-    package = Path(installer_module.PACKAGE_DIR)
     with zipfile.ZipFile(str(single)) as bundle:
         names = set(bundle.namelist())
-    assert names == {"__main__.py"} | {"syncoj_install/" + path.name for path in package.glob("*.py")}
+    assert names == {"__main__.py"} | {
+        "%s/%s" % (path.parent.name, path.name)
+        for package in (installer_module.PACKAGE_DIR, installer_module.AGENT_PACKAGE_DIR)
+        for path in package.glob("*.py")
+    }
+
+
+def test_单文件安装器能替注册单元跑注册(single: Path, tmp_path: Path) -> None:
+    """注册单元以 root 跑的是它自带的 Agent 代码：没有任何发布目录也走得到"缺密钥"这一步。"""
+    config = tmp_path / "agent.ini"
+    config.write_text(
+        "[server]\nurl = http://127.0.0.1:9\n[agent]\nbootstrap_key_file = %s\nstate_dir = %s\n"
+        "deploy_root = %s\n[scan]\nroots = %s\nprefix = none\n"
+        % tuple((tmp_path / name).as_posix() for name in ("no.key", "state", "deploy", "code")),
+        encoding="utf-8",
+    )
+    done = run(single, "--provision", "--config", config, cwd=tmp_path)
+    output = (done.stdout + done.stderr).decode("utf-8", "replace")
+    assert done.returncode == 2 and "统一密钥文件不存在" in output, output
 
 
 @posix_only

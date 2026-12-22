@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .constants import ENROLL_UNIT_FILENAME, SERVICE_NAME
+from .constants import ADMIN_SCRIPT_NAME, ENROLL_UNIT_FILENAME, SERVICE_NAME
 from .render import render_enroll_unit, render_unit
 from .system import _service_active, _which, run
 
@@ -88,7 +88,7 @@ class ServiceSteps:
             return
 
         content = render_enroll_unit(
-            prefix=self.prefix,
+            admin_script=self.admin_dir / ADMIN_SCRIPT_NAME,
             config_path=self.config_path,
             state_dir=self.state_dir,
             run_user=self.run_user,
@@ -121,6 +121,7 @@ class ServiceSteps:
             self.report.plan("启用并执行 %s（现场把本机注册上）" % ENROLL_UNIT_FILENAME)
             return
 
+        self._install_admin_script()
         # 即使单元内容没变也要走这一步：上一次可能正好卡在 start 上（现场就是），
         # 重跑安装器就是"把注册再试一次"的正常手段。
         self._activate_enroll_unit()
@@ -140,8 +141,7 @@ class ServiceSteps:
         run(["systemctl", "enable", ENROLL_UNIT_FILENAME], check=False)
         if getattr(self, "_handoff_in_progress", False):
             # root 管理单元执行升级时：机器早就注册过了（请求就是它交来的），不必当场跑。
-            # 当场跑还会用**新版本**的代码 —— 新版本要是起不来，注册单元自带的重试
-            # 会把管理单元挂住两分钟（systemd 245 冒烟实测）。
+            # 服务端连不上时，注册单元自带的重试会把管理单元挂住两分钟。
             self.report.action("已启用 %s（升级时不当场执行）" % ENROLL_UNIT_FILENAME)
             return
         # 上次失败留下的 failed 状态并不挡 start，但清掉它日志更好读

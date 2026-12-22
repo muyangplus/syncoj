@@ -215,7 +215,7 @@ AGENT_EXIT_RESTART = 75
 
 
 def render_enroll_unit(
-    prefix: Path,
+    admin_script: Path,
     config_path: Path,
     state_dir: Path,
     run_user: str,
@@ -255,8 +255,8 @@ Before=%(service)s
 Type=oneshot
 RemainAfterExit=no
 User=root
-# 和 Agent 本体同一条启动路径：-E -s + run_agent.py。
-# 用同一份代码注册，才不会出现"装机时能注册、开机后认不出来"
+# 跑的是安装器自带的那份 Agent 代码，不是发布目录里的 run_agent.py：后者随自更新换掉，
+# 而这里是 root。
 #
 # 外面套一层 sh 是为了**有限重试**，不是为了别的：注册失败多半只是服务端还没起
 # 或网还没通，值得再试两下；但必须有上限 —— 见上面 docstring。这个循环故意写在
@@ -264,7 +264,7 @@ User=root
 # systemd 版本上行为不一致，而循环在哪都能跑，还能自己数清"试了几次"、把手工
 # 恢复的命令打出来。
 # （这段 shell 被单引号包着，所以里面不能再出现单引号。）
-ExecStart=/bin/sh -c 'attempt=1; while true; do %(python)s -E -s %(prefix)s/%(current)s/%(launcher)s --config %(config)s --provision --chown-to %(user)s && exit 0; if [ "$attempt" -ge %(retries)d ]; then echo "SyncOJ: 注册连续失败 $attempt 次，已达上限，不再重试。请检查 %(config)s 的 server_url、/etc/syncoj/bootstrap.key 和网络，然后手工再来一次：systemctl reset-failed %(enroll_unit)s; systemctl start %(enroll_unit)s（或者重跑 bootstrap.sh）。" >&2; exit 1; fi; echo "SyncOJ: 注册第 $attempt 次失败，%(delay)d 秒后重试（最多 %(retries)d 次）" >&2; attempt=$((attempt + 1)); sleep %(delay)d; done'
+ExecStart=/bin/sh -c 'attempt=1; while true; do %(python)s -E -s %(admin)s --provision --config %(config)s --chown-to %(user)s && exit 0; if [ "$attempt" -ge %(retries)d ]; then echo "SyncOJ: 注册连续失败 $attempt 次，已达上限，不再重试。请检查 %(config)s 的 server_url、/etc/syncoj/bootstrap.key 和网络，然后手工再来一次：systemctl reset-failed %(enroll_unit)s; systemctl start %(enroll_unit)s（或者重跑 bootstrap.sh）。" >&2; exit 1; fi; echo "SyncOJ: 注册第 $attempt 次失败，%(delay)d 秒后重试（最多 %(retries)d 次）" >&2; attempt=$((attempt + 1)); sleep %(delay)d; done'
 StandardOutput=journal
 StandardError=journal
 # 几次尝试加上网络超时可能超过默认的 90s，显式放宽，别让 systemd 中途把它杀掉
@@ -282,9 +282,7 @@ WantedBy=multi-user.target
         "service": UNIT_FILENAME,
         "enroll_unit": ENROLL_UNIT_FILENAME,
         "python": python,
-        "prefix": _posix(prefix),
-        "current": CURRENT_LINK,
-        "launcher": LAUNCHER_NAME,
+        "admin": _posix(admin_script),
         "config": _posix(config_path),
         "user": run_user,
         "state": _posix(state_dir),

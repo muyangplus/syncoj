@@ -55,11 +55,11 @@
 
 **3. 发布签名私钥常驻在线服务端，等于整个机群的 root 钥匙。** `release-key.pem`（`.key/` 或 `SYNCOJ_RELEASE_KEY`）由 `serve` 常驻加载，用它签：
 
-* **Agent 发布**：「Agent 发布」→「上传新版本」接受任意 tar.gz 并当场签名；铺开后 `install.py --from-server` / 自举脚本装的就是它，`upgrade.mode=apply` 的机器经 root 管理单元自更新到它。注册单元 `syncoj-agent-enroll.service` **每次开机**以 **root** 执行 `current/` 下的 `run_agent.py` —— 签过名的代码最终以 root 跑在每台考试机上。
+* **Agent 发布**：「Agent 发布」→「上传新版本」接受任意 tar.gz 并当场签名；铺开后 `install.py --from-server` / 自举脚本装的就是它，`upgrade.mode=apply` 的机器经 root 管理单元自更新到它。自更新来的代码只以运行账号跑：注册单元与管理单元以 root 执行的是 `/usr/lib/syncoj/install.py`，它只在重跑安装器时才换。
 * **远程卸载令牌**（[ADR-0012](../decisions/ADR-0012-remote-uninstall-authorization.md)）；
 * **局域网发现应答**（§7.3）与**通告挑战应答**（`whoami`）。
 
 结论：拿到服务端主机、`.key/` 目录或**任意一个管理员账号**（口令走明文 HTTP）= 拿到全部考试机。
 
 - 私钥离线保存、签名与在线服务分离：未排期，不在 [`08-milestones-and-open.md`](08-milestones-and-open.md) §10.5 内。
-- §10.5 中"签名覆盖版本号"（已完成）、"注册单元不再以 root 执行发布目录里的代码"（未做）只缩小其中一部分。
+- 已做的"签名覆盖版本号""注册单元不以 root 执行发布目录里的代码"只缩小其中一部分。

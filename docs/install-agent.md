@@ -134,7 +134,7 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh \
 
 | 单元 | 身份 | 作用 |
 |---|---|---|
-| `syncoj-agent-enroll.service` | root，oneshot；安装时 enable 并立即运行一次 | 运行 `run_agent.py --provision`：读 `/etc/syncoj/bootstrap.key` 换本机凭据，写入状态目录并 chown 给运行账号；失败最多重试 5 次、间隔 30 秒 |
+| `syncoj-agent-enroll.service` | root，oneshot；安装时 enable 并立即运行一次 | 运行 `/usr/lib/syncoj/install.py --provision`（安装器自带的 Agent 代码，不执行发布目录里的）：读 `/etc/syncoj/bootstrap.key` 换本机凭据，写入状态目录并 chown 给运行账号；失败最多重试 5 次、间隔 30 秒 |
 | `syncoj-agent.service` | 运行账号 | 只读凭据；无凭据时等待，不读密钥 |
 | `syncoj-agent-admin.path` / `.service` | root | 处理升级切换与远程卸载请求 |
 

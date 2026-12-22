@@ -24,6 +24,7 @@
 | `syncoj-agent-enroll.service` | **root**（oneshot；装机时 enable 并立刻跑一次） | 读 `/etc/syncoj/bootstrap.key`，换回本机凭据，写进状态目录并交给运行账号 |
 | `syncoj-agent.service` | **运行账号**（= 执行安装的账号） | 只读凭据；**无凭据时等待**，不读密钥 |
 
+- 注册单元执行的是 `/usr/lib/syncoj/install.py --provision`：单文件安装器自带一份 Agent 代码。不执行 `current/` 里的（2026-12 修订）：那份随自更新换掉，等于让每个发布版本每次开机都以 root 跑一遍。代价：注册用的代码版本停在上次装机时，凭据文件格式须保持向后兼容。
 - 服务拿到凭据前每 `REGISTRATION_POLL_SECONDS` 检查一次凭据，日志写明该查哪个单元。
 - "服务不自己注册"同时保证选手账号拿不到注册密钥。
 

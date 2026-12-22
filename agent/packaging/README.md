@@ -9,7 +9,7 @@
 |---|---|
 | 注册方式 | 唯一一种：镜像内置的统一注册密钥；每台机器首次开机各自换回本机凭据 |
 | 密钥位置 | `/etc/syncoj/bootstrap.key`，0600、属主 root；不得写进 `agent.ini`（选手账号可读） |
-| 换凭据 | root 一次性单元 `syncoj-agent-enroll.service` 运行 `run_agent.py --provision`，凭据 chown 给运行账号；Agent 本体只读凭据，不读密钥 |
+| 换凭据 | root 一次性单元 `syncoj-agent-enroll.service` 运行 `/usr/lib/syncoj/install.py --provision`，凭据 chown 给运行账号；Agent 本体只读凭据，不读密钥 |
 | 配对 | 机器在桌面写「配对码.txt」（六位）；教师在「机器配对」绑定到名单条目（人）；配对永久，换场次只需新场次应用同一份名单 |
 | 已删除的方式 | 每选手注册码（`--enroll-code`）；`agent.ini` 中残留的 `enroll_code =` 被静默忽略 |
 

@@ -15,6 +15,7 @@ from .constants import (
 )
 from .helper import HELPER_DIR, SUDOERS_PATH
 from .installer import Installer
+from .pack import AGENT_PACKAGE_DIR, running_archive
 from .report import InstallError, Reporter
 
 
@@ -238,7 +239,20 @@ def main(argv: Optional[List[str]] = None) -> int:
         os.umask(previous)
 
 
+def _provision(argv: List[str]) -> int:
+    """``--provision``：注册单元以 root 跑的入口，参数原样交给自带的 Agent 代码。"""
+    if running_archive() is None:
+        # 从源码目录跑：Agent 包在 agent/ 下；打成单文件后它就在同一个 zip 里
+        sys.path.insert(0, str(AGENT_PACKAGE_DIR.parent))
+    from syncoj_agent.main import main as agent_main
+
+    return agent_main(argv)
+
+
 def _main(argv: Optional[List[str]] = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if "--provision" in argv:
+        return _provision(argv)
     args = build_parser().parse_args(argv)
 
     if args.version:

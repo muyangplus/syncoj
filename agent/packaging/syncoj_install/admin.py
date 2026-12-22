@@ -85,6 +85,18 @@ class AdminSteps:
         finally:
             os.close(fd)
 
+    def _install_admin_script(self) -> None:
+        """把安装器自己拷到 ``admin_dir``：管理单元、启动守卫、注册单元以 root 跑的都是它。"""
+        script = self.admin_dir / ADMIN_SCRIPT_NAME
+        try:
+            self.admin_dir.mkdir(parents=True, exist_ok=True)
+            os.chmod(str(self.admin_dir), 0o755)
+            # 管理单元自己在跑升级时，跑的就是 admin_dir 里那份：不拷到自己身上
+            if not (script.exists() and script.resolve() == running_archive()):
+                _write_binary_file(script, single_file_bytes(), 0o644)
+        except OSError as exc:
+            raise InstallError("写入 %s 失败：%s" % (script, exc))
+
     def install_admin_unit(self) -> None:
         """装 root 管理单元：把安装器自己拷到 ``admin_dir``，写 service + path 两个单元。
 
@@ -108,12 +120,8 @@ class AdminSteps:
                 "安装 %s、%s 与 %s" % (script, ADMIN_UNIT_FILENAME, ADMIN_PATH_UNIT_FILENAME)
             )
             return
+        self._install_admin_script()
         try:
-            self.admin_dir.mkdir(parents=True, exist_ok=True)
-            os.chmod(str(self.admin_dir), 0o755)
-            # 管理单元自己在跑升级时，跑的就是 admin_dir 里那份：不拷到自己身上
-            if not (script.exists() and script.resolve() == running_archive()):
-                _write_binary_file(script, single_file_bytes(), 0o644)
             unit_dir = self.unit_path.parent
             unit_dir.mkdir(parents=True, exist_ok=True)
             # 内容没变就不写：管理单元在执行升级时会走到这里，改写正在运行的单元文件

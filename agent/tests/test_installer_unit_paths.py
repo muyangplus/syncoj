@@ -64,7 +64,7 @@ def unit_of(installer_module, **overrides) -> str:
 
 def enroll_unit_of(installer_module) -> str:
     return installer_module.render_enroll_unit(
-        prefix=Path("/opt/syncoj"),
+        admin_script=Path("/usr/lib/syncoj/install.py"),
         config_path=Path("/etc/syncoj/agent.ini"),
         state_dir=Path("/var/lib/syncoj"),
         run_user="noi",

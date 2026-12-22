@@ -8,7 +8,7 @@ import shutil
 import sys
 import uuid
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from .admin import AdminSteps
 from .config import ConfigSteps
@@ -68,7 +68,9 @@ class Installer(
         self.bootstrap_key_replaced = False
         #: 这次动了 Agent 进程用得到的东西（代码、配置、单元、密钥）：最后要重启服务
         self._service_stale = False
-        #: 下载安装包用的临时目录，:meth:`run` 结束时（含失败）删掉
+        #: ``inspect_source`` 验过的 ``(版本号, 内容指纹)``；在线来源的预览没有下载，为 ``None``
+        self.inspected: Optional[Tuple[str, str]] = None
+        #: 下载、验包用的临时目录，:meth:`run` 结束时（含失败）删掉
         self._scratch: List[Path] = []
         #: 配置落盘之后 ``upgrade.mode`` 实际是多少（回执里报这个，而不是"本来想写
         #: 多少"—— 没有发布公钥时会自动降级成 off，回执必须和文件一致）。
@@ -372,6 +374,14 @@ class Installer(
 
     def _run(self) -> int:
         self.preflight()
+        # 先把包拿到手、验完，再动这台机器。下载失败、校验和不对、拿错了包都停在这里，
+        # 不会留下建了账号和目录、却没有 Agent 的半成品。
+        source = self.fetch_bundle()
+        self.inspect_source(source)
+        # 安装策略也在这一段定下来：它决定注册密钥要不要覆盖机器上那把、
+        # agent.ini 的哪些键能更新、以及写进去的 upgrade.mode 是多少。
+        self.install_policy = self.load_install_policy(source)
+
         self.ensure_user()
         self.ensure_dirs()
 
@@ -379,10 +389,6 @@ class Installer(
         # 生成状态目录那份，否则服务端看到的身份与卸载脚本比对的会是两个值。
         self.install_machine_uuid()
 
-        source = self.fetch_bundle()
-        # 安装策略要在动任何东西之前定下来：它决定注册密钥要不要覆盖机器上那把、
-        # agent.ini 的哪些键能更新、以及写进去的 upgrade.mode 是多少。
-        self.install_policy = self.load_install_policy(source)
         version = self.install_release(source)
         self.activate(version)
 

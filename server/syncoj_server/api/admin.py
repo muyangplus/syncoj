@@ -182,6 +182,7 @@ from ..services import (
     scan_missing,
     smart_judge,
     uninstall,
+    zip_process,
     zipcrypto,
 )
 from ..services.deploy import create_task, resolve_target_players, validate_dest_template
@@ -3426,10 +3427,9 @@ def _packaged_filename(filename: str) -> str:
 
 
 def _spool_upload(source, dest, *, max_bytes: int) -> int:
-    """把上传流原样转存进可 seek 的 ``dest``，返回字节数（超过上限就是 413）。
+    """把上传流原样转存进 ``dest``，返回字节数（超过上限就是 413）。
 
-    打包要先算出 CRC 才能写加密头（见 ``zipcrypto.pack_member``），而那一步要求
-    源可 seek —— ``UploadFile.file`` 不保证可以。上限那句话与 ``put_stream`` 的
+    打包在子进程里做（见 ``services/zip_process.py``），它要的是一个路径。上限那句话与 ``put_stream`` 的
     一致，这样"太大"的报错不会因为走的是哪条路而换一个说法。
     """
     size = 0
@@ -3443,8 +3443,6 @@ def _spool_upload(source, dest, *, max_bytes: int) -> int:
                 status_code=413, detail="内容超过上限 %d 字节" % max_bytes
             )
         dest.write(chunk)
-    dest.flush()
-    dest.seek(0)
     return size
 
 
@@ -3475,25 +3473,26 @@ def _upload_packaged_asset(
     # 与"给已有资产打密码"那条路同一道闸门：``password.txt`` 不许再被打成 zip。
     # 判据在这里（而不是只在界面上）：界面管不到"上传时勾了打包"那条路。
 
-    with tempfile.TemporaryFile() as raw, tempfile.TemporaryFile() as packed:
-        _spool_upload(source, raw, max_bytes=ctx.settings.max_asset_size)
+    with tempfile.TemporaryDirectory(prefix="syncoj-zip-") as workdir:
+        raw = Path(workdir) / "raw"
+        packed = Path(workdir) / "packed.zip"
+        with raw.open("wb") as spool:
+            _spool_upload(source, spool, max_bytes=ctx.settings.max_asset_size)
         try:
-            zipcrypto.pack_member(
-                raw, packed, member_name=filename, password=password.encode("utf-8")
-            )
+            zip_process.pack_file(raw, packed, member_name=filename, password=password)
         except zipcrypto.ZipCryptoError as exc:
             raise ApiError(
                 400, "zip_package_failed", "打包「%s」失败（%s）" % (filename, exc)
             )
-        packed.seek(0)
-        try:
-            sha256, size = ctx.blobs.put_stream(
-                packed, max_bytes=ctx.settings.max_asset_size
-            )
-        except BlobTooLarge as exc:  # pragma: no cover - 2 GB 上限下走不到
-            raise HTTPException(status_code=413, detail=str(exc))
-        except HashMismatch as exc:  # pragma: no cover - 未声明哈希时不会触发
-            raise HTTPException(status_code=400, detail=str(exc))
+        with packed.open("rb") as handle:
+            try:
+                sha256, size = ctx.blobs.put_stream(
+                    handle, max_bytes=ctx.settings.max_asset_size
+                )
+            except BlobTooLarge as exc:  # pragma: no cover - 2 GB 上限下走不到
+                raise HTTPException(status_code=413, detail=str(exc))
+            except HashMismatch as exc:  # pragma: no cover - 未声明哈希时不会触发
+                raise HTTPException(status_code=400, detail=str(exc))
 
     with ctx.db.session() as session:
         created = _create_asset(
@@ -4085,103 +4084,80 @@ def _probe_asset_zip(ctx: AppContext, asset: Asset) -> bool:
     return encrypted
 
 
-def _rewrite_asset_zip(
+def _repack_asset(
     ctx: AppContext,
-    asset: Asset,
     *,
+    sha256: str,
+    filename: str,
     new_password: str,
     old_password: Optional[str],
+    pack: bool,
 ) -> Tuple[str, int]:
-    """把资产里的 zip 用新密码重新打包，返回 ``(sha256, size)``。
+    """把一份内容打包成 zip（``pack``）或换个密码重新打包，返回新的 ``(sha256, size)``。
 
-    重新打包写进一个临时文件，全部成功之后才交给内容寻址存储 —— 任何一步失败
-    （旧密码不对、不是 zip、超过体积上限）都不会碰到原来那份 blob。"旧密码错时
-    资产一个字节都没动"这条判据靠的就是这个顺序，不是靠调用方自觉。
-    """
-    new_pwd = new_password.encode("utf-8")
-    old_pwd = old_password.encode("utf-8") if old_password else None
-    with _open_asset_blob(ctx, asset) as source:
-        with tempfile.TemporaryFile() as buffer:
-            try:
-                zipcrypto.rewrite_zip(
-                    source, buffer, new_password=new_pwd, old_password=old_pwd
-                )
-            except zipcrypto.PasswordRequiredError:
-                # 这个分支只有"先探测时以为没加密、真读的时候发现成员是加密的"
-                # 才走得到 —— 预先那条检查（见 set_asset_zip_password）会先给出一句
-                # 更有用的提示（旧密码在 password.txt 里）。文案刻意与那句不同：
-                # 两句一样的话，测试就分不清"预检查有没有生效"。
-                raise ApiError(
-                    400,
-                    "zip_password_required",
-                    "「%s」里还有加密成员，但没给能解开它的旧密码" % asset.filename,
-                )
-            except zipcrypto.BadPasswordError:
-                raise ApiError(
-                    400,
-                    "zip_password_wrong",
-                    "旧密码不对，「%s」没有被改动" % asset.filename,
-                )
-            except zipcrypto.NotAZipError:
-                raise ApiError(
-                    400,
-                    "asset_not_zip",
-                    "「%s」不是能识别的 zip 压缩包" % asset.filename,
-                )
-            except zipcrypto.UnsupportedCompressionError as exc:
-                raise ApiError(
-                    400,
-                    "zip_password_failed",
-                    "「%s」里有不能重新打包的成员（%s）" % (asset.filename, exc),
-                )
-            except zipcrypto.ZipCryptoError as exc:
-                raise ApiError(
-                    400,
-                    "zip_password_failed",
-                    "重新打包「%s」失败（%s）" % (asset.filename, exc),
-                )
-            buffer.seek(0)
-            try:
-                return ctx.blobs.put_stream(
-                    buffer, max_bytes=ctx.settings.max_asset_size
-                )
-            except BlobTooLarge as exc:  # pragma: no cover - 由 2 GB 上限兜着
-                raise HTTPException(status_code=413, detail=str(exc))
-
-
-def _pack_asset(
-    ctx: AppContext,
-    asset: Asset,
-    *,
-    new_password: str,
-) -> Tuple[str, int]:
-    """把资产里的原始字节包成一个单成员 zip，返回 ``(sha256, size)``。
-
-    成员名就是资产现在的文件名（``题面.pdf``）：打包只改变"这是一个 zip"这件事，
+    打包时成员名就是资产现在的文件名（``题面.pdf``）：只改变"这是一个 zip"这件事，
     不改变包里那份文件叫什么。
 
-    与 ``_rewrite_asset_zip`` 同一条纪律：先在临时文件里做完，全部成功才交给内容
-    寻址存储。中途失败（超过上限、源读不动）时原来那份 blob 一个字节都没动。
+    结果先写进临时文件，全部成功之后才交给内容寻址存储 —— 任何一步失败
+    （旧密码不对、不是 zip、超过体积上限）都不会碰到原来那份 blob。"旧密码错时
+    资产一个字节都没动"这条判据靠的就是这个顺序，不是靠调用方自觉。
+
+    **可能要跑几分钟**：调用方不许在开着数据库会话时调它。
     """
-    with _open_asset_blob(ctx, asset) as source:
-        with tempfile.TemporaryFile() as buffer:
-            try:
-                zipcrypto.pack_member(
-                    source,
-                    buffer,
-                    member_name=asset.filename,
-                    password=new_password.encode("utf-8"),
+    source = ctx.blobs.path_for(sha256)
+    with tempfile.TemporaryDirectory(prefix="syncoj-zip-") as workdir:
+        packed = Path(workdir) / "packed.zip"
+        try:
+            if pack:
+                zip_process.pack_file(
+                    source, packed, member_name=filename, password=new_password
                 )
-            except zipcrypto.ZipCryptoError as exc:
+            else:
+                zip_process.rewrite_file(
+                    source, packed, new_password=new_password, old_password=old_password
+                )
+        except zipcrypto.PasswordRequiredError:
+            # 这个分支只有"先探测时以为没加密、真读的时候发现成员是加密的"
+            # 才走得到 —— 预先那条检查（见 set_asset_zip_password）会先给出一句
+            # 更有用的提示（旧密码在 password.txt 里）。文案刻意与那句不同：
+            # 两句一样的话，测试就分不清"预检查有没有生效"。
+            raise ApiError(
+                400,
+                "zip_password_required",
+                "「%s」里还有加密成员，但没给能解开它的旧密码" % filename,
+            )
+        except zipcrypto.BadPasswordError:
+            raise ApiError(
+                400,
+                "zip_password_wrong",
+                "旧密码不对，「%s」没有被改动" % filename,
+            )
+        except zipcrypto.NotAZipError:
+            raise ApiError(
+                400,
+                "asset_not_zip",
+                "「%s」不是能识别的 zip 压缩包" % filename,
+            )
+        except zipcrypto.UnsupportedCompressionError as exc:
+            raise ApiError(
+                400,
+                "zip_password_failed",
+                "「%s」里有不能重新打包的成员（%s）" % (filename, exc),
+            )
+        except zipcrypto.ZipCryptoError as exc:
+            if pack:
                 raise ApiError(
-                    400,
-                    "zip_package_failed",
-                    "打包「%s」失败（%s）" % (asset.filename, exc),
+                    400, "zip_package_failed", "打包「%s」失败（%s）" % (filename, exc)
                 )
-            buffer.seek(0)
+            raise ApiError(
+                400,
+                "zip_password_failed",
+                "重新打包「%s」失败（%s）" % (filename, exc),
+            )
+        with packed.open("rb") as handle:
             try:
                 return ctx.blobs.put_stream(
-                    buffer, max_bytes=ctx.settings.max_asset_size
+                    handle, max_bytes=ctx.settings.max_asset_size
                 )
             except BlobTooLarge as exc:  # pragma: no cover - 由 2 GB 上限兜着
                 raise HTTPException(status_code=413, detail=str(exc))
@@ -4340,18 +4316,62 @@ def set_asset_zip_password(
 
         old_sha = asset.sha256
         old_filename = asset.filename
-        if state is None:
+        old_size = asset.size
+
+    # 新包与原来那份差不多大，和上传一样要给选手代码留余量
+    disk.ensure_room(ctx, old_size)
+    # 会话在这里已经关掉：大包要算几分钟，不能一直占着一条数据库连接。
+    packaged = state is None
+    sha256, size = _repack_asset(
+        ctx,
+        sha256=old_sha,
+        filename=old_filename,
+        new_password=password,
+        old_password=old_password,
+        pack=packaged,
+    )
+
+    try:
+        return _save_repacked_asset(
+            ctx,
+            contest_id,
+            asset_id,
+            old_sha=old_sha,
+            old_filename=old_filename,
+            sha256=sha256,
+            size=size,
+            password=password,
+            packaged=packaged,
+        )
+    except (ApiError, HTTPException):
+        # 没落库（文件被删或被改过）：刚打好的包没人引用，别留在磁盘上
+        _reclaim_blobs(ctx, [sha256])
+        raise
+
+
+def _save_repacked_asset(
+    ctx: AppContext,
+    contest_id: int,
+    asset_id: int,
+    *,
+    old_sha: str,
+    old_filename: str,
+    sha256: str,
+    size: int,
+    password: str,
+    packaged: bool,
+) -> AssetZipPasswordSavedOut:
+    """``set_asset_zip_password`` 的后半段：新包已经在存储里，在一个事务里换上去。"""
+    with ctx.db.session() as session:
+        asset = _contest_asset(session, contest_id, asset_id)
+        if asset.sha256 != old_sha or asset.filename != old_filename:
+            # 打包期间有人改了同一个文件：以他的为准，不拿旧内容盖掉
+            raise ApiError(409, "asset_changed", ERROR_CODES["asset_changed"])
+        if packaged:
             # 不是 zip：就地打包成 zip。成员名仍是原文件名（不然包里那份 pdf
             # 会改名叫 .zip），资产文件名换成 <原基名>.zip —— 名字变了，教师
             # 在列表里一眼能看出这是一个包。
-            sha256, size = _pack_asset(ctx, asset, new_password=password)
             asset.filename = _packaged_filename(old_filename)
-            packaged = True
-        else:
-            sha256, size = _rewrite_asset_zip(
-                ctx, asset, new_password=password, old_password=old_password
-            )
-            packaged = False
         asset.sha256 = sha256
         asset.size = size
 

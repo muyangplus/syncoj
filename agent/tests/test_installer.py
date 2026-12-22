@@ -654,6 +654,44 @@ def test_dry_run_makes_no_changes(installer, workdir: Path) -> None:
     assert not (workdir / "etc").exists()
 
 
+@pytest.mark.parametrize("broken", ["校验和不对", "不是归档", "拿错了包"])
+def test_包有问题时机器上什么都不改(installer, workdir: Path, broken: str) -> None:
+    """先验完包再动机器：以前会先建好账号和目录才发现包坏了，留下半台装好的机器。"""
+    bundle = make_bundle(workdir / "b.tar.gz")
+    extra = []
+    if broken == "校验和不对":
+        extra = ["--sha256", "0" * 64]
+    elif broken == "不是归档":
+        bundle.write_bytes(b"<html>404</html>")
+    else:
+        with tarfile.open(str(bundle), "w:gz") as archive:
+            info = tarfile.TarInfo("别的东西/readme.txt")
+            archive.addfile(info, io.BytesIO(b""))
+    layout = {name: workdir / name for name in ("opt", "etc", "state", "units")}
+
+    rc = run_installer(installer, [
+        "--bundle", str(bundle), "--server", "https://127.0.0.1:8443",
+        "--prefix", str(layout["opt"]), "--config-dir", str(layout["etc"]),
+        "--state-dir", str(layout["state"]), "--unit-dir", str(layout["units"]),
+        "--skip-user", "--skip-service", "--skip-python-check", "--quiet",
+    ] + extra)
+
+    assert rc == installer.EXIT_ERROR
+    assert [name for name, path in layout.items() if path.exists()] == []
+
+
+def test_dry_run_说出包里的真实版本号(installer, workdir: Path, capsys) -> None:
+    rc = run_installer(installer, [
+        "--bundle", str(make_bundle(workdir / "b.tar.gz", version="1.4.2")),
+        "--server", "https://127.0.0.1:8443",
+        "--prefix", str(workdir / "opt"), "--config-dir", str(workdir / "etc"),
+        "--state-dir", str(workdir / "state"),
+        "--dry-run", "--skip-user", "--skip-service",
+    ])
+    assert rc == 0
+    assert "安装版本 1.4.2 到" in capsys.readouterr().out
+
+
 def test_requires_exactly_one_source(installer, workdir: Path) -> None:
     rc = run_installer(installer, ["--dry-run", "--skip-user", "--quiet"])
     assert rc == installer.EXIT_ERROR

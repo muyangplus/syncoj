@@ -6,6 +6,7 @@ import hashlib
 import os
 import shutil
 from pathlib import Path
+from typing import Tuple
 
 from .bundle import (
     _read_release_marker, _sha256_file, _sha256_tree, _write_release_marker, copy_directory,
@@ -78,34 +79,56 @@ class ReleaseSteps:
                 shutil.rmtree(str(staging), ignore_errors=True)
 
         if self.report.dry_run:
-            # 预览不解包：版本号与指纹都要解包后才知道，所以只列计划
-            self.report.plan("校验并解压 %s" % bundle)
-            self.report.plan("安装到 %s/<版本>/" % (self.prefix / RELEASES_DIR))
-            return self.options.version or "0.0.0"
-
-        self._verify_checksum(bundle)
-        fingerprint = _sha256_file(bundle)
+            if self.inspected is None:
+                # 在线来源预览时不下载，版本号无从得知
+                self.report.plan("校验并解压 %s" % bundle)
+                self.report.plan("安装到 %s/<版本>/" % (self.prefix / RELEASES_DIR))
+                return "0.0.0"
+            version, fingerprint = self.inspected
+            self._plan_release(version, fingerprint)
+            return version
 
         staging = self._staging_dir()
         shutil.rmtree(str(staging), ignore_errors=True)
         try:
-            tops = safe_extract(bundle, staging)
-            if EXPECTED_TOP_LEVEL not in tops:
-                raise InstallError(
-                    "安装包顶层缺少 %s/（实际顶层: %s）"
-                    % (EXPECTED_TOP_LEVEL, ", ".join(tops) or "空")
-                )
-            if LAUNCHER_NAME not in tops:
-                raise InstallError(
-                    "安装包顶层缺少启动器 %s。没有它 Agent 在目标机上起不来 —— "
-                    "syncoj_agent/main.py 使用包内相对导入，无法当脚本直接执行。"
-                    % LAUNCHER_NAME
-                )
-            version = read_bundle_version(staging)
+            version, fingerprint = self._unpack(bundle, staging)
             return self._finish_release(staging, version, fingerprint)
         finally:
             # 解包失败 / 跳过 / 覆盖成功后，staging 都不该留下
             shutil.rmtree(str(staging), ignore_errors=True)
+
+    def inspect_source(self, source: Path) -> None:
+        """把安装包完整验一遍，**机器上什么都不改**：校验和、归档本身、该有的文件、版本号。
+
+        排在建账号、建目录之前：包坏了、拿错了包，就停在这里，不留下装了一半的机器。
+        """
+        self.report.section("检查安装包")
+        path = Path(source)
+        if self.options.from_dir:
+            self.inspected = (read_bundle_version(path), _sha256_tree(path))
+        elif path.is_file():
+            self._verify_checksum(path)
+            self.inspected = self._unpack(path, self._scratch_dir() / "unpacked")
+        else:  # 在线来源的预览：没有真的下载
+            return
+        self.report.skip("安装包可用：Agent %s" % self.inspected[0])
+
+    @staticmethod
+    def _unpack(bundle: Path, dest: Path) -> "Tuple[str, str]":
+        """解包到 ``dest`` 并确认它装得上，返回 ``(版本号, 内容指纹)``。"""
+        tops = safe_extract(bundle, dest)
+        if EXPECTED_TOP_LEVEL not in tops:
+            raise InstallError(
+                "安装包顶层缺少 %s/（实际顶层: %s）"
+                % (EXPECTED_TOP_LEVEL, ", ".join(tops) or "空")
+            )
+        if LAUNCHER_NAME not in tops:
+            raise InstallError(
+                "安装包顶层缺少启动器 %s。没有它 Agent 在目标机上起不来 —— "
+                "syncoj_agent/main.py 使用包内相对导入，无法当脚本直接执行。"
+                % LAUNCHER_NAME
+            )
+        return read_bundle_version(dest), _sha256_file(bundle)
 
     def _finish_release(self, staging: Path, version: str, fingerprint: str) -> str:
         """``staging`` 里已经装好这一份内容；决定"跳过复用"还是"原子替换"。"""

@@ -406,6 +406,7 @@ def test_装完或失败都不留下临时目录(make_installer, monkeypatch, tm
 
     for name in ("preflight", "ensure_user", "ensure_dirs", "install_machine_uuid"):
         monkeypatch.setattr(instance, name, lambda: None)
+    monkeypatch.setattr(instance, "inspect_source", lambda source: None)
     monkeypatch.setattr(instance, "load_install_policy", lambda source: None)
     monkeypatch.setattr(instance, "install_release", install_release)
     ledger = make_ledger(BUNDLE, sha256="0" * 64) if broken else make_ledger(BUNDLE)

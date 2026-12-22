@@ -275,7 +275,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `agent_version` | string | 否 | ≤32 |
 | `machine_id` | string | 是 | 1–128；与凭据不符 → `409 machine_mismatch` |
 | `hostname` | string | 否 | ≤128；未配对 / 无场次时每次 tick 更新服务端记录的主机名 |
-| `ts` | int | 是 | ≥0 |
+| `ts` | int | 是 | ≥0；机器此刻的 Unix 秒。服务端只拿它算时钟偏差给教师看，**不参与**考试时间窗等任何判定 |
 | `scan_root` | string | 否 | ≤512 |
 | `scan` | array | 否 | 全量文件索引，不含内容；≤50000 条。元素：`path`（≤1024）、`sha256`（64 位十六进制）、`size`（≥0）、`mtime`（≥0） |
 | `scan_complete` | bool | 是 | 本轮是否完整覆盖全部扫描根；`false` → 服务端跳过删除判定 |
@@ -371,6 +371,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 - `next_tick_seconds`：本轮有 `need_upload`、`deploy_jobs` 或发现删除 → `tick_active_seconds`（默认 2，范围 1–60）；否则 `tick_idle_seconds`（默认 30，范围 5–3600）。两者与 `offline_after_seconds`（默认 90，范围 10–86400）在「机器配对」→「运行参数」修改，下一轮生效。临近场次结束时会给更小的值：先让下一次心跳落在结束前 6–15 秒（各机器错开），之后每 5 秒一次直到结束，让最后保存的代码收得上来。
 - `need_upload` 由服务端决定，Agent 只执行。
+- 内容与**该选手本人**以前交过的某一版相同（改名、改回旧版本）时，服务端直接用存档、`revision += 1`，该路径不出现在 `need_upload`；每轮最多 20 个，其余照常上传。别的选手交过的内容不算。
 - 下发作业按 `target_id` 派发；作业不带续传偏移，续传位置只看本地分片 `deploy_root/.syncoj-parts/<sha256>.part`。
 - 收到 `deploy_done` 之前每轮都派发，即使进度已满长；已取消的目标不派发、不可下载。
 - `diagnostics_request=true` 只出现一次，服务端返回时即清标记，不重发。

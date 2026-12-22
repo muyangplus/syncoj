@@ -3657,6 +3657,8 @@ def _requeue_done_targets(session: Session, asset_id: int) -> int:
     永远校验不过的文件。还没落地（``pending``/``ready``）的目标不动 —— 它们本来
     就等着领作业，顺手清零等于让一台下到一半的机器从头发一遍。
 
+    已取消的下发不重排：tick 不发它，排回去只会永远挂在 ``pending``，回执里的台数也虚高。
+
     这个函数被"在线改正文"与"zip 打密码/改密码"共用：两处各写一遍的话，
     迟早有一处忘了清零偏移，而那种坏文件要到选手解压时才会被发现。
     """
@@ -3666,6 +3668,7 @@ def _requeue_done_targets(session: Session, asset_id: int) -> int:
         .join(DeployTask, DeployTarget.task_id == DeployTask.id)
         .where(
             DeployTask.asset_id == asset_id,
+            DeployTask.cancelled_at.is_(None),
             # 失败过的也给一次新机会：失败的可能正是旧内容（比如旧 zip 坏了）
             DeployTarget.status.in_((DeployStatus.DONE, DeployStatus.FAILED)),
         )

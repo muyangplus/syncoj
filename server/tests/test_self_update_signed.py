@@ -15,6 +15,7 @@ from syncoj_server.models import Contest, EventLog
 from syncoj_server.services import self_update
 from syncoj_server.services.self_update import UpdateError, version_key
 from syncoj_server.services.signing import (
+    b64url_decode,
     b64url_encode,
     generate_keypair,
     load_signing_key,
@@ -142,6 +143,16 @@ def test_未签名的来源也分通道(monkeypatch, channel: str, expected: str
 def test_版本先后() -> None:
     ordered = ["0.6.9", "0.7.0-alpha1", "0.7.0-beta2", "0.7.0-beta10", "0.7.0-rc1", "0.7.0", "0.10.0"]
     assert sorted(reversed(ordered), key=version_key) == ordered
+
+
+def test_仓库里的发布公钥能用() -> None:
+    keys = self_update.release_keys()
+    assert keys
+    for key in keys:
+        # 只有公开字段：私钥混进来就是泄露
+        assert set(key) == {"alg", "key_id", "n", "e"}
+        assert int.from_bytes(b64url_decode(key["n"]), "big").bit_length() >= 3072
+        assert int.from_bytes(b64url_decode(key["e"]), "big") == 65537
 
 
 # ---- 发版脚本 ----

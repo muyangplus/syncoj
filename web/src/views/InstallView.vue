@@ -18,6 +18,7 @@ import { ElMessage } from 'element-plus'
 import { absolute, bootstrapCommand, installApi, uninstallCommand } from '@/api'
 import { ApiError } from '@/api/client'
 import { describeError } from '@/api/crud'
+import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import { apiOrigin } from '@/publicMode'
 import { formatBytes } from '@/utils/format'
 
@@ -131,6 +132,7 @@ function goRollout(): void {
           <div class="brand-title">SyncOJ 装机</div>
           <div class="brand-sub">考试机 Agent</div>
         </div>
+        <ThemeSwitch class="theme" />
       </header>
 
       <section v-loading="loading" class="panel">
@@ -263,6 +265,10 @@ function goRollout(): void {
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--sj-text);
+}
+
+.theme {
+  margin-left: auto;
 }
 
 .brand-sub {

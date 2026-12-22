@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 
+import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
@@ -47,6 +48,7 @@ onMounted(() => {
 
 <template>
   <div class="login-page">
+    <ThemeSwitch class="theme" />
     <div class="login-card">
       <div class="brand">
         <span class="brand-mark">S</span>
@@ -87,6 +89,7 @@ onMounted(() => {
 
 <style scoped>
 .login-page {
+  position: relative;
   min-height: 100%;
   display: flex;
   align-items: center;
@@ -95,6 +98,12 @@ onMounted(() => {
   background:
     radial-gradient(60% 50% at 50% 0%, var(--sj-primary-soft) 0%, transparent 70%),
     var(--sj-bg);
+}
+
+.theme {
+  position: absolute;
+  top: 16px;
+  right: 16px;
 }
 
 .login-card {

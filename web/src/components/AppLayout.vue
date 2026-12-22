@@ -6,10 +6,10 @@ import { ElMessage } from 'element-plus'
 import { authApi } from '@/api'
 import AboutDialog from '@/components/AboutDialog.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
+import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import { usePolling } from '@/composables/usePolling'
 import { NAV_GROUPS, useQuickActions } from '@/composables/useQuickActions'
 import type { NavItem } from '@/composables/useQuickActions'
-import { useTheme } from '@/composables/useTheme'
 import { useAuthStore } from '@/stores/auth'
 import { useContestStore } from '@/stores/contest'
 import { contestStatusLabel, contestStatusType } from '@/utils/format'
@@ -18,7 +18,6 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const contests = useContestStore()
-const { theme, toggle: toggleTheme } = useTheme()
 const { actions } = useQuickActions()
 
 const serverOk = ref<boolean | null>(null)
@@ -297,16 +296,7 @@ onMounted(async () => {
             </template>
           </el-dropdown>
 
-          <el-tooltip :content="theme === 'dark' ? '切换到浅色' : '切换到深色'">
-            <button
-              type="button"
-              class="icon-btn"
-              :aria-label="theme === 'dark' ? '切换到浅色' : '切换到深色'"
-              @click="toggleTheme"
-            >
-              <el-icon><component :is="theme === 'dark' ? 'Sunny' : 'Moon'" /></el-icon>
-            </button>
-          </el-tooltip>
+          <ThemeSwitch />
 
           <el-dropdown trigger="click" @command="handleUser">
             <button type="button" class="avatar" :title="auth.username ?? ''">
@@ -616,21 +606,6 @@ onMounted(async () => {
 .pill:hover {
   border-color: var(--sj-border-strong);
 }
-.icon-btn {
-  all: unset;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  color: var(--sj-text-2);
-  cursor: pointer;
-  font-size: 17px;
-}
-.icon-btn:hover {
-  background: var(--sj-surface-2);
-}
 .avatar {
   all: unset;
   display: inline-flex;
@@ -650,7 +625,6 @@ onMounted(async () => {
 .foot-btn:focus-visible,
 .search:focus-visible,
 .pill:focus-visible,
-.icon-btn:focus-visible,
 .avatar:focus-visible {
   outline: 2px solid var(--sj-primary);
   outline-offset: 2px;

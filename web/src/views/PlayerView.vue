@@ -33,6 +33,7 @@ import {
   formatBytes,
   formatTime,
 } from '@/utils/format'
+import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import { renderMarkdown } from '@/utils/markdown'
 
 /** 登录令牌放 sessionStorage：关掉标签页就忘，考场机器上不留到下一个人。 */
@@ -375,6 +376,7 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
           <el-button text :loading="loading" @click="load">
             <el-icon><Refresh /></el-icon>刷新
           </el-button>
+          <ThemeSwitch />
         </div>
       </header>
 

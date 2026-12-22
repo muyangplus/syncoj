@@ -793,12 +793,25 @@ def progress(session, contest_id: int, now: Optional[datetime] = None) -> Dict[s
     """排队 / 在评的全数；完成 / 失败只数每 (选手, 题目) **最新的那条**（任务即历史，
     旧的完成任务不该让进度条越涨越长）。``delayed`` 是排队里还在去抖、没到点的。"""
     now = now or utcnow()
-    rows = session.execute(
-        select(JudgeTask.id, JudgeTask.player_id, JudgeTask.problem, JudgeTask.status,
-               JudgeTask.not_before, JudgeTask.error, JudgeTask.outcome, JudgeTask.phase, Player.player_no)
-        .join(Player, JudgeTask.player_id == Player.id)
+    # 任务只增不减，这个接口又是 3 秒一轮询：分组交给库做，只取"还没完"与"失败"的明细
+    active = session.execute(
+        select(JudgeTask.problem, JudgeTask.status, JudgeTask.not_before, JudgeTask.phase)
+        .where(JudgeTask.contest_id == contest_id, JudgeTask.status.in_((QUEUED, RUNNING)))
+    ).all()
+    latest = (
+        select(func.max(JudgeTask.id))
         .where(JudgeTask.contest_id == contest_id)
-        .order_by(JudgeTask.id)
+        .group_by(JudgeTask.player_id, JudgeTask.problem)
+    )
+    finished = session.execute(
+        select(JudgeTask.status, func.count(JudgeTask.id))
+        .where(JudgeTask.id.in_(latest), JudgeTask.status.in_((DONE, FAILED, CANCELLED)))
+        .group_by(JudgeTask.status)
+    ).all()
+    failed = session.execute(
+        select(JudgeTask.problem, JudgeTask.error, JudgeTask.outcome, Player.player_no)
+        .join(Player, JudgeTask.player_id == Player.id)
+        .where(JudgeTask.id.in_(latest), JudgeTask.status == FAILED)
     ).all()
     types = {
         row.ident: problem_type_of(row)
@@ -809,28 +822,24 @@ def progress(session, contest_id: int, now: Optional[datetime] = None) -> Dict[s
     phases = {"compiling": 0, "judging": 0}
     delayed = 0
     unservable: Dict[str, int] = {}
-    latest = {}  # type: Dict[Tuple[int, str], Any]
-    for row in rows:
-        latest[(row.player_id, row.problem)] = row
-        if row.status in (QUEUED, RUNNING):
-            counts[row.status] += 1
-            if row.status == QUEUED and row.not_before is not None and row.not_before > now:
-                delayed += 1
-            if row.status == RUNNING and row.phase in phases:
-                phases[row.phase] += 1
-            kind = types.get(row.problem, TRADITIONAL)
-            if row.status == QUEUED and kind not in servable:
-                unservable[kind] = unservable.get(kind, 0) + 1
+    for row in active:
+        counts[row.status] += 1
+        if row.status == QUEUED and row.not_before is not None and row.not_before > now:
+            delayed += 1
+        if row.status == RUNNING and row.phase in phases:
+            phases[row.phase] += 1
+        kind = types.get(row.problem, TRADITIONAL)
+        if row.status == QUEUED and kind not in servable:
+            unservable[kind] = unservable.get(kind, 0) + 1
+    for status, count in finished:
+        counts[status] = int(count)
     failures = []
     submit_failed = 0
-    for row in latest.values():
-        if row.status in (DONE, FAILED, CANCELLED):
-            counts[row.status] += 1
-        if row.status == FAILED:
-            code = SYSTEM_ERROR if row.outcome == SYSTEM_ERROR else SUBMIT_FAILED
-            submit_failed += code == SUBMIT_FAILED
-            failures.append({"player_no": row.player_no, "problem": row.problem, "error": row.error or "",
-                             "code": code})
+    for row in failed:
+        code = SYSTEM_ERROR if row.outcome == SYSTEM_ERROR else SUBMIT_FAILED
+        submit_failed += code == SUBMIT_FAILED
+        failures.append({"player_no": row.player_no, "problem": row.problem, "error": row.error or "",
+                         "code": code})
     failures.sort(key=lambda item: (item["player_no"], item["problem"]))
     return {"total": sum(counts.values()), **counts, "delayed": delayed, "failures": failures[:50],
             "compiling": phases["compiling"], "judging": phases["judging"],

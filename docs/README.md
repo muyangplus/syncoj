@@ -80,7 +80,7 @@
 | [`decisions/ADR-0018-multi-roster-binding.md`](decisions/ADR-0018-multi-roster-binding.md) | 一机绑多份名单：按场次名单取人、同名建议 |
 | [`decisions/ADR-0019-cloud-machine-config.md`](decisions/ADR-0019-cloud-machine-config.md) | 机器配置由管理端云控：随心跳下发、不随包更新 |
 | [`decisions/ADR-0020-server-self-update.md`](decisions/ADR-0020-server-self-update.md) | 服务端自更新：默认开启、比赛过程中暂停、来源与代理源 |
-| [`decisions/ADR-0021-native-format-v3.md`](decisions/ADR-0021-native-format-v3.md) | 原生格式版本 3：子任务依赖与计分方式 |
+| [`decisions/ADR-0021-native-format-v3.md`](decisions/ADR-0021-native-format-v3.md) | 原生格式版本 3：子任务依赖、计分方式与栈限制 |
 
 ## 文档之间的关系
 

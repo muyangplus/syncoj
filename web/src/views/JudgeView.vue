@@ -158,6 +158,7 @@ const UNSERVABLE_LABEL: Record<string, string> = {
   answer_only: '提交答案',
   interactive: '交互',
   subtask_rules: '子任务依赖或计分方式',
+  stack_limit: '栈限制',
 }
 
 // ---- 导入 / 导出题目配置 ----
@@ -397,7 +398,7 @@ function openPlayerTimeline(): void {
       <el-table-column label="时限 / 内存" width="130">
         <template #default="{ row }">
           <template v-if="row.judge_mode === 'builtin' && row.problem_type !== 'answer_only'">
-            {{ row.time_limit_ms ?? 1000 }} ms / {{ row.memory_limit_mb ?? 256 }} MB
+            {{ row.time_limit_ms ?? 1000 }} ms / {{ row.memory_limit_mb ?? 256 }} MB<template v-if="row.stack_limit_mb"> · 栈 {{ row.stack_limit_mb }} MB</template>
           </template>
           <span v-else class="muted">—</span>
         </template>

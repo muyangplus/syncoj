@@ -433,6 +433,8 @@ class Problem(Base, TimestampMixin):
     problem_type = Column(String(16), nullable=True)
     #: 默认比较器的空白处理（迁移 026，§12.5）：strict | trailing_spaces | trailing_newlines | both；NULL = both
     compare_mode = Column(String(16), nullable=True)
+    #: 选手程序的栈上限（MB，迁移 029）；NULL = 不单独限制（只受内存限制）
+    stack_limit_mb = Column(Integer, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("contest_id", "ident", name="uq_problem_contest_ident"),

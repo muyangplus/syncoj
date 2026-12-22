@@ -124,6 +124,25 @@ def test_错误超时运行错误超内存编译错误(tmp_path) -> None:
     assert ce.status == "CE" and "error" in ce.compile_message
 
 
+#: 递归吃掉约 40 MB 栈再算 a+b；每层写满一页，编译器优化不掉
+DEEP = ("#include <cstdio>\nint f(int d){volatile char b[4096];for(int i=0;i<4096;i+=64)b[i]=d;"
+        "return d?f(d-1)+b[0]-b[0]:0;}\n"
+        "int main(){long long a,b;scanf(\"%lld%lld\",&a,&b);printf(\"%lld\\n\",a+b+f(10000));}\n")
+
+
+@needs_gcc
+def test_栈限制_设了才限_超出是RE(tmp_path) -> None:
+    data = ab_data(tmp_path)
+    assert judge(tmp_path, DEEP, data).status == "AC"
+    assert judge(tmp_path, DEEP, data, stack_limit_mb=128).status == "AC"
+    assert judge(tmp_path, DEEP, data, stack_limit_mb=8).status == "RE"
+
+
+def test_栈限制_Windows链接时的栈大小() -> None:
+    assert runner.ProblemConfig(ident="ab", memory_limit_mb=512).windows_stack_bytes == 512 << 20
+    assert runner.ProblemConfig(ident="ab", memory_limit_mb=512, stack_limit_mb=8).windows_stack_bytes == 8 << 20
+
+
 @needs_gcc
 def test_文件IO忘了freopen判错并说明原因(tmp_path) -> None:
     outcome = judge(tmp_path, AB, ab_data(tmp_path), io_mode="file")
@@ -248,6 +267,10 @@ def test_isolate后端_命令行与meta(tmp_path, monkeypatch) -> None:
     assert outcome.status == "AC" and outcome.isolated
     last = (tmp_path / "boxes" / "last-command").read_text(encoding="utf-8")
     assert "--box-id=3" in last and "--time=1.000" in last and "--processes=1" in last
+    assert "--stack" not in last
+    runner.judge(source, "ab.cpp", tmp_path / "data.zip", runner.ProblemConfig(ident="ab", stack_limit_mb=8),
+                 lambda: sandbox.IsolateSandbox(box_id=3, binary=str(fake)))
+    assert "--stack=8192" in (tmp_path / "boxes" / "last-command").read_text(encoding="utf-8").split()
 
 
 def _tool(path: Path) -> Path:

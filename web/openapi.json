@@ -3674,6 +3674,17 @@
             "title": "Source Name",
             "type": "string"
           },
+          "stack_limit_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stack Limit Mb"
+          },
           "subtasks": {
             "default": 0,
             "title": "Subtasks",
@@ -4147,6 +4158,17 @@
             "default": "traditional",
             "title": "Problem Type",
             "type": "string"
+          },
+          "stack_limit_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stack Limit Mb"
           },
           "time_limit_ms": {
             "title": "Time Limit Ms",
@@ -7657,6 +7679,19 @@
             ],
             "title": "Problem Type"
           },
+          "stack_limit_mb": {
+            "anyOf": [
+              {
+                "maximum": 4096.0,
+                "minimum": 4.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stack Limit Mb"
+          },
           "time_limit_ms": {
             "anyOf": [
               {
@@ -7843,6 +7878,17 @@
             ],
             "title": "Problem Type",
             "type": "string"
+          },
+          "stack_limit_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stack Limit Mb"
           },
           "testdata": {
             "anyOf": [
@@ -17032,7 +17078,7 @@
     },
     "/api/v1/admin/problems/{problem_id}/judge": {
       "put": {
-        "description": "题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、IO 方式与文件名、编译参数、比较方式。\n\n改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用\n标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。",
+        "description": "题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、栈、IO 方式与文件名、编译参数、比较方式。\n\n改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用\n标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。",
         "operationId": "set_problem_judge_api_v1_admin_problems__problem_id__judge_put",
         "parameters": [
           {

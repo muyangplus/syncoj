@@ -494,6 +494,8 @@ def _export_task(problem: ExportProblem, zf_in: Any, testdata: Any, zf: Any, roo
             notices.append(notice("checker_not_testlib"))
     if problem.compile_flags:
         notices.append(notice("flags_dropped", flags=problem.compile_flags))
+    if problem.stack_limit_mb:
+        notices.append(notice("stack_limit_dropped", mb=problem.stack_limit_mb))
 
     extra: Dict[str, Any] = {}
     if problem.problem_type == "grader" and testdata.grader:

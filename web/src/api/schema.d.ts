@@ -2254,7 +2254,7 @@ export interface paths {
         get?: never;
         /**
          * Set Problem Judge
-         * @description 题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、IO 方式与文件名、编译参数、比较方式。
+         * @description 题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、栈、IO 方式与文件名、编译参数、比较方式。
          *
          *     改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用
          *     标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。
@@ -5198,6 +5198,8 @@ export interface components {
             problem_type: string;
             /** Source Name */
             source_name: string;
+            /** Stack Limit Mb */
+            stack_limit_mb?: number | null;
             /**
              * Subtasks
              * @default 0
@@ -5400,6 +5402,8 @@ export interface components {
              * @default traditional
              */
             problem_type: string;
+            /** Stack Limit Mb */
+            stack_limit_mb?: number | null;
             /** Time Limit Ms */
             time_limit_ms: number;
         };
@@ -7016,6 +7020,8 @@ export interface components {
             output_file?: string | null;
             /** Problem Type */
             problem_type?: ("traditional" | "grader" | "answer_only" | "interactive") | null;
+            /** Stack Limit Mb */
+            stack_limit_mb?: number | null;
             /** Time Limit Ms */
             time_limit_ms?: number | null;
         };
@@ -7089,6 +7095,8 @@ export interface components {
              * @enum {string}
              */
             problem_type: "traditional" | "grader" | "answer_only" | "interactive";
+            /** Stack Limit Mb */
+            stack_limit_mb?: number | null;
             testdata?: components["schemas"]["ProblemTestdataOut"] | null;
             /** Time Limit Ms */
             time_limit_ms?: number | null;

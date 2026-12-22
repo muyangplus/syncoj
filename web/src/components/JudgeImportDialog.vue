@@ -209,6 +209,7 @@ function rowClass({ row }: { row: Row }): string {
         <el-table-column label="时限 / 内存" width="150">
           <template #default="{ row }">
             <span class="nowrap">{{ row.item.time_limit_ms ?? 1000 }} ms / {{ row.item.memory_limit_mb ?? 256 }} MB</span>
+            <div v-if="row.item.stack_limit_mb" class="nowrap">栈 {{ row.item.stack_limit_mb }} MB</div>
           </template>
         </el-table-column>
         <el-table-column label="题型" width="90">

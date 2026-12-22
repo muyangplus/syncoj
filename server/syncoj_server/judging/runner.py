@@ -91,6 +91,13 @@ class ProblemConfig:
     problem_type: str = "traditional"
     #: 默认比较器的空白处理：strict | trailing_spaces | trailing_newlines | both
     compare_mode: str = "both"
+    #: 选手程序的栈上限；None = 不单独限制
+    stack_limit_mb: Optional[int] = None
+
+    @property
+    def windows_stack_bytes(self) -> int:
+        """Windows 上链接时给主线程留多大的栈：没单独限制就等于内存限制。"""
+        return (self.stack_limit_mb or self.memory_limit_mb) * 1024 * 1024
 
 
 @dataclass
@@ -555,7 +562,7 @@ def _compile(box, source: Path, main_name: str, compile_argv: List[str], config:
     """编译选手代码：成功返回 (可执行文件字节, 编译信息)，失败返回编译信息（CE）。"""
     argv = platform_compile_argv(
         list(compile_argv) + (config.compile_flags.split() if config.compile_flags else []),
-        stack_bytes=config.memory_limit_mb * 1024 * 1024,
+        stack_bytes=config.windows_stack_bytes,
     )
     box.put(main_name, source.read_bytes())
     result = box.run(argv, COMPILE_LIMITS, stdout="compile.out", stderr="compile.err")
@@ -608,7 +615,7 @@ def _compile_grader(box, trusted: _Trusted, data: Testdata, source: Path, main_n
     for name, blob in objects.items():
         box.put(name, blob)
     link = platform_compile_argv([compiler, "-o", "prog"] + list(objects) + ["user.o", "-lm"],
-                                 stack_bytes=config.memory_limit_mb * 1024 * 1024)
+                                 stack_bytes=config.windows_stack_bytes)
     linked = box.run(link, COMPILE_LIMITS, stdout="compile.out", stderr="compile.err")
     link_message = _truncate((_read(box, "compile.err", 1 << 20) or b"") + (_read(box, "compile.out", 1 << 20) or b""))
     binary = _read(box, exe_name("prog"), 1 << 30) if linked.status == sb.OK else None
@@ -625,6 +632,7 @@ def _user_limits(config: ProblemConfig) -> sb.Limits:
         memory_bytes=config.memory_limit_mb * 1024 * 1024,
         output_bytes=config.output_limit_mb * 1024 * 1024,
         processes=1,
+        stack_bytes=config.stack_limit_mb * 1024 * 1024 if config.stack_limit_mb else None,
     )
 
 

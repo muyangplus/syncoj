@@ -1030,6 +1030,8 @@ class ProblemOut(_Base):
     problem_type: Literal["traditional", "grader", "answer_only", "interactive"] = "traditional"
     #: 默认比较器的空白处理（§12.5）
     compare_mode: Literal["strict", "trailing_spaces", "trailing_newlines", "both"] = "both"
+    #: 栈空间限制；空 = 不单独限制（只受内存限制）
+    stack_limit_mb: Optional[int] = None
 
 
 class ProblemJudgeIn(_Base):
@@ -1038,6 +1040,8 @@ class ProblemJudgeIn(_Base):
     judge_mode: Literal["external", "builtin"] = "external"
     time_limit_ms: Optional[int] = Field(default=None, ge=100, le=60000)
     memory_limit_mb: Optional[int] = Field(default=None, ge=16, le=4096)
+    #: 栈空间限制；不传或留空 = 不单独限制
+    stack_limit_mb: Optional[int] = Field(default=None, ge=4, le=4096)
     #: stdio / file（freopen）/ auto（两者都能评，输出文件优先）
     io_mode: Literal["stdio", "file", "auto"] = "stdio"
     #: 文件 IO 的输入/输出文件名；不传或留空 = <ident>.in / <ident>.out
@@ -1384,6 +1388,7 @@ class JudgeProblemConfigOut(_Base):
     compile_flags: Optional[str] = None
     problem_type: str = "traditional"
     compare_mode: str = "both"
+    stack_limit_mb: Optional[int] = None
 
 
 class JudgeAnswerRefOut(_Base):
@@ -1493,6 +1498,7 @@ class JudgeImportItemOut(_Base):
     #: 题型与比较方式（§12.13、§12.16）
     problem_type: str = "traditional"
     compare_mode: str = "both"
+    stack_limit_mb: Optional[int] = None
     warnings: List[NoticeOut] = Field(default_factory=list)
     errors: List[NoticeOut] = Field(default_factory=list)
 

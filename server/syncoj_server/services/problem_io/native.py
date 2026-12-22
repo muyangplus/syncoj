@@ -13,7 +13,7 @@
 用到它们时才写 2，旧服务端读到 2 会 ``version_unsupported`` 拒收，而不是悄悄当传统题导入。
 
 版本 3 的清单带 ``requires``：这个包用到的能力（:data:`CAPABILITIES`）。导入时有不认识的能力就拒收，
-以后再加能力只加一项、不必再升版本。数据包用到子任务依赖 / 计分方式（ADR-0021）时写 3。
+以后再加能力只加一项、不必再升版本。数据包用到子任务依赖 / 计分方式、或题目单独限制了栈（ADR-0021）时写 3。
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ import re
 import shutil
 import tempfile
 import zipfile
-from typing import IO, Any, Dict, List, Optional
+from typing import IO, Any, Dict, List, Optional, Tuple
 
 from ...judging.testdata import TestdataError, parse_testdata
 from .archive import CORRUPT_ERRORS, ArchiveView, load_json
@@ -40,7 +40,8 @@ FORMAT_NAME = "syncoj-judge"
 VERSION = 3
 #: 版本 3 的 ``requires`` 里认得的能力
 SUBTASK_RULES = "subtask_rules"
-CAPABILITIES = (SUBTASK_RULES,)
+STACK_LIMIT = "stack_limit"
+CAPABILITIES = (SUBTASK_RULES, STACK_LIMIT)
 #: 只有传统题、默认比较方式时仍写 1（旧服务端能读）
 BASE_VERSION = 1
 PROBLEM_TYPES = ("traditional", "grader", "answer_only", "interactive")
@@ -77,7 +78,8 @@ def _needs_v2(problem: ExportProblem) -> bool:
 
 
 def _requires(problems: List[ExportProblem]) -> List[str]:
-    return [SUBTASK_RULES] if any(problem.subtask_rules for problem in problems) else []
+    requires = [SUBTASK_RULES] if any(problem.subtask_rules for problem in problems) else []
+    return requires + [STACK_LIMIT] if any(problem.stack_limit_mb for problem in problems) else requires
 
 
 def export(problems: List[ExportProblem], open_blob: OpenBlob, zf: Any) -> Dict[int, List[Notice]]:
@@ -104,6 +106,8 @@ def export(problems: List[ExportProblem], open_blob: OpenBlob, zf: Any) -> Dict[
                     "sha256": problem.testdata_sha256,
                     "size": int(problem.testdata_size or 0),
                 }
+        if problem.stack_limit_mb:
+            entry["stack_limit_mb"] = problem.stack_limit_mb
         entries.append(entry)
     requires = _requires(problems)
     version = VERSION if requires else 2 if any(_needs_v2(problem) for problem in problems) else BASE_VERSION
@@ -127,7 +131,8 @@ def _opt_int(value: Any) -> Optional[int]:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def _load_manifest(view: ArchiveView) -> List[Any]:
+def _load_manifest(view: ArchiveView) -> Tuple[int, List[Any]]:
+    """清单的版本与题目数组。"""
     try:
         data = load_json(view.read(MANIFEST))
     except (ValueError, UnicodeDecodeError) as exc:
@@ -152,7 +157,7 @@ def _load_manifest(view: ArchiveView) -> List[Any]:
     problems = data.get("problems")
     if not isinstance(problems, list):
         raise ProblemIoError("bad_manifest", path=MANIFEST, reason="problems 不是数组")
-    return problems
+    return version, problems
 
 
 class _Inner:
@@ -248,7 +253,8 @@ def clean_testdata_name(value: Any) -> Optional[str]:
 def parse(view: ArchiveView) -> ImportResult:
     result = ImportResult(format="syncoj")
     checked: Dict[str, _Inner] = {}
-    for index, item in enumerate(_load_manifest(view)):
+    version, items = _load_manifest(view)
+    for index, item in enumerate(items):
         key = "problems[%d]" % index
         if not isinstance(item, dict):
             bundle = ProblemBundle(key=key, source_name=key, ident="")
@@ -264,6 +270,7 @@ def parse(view: ArchiveView) -> ImportResult:
             title=_opt_str(item.get("title")),
             time_limit_ms=_opt_int(item.get("time_limit_ms")),
             memory_limit_mb=_opt_int(item.get("memory_limit_mb")),
+            stack_limit_mb=_opt_int(item.get("stack_limit_mb")) if version >= 3 else None,
             io_mode=item.get("io_mode") if item.get("io_mode") in ("file", "auto") else "stdio",
             input_file=_opt_str(item.get("input_file")),
             output_file=_opt_str(item.get("output_file")),

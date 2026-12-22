@@ -1911,6 +1911,150 @@ class ScoreMatrixOut(_Base):
     complete: bool = True
 
 
+class ScoreSummaryOut(_Base):
+    """一组分数的概要。``count`` = 有分数的人数；一个都没有时其余全是 None。"""
+
+    count: int = 0
+    mean: Optional[float] = None
+    median: Optional[float] = None
+    highest: Optional[int] = None
+    lowest: Optional[int] = None
+    stdev: Optional[float] = None
+
+
+class ProblemStatsOut(ScoreSummaryOut):
+    ident: str
+    title: Optional[str] = None
+    declared: bool = True
+    full_score: Optional[int] = None
+    #: 每段人数，与 ``ScoreStatsOut.bucket_labels`` 一一对应
+    buckets: List[int] = Field(default_factory=list)
+    #: 没有分数的三种情况，都不进均值
+    pending: int = 0
+    unparsed: int = 0
+    missing: int = 0
+
+
+class GroupProblemMeanOut(_Base):
+    ident: str
+    mean: Optional[float] = None
+
+
+class GroupStatsOut(ScoreSummaryOut):
+    """一个分组的总分概要。``name`` 为空串 = 没填分组的选手。"""
+
+    name: str
+    players: int = 0
+    problems: List[GroupProblemMeanOut] = Field(default_factory=list)
+
+
+class RankingRowOut(_Base):
+    player_id: int
+    player_no: str
+    player_name: Optional[str] = None
+    group: str = ""
+    #: 一题都没有分数时 ``total`` / ``rank`` / ``group_rank`` 都是 None，不当成 0 分
+    total: Optional[int] = None
+    rank: Optional[int] = None
+    group_rank: Optional[int] = None
+    scored: int = 0
+    pending: int = 0
+    unparsed: int = 0
+    missing: int = 0
+
+
+class ScoreStatsOut(_Base):
+    """成绩统计与排名（§13.1）。"""
+
+    contest_id: int
+    #: 得分率分段的名字
+    bucket_labels: List[str] = Field(default_factory=list)
+    players: int = 0
+    #: 各题满分之和；有题目还不知道满分时为 None，此时总分不分段
+    full_score: Optional[int] = None
+    #: 还有题没出分（待评测 / 未解析）的人数：他们的总分还会变
+    incomplete: int = 0
+    total: ScoreSummaryOut
+    total_buckets: List[int] = Field(default_factory=list)
+    problems: List[ProblemStatsOut] = Field(default_factory=list)
+    #: 全部分组，不受 ``group`` 参数影响
+    groups: List[GroupStatsOut] = Field(default_factory=list)
+    ranking: List[RankingRowOut] = Field(default_factory=list)
+
+
+class SimilarityIn(_Base):
+    #: 有场次正在进行时也比（会占用服务器 CPU，优先级最低）
+    force: bool = False
+
+
+class SimilarityProblemOut(_Base):
+    ident: str
+    title: Optional[str] = None
+    #: 参加比对的代码份数
+    compared: int = 0
+    #: 达到列出下限的对数；多于 ``listed`` 时只留了最高的那些
+    found: int = 0
+    listed: int = 0
+
+
+class SimilaritySkippedOut(_Base):
+    """有代码但没参加比对的。"""
+
+    player_no: str
+    problem: str
+    #: ambiguous（多份源文件分不出哪份）/ too_large / too_short / unreadable
+    reason: str
+
+
+class SimilarityOut(_Base):
+    """代码相似度比对的进度与概况（§13.2）。重新比对期间仍给出上一次的结果。"""
+
+    #: idle / running / done / failed
+    state: str = "idle"
+    started_at: Optional[str] = None
+    finished_at: Optional[str] = None
+    error: Optional[str] = None
+    problems: List[SimilarityProblemOut] = Field(default_factory=list)
+    skipped: List[SimilaritySkippedOut] = Field(default_factory=list)
+
+
+class SimilarityPlayerOut(_Base):
+    player_id: int
+    player_no: str
+    player_name: Optional[str] = None
+    seat: Optional[str] = None
+    group: str = ""
+
+
+class SimilarityPairOut(_Base):
+    """两份相似的代码。只是数字，不代表任何结论。"""
+
+    id: int
+    problem: str
+    #: 百分数
+    similarity: int
+    #: 两份文件逐字节相同
+    identical: bool = False
+    left: SimilarityPlayerOut
+    right: SimilarityPlayerOut
+    #: 各自的代码里有百分之几能在对方那里找到
+    left_covered: int = 0
+    right_covered: int = 0
+
+
+class SimilarityFileOut(_Base):
+    path: str
+    content: str
+    #: 相同片段所在的行号，从 1 开始
+    lines: List[int] = Field(default_factory=list)
+
+
+class SimilarityPairDetailOut(_Base):
+    pair: SimilarityPairOut
+    left_file: SimilarityFileOut
+    right_file: SimilarityFileOut
+
+
 class PlayerProgressOut(_Base):
     """一位选手的交题进度（概览页巡场用）。
 

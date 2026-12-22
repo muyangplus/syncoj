@@ -914,3 +914,15 @@ def test_行数会涨的子表_外键列都有索引() -> None:
             if column.foreign_keys and column.name not in leading
         ]
     assert missing == []
+
+
+def test_029_老库的下发目标加上收到的机器_老行为空(workdir: Path) -> None:
+    engine = make_engine(workdir / "v28.db")
+    migrations.migrate(engine)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE deploy_target DROP COLUMN machine_key"))
+        conn.execute(text("PRAGMA user_version = 28"))
+    migrations.migrate(engine)
+    columns = {c["name"]: c for c in inspect(engine).get_columns("deploy_target")}
+    engine.dispose()
+    assert columns["machine_key"]["nullable"]

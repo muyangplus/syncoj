@@ -74,6 +74,7 @@ const CATEGORIES = [
   'players_clear',
   // 下发
   'deploy_created',
+  'deploy_reissued',
   'deploy_cancelled',
   'deploy_delete',
   // 题目与成绩

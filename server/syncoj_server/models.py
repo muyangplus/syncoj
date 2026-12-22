@@ -918,6 +918,9 @@ class DeployTarget(Base):
     failure_count = Column(Integer, nullable=True, default=0)
     last_error = Column(Text, nullable=True)
     updated_at = Column(DateTime, default=utcnow, nullable=False)
+    #: 报回完成 / 失败的是哪台机器（``deploy.machine_key``，迁移 029）。与现在这台不同 =
+    #: 换过机器，要补发（§4.11）。NULL = 还没报过，或迁移之前的老行
+    machine_key = Column(String(96), nullable=True)
 
     task = relationship("DeployTask", back_populates="targets")
 

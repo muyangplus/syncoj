@@ -5,14 +5,16 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
-from typing import List, Sequence, Tuple
+from datetime import datetime
+from typing import Iterable, List, Optional, Sequence, Set, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, DeployStatus, DeployTarget, DeployTask
+from ..models import Agent, Asset, DeployStatus, DeployTarget, DeployTask, EventLog, Player, SourceFile
 from ..paths import PathValidationError, validate_relpath
 from ..schemas import DeployJob
 
@@ -20,6 +22,8 @@ __all__ = [
     "MAX_CONSECUTIVE_FAILURES",
     "apply_deploy_reports",
     "collect_deploy_jobs",
+    "machine_key",
+    "reissue_after_swap",
     "expand_dest_template",
     "validate_dest_template",
     "DEST_PLAYER_TOKEN",
@@ -179,6 +183,7 @@ def apply_deploy_reports(
     done: Sequence[object],
     failed: Sequence[object],
     now,
+    machine: Optional[str] = None,
 ) -> List[int]:
     """把机器回报的进度 / 完成 / 失败写回下发目标，返回状态有变化的任务 id。
 
@@ -188,6 +193,7 @@ def apply_deploy_reports(
     * 完成：只认 ``sha256`` 与资产**当前**内容一致的回执。教师在线改了正文之后，
       迟到的旧版回执不能把新内容标成已完成（曾经按 asset_id、不看内容就标）。
     * 失败：记原因、连续失败计数 +1，到 :data:`MAX_CONSECUTIVE_FAILURES` 判 FAILED。
+    * ``machine``（:func:`machine_key`）：完成与失败都记下是哪台机器报的，换机补发靠它。
     * 进度：更新 ``bytes_done``（管理端的进度条）；分片比上次记的长 = 有进展，
       连续失败计数清零（先于失败处理，所以"断在更远处"的那次失败只记 1）。
     """
@@ -229,6 +235,7 @@ def apply_deploy_reports(
             # 落地的是旧内容（或别的东西）：不算完成，下一轮照常派发新内容
             continue
         target.status = DeployStatus.DONE
+        target.machine_key = machine
         target.bytes_done = int(asset.size)
         target.last_error = None
         target.failure_count = 0
@@ -240,6 +247,7 @@ def apply_deploy_reports(
         if hit is None or hit[0].status == DeployStatus.DONE:
             continue
         target = hit[0]
+        target.machine_key = machine
         target.failure_count = int(target.failure_count or 0) + 1
         target.last_error = (str(item.reason) or "下载失败")[:300]
         target.updated_at = now
@@ -248,6 +256,92 @@ def apply_deploy_reports(
             changed.add(target.task_id)
 
     return sorted(changed)
+
+
+def machine_key(agent: Agent) -> str:
+    """机器的身份。同一台重装 / 快照还原后 UUID 会变，盘上的文件同样没了，算另一台。"""
+    return "%d:%s" % (agent.id, agent.machine_uuid or "")
+
+
+def reissue_after_swap(
+    session: Session, agent: Agent, player: Player, local_paths: Iterable[str], now: datetime
+) -> int:
+    """换机补发（§4.11）：上一台机器收过的文件，给现在这台重新排上，返回补发的个数。
+
+    在收回执之后、派作业之前调用。与场次时间窗无关：开考前换机时题面往往已经发过了。
+    没到点的定时下发还没有目标、已取消的任务被排除，两者都不会因此发出去。
+
+    与选手代码同名的不补（``local_paths`` 是机器这一轮扫到的，另加台账里存着的）：发过代码
+    模板时，补发会盖掉选手写的，或抢在恢复代码之前落地、被当成选手的新内容留下来。
+    """
+    key = machine_key(agent)
+    rows = session.execute(
+        select(DeployTarget, DeployTask, Asset)
+        .join(DeployTask, DeployTarget.task_id == DeployTask.id)
+        .join(Asset, DeployTask.asset_id == Asset.id)
+        .where(
+            DeployTarget.player_id == player.id,
+            DeployTarget.status.in_((DeployStatus.DONE, DeployStatus.FAILED)),
+            DeployTask.cancelled_at.is_(None),
+            or_(DeployTarget.machine_key.is_(None), DeployTarget.machine_key != key),
+        )
+        .order_by(DeployTarget.id)
+    ).all()
+    if not rows:
+        return 0
+
+    code = set(local_paths)
+    code.update(
+        session.execute(
+            select(SourceFile.rel_path).where(
+                SourceFile.player_id == player.id,
+                SourceFile.content_stored.is_(True),
+                SourceFile.deleted_at.is_(None),
+            )
+        ).scalars()
+    )
+    reissued: List[str] = []
+    skipped: List[str] = []
+    for target, task, asset in rows:
+        known = target.machine_key is not None
+        # 先认下这台机器：跳过的只判一次，否则选手日后删掉同名文件时会突然冒出来一份
+        target.machine_key = key
+        if not known:
+            continue
+        dest = _join_dest(expand_dest_template(task.dest_dir, player.player_no), asset.filename)
+        if _is_code_path(dest, code):
+            skipped.append(dest)
+            continue
+        target.status = DeployStatus.PENDING
+        target.bytes_done = 0
+        target.failure_count = 0
+        target.last_error = None
+        target.updated_at = now
+        reissued.append(dest)
+    if reissued or skipped:
+        text = "换机：给 %s 补发 %d 个下发过的文件" % (agent.hostname or "新机器", len(reissued))
+        if skipped:
+            text += "，%d 个与选手代码同名，没有补发" % len(skipped)
+        session.add(
+            EventLog(
+                level="info",
+                category="deploy_reissued",
+                contest_id=player.contest_id,
+                player_id=player.id,
+                agent_id=agent.id,
+                message=text,
+                meta_json=json.dumps(
+                    {"reissued": reissued[:50], "skipped": skipped[:50]}, ensure_ascii=False
+                ),
+            )
+        )
+    return len(reissued)
+
+
+def _is_code_path(dest: str, code: Set[str]) -> bool:
+    """下发路径相对桌面、代码路径相对选手目录：逐级去掉前面的目录再比。"""
+    parts = dest.split("/")
+    return any("/".join(parts[i:]) in code for i in range(len(parts)))
 
 
 def _join_dest(dest_dir: str, filename: str) -> str:

@@ -4693,11 +4693,23 @@
       "JudgeSubtaskOut": {
         "additionalProperties": false,
         "properties": {
+          "blocked": {
+            "default": false,
+            "title": "Blocked",
+            "type": "boolean"
+          },
           "cases": {
             "items": {
               "type": "string"
             },
             "title": "Cases",
+            "type": "array"
+          },
+          "depends": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Depends",
             "type": "array"
           },
           "index": {
@@ -4711,6 +4723,16 @@
           "score": {
             "title": "Score",
             "type": "integer"
+          },
+          "scoring": {
+            "default": "min",
+            "enum": [
+              "min",
+              "max",
+              "sum"
+            ],
+            "title": "Scoring",
+            "type": "string"
           }
         },
         "required": [

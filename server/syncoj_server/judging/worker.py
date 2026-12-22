@@ -55,7 +55,8 @@ BACKEND_ISOLATED = {"isolate": True, "rlimit": False, "winjob": False}
 
 #: 报给服务端的能力：``slots`` = 认 poll 响应里的并发数（服务端据此决定能不能远程改并发）；
 #: ``uninstall`` = 认卸载命令（告别并清理自己）
-FEATURES = ["slots", "uninstall"]
+#: ``subtask_rules`` = 认子任务的依赖与计分方式（服务端不把用到它们的题派给没报的评测机）
+FEATURES = ["slots", "uninstall", "subtask_rules"]
 #: 能评的题型（§12.13），以 ``type:<题型>`` 报给服务端；服务端只派报了的题型，传统题人人能评。
 #: 交互题要两个程序同时跑、用管道连起来，而且运行期间评测侧目录（interactor、输入、答案）就在旁边：
 #: 只有 isolate（评测侧另一个 box、另一个账号）报这项。rlimit 的评测侧目录与选手同一账号，交互时

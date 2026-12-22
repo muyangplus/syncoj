@@ -165,7 +165,7 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 * **判定只看 stderr 首行前缀**（`judging/verdict.py`，按 testlib 的输出约定独立实现）：`ok` → AC；`wrong answer` / `unexpected eof` → WA；`wrong output format` → PE；`FAIL` → SE；`points X` → 按 `checker_points` 换成比例；`partially correct (k)` → k/100（k > 100 记 SE）；`quitpi` 记 SE。没有可认前缀时退出码兜底：0 AC、1 WA、2 PE、其余 SE。调用只传三个参数（`chk in out ans`），不传 report 文件。
 * **`checker_points`**：`ratio`（默认，X 是 0..1）/ `percent`（0..100）/ `auto`（≤ 1 当比例，否则百分数）。越界记 SE，不悄悄截断；导入器按来源格式设置口径。
 * **`checker_protocol`**：`testlib`（默认）/ `lemon`（`spj in out ans <满分> score.txt msg.txt`，满分取 `cases[].full_score`，缺省用本点分值，再缺省 100；分数文件缺失、读不懂、为负或超过满分记 SE）/ `exitcode`（0 AC、1 WA、其余 SE，stderr 只当说明）。
-* **计分**：每点得分 `floor(比例 × 分值)`；子任务得分 `floor(子任务分 × 子任务内最小比例)`，有点不是 AC / PA 就是 0。比例在 0 与 1 之间的点状态为 **PA**（Partial Accepted），结果里带 `ratio` 与 `max_score`。
+* **计分**：每点得分 `floor(比例 × 分值)`；子任务得分 `floor(子任务分 × 子任务的比例)`，不是 AC / PA 的点比例是 0。子任务的比例默认取各点最小（捆绑），`scoring` 可改成最大（`max`）或平均（`sum`）；`depends` 里的子任务没有全部得满就记 0 分，各点照常评（[ADR-0021](../decisions/ADR-0021-native-format-v3.md)）。用到这两个键的题只派给报了 `subtask_rules` 能力的评测机，`unservable` 里也按这个名字计数。比例在 0 与 1 之间的点状态为 **PA**（Partial Accepted），结果里带 `ratio` 与 `max_score`。
 * **testlib.h 评测时注入**：`"testlib": "builtin"`（默认）把随服务端带的 `judging/vendor/testlib.h` 放进编译目录（覆盖包里的那份，版本不同给 `testlib_overridden` 提醒）；`"bundled"` 用包里的。出题人程序统一 `g++ -O2 -std=gnu++17 -lm`。
 * 未知 config 键只给提醒（`unknown_config_key`），不报错。已有 SPJ 题重测后分数可能变（以前 `quitp` / `_pc` 判 WA 或 SE）：有 checker 的题 `judge_key` 带判定口径版本，不复用旧结果。
 

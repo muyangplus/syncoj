@@ -97,6 +97,28 @@ def test_按能力派任务_旧评测机只领传统题(client, admin_headers, c
     assert workers[0]["types"] == ["traditional", "grader"]
 
 
+def test_用了子任务规则的题不派给旧评测机(client, admin_headers, contest, problem, enrolled, worker_token) -> None:
+    submit(client, enrolled, {"ab/ab.cpp": AB})
+    set_builtin(client, admin_headers, problem)
+    config = {"subtasks": [{"score": 30, "cases": ["1"]}, {"score": 70, "cases": ["2"], "depends": [1]}]}
+    data = zip_bytes({"1.in": "", "1.ans": "", "2.in": "", "2.ans": "", "config.json": json.dumps(config)})
+    assert upload(client, admin_headers, problem, data).status_code == 200
+    queue(client, admin_headers, contest)
+    assert client.post("/api/v1/judge/lease", headers={"Authorization": "Bearer " + worker_token}).status_code == 204
+    assert poll(client, worker_token, ["slots", "type:grader"]) is None
+    assert progress(client, admin_headers, contest)["unservable"] == {"subtask_rules": 1}
+    task = poll(client, worker_token, worker.features_for("rlimit"))
+    assert task is not None and task["attempt"] == 1  # 没领到不消耗次数
+    detail = {"subtasks": [{"index": 1, "score": 0, "max_score": 30, "cases": ["1"]},
+                           {"index": 2, "score": 0, "max_score": 70, "cases": ["2"], "depends": [1], "blocked": True}]}
+    assert client.post("/api/v1/judge/tasks/%d/result" % task["id"],
+                       json={"score": 0, "max_score": 100, "status": "WA", "detail": detail},
+                       headers={"Authorization": "Bearer " + worker_token}).status_code == 200
+    url = "/api/v1/admin/contests/%d/judge/tasks/%d" % (contest["id"], task["id"])
+    shown = client.get(url, headers=admin_headers).json()["subtasks"]
+    assert [(s["scoring"], s["depends"], s["blocked"]) for s in shown] == [("min", [], False), ("min", [1], True)]
+
+
 def test_提交答案题_回收答案文件_领到清单(client, admin_headers, contest, problem, enrolled, worker_token) -> None:
     set_builtin(client, admin_headers, problem, problem_type="answer_only")
     assert client.post("/api/v1/admin/problems/%d/testdata" % problem["id"],

@@ -360,6 +360,10 @@ const caseSubtask = computed(() => {
               effect="plain"
             >
               #{{ sub.index }}：{{ sub.score }} / {{ sub.max_score }}
+              <template v-if="sub.scoring !== 'min'"> · {{ sub.scoring === 'max' ? '取最高' : '求和' }}</template>
+              <template v-if="sub.depends?.length">
+                · {{ sub.blocked ? '未满足依赖' : '依赖' }} {{ sub.depends.map((n) => `#${n}`).join(' ') }}
+              </template>
             </el-tag>
           </div>
         </template>

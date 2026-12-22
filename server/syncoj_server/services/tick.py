@@ -22,7 +22,7 @@ from ..schemas import DeployJob, RestoreFile, TickRequest, UpgradeInfo
 from . import code_restore, enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
 from .collect import CollectResult, reconcile_scan, record_events
 from .contest_time import player_ends_at
-from .deploy import apply_deploy_reports, collect_deploy_jobs
+from .deploy import apply_deploy_reports, collect_deploy_jobs, machine_key, reissue_after_swap
 
 if TYPE_CHECKING:  # pragma: no cover - 只给类型标注用，services 不在运行时依赖 api
     from ..api.deps import AgentIdentity, MachineIdentity
@@ -169,6 +169,7 @@ def run(
             events=events,
         )
 
+        agent = session.get(Agent, identity.agent_id)
         # 先收回执、再派作业：本轮刚报完成的不该再出现在作业里。
         # 任务状态不用跟着改：它是管理端读的时候从目标聚合出来的，库里不存。
         apply_deploy_reports(
@@ -178,13 +179,20 @@ def run(
             payload.deploy_done,
             payload.deploy_failed,
             now,
+            machine=machine_key(agent) if agent is not None else None,
         )
         session.flush()
+        if agent is not None and player is not None and not foreign_scan:
+            # 上一个人的扫描说明不了这台机器上有什么，等下一轮再判
+            reissue_after_swap(
+                session, agent, player,
+                [entry.path for entry in payload.scan] + list(payload.stats.scan_oversize), now,
+            )
+            session.flush()
         jobs = collect_deploy_jobs(session, identity.player_id, identity.player_no)
 
         upgrade = _pending_upgrade(session, ctx)
 
-        agent = session.get(Agent, identity.agent_id)
         if agent is not None:
             agent.last_seen_at = now
             if payload.agent_version:

@@ -373,7 +373,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 - `need_upload` 由服务端决定，Agent 只执行。
 - 内容与**该选手本人**以前交过的某一版相同（改名、改回旧版本）时，服务端直接用存档、`revision += 1`，该路径不出现在 `need_upload`；每轮最多 20 个，其余照常上传。别的选手交过的内容不算。
 - 下发作业按 `target_id` 派发；作业不带续传偏移，续传位置只看本地分片 `deploy_root/.syncoj-parts/<sha256>.part`。
-- 收到 `deploy_done` 之前每轮都派发，即使进度已满长；已取消的目标不派发、不可下载。
+- 收到 `deploy_done` 之前每轮都派发，即使进度已满长；已取消的目标不派发、不可下载。选手换机后，上一台收过的目标会重新派发（[`../design/04-server.md`](../design/04-server.md) §4.11）。
 - `diagnostics_request=true` 只出现一次，服务端返回时即清标记，不重发。
 - `server_uuid`：Agent 每次 tick 成功后与 `<state_dir>/server_uuid` 比较，不同即覆盖（未配对 / 无场次的 tick 同样带）。它只用于失联后的发现与通告核实（第 9、9.1 节），不参与鉴权。
 - `uninstall_token` 在多轮心跳里原样重发；教师再次请求换新令牌。
@@ -505,6 +505,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `scan_identity_mismatch` | 服务端 | `scanned_for` 与当前身份不符 |
 | `file_deleted` | 服务端 | 完整扫描中发现文件消失 |
 | `code_restore` | 服务端 | 换机开始恢复代码 / 恢复结束 / 教师手动恢复 |
+| `deploy_reissued` | 服务端 | 换机后给新机器补发下发过的文件 |
 | `bulk_rewrite` | 服务端 | 单轮 ≥20 个文件内容变化 |
 | `offline` | 服务端 | 超时未 tick |
 | `enroll` | 服务端 | 注册 / 重新注册 |

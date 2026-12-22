@@ -41,7 +41,7 @@ __all__ = [
 #: 出厂值。三条都有明确理由：
 #:
 #: * ``tick_idle_seconds=30``：空闲心跳。它**同时**是本地扫描周期（两者继续绑在
-#:   一起，见 ``api/agent.py::_agent_config``）。30 秒是"机器还活着"与"整间机房
+#:   一起，见 ``services/tick.py::agent_config``）。30 秒是"机器还活着"与"整间机房
 #:   的请求量"之间的折中：50 台机器约 1.7 req/s，对单机 SQLite 很轻松。
 #: * ``tick_active_seconds=2``：有活干时收紧，把下发的感知延迟压到秒级。
 #: * ``offline_after_seconds=90``：能容 3 次心跳丢失（90 / 30），而"机器死了却

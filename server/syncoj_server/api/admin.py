@@ -2327,7 +2327,7 @@ def request_agent_diagnostics(
     **机器不在线时什么也不会发生**：标记会一直等着，直到它下一次心跳。
     机器一直不上线就让教师再点一次。
 
-    标记一次性：tick 把它取走的同时清空（见 ``api/agent.py`` 的
+    标记一次性：tick 把它取走的同时清空（见 ``services/tick.py`` 的
     ``_take_diagnostics_request``），服务端不会在后续心跳里重发 ——
     "没收到"由教师重点一次表达，而不是由服务端猜。
 

@@ -26,7 +26,7 @@ from sqlalchemy import inspect, select
 
 from conftest import agent_headers, do_tick, sha256_of, declared_upload
 
-from syncoj_server.api import agent as agent_api
+from syncoj_server.services import upload as upload_service
 from syncoj_server.models import Contest, ContestStatus, EventLog, utcnow
 from syncoj_server.tasks import flush
 
@@ -220,7 +220,7 @@ def test_ends_at_exactly_now_counts_as_ended(
     put_ends_at(app, contest["id"], moment)
     # 把"服务端现在几点了"钉死在 ends_at 那一刻，边界才测得住（否则只能测到
     # "结束时间早于上传时刻"这种宽松情形）
-    monkeypatch.setattr(agent_api, "utcnow", lambda: moment)
+    monkeypatch.setattr(upload_service, "utcnow", lambda: moment)
 
     response = declared_upload(client, enrolled, "code.cpp", b"int main() { return 0; }")
 

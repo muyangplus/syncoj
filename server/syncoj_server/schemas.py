@@ -309,7 +309,7 @@ class TickResponse(_Base):
     #: 就等于"教师点过"，过期后服务端自然不再下发。
     uninstall_token: Optional[str] = None
     #: 教师点过「要一份诊断」且这台机器这一轮把它取走了：``true`` 只出现**一次**，
-    #: 服务端在返回它的同时就把标记清掉（见 ``api/agent.py`` 的
+    #: 服务端在返回它的同时就把标记清掉（见 ``services/tick.py`` 的
     #: ``_take_diagnostics_request``）。机器没收到就让教师再点一次 —— 不重发。
     diagnostics_request: bool = False
     config: Dict[str, Any]

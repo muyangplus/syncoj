@@ -179,7 +179,7 @@ class Contest(Base, TimestampMixin):
     #: 语义是 ``[starts_at, ends_at)``：**到点那一刻就算结束**。宁可早一秒截止，
     #: 也不要让"最后一秒"的提交落进一个没人打算再收的场次里。
     #: 到点后 ``tasks/flush.py`` 会把 ``running`` 自动置成 ``closed``（那是给人看的
-    #: 状态）；而"收不收代码"只看这两个时间（见 ``api/agent.py`` 的上传门禁）——
+    #: 状态）；而"收不收代码"只看这两个时间（见 ``services/upload.py`` 的上传门禁）——
     #: 后台循环是周期跑的，"到点那一刻"不能靠等它。
     starts_at = Column(DateTime, nullable=True)
     ends_at = Column(DateTime, nullable=True)
@@ -473,7 +473,7 @@ class Agent(Base, TimestampMixin):
     scan_skipped = Column(Integer, nullable=True)
     #: 教师点过「要一份诊断」，等**下一次心跳**取走的一次性标记。
     #:
-    #: 只存"待取"这一个事实，取走即置空（见 ``api/agent.py`` 的
+    #: 只存"待取"这一个事实，取走即置空（见 ``services/tick.py`` 的
     #: ``_take_diagnostics_request``）—— 机器没收到就让教师再点一次。
     #: 落库而不是只放内存：服务端重启不该把教师刚点的请求吞掉。
     diagnostics_requested_at = Column(DateTime, nullable=True)

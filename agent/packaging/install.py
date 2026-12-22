@@ -999,6 +999,8 @@ class Installer:
         self.install_policy = InstallPolicy()
         #: 本次是否按策略替换过机器上的注册密钥（回执里要留一句）。
         self.bootstrap_key_replaced = False
+        #: 这次动了 Agent 进程用得到的东西（代码、配置、单元、密钥）：最后要重启服务
+        self._service_stale = False
         #: 下载安装包用的临时目录，:meth:`run` 结束时（含失败）删掉
         self._scratch: List[Path] = []
         #: 配置落盘之后 ``upgrade.mode`` 实际是多少（回执里报这个，而不是"本来想写
@@ -1522,6 +1524,7 @@ class Installer:
             self.report.skip("版本 %s 已是最新（内容指纹一致），跳过" % version)
             return version
 
+        self._service_stale = True
         # 指纹写进 staging：替换完成后它就是"这一份内容"的凭据
         _write_release_marker(staging, fingerprint)
 
@@ -1657,6 +1660,7 @@ class Installer:
                 "创建符号链接失败: %s。"
                 "Windows 上需开发者模式；Linux 上请检查目录权限。" % exc
             )
+        self._service_stale = True
         self.report.action("已激活版本 %s（原版本 %s）" % (version, active or "无"))
 
     def write_config(self, version: str) -> None:
@@ -1753,6 +1757,8 @@ class Installer:
             )
             return
 
+        if content != existing_text:
+            self._service_stale = True
         self._write_config_file(self.config_path, content)
         self._restrict_config_to_run_user()
         self._write_config_snapshot(content)
@@ -2072,6 +2078,8 @@ class Installer:
 
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.is_file() or target.read_bytes() != source.read_bytes():
+                self._service_stale = True
             shutil.copyfile(str(source), str(target))
             os.chmod(str(target), 0o644)
         except OSError as exc:
@@ -2110,6 +2118,7 @@ class Installer:
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             _write_text_file(target, value + "\n", 0o644)
+            self._service_stale = True
         except OSError as exc:
             raise InstallError("写入机器身份失败 %s: %s" % (target, exc))
         try:
@@ -2592,6 +2601,7 @@ class Installer:
             # 和 agent.ini 同理：systemd 单元文件里多一个 \r 会直接解析失败
             with self.unit_path.open("w", encoding="utf-8", newline="\n") as _handle:
                 _handle.write(content)
+            self._service_stale = True
             self.report.action("已写入 %s" % self.unit_path)
 
             if _which("systemctl"):
@@ -2750,6 +2760,7 @@ class Installer:
                 % (target, exc, target, target)
             )
 
+        self._service_stale = True
         self.report.action("已写入 %s（0600，属主 root）" % target)
         self.report.note("密钥能注册整间机房，所以只给 root 读 —— 不要放进 agent.ini")
         return True
@@ -3219,7 +3230,12 @@ class Installer:
             % (_posix(self.state_dir), _posix(self.state_dir))
         )
 
-    def start_service(self, restarted: bool) -> None:
+    def start_service(self) -> None:
+        """拉起服务；代码、配置、单元、密钥都没变且服务在跑时**不重启**。
+
+        重跑安装器是常态（补密钥、核对状态），无条件重启会让机器无谓地掉线一次。
+        root 管理单元执行升级时总是重启：Agent 交出请求后等的就是这一下。
+        """
         if self.options.skip_service or self.report.dry_run:
             return
         if not _which("systemctl"):
@@ -3227,7 +3243,12 @@ class Installer:
             return
 
         self.report.section("启动服务")
-        action = "restart" if restarted or _service_active(SERVICE_NAME) else "start"
+        stale = self._service_stale or getattr(self, "_handoff_in_progress", False)
+        if not stale and _service_active(SERVICE_NAME):
+            self.report.skip("%s 在运行且内容没有变化，不重启" % SERVICE_NAME)
+            self.report.note("手工改过 agent.ini 要生效：systemctl restart %s" % SERVICE_NAME)
+            return
+        action = "restart" if stale else "start"
         result = run(["systemctl", action, SERVICE_NAME], check=False)
         if result == 0:
             self.report.action("已 %s %s" % (action, SERVICE_NAME))
@@ -3292,7 +3313,7 @@ class Installer:
         # 老安装留下的 sudoers 规则与自卸载脚本：root 管理单元接手之后它们只剩风险
         if not self.report.dry_run and _is_posix_platform():
             self._uninstall_remote_helper()
-        self.start_service(restarted=True)
+        self.start_service()
 
         self.report.section("完成")
         if self.report.dry_run:

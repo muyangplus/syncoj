@@ -27,6 +27,7 @@ import json
 import logging
 import re
 import threading
+import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,6 +55,8 @@ log = logging.getLogger(__name__)
 
 #: 单个结果文件解析上限。评测结果不该有多大，超过基本可以断定是别的文件
 MAX_FILE_BYTES = 4 * 1024 * 1024
+#: 结果文件最后一次修改距今不到这么多秒，就当它可能还没写完：照常解析，下一轮再读一遍
+SETTLE_SECONDS = 2.0
 #: 每个 (选手, 题目) 目录最多看多少个文件
 MAX_FILES_PER_PROBLEM = 40
 
@@ -93,11 +96,14 @@ def _keyset(names: Sequence[str]) -> frozenset:
     return frozenset(_norm(n) for n in names)
 
 
-#: 分数键。覆盖英文与中文的常见写法
-SCORE_KEYS = _keyset([
-    "score", "totalscore", "total", "points", "got", "sum", "scoresum",
-    "scoretotal", "得分", "分数", "总分", "成绩",
-])
+#: 分数键，**按可信度分档**，覆盖英文与中文的常见写法。同一份结果里几档都有时只认
+#: 最前面那一档：``total`` / ``总分`` 既可能是"得了多少"也可能是"满分多少"，只有它
+#: 自己在场时才当得分用。曾经谁写在前面取谁，``{"total": 100, "score": 30}`` 记成 100。
+SCORE_KEY_TIERS = (
+    _keyset(["score", "got", "得分", "分数", "成绩"]),
+    _keyset(["totalscore", "scoretotal", "scoresum", "points"]),
+    _keyset(["total", "sum", "总分"]),
+)
 
 MAX_SCORE_KEYS = _keyset([
     "maxscore", "fullscore", "full", "max", "totalmax", "maxpoints",
@@ -137,8 +143,17 @@ _STATUS_ALIASES = {
 }
 
 
+#: 分数绝对值的上限。再大的不是分数，而且会超出 SQLite 整数、让整场的成绩都写不进去
+MAX_ABS_SCORE = 10 ** 9
+
+
 def _as_int(value: Any) -> Optional[int]:
-    """尽量把值转成整数，但**不做有歧义的猜测**。"""
+    """尽量把值转成整数，但**不做有歧义的猜测**；大得不可能是分数的也不认。"""
+    number = _parse_int(value)
+    return number if number is not None and abs(number) <= MAX_ABS_SCORE else None
+
+
+def _parse_int(value: Any) -> Optional[int]:
     if isinstance(value, bool):
         return None  # True/False 不是分数
     if isinstance(value, int):
@@ -182,6 +197,8 @@ def _as_status(value: Any) -> Optional[str]:
     text = value.strip()
     if not text:
         return None
+    # JSON 里可以写出落单的代理字符（"\ud800"），那种字符串存不进库
+    text = text.encode("utf-8", "replace").decode("utf-8")
     return _STATUS_ALIASES.get(_norm(text), text[:32])
 
 
@@ -192,8 +209,17 @@ def _pick(mapping: Dict[str, Any], keys: frozenset) -> Any:
     return None
 
 
+def _pick_score(mapping: Dict[str, Any]) -> Any:
+    """分数那个键的原值；几档都有时取最可信的一档（它的值看不懂也**不**退到下一档）。"""
+    for keys in SCORE_KEY_TIERS:
+        value = _pick(mapping, keys)
+        if value is not None:
+            return value
+    return None
+
+
 def _score_from_mapping(mapping: Dict[str, Any]) -> Optional[int]:
-    return _as_int(_pick(mapping, SCORE_KEYS))
+    return _as_int(_pick_score(mapping))
 
 
 def _status_from_mapping(mapping: Dict[str, Any]) -> Optional[str]:
@@ -298,39 +324,52 @@ def parse_xml_text(text: str) -> Optional[ParsedScore]:
     except ET.ParseError:
         return None
 
-    # 收集所有"带分数语义"的属性与子元素文本
-    parts: List[ParsedScore] = []
-    candidates: List[Dict[str, Any]] = []
+    # 自上而下找带分数的元素；找到一个就**不再往它里面看** —— 里面的是它的明细，
+    # 曾经连总分带明细一起求和，满分 100 记成 200
+    found: List[Tuple[str, Dict[str, Any]]] = []
 
-    for element in root.iter():
+    def walk(element: ET.Element) -> None:
         mapping = dict(element.attrib)
         for child in element:
             if isinstance(child.text, str) and child.text.strip():
                 mapping[child.tag] = child.text.strip()
-        if _pick(mapping, SCORE_KEYS) is not None:
-            candidates.append(mapping)
+        if _pick_score(mapping) is not None:
+            if _status_from_mapping(mapping) is None:
+                inner = [status for status in (_status_from_mapping(dict(e.attrib)) for e in element.iter()) if status]
+                worst = _worst_status(inner)
+                if worst is not None:
+                    mapping["status"] = worst
+            found.append((element.tag, mapping))
+            return
+        for child in element:
+            walk(child)
 
-    if not candidates:
+    try:
+        walk(root)
+    except RecursionError:
         return None
 
-    if len(candidates) == 1:
-        mapping = candidates[0]
-        return ParsedScore(
-            score=_as_int(_pick(mapping, SCORE_KEYS)),
+    if not found:
+        return None
+    if len({tag for tag, _ in found}) > 1:
+        # 并排的几种元素都带分数（比如 <summary> 与 <case>）：分不清谁是总分，不猜
+        return None
+
+    parts = [
+        ParsedScore(
+            score=_score_from_mapping(mapping),
             max_score=_as_int(_pick(mapping, MAX_SCORE_KEYS)),
             status=_status_from_mapping(mapping),
-            detail="XML",
         )
+        for _, mapping in found
+    ]
+    if len(parts) == 1:
+        if parts[0].score is None:
+            return None
+        parts[0].detail = "XML"
+        return parts[0]
 
-    # 多个带分数的元素视为逐测试点结果
-    for mapping in candidates:
-        parts.append(
-            ParsedScore(
-                score=_as_int(_pick(mapping, SCORE_KEYS)),
-                max_score=_as_int(_pick(mapping, MAX_SCORE_KEYS)),
-                status=_status_from_mapping(mapping),
-            )
-        )
+    # 多个同名的带分数元素视为逐测试点结果
     combined = _combine(parts)
     if combined is not None:
         combined.detail = "XML %d 项求和" % len(parts)
@@ -354,7 +393,7 @@ def parse_keyvalue_text(text: str) -> Optional[ParsedScore]:
     if not fields:
         return None
 
-    score = _as_int(_pick(fields, SCORE_KEYS))
+    score = _score_from_mapping(fields)
     if score is None:
         return None
     return ParsedScore(
@@ -443,6 +482,8 @@ class ScanReport:
     skipped: int = 0
     #: 因教师手工录入而被保留（未覆盖）的条目数
     manual: int = 0
+    #: 刚写过、下一轮还要再读一遍的条目数（已结束的场次平时不扫，调用方据此补扫）
+    unsettled: int = 0
     errors: List[str] = field(default_factory=list)
 
     @property
@@ -555,6 +596,9 @@ def scan_contest_results(
             report.unchanged += 1
             continue
 
+        fresh = abs(time.time() - newest_mtime) < SETTLE_SECONDS
+        if fresh:
+            report.unsettled += 1
         parsed, parser_name, reason = parse_result_file(chosen)
         try:
             relative = chosen.relative_to(Path(settings.judge_result_root)).as_posix()
@@ -564,7 +608,9 @@ def scan_contest_results(
         now = utcnow()
         values: Dict[str, Any] = {
             "source_path": relative[:1024],
-            "source_mtime": int(newest_mtime),
+            # 刚写过的文件可能只写了一半，而"没变"按整秒 mtime 判断，同一秒里写完就再也
+            # 认不出来。这种先记 0（= 还没定下来），下一轮再读一遍
+            "source_mtime": 0 if fresh else int(newest_mtime),
             "updated_at": now,
         }
         if parsed is None:
@@ -587,26 +633,33 @@ def scan_contest_results(
     not_manual = JudgeRun.__table__.c.parse_status != "manual"
     for player_id, problem, values, run_id in pending:
         written = 0
-        if run_id is not None:
-            written = session.execute(
-                update(JudgeRun)
-                .where(JudgeRun.id == run_id, JudgeRun.parse_status != "manual")
-                .values(**values)
-                .execution_options(synchronize_session=False)
-            ).rowcount
-        if not written:
-            # 没有旧行、或旧行在解析期间被删了 / 改成了手工：走 upsert。行没了就
-            # 插回去；行是手工的，ON CONFLICT 的 WHERE 挡住，written 仍为 0。
-            row = dict(values, contest_id=contest.id, player_id=player_id, problem=problem,
-                       scanned_at=values["updated_at"])
-            row.setdefault("parse_status", "unparsed")
-            statement = sqlite_insert(JudgeRun.__table__).values(**row)
-            statement = statement.on_conflict_do_update(
-                index_elements=["contest_id", "player_id", "problem"],
-                set_=values,
-                where=not_manual,
-            )
-            written = session.execute(statement).rowcount
+        try:
+            if run_id is not None:
+                written = session.execute(
+                    update(JudgeRun)
+                    .where(JudgeRun.id == run_id, JudgeRun.parse_status != "manual")
+                    .values(**values)
+                    .execution_options(synchronize_session=False)
+                ).rowcount
+            if not written:
+                # 没有旧行、或旧行在解析期间被删了 / 改成了手工：走 upsert。行没了就
+                # 插回去；行是手工的，ON CONFLICT 的 WHERE 挡住，written 仍为 0。
+                row = dict(values, contest_id=contest.id, player_id=player_id, problem=problem,
+                           scanned_at=values["updated_at"])
+                row.setdefault("parse_status", "unparsed")
+                statement = sqlite_insert(JudgeRun.__table__).values(**row)
+                statement = statement.on_conflict_do_update(
+                    index_elements=["contest_id", "player_id", "problem"],
+                    set_=values,
+                    where=not_manual,
+                )
+                written = session.execute(statement).rowcount
+        except (OverflowError, UnicodeError) as exc:
+            # 值在绑定参数时就被拒了，语句没有执行、事务也没坏：只丢这一条，
+            # 别让一个坏文件把整场其他人的成绩一起带走
+            report.skipped += 1
+            report.errors.append("成绩写不进库（选手 %d 的 %r）：%s" % (player_id, problem, exc))
+            continue
         if not written:
             # 解析期间被教师改成了手工成绩：保留手工的
             report.manual += 1

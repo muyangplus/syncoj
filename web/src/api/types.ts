@@ -95,6 +95,8 @@ export type AssetZipPasswordIn = S['AssetZipPasswordIn']
  */
 export type AssetZipPasswordSavedOut = S['AssetZipPasswordSavedOut']
 export type DeployCreate = S['DeployCreate']
+export type DeployScheduleCreate = S['DeployScheduleCreate']
+export type DeployScheduleOut = S['DeployScheduleOut']
 export type DeployTaskOut = S['DeployTaskOut']
 export type DeployTargetOut = S['DeployTargetOut']
 

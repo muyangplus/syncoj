@@ -166,6 +166,8 @@ export const paths = {
     `${ADMIN}/contests/${contestId}/assets/${assetId}/zip-password`,
   asset: (assetId: number) => `${ADMIN}/assets/${assetId}`,
   contestDeploys: (contestId: number) => `${ADMIN}/contests/${contestId}/deploys`,
+  contestDeploySchedules: (contestId: number) => `${ADMIN}/contests/${contestId}/deploy-schedules`,
+  deploySchedule: (scheduleId: number) => `${ADMIN}/deploy-schedules/${scheduleId}`,
   deploy: (taskId: number) => `${ADMIN}/deploys/${taskId}`,
   deployCancel: (taskId: number) => `${ADMIN}/deploys/${taskId}/cancel`,
   deployRetry: (taskId: number) => `${ADMIN}/deploys/${taskId}/retry`,

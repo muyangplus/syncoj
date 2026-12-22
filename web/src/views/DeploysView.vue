@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
@@ -7,13 +7,14 @@ import { assetApi, deployApi, playerApi } from '@/api'
 import { ApiError } from '@/api/client'
 import type { AssetOut, AssetZipPasswordOut, DeployTaskOut, PlayerOut } from '@/api/types'
 import DataTable from '@/components/DataTable.vue'
+import DeployScheduleCard from '@/components/DeployScheduleCard.vue'
 import FormDialog from '@/components/FormDialog.vue'
 import PageShell from '@/components/PageShell.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
 import { useContestStore } from '@/stores/contest'
-import { formatBytes, formatTime, percent } from '@/utils/format'
+import { formatBytes, formatTime, formatUntil, percent } from '@/utils/format'
 
 const contest = useContestStore()
 const route = useRoute()
@@ -61,8 +62,10 @@ const tasks = useList<DeployTaskOut>({
 /** 两份列表任一出错就挂在页面顶部 —— 分成两条红字只会让人以为页面向下多了一块。 */
 const listError = computed(() => assets.error.value ?? tasks.error.value)
 
+const scheduleCard = ref<InstanceType<typeof DeployScheduleCard>>()
+
 async function refreshAll(): Promise<void> {
-  await Promise.all([assets.reload(), tasks.reload()])
+  await Promise.all([assets.reload(), tasks.reload(), scheduleCard.value?.reload()])
 }
 
 // --------------------------------------------------------------------------- //
@@ -574,7 +577,7 @@ const removeAsset = useMutation((asset: AssetOut) => assetApi.remove(asset.id), 
 async function askRemoveAsset(asset: AssetOut): Promise<void> {
   try {
     await ElMessageBox.confirm(
-      '引用它的下发任务与逐选手进度将一并删除，不可恢复；已落到机器上的文件不会撤回。',
+      '引用它的下发任务、定时下发与逐选手进度将一并删除，不可恢复；已落到机器上的文件不会撤回。',
       `删除「${asset.filename}」？`,
       { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
     )
@@ -613,6 +616,52 @@ const form = reactive({
   targetGroup: '',
   destDir: '',
   mode: 'overwrite' as 'overwrite' | 'skip_exist',
+  timing: 'now' as 'now' | 'start' | 'at',
+  offsetMinutes: 0,
+  releaseAt: null as Date | null,
+  confirmSlug: '',
+})
+
+// --------------------------------------------------------------------------- //
+// 定时下发：时间填错会提前泄题，所以落点时刻与倒计时要当场算给教师看，
+// 早于开考的要再输一遍场次标识。最终判断在服务端，这里只是提前显示出来。
+// --------------------------------------------------------------------------- //
+
+const contestStart = computed(() => contest.current?.starts_at ?? null)
+
+const releaseIso = computed(() => {
+  if (form.timing === 'at') return form.releaseAt?.toISOString() ?? null
+  if (form.timing === 'start' && contestStart.value) {
+    const at = new Date(contestStart.value).getTime() + (form.offsetMinutes || 0) * 60_000
+    return new Date(at).toISOString()
+  }
+  return null
+})
+
+/** 服务端说早于开考（本页的开考时间可能是旧的）。改了时间就重新判断。 */
+const serverSaysEarly = ref(false)
+watch(
+  () => [form.timing, form.releaseAt],
+  () => {
+    serverSaysEarly.value = false
+    form.confirmSlug = ''
+  },
+)
+
+const beforeStart = computed(() => {
+  if (form.timing !== 'at' || !releaseIso.value) return false
+  if (serverSaysEarly.value) return true
+  return !!contestStart.value && new Date(releaseIso.value) < new Date(contestStart.value)
+})
+
+const now = ref(Date.now())
+const clock = window.setInterval(() => (now.value = Date.now()), 1000)
+onBeforeUnmount(() => window.clearInterval(clock))
+
+const createBlocked = computed(() => {
+  if (form.timing === 'now') return false
+  if (!releaseIso.value || new Date(releaseIso.value).getTime() <= now.value) return true
+  return beforeStart.value && form.confirmSlug.trim() !== contest.current?.slug
 })
 
 /**
@@ -635,6 +684,11 @@ function openCreate(asset?: AssetOut): void {
   // 桌面上。要按题分发附件时，教师自己填 `{player_no}/<题目名>`。
   form.destDir = ''
   form.mode = 'overwrite'
+  form.timing = 'now'
+  form.offsetMinutes = 0
+  form.releaseAt = null
+  form.confirmSlug = ''
+  serverSaysEarly.value = false
   createDialog.value = true
 }
 
@@ -649,7 +703,7 @@ const createDeploy = useMutation(
     if (form.targetKind === 'group' && !form.targetGroup) {
       throw new Error('请选择分组')
     }
-    return deployApi.create(contestId, {
+    const payload = {
       asset_id: form.assetId,
       target_kind: form.targetKind,
       player_ids: form.playerIds,
@@ -657,15 +711,31 @@ const createDeploy = useMutation(
       // 服务端会剥掉末尾斜杠，这里原样传即可
       dest_dir: form.destDir.trim(),
       mode: form.mode,
+    }
+    if (form.timing === 'now') {
+      const task = await deployApi.create(contestId, payload)
+      return `已创建下发，目标 ${task.total} 台`
+    }
+    const schedule = await deployApi.schedule(contestId, {
+      ...payload,
+      anchor: form.timing,
+      offset_minutes: form.timing === 'start' ? form.offsetMinutes || 0 : 0,
+      release_at: form.timing === 'at' ? releaseIso.value : null,
+      confirm_before_start: beforeStart.value ? form.confirmSlug.trim() : null,
     })
+    return `已排定，${formatTime(schedule.release_at)} 下发「${schedule.filename}」`
   },
   {
-    // `DeployTaskOut` 上没有服务端写的回执，只能自己拼一句；目标数是这套动作里
-    // 教师最想立刻看到的数字
-    success: (task) => `已创建下发，目标 ${task.total} 台`,
+    // 两种出参都没有服务端写的回执，只能自己拼一句：立即下发说目标数，定时说时刻
+    success: (message) => message,
     onDone: async () => {
       createDialog.value = false
-      await tasks.reload()
+      await Promise.all([tasks.reload(), scheduleCard.value?.reload()])
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'release_before_start') {
+        serverSaysEarly.value = true
+      }
     },
   },
 )
@@ -888,6 +958,8 @@ watch(
       </DataTable>
     </SectionCard>
 
+    <DeployScheduleCard ref="scheduleCard" @released="tasks.reload()" />
+
     <SectionCard title="下发任务" :meta="`${tasks.total.value} 条`" flush>
       <DataTable
         :rows="tasks.rows.value"
@@ -1035,7 +1107,8 @@ watch(
       v-model="createDialog"
       title="新建下发"
       :submitting="createDeploy.pending.value"
-      confirm-text="下发"
+      :disabled="createBlocked"
+      :confirm-text="form.timing === 'now' ? '下发' : '定时下发'"
       @submit="createDeploy.run(undefined)"
     >
       <el-form label-width="80px">
@@ -1097,6 +1170,58 @@ watch(
             <el-radio value="skip_exist">跳过</el-radio>
           </el-radio-group>
         </el-form-item>
+
+        <el-form-item label="时间">
+          <el-radio-group v-model="form.timing">
+            <el-radio-button value="now">立即</el-radio-button>
+            <el-radio-button value="start" :disabled="!contestStart">
+              {{ contestStart ? '跟随开考' : '跟随开考（未设开考时间）' }}
+            </el-radio-button>
+            <el-radio-button value="at">指定时间</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+
+        <el-form-item v-if="form.timing === 'start'" label="开考后">
+          <el-input-number v-model="form.offsetMinutes" :min="0" :max="1440" :precision="0" />
+          <span class="unit">分钟</span>
+        </el-form-item>
+
+        <el-form-item v-if="form.timing === 'at'" label="下发时间">
+          <el-date-picker
+            v-model="form.releaseAt"
+            type="datetime"
+            placeholder="选择日期和时间"
+            style="width: 100%"
+          />
+        </el-form-item>
+
+        <el-form-item v-if="form.timing !== 'now'" label="将于">
+          <div class="release-preview">
+            <div v-if="releaseIso">
+              <strong class="mono">{{ formatTime(releaseIso) }}</strong>
+              <span v-if="new Date(releaseIso).getTime() > now">（{{ formatUntil(releaseIso, now) }}）</span>
+              <span v-else class="error-text">（已经过去）</span>
+            </div>
+            <div v-else>—</div>
+            <div class="cell-sub">开考 {{ contestStart ? formatTime(contestStart) : '未设' }}</div>
+          </div>
+        </el-form-item>
+
+        <template v-if="beforeStart">
+          <el-alert
+            type="error"
+            :closable="false"
+            show-icon
+            title="早于开考时间，选手会提前拿到这个文件"
+            style="margin-bottom: 14px"
+          />
+          <el-form-item label="确认">
+            <el-input
+              v-model="form.confirmSlug"
+              :placeholder="`输入场次标识 ${contest.current?.slug ?? ''} 确认提前下发`"
+            />
+          </el-form-item>
+        </template>
       </el-form>
     </FormDialog>
 
@@ -1222,6 +1347,14 @@ watch(
 
 .cell-error {
   font-size: 12px;
+}
+
+.unit {
+  margin-left: 8px;
+}
+
+.release-preview {
+  line-height: 1.6;
 }
 
 .arrow {

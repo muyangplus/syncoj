@@ -140,6 +140,7 @@
 |---|---|
 | 改普通字段 | `PATCH /players/{id}` |
 | 改状态 | `POST /bootstrap-keys/{id}/revoke`、`POST /deploys/{id}/cancel`、`POST /releases/{id}/yank` |
+| 定时下发 | `POST /contests/{id}/deploy-schedules`（早于开考 → `409 release_before_start`，带 `confirm_before_start` = 场次 `slug` 才收）、`DELETE /deploy-schedules/{id}`（已发出 → `409 conflict`） |
 | 复制 | `POST /contests/{id}/clone`（返回新场次；`slug` 被占用 → `409 conflict`） |
 | 归档 / 取消归档 | `POST /contests/{id}/archive`、`POST /contests/{id}/unarchive`（可逆，不要 `confirm`；进行中 → `409 contest_running`） |
 | 绑定关系 | `POST /machines/{agent_id}/bind`（只动条目所在的那份名单；一机可绑多份名单） |

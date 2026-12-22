@@ -1,6 +1,6 @@
 """后台任务。
 
-只做两件事，都是"必须有，但不该挂在请求路径上"的：
+只做三件事，都是"必须有，但不该挂在请求路径上"的：
 
 1. **离线判定**。""不再 tick"" 这件事本身不产生任何事件，所以只能靠定时扫描。
    （曾经还有第三件"把内存注册表批量刷进 ``agent_status``"——那张表从来没人读，
@@ -9,6 +9,7 @@
    审计事件。**收不收代码不靠它**（那条判据在 ``api/agent.py`` 的上传门禁里，
    因为循环是周期跑的，"到点那一刻"不能靠等它）—— 它管的是**状态**：界面该显示
    "已结束"，机器也不该再被解析成一个还在跑的场次。
+3. **定时下发**（§5.8）。排在"到点结束"之后：同一轮里刚结束的场次不再往外发。
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from sqlalchemy import select
 from ..context import AppContext
 from ..models import Contest, ContestStatus, EventLog, local_clock, utcnow
 from ..registry import AgentRuntime
-from ..services import runtime_settings
+from ..services import deploy_schedule, runtime_settings
 
 __all__ = [
     "run_maintenance_loop",
@@ -101,7 +102,7 @@ async def run_maintenance_loop(ctx: AppContext) -> None:
 
 
 def flush_once(ctx: AppContext) -> int:
-    """执行一轮：判定离线 -> 自动结束到点的场次。返回本轮刚转为离线的机器数。
+    """执行一轮：判定离线 -> 自动结束到点的场次 -> 发出到点的定时下发。返回本轮刚转为离线的机器数。
 
     离线阈值**每轮现读**运行参数：它是可以在管理端改的，缓存一份就等于
     "改完得重启服务端"。
@@ -114,6 +115,7 @@ def flush_once(ctx: AppContext) -> int:
         _record_offline_event(ctx, runtime, offline_after)
 
     close_finished_contests(ctx)
+    deploy_schedule.run_due(ctx)
 
     return len(flipped)
 

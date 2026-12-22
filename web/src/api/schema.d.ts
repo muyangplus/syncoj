@@ -617,6 +617,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/deploy-schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Deploy Schedules
+         * @description 还没发出的定时下发，先到点的在前。发出后转成下发任务，不再列在这里。
+         */
+        get: operations["list_deploy_schedules_api_v1_admin_contests__contest_id__deploy_schedules_get"];
+        put?: never;
+        /**
+         * Create Deploy Schedule
+         * @description 排一次定时下发。早于开考的固定时间要原样输入场次标识。
+         */
+        post: operations["create_deploy_schedule_api_v1_admin_contests__contest_id__deploy_schedules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/deploys": {
         parameters: {
             query?: never;
@@ -1353,6 +1377,26 @@ export interface paths {
          */
         post: operations["unarchive_contest_api_v1_admin_contests__contest_id__unarchive_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/deploy-schedules/{schedule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Deploy Schedule
+         * @description 撤销定时下发。已经发出的回 409 —— 不能让教师以为拦下来了。
+         */
+        delete: operations["delete_deploy_schedule_api_v1_admin_deploy_schedules__schedule_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4317,6 +4361,83 @@ export interface components {
             /** Target Id */
             target_id: number;
         };
+        /**
+         * DeployScheduleCreate
+         * @description 定时下发（§5.7）。
+         */
+        DeployScheduleCreate: {
+            /**
+             * Anchor
+             * @enum {string}
+             */
+            anchor: "start" | "at";
+            /** Asset Id */
+            asset_id: number;
+            /** Confirm Before Start */
+            confirm_before_start?: string | null;
+            /**
+             * Dest Dir
+             * @default
+             */
+            dest_dir: string;
+            /**
+             * Mode
+             * @default overwrite
+             */
+            mode: string;
+            /**
+             * Offset Minutes
+             * @default 0
+             */
+            offset_minutes: number;
+            /** Player Ids */
+            player_ids?: number[];
+            /** Release At */
+            release_at?: string | null;
+            /** Target Group */
+            target_group?: string | null;
+            /**
+             * Target Kind
+             * @default all
+             */
+            target_kind: string;
+        };
+        /** DeployScheduleOut */
+        DeployScheduleOut: {
+            /** Anchor */
+            anchor: string;
+            /** Asset Id */
+            asset_id: number;
+            /**
+             * Before Start
+             * @default false
+             */
+            before_start: boolean;
+            /** Contest Id */
+            contest_id: number;
+            /** Created At */
+            created_at: string;
+            /** Dest Dir */
+            dest_dir: string;
+            /** Filename */
+            filename: string;
+            /** Hold Reason */
+            hold_reason?: string | null;
+            /** Id */
+            id: number;
+            /** Mode */
+            mode: string;
+            /** Offset Minutes */
+            offset_minutes: number;
+            /** Release At */
+            release_at?: string | null;
+            /** Size */
+            size: number;
+            /** Target Desc */
+            target_desc: string;
+            /** Target Kind */
+            target_kind: string;
+        };
         /** DeployTargetOut */
         DeployTargetOut: {
             /**
@@ -5914,6 +6035,26 @@ export interface components {
         Page_ContestOut_: {
             /** Items */
             items?: components["schemas"]["ContestOut"][];
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
+        /** Page[DeployScheduleOut] */
+        Page_DeployScheduleOut_: {
+            /** Items */
+            items?: components["schemas"]["DeployScheduleOut"][];
             /**
              * Limit
              * @default 50
@@ -8539,6 +8680,77 @@ export interface operations {
             };
         };
     };
+    list_deploy_schedules_api_v1_admin_contests__contest_id__deploy_schedules_get: {
+        parameters: {
+            query?: {
+                /** @description 每页条数 */
+                limit?: number;
+                /** @description 起始位置 */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DeployScheduleOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_deploy_schedule_api_v1_admin_contests__contest_id__deploy_schedules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeployScheduleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployScheduleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_deploys_api_v1_admin_contests__contest_id__deploys_get: {
         parameters: {
             query?: {
@@ -9791,6 +10003,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_deploy_schedule_api_v1_admin_deploy_schedules__schedule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleAck"];
                 };
             };
             /** @description Validation Error */

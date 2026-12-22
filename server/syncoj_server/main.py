@@ -27,6 +27,7 @@ from .api import admin_bindings as admin_bindings_api
 from .api import admin_clone as admin_clone_api
 from .api import admin_judge as admin_judge_api
 from .api import admin_problem_io as admin_problem_io_api
+from .api import admin_schedule as admin_schedule_api
 from .api import admin_update as admin_update_api
 from .api import judge as judge_api
 from .api import judge_dist as judge_dist_api
@@ -105,6 +106,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_clone_api.router)
     app.include_router(admin_judge_api.router)
     app.include_router(admin_problem_io_api.router)
+    app.include_router(admin_schedule_api.router)
     app.include_router(admin_update_api.router)
     app.include_router(judge_api.router)
     app.include_router(judge_dist_api.router)

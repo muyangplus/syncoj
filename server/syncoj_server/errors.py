@@ -223,6 +223,10 @@ ERROR_CODES = {
     "testdata_type_mismatch": "数据包的题型与题目不一致",
     #: 改题型（§12.13）：已有的数据包按新题型校验不过
     "testdata_invalid_for_type": "已有的数据包不符合新题型",
+    #: 定时下发（§5.8）：时间已过、晚于结束时间，或场次没有开考时间可跟随
+    "release_time_invalid": "定时下发的时间不成立",
+    #: 定时下发早于开考，要原样输入场次标识确认（``details``：release_at / starts_at）
+    "release_before_start": "下发时间早于开考时间，会提前泄题",
     #: 题型与输入输出方式冲突（交互题只能用标准输入输出）
     "io_mode_conflict": "这个题型不能用这种输入输出方式",
 }

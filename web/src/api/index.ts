@@ -21,6 +21,7 @@ export { judgeIoApi, JUDGE_EXPORT_FORMATS, JUDGE_IMPORT_FORMATS } from './judgeI
 export type { JudgeExportFormat, JudgeImportFormat } from './judgeIo'
 export { agentApi } from './agents'
 export { machineApi } from './machines'
+export { accessTokenApi } from './accessTokens'
 export { bootstrapKeyApi } from './bootstrapKeys'
 export { fileApi } from './files'
 export { eventApi } from './events'

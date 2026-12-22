@@ -160,6 +160,7 @@ from ..security import (
     verify_password,
 )
 from ..services import (
+    access_tokens,
     discovery,
     enrollment,
     install_policy,
@@ -291,6 +292,9 @@ def require_admin(request: Request, ctx: AppContext = Depends(get_ctx)) -> Admin
     raw = header[7:].strip()
     if not raw:
         raise _unauthorized("凭据为空")
+    if access_tokens.is_access_token(raw):
+        # 只有声明了 integration_access 的接口认访问令牌，走到这里的都不认
+        raise ApiError(403, "forbidden", "访问令牌不能使用这个接口")
 
     now = utcnow()
     with ctx.db.session() as session:
@@ -315,6 +319,37 @@ def require_admin(request: Request, ctx: AppContext = Depends(get_ctx)) -> Admin
     # main._remember_public_url —— 只从这种请求的 Host 头学）
     request.state.admin_authenticated = True
     return AdminIdentity(id=admin.id, username=admin.username)
+
+
+@dataclass
+class IntegrationCaller:
+    """对外接口的调用者：登录的管理员，或者一枚访问令牌。"""
+
+    #: 写进审计日志的称呼
+    label: str
+    #: 能碰的场次；None = 全部（管理员恒为 None）
+    contest_ids: Optional[List[int]] = None
+
+
+def integration_access(action: str):
+    """对外稳定接口的鉴权：管理员会话或访问令牌都行（docs/reference/integration-api.md）。
+
+    令牌还要过场次范围（路径里的 ``contest_id``），并记一笔使用。``action`` 见 ``access_tokens.ACTIONS``。
+    """
+
+    def dependency(request: Request, ctx: AppContext = Depends(get_ctx)) -> IntegrationCaller:
+        header = request.headers.get("authorization") or ""
+        raw = header[7:].strip() if header.lower().startswith("bearer ") else ""
+        if not access_tokens.is_access_token(raw):
+            return IntegrationCaller(label=require_admin(request, ctx).username)
+        contest_id = request.path_params.get("contest_id")
+        caller = access_tokens.authorize(
+            ctx, raw, action, int(contest_id) if contest_id and str(contest_id).isdigit() else None,
+            request.client.host if request.client else None,
+        )
+        return IntegrationCaller(label="访问令牌「%s」" % caller.name, contest_ids=caller.contest_ids)
+
+    return dependency
 
 
 # --------------------------------------------------------------------------- #
@@ -438,8 +473,9 @@ def list_contests(
         None, description="true 只列已归档的；false 只列未归档的；不传列全部"
     ),
     ctx: AppContext = Depends(get_ctx),
-    admin: AdminIdentity = Depends(require_admin),
+    caller: IntegrationCaller = Depends(integration_access("list_contests")),
 ) -> Page[ContestOut]:
+    """场次列表。对外稳定接口：访问令牌也能调，只列它限定的场次。"""
     with ctx.db.session() as session:
         counts = dict(
             session.execute(
@@ -452,6 +488,8 @@ def list_contests(
             stmt = stmt.where(Contest.status == ContestStatus.ARCHIVED)
         elif archived is False:
             stmt = stmt.where(Contest.status != ContestStatus.ARCHIVED)
+        if caller.contest_ids is not None:
+            stmt = stmt.where(Contest.id.in_(caller.contest_ids))
         contests = list(session.execute(stmt).scalars())
         result = []
         for contest in contests:

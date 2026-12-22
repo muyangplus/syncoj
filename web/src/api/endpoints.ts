@@ -225,6 +225,13 @@ export const paths = {
 
   // ---- 成绩 ----
   contestScores: (contestId: number) => `${ADMIN}/contests/${contestId}/scores`,
+  /** 平均分、得分分布、分组对比与名次。 */
+  contestScoreStats: (contestId: number) => `${ADMIN}/contests/${contestId}/scores/stats`,
+  /** 代码相似度比对：GET 看进度，POST 开始。 */
+  contestSimilarity: (contestId: number) => `${ADMIN}/contests/${contestId}/similarity`,
+  contestSimilarityPairs: (contestId: number) => `${ADMIN}/contests/${contestId}/similarity/pairs`,
+  contestSimilarityPair: (contestId: number, pairId: number) =>
+    `${ADMIN}/contests/${contestId}/similarity/pairs/${pairId}`,
   /** 每位选手的交题进度（概览页用，分页与选手列表一致）。 */
   contestScoreProgress: (contestId: number) => `${ADMIN}/contests/${contestId}/scores/progress`,
   contestJudgeRuns: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/runs`,

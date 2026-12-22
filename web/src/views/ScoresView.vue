@@ -14,6 +14,7 @@ import DataTable from '@/components/DataTable.vue'
 import JudgeFlagTags from '@/components/JudgeFlagTags.vue'
 import FormDialog from '@/components/FormDialog.vue'
 import PageShell from '@/components/PageShell.vue'
+import ScoreTabs from '@/components/ScoreTabs.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
@@ -472,6 +473,7 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
 
 <template>
   <PageShell title="成绩" :error="error" retryable @retry="reloadMatrix">
+    <template #sub><ScoreTabs /></template>
     <template #toolbar>
       <el-button type="primary" :loading="rescan.pending.value" @click="rescan.run(undefined)">
         <el-icon><Refresh /></el-icon>立即重扫

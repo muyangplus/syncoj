@@ -1370,6 +1370,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/scores/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contest Score Stats
+         * @description 平均分、得分分布、分组对比与名次。
+         *
+         *     没有分数的格子（未交 / 待评测 / 未解析）分别计数，**不当成 0 分**算进均值；一题都没有分数的
+         *     选手没有总分、不排名。
+         */
+        get: operations["contest_score_stats_api_v1_admin_contests__contest_id__scores_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/similarity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Similarity Status
+         * @description 比对的进度与概况。结果只在内存里，服务端重启后回到 ``idle``。
+         */
+        get: operations["similarity_status_api_v1_admin_contests__contest_id__similarity_get"];
+        put?: never;
+        /**
+         * Start Similarity
+         * @description 开始比对本场现在收到的代码，立即返回，在后台的低优先级子进程里算。
+         *
+         *     服务端上有**任何**场次正在考时回 409 ``contest_in_progress``，确认后带 ``force`` 再来；
+         *     已经有一场在算时回 409 ``similarity_running``。
+         */
+        post: operations["start_similarity_api_v1_admin_contests__contest_id__similarity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/similarity/pairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Similarity Pairs
+         * @description 相似的代码对，从高到低。还没比对过时是空列表。
+         */
+        get: operations["list_similarity_pairs_api_v1_admin_contests__contest_id__similarity_pairs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/similarity/pairs/{pair_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Similarity Pair
+         * @description 一对代码的全文与相同片段所在的行。给的是**比对时**的那一版，之后选手再改也不变。
+         */
+        get: operations["get_similarity_pair_api_v1_admin_contests__contest_id__similarity_pairs__pair_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/unarchive": {
         parameters: {
             query?: never;
@@ -4795,6 +4885,43 @@ export interface components {
              */
             purge: boolean;
         };
+        /** GroupProblemMeanOut */
+        GroupProblemMeanOut: {
+            /** Ident */
+            ident: string;
+            /** Mean */
+            mean?: number | null;
+        };
+        /**
+         * GroupStatsOut
+         * @description 一个分组的总分概要。``name`` 为空串 = 没填分组的选手。
+         */
+        GroupStatsOut: {
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Highest */
+            highest?: number | null;
+            /** Lowest */
+            lowest?: number | null;
+            /** Mean */
+            mean?: number | null;
+            /** Median */
+            median?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * Players
+             * @default 0
+             */
+            players: number;
+            /** Problems */
+            problems?: components["schemas"]["GroupProblemMeanOut"][];
+            /** Stdev */
+            stdev?: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -6389,6 +6516,26 @@ export interface components {
              */
             total: number;
         };
+        /** Page[SimilarityPairOut] */
+        Page_SimilarityPairOut_: {
+            /** Items */
+            items?: components["schemas"]["SimilarityPairOut"][];
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
         /** Page[SourceFileOut] */
         Page_SourceFileOut_: {
             /** Items */
@@ -6935,6 +7082,52 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** ProblemStatsOut */
+        ProblemStatsOut: {
+            /** Buckets */
+            buckets?: number[];
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /**
+             * Declared
+             * @default true
+             */
+            declared: boolean;
+            /** Full Score */
+            full_score?: number | null;
+            /** Highest */
+            highest?: number | null;
+            /** Ident */
+            ident: string;
+            /** Lowest */
+            lowest?: number | null;
+            /** Mean */
+            mean?: number | null;
+            /** Median */
+            median?: number | null;
+            /**
+             * Missing
+             * @default 0
+             */
+            missing: number;
+            /**
+             * Pending
+             * @default 0
+             */
+            pending: number;
+            /** Stdev */
+            stdev?: number | null;
+            /** Title */
+            title?: string | null;
+            /**
+             * Unparsed
+             * @default 0
+             */
+            unparsed: number;
+        };
         /**
          * ProblemTestdataOut
          * @description 题目的数据包（§12）：上传时校验出的摘要。
@@ -7013,6 +7206,46 @@ export interface components {
             order_index: number;
             /** Title */
             title?: string | null;
+        };
+        /** RankingRowOut */
+        RankingRowOut: {
+            /**
+             * Group
+             * @default
+             */
+            group: string;
+            /** Group Rank */
+            group_rank?: number | null;
+            /**
+             * Missing
+             * @default 0
+             */
+            missing: number;
+            /**
+             * Pending
+             * @default 0
+             */
+            pending: number;
+            /** Player Id */
+            player_id: number;
+            /** Player Name */
+            player_name?: string | null;
+            /** Player No */
+            player_no: string;
+            /** Rank */
+            rank?: number | null;
+            /**
+             * Scored
+             * @default 0
+             */
+            scored: number;
+            /** Total */
+            total?: number | null;
+            /**
+             * Unparsed
+             * @default 0
+             */
+            unparsed: number;
         };
         /**
          * RebindAgentIn
@@ -7507,6 +7740,58 @@ export interface components {
              */
             total: number;
         };
+        /**
+         * ScoreStatsOut
+         * @description 成绩统计与排名（§13.1）。
+         */
+        ScoreStatsOut: {
+            /** Bucket Labels */
+            bucket_labels?: string[];
+            /** Contest Id */
+            contest_id: number;
+            /** Full Score */
+            full_score?: number | null;
+            /** Groups */
+            groups?: components["schemas"]["GroupStatsOut"][];
+            /**
+             * Incomplete
+             * @default 0
+             */
+            incomplete: number;
+            /**
+             * Players
+             * @default 0
+             */
+            players: number;
+            /** Problems */
+            problems?: components["schemas"]["ProblemStatsOut"][];
+            /** Ranking */
+            ranking?: components["schemas"]["RankingRowOut"][];
+            total: components["schemas"]["ScoreSummaryOut"];
+            /** Total Buckets */
+            total_buckets?: number[];
+        };
+        /**
+         * ScoreSummaryOut
+         * @description 一组分数的概要。``count`` = 有分数的人数；一个都没有时其余全是 None。
+         */
+        ScoreSummaryOut: {
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Highest */
+            highest?: number | null;
+            /** Lowest */
+            lowest?: number | null;
+            /** Mean */
+            mean?: number | null;
+            /** Median */
+            median?: number | null;
+            /** Stdev */
+            stdev?: number | null;
+        };
         /** SelfUpdateInstallIn */
         SelfUpdateInstallIn: {
             /**
@@ -7626,6 +7911,129 @@ export interface components {
         SetAgentContestIn: {
             /** Contest Id */
             contest_id?: number | null;
+        };
+        /** SimilarityFileOut */
+        SimilarityFileOut: {
+            /** Content */
+            content: string;
+            /** Lines */
+            lines?: number[];
+            /** Path */
+            path: string;
+        };
+        /** SimilarityIn */
+        SimilarityIn: {
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+        };
+        /**
+         * SimilarityOut
+         * @description 代码相似度比对的进度与概况（§13.2）。重新比对期间仍给出上一次的结果。
+         */
+        SimilarityOut: {
+            /** Error */
+            error?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Problems */
+            problems?: components["schemas"]["SimilarityProblemOut"][];
+            /** Skipped */
+            skipped?: components["schemas"]["SimilaritySkippedOut"][];
+            /** Started At */
+            started_at?: string | null;
+            /**
+             * State
+             * @default idle
+             */
+            state: string;
+        };
+        /** SimilarityPairDetailOut */
+        SimilarityPairDetailOut: {
+            left_file: components["schemas"]["SimilarityFileOut"];
+            pair: components["schemas"]["SimilarityPairOut"];
+            right_file: components["schemas"]["SimilarityFileOut"];
+        };
+        /**
+         * SimilarityPairOut
+         * @description 两份相似的代码。只是数字，不代表任何结论。
+         */
+        SimilarityPairOut: {
+            /** Id */
+            id: number;
+            /**
+             * Identical
+             * @default false
+             */
+            identical: boolean;
+            left: components["schemas"]["SimilarityPlayerOut"];
+            /**
+             * Left Covered
+             * @default 0
+             */
+            left_covered: number;
+            /** Problem */
+            problem: string;
+            right: components["schemas"]["SimilarityPlayerOut"];
+            /**
+             * Right Covered
+             * @default 0
+             */
+            right_covered: number;
+            /** Similarity */
+            similarity: number;
+        };
+        /** SimilarityPlayerOut */
+        SimilarityPlayerOut: {
+            /**
+             * Group
+             * @default
+             */
+            group: string;
+            /** Player Id */
+            player_id: number;
+            /** Player Name */
+            player_name?: string | null;
+            /** Player No */
+            player_no: string;
+            /** Seat */
+            seat?: string | null;
+        };
+        /** SimilarityProblemOut */
+        SimilarityProblemOut: {
+            /**
+             * Compared
+             * @default 0
+             */
+            compared: number;
+            /**
+             * Found
+             * @default 0
+             */
+            found: number;
+            /** Ident */
+            ident: string;
+            /**
+             * Listed
+             * @default 0
+             */
+            listed: number;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * SimilaritySkippedOut
+         * @description 有代码但没参加比对的。
+         */
+        SimilaritySkippedOut: {
+            /** Player No */
+            player_no: string;
+            /** Problem */
+            problem: string;
+            /** Reason */
+            reason: string;
         };
         /** SimpleAck */
         SimpleAck: {
@@ -10169,6 +10577,179 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_PlayerProgressOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    contest_score_stats_api_v1_admin_contests__contest_id__scores_stats_get: {
+        parameters: {
+            query?: {
+                /** @description 只看这一组；空串 = 没填分组的选手 */
+                group?: string | null;
+            };
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreStatsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    similarity_status_api_v1_admin_contests__contest_id__similarity_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_similarity_api_v1_admin_contests__contest_id__similarity_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimilarityIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_similarity_pairs_api_v1_admin_contests__contest_id__similarity_pairs_get: {
+        parameters: {
+            query?: {
+                problem?: string | null;
+                /** @description 相似度下限（百分数） */
+                min_similarity?: number;
+                /** @description 考号或姓名包含 */
+                q?: string | null;
+                /** @description 每页条数 */
+                limit?: number;
+                /** @description 起始位置 */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_SimilarityPairOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_similarity_pair_api_v1_admin_contests__contest_id__similarity_pairs__pair_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+                pair_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarityPairDetailOut"];
                 };
             };
             /** @description Validation Error */

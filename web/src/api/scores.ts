@@ -10,11 +10,19 @@ import type {
   ManualScoreIn,
   PlayerProgressOut,
   ScoreMatrixOut,
+  ScoreStatsOut,
   SimpleAck,
 } from './types'
 
 export const scoreApi = {
   matrix: (contestId: number) => request<ScoreMatrixOut>(paths.contestScores(contestId)),
+
+  /** 统计与排名。`group` 不给 = 全场；空串 = 没填分组的选手（所以不能用 `query()`，它会丢掉空串）。 */
+  stats: (contestId: number, group?: string) =>
+    request<ScoreStatsOut>(
+      paths.contestScoreStats(contestId) +
+        (group === undefined ? '' : `?group=${encodeURIComponent(group)}`),
+    ),
 
   /** 交题进度：只有几个计数，概览页轮询用它，不拉整张矩阵。 */
   progress: (contestId: number, params: ListParams = {}, signal?: AbortSignal) =>

@@ -32,6 +32,7 @@ export type { InstallPolicy } from './releases'
 export { installApi, absolute, bootstrapCommand, uninstallCommand } from './install'
 export { metaApi } from './meta'
 export { settingsApi } from './settings'
+export { updateApi } from './update'
 export { playerPageApi } from './playerPage'
 export type {
   PlayerAssetOut,

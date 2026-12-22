@@ -3,6 +3,7 @@
 
     python scripts/release.py versions                 # 四处版本号是否一致（check.py 也跑）
     python scripts/release.py versions --tag v0.2.0    # 外加：标签是否就是 v<版本号>
+    python scripts/release.py notes --tag v0.2.0       # CHANGELOG.md 里这一版的更新内容
     python scripts/release.py build --out dist         # 产物（需要先 npm run build 出 web/dist）
 
 产物（都在 ``--out`` 下，外加一份 ``SHA256SUMS``）：
@@ -20,7 +21,8 @@
 
 版本号的唯一来源是代码本身：``server/pyproject.toml``、``server/syncoj_server/__init__.py``、
 ``agent/syncoj_agent/__init__.py``、``web/package.json`` 四处必须相同，标签必须是 ``v<版本号>``。
-发布前先改这四处、提交，再打标签 —— 标签对不上时工作流直接失败，不会发出去一个
+更新内容写在 ``CHANGELOG.md``：给了标签时要求那里有这一版的一节，它就是 Release 的说明。
+发布前先改这四处与更新日志、提交，再打标签 —— 标签对不上时工作流直接失败，不会发出去一个
 "自称 0.2.0 实际是 0.1.0"的包。
 
 本文件只用标准库，并且要能在 Python 3.8 上跑。
@@ -86,7 +88,21 @@ def check_versions(tag: Optional[str] = None, root: Path = REPO_ROOT) -> str:
         raise ReleaseError("版本号 %r 不合法（形如 0.2.0、0.2.0rc1）" % version)
     if tag is not None and tag != "v" + version:
         raise ReleaseError("标签 %s 与代码里的版本号 %s 对不上（应为 v%s）" % (tag, version, version))
+    if tag is not None:
+        changelog_section(version, root)
     return version
+
+
+def changelog_section(version: str, root: Path = REPO_ROOT) -> str:
+    """``CHANGELOG.md`` 里 ``## <版本>（<日期>）`` 那一节的正文；没有或是空的就报错。"""
+    text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    match = re.search(
+        r"(?ms)^## %s（\d{4}-\d{2}-\d{2}）[ \t]*\n(.*?)(?=^## |\Z)" % re.escape(version), text
+    )
+    body = match.group(1).strip() if match else ""
+    if not body:
+        raise ReleaseError("CHANGELOG.md 里没有「## %s（日期）」这一节：把「未发布」改成它" % version)
+    return body
 
 
 def is_prerelease(version: str) -> bool:
@@ -185,6 +201,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_versions.add_argument("--tag", default=None, help="要发布的标签（如 v0.2.0）")
     p_versions.add_argument("--github-output", default=None,
                             help="把 version / prerelease 写进这个文件（GITHUB_OUTPUT）")
+    p_notes = sub.add_parser("notes", help="打印这一版的更新内容")
+    p_notes.add_argument("--tag", required=True)
     p_build = sub.add_parser("build", help="构建发布产物")
     p_build.add_argument("--out", default="dist")
     p_build.add_argument("--tag", default=None)
@@ -198,6 +216,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                 with open(args.github_output, "a", encoding="utf-8") as handle:
                     handle.write("version=%s\nprerelease=%s\n"
                                  % (version, "true" if is_prerelease(version) else "false"))
+            return 0
+        if args.command == "notes":
+            print(changelog_section(check_versions(args.tag)))
             return 0
         for path in build(Path(args.out).resolve(), args.tag):
             print("  %s（%d 字节）" % (path.relative_to(REPO_ROOT) if REPO_ROOT in path.parents else path,

@@ -169,9 +169,32 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 
 附带密钥与「高级选项」→ 见 [`install-agent.md`](install-agent.md)「发版时附带统一注册密钥（可选）」。
 
+## 系统更新
+
+右上角头像 →「系统更新」。有新版本时头像上有一个点。
+
+| 更新设置 | 默认 | 说明 |
+|---|---|---|
+| 自动更新 | 自动安装 | 每天检查一次（失败 6 小时后重试），先下载好，空闲时安装并重启；「只下载」等你点安装；「关闭」不联网，仍可手动检查 |
+| 比赛过程中 | 暂停 | 有场次进行中 / 封榜，或草稿场次两小时内开考时不检查也不安装 |
+| 更新来源 | `muyangplus/syncoj` | GitHub `所有者/仓库名`，或返回同样 JSON 的 `https://` 发布接口地址 |
+| 代理源 | 自动 | 自动：先直连，失败或 5 分钟没下完就依次换内置的国内镜像；直连：只连更新来源；国内镜像：`gh-proxy.com`、`gh-proxy.org`、`github.ednovas.xyz`、`fastgit.cc` 选一个，或在「其他镜像」里自己填，只对 GitHub 来源有效；HTTP 代理：检查、下载与装依赖都走它。镜像只搬安装包，检查更新仍直连。没用 HTTP 代理时按 `HTTPS_PROXY` 环境变量 |
+
+「安装并重启」：有场次进行中时要再确认一次。服务端下载、校验、退出、换文件，再用原来的参数启动；页面自动刷新并显示更新内容。失败自动换回原版本，页面显示原因。
+
+| 现象 | 处理 |
+|---|---|
+| 「不能在这里安装：程序目录是 git 检出」 | `git pull` 后 `syncoj-server build-web`，再重启 |
+| 「数据目录在程序目录的 server 里」等 | 把数据或密钥移出会被替换的目录，用 `SYNCOJ_DATA_ROOT` / `SYNCOJ_KEY_DIR` 指过去 |
+| 检查更新失败，直连不通 | 代理源改成 HTTP 代理（加速镜像不代理检查） |
+| 一直「自动更新已暂停」 | 考完的场次没有结束：在「场次管理」结束它，或填结束时间 |
+| 更新后起不来 | 把 `.syncoj-update/old/` 里的目录换回程序目录，`pip install -e server`；库有迁移时一并换回数据目录里迁移前的备份 |
+
+更新只换服务端；机器要升级时照「发一个 Agent 版本」铺开。
+
 ## 发布 SyncOJ（GitHub Release）
 
-1. 四处版本号改成同一个值：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json`。
+1. 四处版本号改成同一个值：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json`；`CHANGELOG.md` 的「未发布」改成 `## <版本号>（<日期>）`。
 2. 检查：
 
    ```bash

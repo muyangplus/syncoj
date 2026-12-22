@@ -2139,6 +2139,78 @@ class MachineConfig(_Base):
     upgrade_mode: Optional[Literal["apply", "stage", "off"]] = None
 
 
+class SelfUpdateSettings(_Base):
+    """服务端更新设置（§7.6）。读与写同一个形状，``PUT`` 是整份替换。"""
+
+    #: ``off`` 不联网 / ``download`` 下载好等人装 / ``auto`` 空闲时自动安装并重启
+    mode: Literal["off", "download", "auto"] = "auto"
+    #: 场次进行中（或两小时内开考）是否照常自动检查与安装
+    during_contest: bool = False
+    #: GitHub 仓库 ``所有者/仓库名``，或返回同样 JSON 的 https 发布接口地址
+    source: str = Field(default="muyangplus/syncoj", max_length=512)
+    #: ``auto`` 先直连，失败依次换公共加速镜像 / ``direct`` 只直连 /
+    #: ``mirror`` 指定加速镜像（镜像都只搬安装包）/ ``http`` HTTP 代理
+    proxy_mode: Literal["auto", "direct", "mirror", "http"] = "auto"
+    proxy_url: str = Field(default="", max_length=512)
+
+
+class SelfUpdateResult(_Base):
+    """上一次安装的结果。``ok`` 为假时已换回 ``previous``。"""
+
+    version: str
+    previous: str
+    ok: bool
+    error: Optional[str] = None
+    finished_at: Optional[str] = None
+
+
+class SelfUpdateOut(_Base):
+    settings: SelfUpdateSettings
+    current_version: str
+    #: 比当前新的版本；没检查过或已是最新时为 ``null``
+    latest_version: Optional[str] = None
+    release_url: Optional[str] = None
+    published_at: Optional[str] = None
+    checked_at: Optional[str] = None
+    phase: Literal["idle", "checking", "downloading", "restarting"] = "idle"
+    #: 新版本的安装包已经下载并校验过
+    downloaded: bool = False
+    #: 安装包是从哪台主机下载的
+    download_host: Optional[str] = None
+    downloaded_bytes: int = 0
+    total_bytes: Optional[int] = None
+    #: 上一次检查或下载的失败原因
+    error: Optional[str] = None
+    #: 这台服务端不能自己安装更新的原因；``null`` = 能装
+    install_blocker: Optional[str] = None
+    #: 现在重启会打断什么；``null`` = 空闲
+    busy_reason: Optional[str] = None
+    #: 自动更新此刻在等什么；``null`` = 没有在等
+    auto_waiting: Optional[str] = None
+    last_result: Optional[SelfUpdateResult] = None
+
+
+class ChangelogEntryOut(_Base):
+    version: str
+    #: Markdown 原文
+    notes: str
+    published_at: Optional[str] = None
+    installed: bool
+
+
+class ChangelogOut(_Base):
+    """各版本的更新内容，新的在前：还没装的来自更新来源，已装的来自随包的 ``CHANGELOG.md``。"""
+
+    entries: List[ChangelogEntryOut]
+
+
+class SelfUpdateInstallIn(_Base):
+    #: 界面上看到的那个版本；与服务端手上的最新版不一致时 409
+    version: str = Field(max_length=64)
+    #: 有场次进行中时仍然安装
+    force: bool = False
+
+
 class MetaOut(_Base):
     """全站共用的运行时元信息（免登录）。
 

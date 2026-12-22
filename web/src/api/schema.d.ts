@@ -2514,6 +2514,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Update Settings
+         * @description 改更新设置（整份替换），立即生效。
+         */
+        put: operations["save_update_settings_api_v1_admin_settings_update_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Update
+         * @description 当前版本、上次检查的结果与更新设置。不联网。
+         */
+        get: operations["get_update_api_v1_admin_update_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/update/changelog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Changelog
+         * @description 逐版本的更新内容（Markdown）。不联网：新版本的那部分是上次检查带回来的。
+         */
+        get: operations["get_changelog_api_v1_admin_update_changelog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/update/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Update
+         * @description 立即问一次更新来源（自动检查关着时也可以）。失败原因在 ``error`` 里。
+         */
+        post: operations["check_update_api_v1_admin_update_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/update/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install Update
+         * @description 下载并安装新版本，随后服务端重启。进度看 ``GET /update`` 的 ``phase``。
+         */
+        post: operations["install_update_api_v1_admin_update_install_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/assets/{asset_id}": {
         parameters: {
             query?: never;
@@ -3904,6 +4004,25 @@ export interface components {
             problems?: string[];
             /** Queued */
             queued: number;
+        };
+        /** ChangelogEntryOut */
+        ChangelogEntryOut: {
+            /** Installed */
+            installed: boolean;
+            /** Notes */
+            notes: string;
+            /** Published At */
+            published_at?: string | null;
+            /** Version */
+            version: string;
+        };
+        /**
+         * ChangelogOut
+         * @description 各版本的更新内容，新的在前：还没装的来自更新来源，已装的来自随包的 ``CHANGELOG.md``。
+         */
+        ChangelogOut: {
+            /** Entries */
+            entries: components["schemas"]["ChangelogEntryOut"][];
         };
         /**
          * CloneAlertOut
@@ -7019,6 +7138,108 @@ export interface components {
              * @default 0
              */
             total: number;
+        };
+        /** SelfUpdateInstallIn */
+        SelfUpdateInstallIn: {
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+            /** Version */
+            version: string;
+        };
+        /** SelfUpdateOut */
+        SelfUpdateOut: {
+            /** Auto Waiting */
+            auto_waiting?: string | null;
+            /** Busy Reason */
+            busy_reason?: string | null;
+            /** Checked At */
+            checked_at?: string | null;
+            /** Current Version */
+            current_version: string;
+            /** Download Host */
+            download_host?: string | null;
+            /**
+             * Downloaded
+             * @default false
+             */
+            downloaded: boolean;
+            /**
+             * Downloaded Bytes
+             * @default 0
+             */
+            downloaded_bytes: number;
+            /** Error */
+            error?: string | null;
+            /** Install Blocker */
+            install_blocker?: string | null;
+            last_result?: components["schemas"]["SelfUpdateResult"] | null;
+            /** Latest Version */
+            latest_version?: string | null;
+            /**
+             * Phase
+             * @default idle
+             * @enum {string}
+             */
+            phase: "idle" | "checking" | "downloading" | "restarting";
+            /** Published At */
+            published_at?: string | null;
+            /** Release Url */
+            release_url?: string | null;
+            settings: components["schemas"]["SelfUpdateSettings"];
+            /** Total Bytes */
+            total_bytes?: number | null;
+        };
+        /**
+         * SelfUpdateResult
+         * @description 上一次安装的结果。``ok`` 为假时已换回 ``previous``。
+         */
+        SelfUpdateResult: {
+            /** Error */
+            error?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Ok */
+            ok: boolean;
+            /** Previous */
+            previous: string;
+            /** Version */
+            version: string;
+        };
+        /**
+         * SelfUpdateSettings
+         * @description 服务端更新设置（§7.6）。读与写同一个形状，``PUT`` 是整份替换。
+         */
+        SelfUpdateSettings: {
+            /**
+             * During Contest
+             * @default false
+             */
+            during_contest: boolean;
+            /**
+             * Mode
+             * @default auto
+             * @enum {string}
+             */
+            mode: "off" | "download" | "auto";
+            /**
+             * Proxy Mode
+             * @default auto
+             * @enum {string}
+             */
+            proxy_mode: "auto" | "direct" | "mirror" | "http";
+            /**
+             * Proxy Url
+             * @default
+             */
+            proxy_url: string;
+            /**
+             * Source
+             * @default muyangplus/syncoj
+             */
+            source: string;
         };
         /**
          * SetAgentContestIn
@@ -11488,6 +11709,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RuntimeSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_update_settings_api_v1_admin_settings_update_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelfUpdateSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfUpdateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_update_api_v1_admin_update_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfUpdateOut"];
+                };
+            };
+        };
+    };
+    get_changelog_api_v1_admin_update_changelog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangelogOut"];
+                };
+            };
+        };
+    };
+    check_update_api_v1_admin_update_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfUpdateOut"];
+                };
+            };
+        };
+    };
+    install_update_api_v1_admin_update_install_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelfUpdateInstallIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfUpdateOut"];
                 };
             };
             /** @description Validation Error */

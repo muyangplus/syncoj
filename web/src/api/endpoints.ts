@@ -109,6 +109,11 @@ export const paths = {
   /** 运行参数：心跳节奏与离线判定。整间机房生效。 */
   runtimeSettings: () => `${ADMIN}/settings/runtime`,
   machineConfig: () => `${ADMIN}/settings/machine`,
+  updateSettings: () => `${ADMIN}/settings/update`,
+  update: () => `${ADMIN}/update`,
+  updateChangelog: () => `${ADMIN}/update/changelog`,
+  updateCheck: () => `${ADMIN}/update/check`,
+  updateInstall: () => `${ADMIN}/update/install`,
 
   // ---- 统一注册密钥 ----
   bootstrapKeys: () => `${ADMIN}/bootstrap-keys`,

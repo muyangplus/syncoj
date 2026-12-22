@@ -120,6 +120,9 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   cloud_config_applied: '云控配置生效',
   cloud_config_rejected: '云控配置被拒',
   runtime_settings: '修改运行参数',
+  // 服务端更新
+  self_update: '服务端更新',
+  self_update_settings: '修改更新设置',
   // 场次与选手
   contest_delete: '删除场次',
   contest_archive: '归档场次',

@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import timedelta
 from pathlib import Path
 
@@ -19,6 +20,8 @@ from sqlalchemy import select
 
 from conftest import agent_headers, do_tick as tick, scan_entry as entry, sha256_of
 from syncoj_server.models import Contest, SourceFile, utcnow
+from syncoj_server.services import tick as tick_service
+from syncoj_server.services import upload as upload_service
 
 PATH = "p1/p1.cpp"
 CODE = b"int main(){return 0;}\n"
@@ -132,3 +135,25 @@ def test_不带_content_length_的上传拒收(client, enrolled) -> None:
         headers=dict(agent_headers(enrolled["token"]), **{"Content-Type": "multipart/form-data; boundary=b"}),
     )
     assert response.status_code == 411
+
+
+def test_心跳与上传各走各的专用线程(client, enrolled, monkeypatch) -> None:
+    """挤进框架默认的线程池时，十几路并发会互相抢 GIL，吞吐只剩逐个处理的三分之一（§4.3）。"""
+    seen = {}
+
+    def spy(module, name: str) -> None:
+        real = getattr(module, name)
+
+        def wrapped(*args, **kwargs):
+            seen[name] = threading.current_thread().name
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(module, name, wrapped)
+
+    spy(tick_service, "run")
+    spy(upload_service, "receive")
+    content = b"int main() {}"
+    tick(client, enrolled["token"], [entry("sum/sum.cpp", content)], machine_id=enrolled["machine_id"])
+    assert upload(client, enrolled["token"], "sum/sum.cpp", content).status_code == 200
+    assert seen["run"].startswith("tick")
+    assert seen["receive"].startswith("upload")

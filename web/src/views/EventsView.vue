@@ -78,6 +78,8 @@ const CATEGORIES = [
   'deploy_delete',
   // 题目与成绩
   'problem_import',
+  'judge_import',
+  'access_token',
   'problem_clear',
   'judge_manual',
   'scores_clear',

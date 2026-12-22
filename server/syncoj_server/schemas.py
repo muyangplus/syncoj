@@ -827,6 +827,37 @@ class BootstrapKeyIssuedOut(BootstrapKeyOut):
     key: str
 
 
+class AccessTokenIn(_Base):
+    """签发对外访问令牌（docs/reference/integration-api.md）。"""
+
+    name: str = Field(min_length=1, max_length=64)
+    #: 限定的场次 id；``null`` = 全部场次。必填：范围要签发的人明说，漏传不能变成"全部"
+    contest_ids: Optional[List[int]] = Field(min_length=1, max_length=200)
+    #: 有效天数；``null`` = 不过期。同样必填
+    expires_days: Optional[int] = Field(ge=1, le=3650)
+
+
+class AccessTokenOut(_Base):
+    id: int
+    name: str
+    status: Literal["active", "expired", "revoked"]
+    #: 限定的场次 id；``null`` = 全部；空列表 = 限定的场次都已删除
+    contest_ids: Optional[List[int]] = None
+    created_by: str
+    created_at: str
+    expires_at: Optional[str] = None
+    revoked_at: Optional[str] = None
+    last_used_at: Optional[str] = None
+    last_used_ip: Optional[str] = None
+    use_count: int = 0
+
+
+class AccessTokenIssuedOut(AccessTokenOut):
+    """签发结果。``token`` 明文**只在这一刻出现**，之后库里只有哈希。"""
+
+    token: str
+
+
 class PlayerUpsert(_Base):
     player_no: str = Field(min_length=1, max_length=64)
     name: Optional[str] = Field(default=None, max_length=64)
@@ -1425,6 +1456,8 @@ class JudgeImportPreviewOut(_Base):
     warnings: List[NoticeOut] = Field(default_factory=list)
     #: 本场次已有的题目标识：界面改标识后据此在新建 / 覆盖之间切换
     existing_idents: List[str] = Field(default_factory=list)
+    #: 场次此刻是否进行中：是的话覆盖已有题目要带 ``confirm_overwrite``
+    contest_in_progress: bool = False
 
 
 class JudgeImportApplyItem(_Base):
@@ -1438,6 +1471,8 @@ class JudgeImportApplyIn(_Base):
     items: List[JudgeImportApplyItem] = Field(default_factory=list, max_length=200)
     #: 覆盖已有题目时是否把评测方式改为自带评测（新建的题一律自带评测；原生格式按包里的值）
     set_builtin: bool = True
+    #: 场次进行中覆盖已有题目时必须为 true，否则 409 ``contest_in_progress``
+    confirm_overwrite: bool = False
 
 
 class JudgeImportErrorOut(_Base):

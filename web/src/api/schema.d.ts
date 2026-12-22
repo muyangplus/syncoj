@@ -4,6 +4,50 @@
  */
 
 export interface paths {
+    "/api/v1/admin/access-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Access Tokens
+         * @description 列出访问令牌，新的在前。令牌明文不在这里（库里没有）。
+         */
+        get: operations["list_access_tokens_api_v1_admin_access_tokens_get"];
+        put?: never;
+        /**
+         * Issue Access Token
+         * @description 签发访问令牌。**明文只返回这一次**，库里只有哈希。
+         */
+        post: operations["issue_access_token_api_v1_admin_access_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access-tokens/{token_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke Access Token
+         * @description 吊销访问令牌：立即失效，记录留着。重复吊销不报错。
+         */
+        post: operations["revoke_access_token_api_v1_admin_access_tokens__token_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/agents/{agent_id}": {
         parameters: {
             query?: never;
@@ -347,7 +391,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Contests */
+        /**
+         * List Contests
+         * @description 场次列表。对外稳定接口：访问令牌也能调，只列它限定的场次。
+         */
         get: operations["list_contests_api_v1_admin_contests_get"];
         put?: never;
         /** Create Contest */
@@ -780,6 +827,9 @@ export interface paths {
         /**
          * Judge Import Apply
          * @description 按预览时的 token 应用导入。每题只采用客户端给的 ident 与动作（新建 / 覆盖 / 跳过）。
+         *
+         *     场次进行中覆盖已有题目要带 ``confirm_overwrite``，否则 409 ``contest_in_progress``
+         *     （``details.idents`` 是会被覆盖的题目）；只新建不受影响。对外稳定接口：访问令牌也能调。
          */
         post: operations["judge_import_apply_api_v1_admin_contests__contest_id__judge_import_apply_post"];
         delete?: never;
@@ -800,6 +850,8 @@ export interface paths {
         /**
          * Judge Import Preview
          * @description 上传题目配置包（zip / FPS xml）：识别格式、解析、试构建数据包，返回预览与暂存 token。
+         *
+         *     对外稳定接口：访问令牌也能调。
          */
         post: operations["judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post"];
         delete?: never;
@@ -3233,7 +3285,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Healthz */
+        /**
+         * Healthz
+         * @description 探活。``ok`` / ``version`` / ``integration_api`` 是对外稳定字段（docs/reference/integration-api.md）。
+         */
         get: operations["healthz_healthz_get"];
         put?: never;
         post?: never;
@@ -3307,6 +3362,85 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccessTokenIn
+         * @description 签发对外访问令牌（docs/reference/integration-api.md）。
+         */
+        AccessTokenIn: {
+            /** Contest Ids */
+            contest_ids: number[] | null;
+            /** Expires Days */
+            expires_days: number | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * AccessTokenIssuedOut
+         * @description 签发结果。``token`` 明文**只在这一刻出现**，之后库里只有哈希。
+         */
+        AccessTokenIssuedOut: {
+            /** Contest Ids */
+            contest_ids?: number[] | null;
+            /** Created At */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Id */
+            id: number;
+            /** Last Used At */
+            last_used_at?: string | null;
+            /** Last Used Ip */
+            last_used_ip?: string | null;
+            /** Name */
+            name: string;
+            /** Revoked At */
+            revoked_at?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "expired" | "revoked";
+            /** Token */
+            token: string;
+            /**
+             * Use Count
+             * @default 0
+             */
+            use_count: number;
+        };
+        /** AccessTokenOut */
+        AccessTokenOut: {
+            /** Contest Ids */
+            contest_ids?: number[] | null;
+            /** Created At */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Id */
+            id: number;
+            /** Last Used At */
+            last_used_at?: string | null;
+            /** Last Used Ip */
+            last_used_ip?: string | null;
+            /** Name */
+            name: string;
+            /** Revoked At */
+            revoked_at?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "expired" | "revoked";
+            /**
+             * Use Count
+             * @default 0
+             */
+            use_count: number;
+        };
         /**
          * AdminHealthOut
          * @description 管理端探活：概览卡片直接要用的几个数。
@@ -4742,6 +4876,11 @@ export interface components {
         };
         /** JudgeImportApplyIn */
         JudgeImportApplyIn: {
+            /**
+             * Confirm Overwrite
+             * @default false
+             */
+            confirm_overwrite: boolean;
             /** Items */
             items?: components["schemas"]["JudgeImportApplyItem"][];
             /**
@@ -4873,6 +5012,11 @@ export interface components {
         };
         /** JudgeImportPreviewOut */
         JudgeImportPreviewOut: {
+            /**
+             * Contest In Progress
+             * @default false
+             */
+            contest_in_progress: boolean;
             /** Existing Idents */
             existing_idents?: string[];
             /** Format */
@@ -5784,6 +5928,26 @@ export interface components {
             code: string;
             /** Message */
             message: string;
+        };
+        /** Page[AccessTokenOut] */
+        Page_AccessTokenOut_: {
+            /** Items */
+            items?: components["schemas"]["AccessTokenOut"][];
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
         };
         /** Page[AgentRuntimeOut] */
         Page_AgentRuntimeOut_: {
@@ -7625,6 +7789,104 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_access_tokens_api_v1_admin_access_tokens_get: {
+        parameters: {
+            query?: {
+                /** @description 每页条数 */
+                limit?: number;
+                /** @description 起始位置 */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AccessTokenOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_access_token_api_v1_admin_access_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessTokenIssuedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_access_token_api_v1_admin_access_tokens__token_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessTokenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     revoke_agent_api_v1_admin_agents__agent_id__delete: {
         parameters: {
             query: {

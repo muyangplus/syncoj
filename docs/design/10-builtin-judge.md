@@ -37,6 +37,8 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 | `rlimit` | `fork` + `setrlimit`（CPU / 内存 / 输出 / 进程数）+ 另一账号运行 + 每点前清空工作目录 | 无；worker 以 root 跑时必须给 `--run-as`，否则拒绝 | **只给开发与自测**，无网络与文件系统隔离，界面标红"不隔离" |
 | `winjob` | Windows Job Object（CPU / 内存 / 活动进程数 1 / UI 限制 / 关 Job 即杀）+ 选手程序与 checker 以受限令牌、低完整性级别运行 + 每次运行独立临时目录 | Windows，Python ≥ 3.8，MinGW-w64 `g++` 在系统 `PATH`；不支持 `--run-as` | Windows 上的评测机；以 LOCAL SERVICE 运行；不隔离网络（`isolated: false`） |
 
+* isolate 用 `execve` 起程序、不查 `PATH`，沙箱里也没有 `/etc`：编译器名（`g++` / `gcc`）由 `sandbox.resolve_program` 解析成完整路径再交给它。沿符号链接走到第一个"从此全程都在 `/usr`、`/bin`、`/lib` 里"的路径（Ubuntu 的 `/usr/bin/g++` 经 `/etc/alternatives`，落到 `/usr/bin/g++-13`）；不直接取终点，否则 `g++ → ccache` 这类按名字分派的程序会跑错。选手代码、checker、interactor、grader 与链接共用这一处。找不到编译器记 SE，不记 CE。
+* `--cgroups` 时每次清空工作目录都重建 box（`--cleanup` + `--init`）：cgroup 的 CPU 与内存峰值从 `--init` 起累计，不重建就会把编译和前面测试点的用量算到下一次运行头上。
 * isolate 是**调用**不是链接（它是 GPL-2），不影响本仓库许可证。
 * 否决自研 `unshare` + seccomp：安全边界，自研维护成本与出错代价过高；`rlimit` 覆盖无更好选择时的情形。
 * 否决 `systemd-run` 后端：统计单次运行的 CPU 时间与峰值内存需绕路；有 root 的机器直接装 isolate。
@@ -72,7 +74,7 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 
 1. 数据包与题目评测配置（模型 + 迁移 + 管理接口），上传即校验数据包结构。
 2. worker + `rlimit` 后端 + C++ 编译与比对 + 写 `result.json`；端到端用例：A+B、TLE、RE、CE、文件 IO 忘写 `freopen`。
-3. `isolate` 后端（CI 上没有真 isolate，用假 isolate 脚本覆盖命令行与 meta 解析）。
+3. `isolate` 后端（假 isolate 脚本覆盖命令行与 meta 解析；CI 的 isolate 那一路装真 isolate 评一遍）。
 4. 任务表、租约、重测、进度与界面。
 5. special judge、子任务。
 
@@ -188,7 +190,7 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
   | 10 | V 为 ok / PA 且数据包有 checker | 在评测侧再跑 `chk in tout ans`，比例取两者较小 |
   | 11 | 其余 | 按 V（U 退出码非 0 而 V = ok 判 RE） |
 
-* isolate 下两个 box 同时开 `--cg`、box 继承管道 fd 只用假 isolate 验证过命令行，部署后要在装有 isolate 的机器上跑一遍交互题。交互题评测时 CPU 负载翻倍，worker 并发建议不超过核数的一半。
+* isolate 下两个 box 同时开 `--cg`、box 继承管道 fd 由 CI 的 isolate 那一路用真 isolate 验证（`tests/test_sandbox_isolate.py`）。交互题评测时 CPU 负载翻倍，worker 并发建议不超过核数的一半。
 
 ### 12.16 评测状态
 

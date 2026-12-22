@@ -25,8 +25,10 @@
 
 from __future__ import annotations
 
+import asyncio
+from concurrent.futures import Executor
 from dataclasses import dataclass
-from typing import List, Optional, Tuple, Union
+from typing import Any, Callable, List, Optional, Tuple, Union
 
 from fastapi import Depends, Query, Request
 from sqlalchemy import select
@@ -46,11 +48,15 @@ __all__ = [
     "get_ctx",
     "require_agent",
     "require_principal",
+    "require_tick_principal",
+    "require_upload_agent",
     "resolve_machine",
+    "run_on",
 ]
 
 
-def get_ctx(request: Request) -> AppContext:
+async def get_ctx(request: Request) -> AppContext:
+    # async：同步依赖会被扔进线程池，为了取一个属性每个请求多一次线程切换
     ctx: Optional[AppContext] = getattr(request.app.state, "ctx", None)
     if ctx is None:  # pragma: no cover - 装配错误
         raise RuntimeError("AppContext 未初始化")
@@ -484,3 +490,18 @@ def require_principal(request: Request, ctx: AppContext = Depends(get_ctx)) -> P
             roster_entry_name=entry.name if entry else None,
             reason=resolved.reason,
         )
+
+
+async def run_on(executor: Executor, func: Callable[..., Any], *args: Any) -> Any:
+    """在指定的线程上跑 ``func``（心跳与上传各有专用线程，见 ``AppContext.tick_executor``）。"""
+    return await asyncio.get_running_loop().run_in_executor(executor, func, *args)
+
+
+async def require_tick_principal(request: Request, ctx: AppContext = Depends(get_ctx)) -> Principal:
+    """:func:`require_principal` 的心跳版：查库那一步也排进心跳专用线程。"""
+    return await run_on(ctx.tick_executor, require_principal, request, ctx)
+
+
+async def require_upload_agent(request: Request, ctx: AppContext = Depends(get_ctx)) -> AgentIdentity:
+    """:func:`require_agent` 的上传版：查库那一步也排进上传专用线程。"""
+    return await run_on(ctx.upload_executor, require_agent, request, ctx)

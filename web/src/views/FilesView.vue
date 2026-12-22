@@ -299,7 +299,7 @@ const scopeLabel = computed(() => {
       </el-dropdown>
     </template>
 
-    <div class="stats">
+    <div class="stat-grid">
       <StatCard label="台账记录" :value="`${list.total.value} 条`" icon="Document" />
       <StatCard
         label="本页条数"
@@ -388,7 +388,7 @@ const scopeLabel = computed(() => {
           </el-table-column>
 
           <!-- 精确字节数用于核对，可读形式放 tooltip -->
-          <el-table-column label="字节数" width="100" align="right">
+          <el-table-column label="字节数" width="80" align="right">
             <template #default="{ row }">
               <el-tooltip :content="formatBytes(row.size)">
                 <span class="mono">{{ row.size }}</span>
@@ -410,19 +410,14 @@ const scopeLabel = computed(() => {
             </template>
           </el-table-column>
 
-          <el-table-column label="首次回收" width="160">
+          <el-table-column label="最近出现 / 首次回收" width="160">
             <template #default="{ row }">
-              <span class="cell-sub">{{ formatTime(row.first_seen_at) }}</span>
+              <div class="time">{{ formatTime(row.last_seen_at) }}</div>
+              <div class="cell-sub">{{ formatTime(row.first_seen_at) }}</div>
             </template>
           </el-table-column>
 
-          <el-table-column label="最近出现" width="160">
-            <template #default="{ row }">
-              <span class="cell-sub">{{ formatTime(row.last_seen_at) }}</span>
-            </template>
-          </el-table-column>
-
-          <el-table-column label="状态" width="100">
+          <el-table-column label="状态" width="90">
             <template #default="{ row }">
               <el-tag v-if="row.deleted_at" type="danger" effect="plain">已消失</el-tag>
               <el-tag v-else-if="row.content_stored" type="success" effect="light">已归档</el-tag>
@@ -430,7 +425,7 @@ const scopeLabel = computed(() => {
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="160" fixed="right">
+          <el-table-column label="操作" width="146" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click="view(row)">查看</el-button>
               <el-button
@@ -492,17 +487,9 @@ const scopeLabel = computed(() => {
 </template>
 
 <style scoped>
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-@media (max-width: 900px) {
-  .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.time {
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .mono.deleted {

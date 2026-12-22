@@ -857,6 +857,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -871,6 +872,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -900,6 +902,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -929,6 +932,7 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -953,6 +957,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -2500,13 +2505,6 @@
             "title": "Bundle",
             "type": "string"
           },
-          "config_policy": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Config Policy",
-            "type": "object"
-          },
           "installer": {
             "title": "Installer",
             "type": "string"
@@ -3445,6 +3443,21 @@
             "minimum": 0.5,
             "title": "Poll Seconds",
             "type": "number"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 64,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running"
           },
           "slots": {
             "default": 1,
@@ -5398,6 +5411,105 @@
         "title": "LoginResponse",
         "type": "object"
       },
+      "MachineConfig": {
+        "additionalProperties": false,
+        "description": "云控配置。每一项 ``null`` = 不管，机器用自己 ``agent.ini`` 里的值。\n\n读与写同一个形状，``PUT`` 是**整份替换**。取值规则见 ``services/machine_config.py``。",
+        "properties": {
+          "deploy_root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deploy Root"
+          },
+          "log_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DEBUG",
+                  "INFO",
+                  "WARNING",
+                  "ERROR"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Level"
+          },
+          "pairing_file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairing File Name"
+          },
+          "pairing_show_on_desktop": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairing Show On Desktop"
+          },
+          "scan_prefix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scan Prefix"
+          },
+          "scan_roots": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scan Roots"
+          },
+          "upgrade_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "apply",
+                  "stage",
+                  "off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upgrade Mode"
+          }
+        },
+        "title": "MachineConfig",
+        "type": "object"
+      },
       "ManualScoreIn": {
         "additionalProperties": false,
         "description": "教师手工录入 / 修正成绩。\n\n未解析的文件靠它兜底 —— 我们无法覆盖所有评测器格式，但绝不能因此让教师\n只能干瞪眼。",
@@ -7320,20 +7432,6 @@
             "title": "Channel",
             "type": "string"
           },
-          "config_policy": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Config Policy"
-          },
           "include_bootstrap_key": {
             "default": false,
             "title": "Include Bootstrap Key",
@@ -7414,13 +7512,6 @@
           "channel": {
             "title": "Channel",
             "type": "string"
-          },
-          "config_policy": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Config Policy",
-            "type": "object"
           },
           "created_at": {
             "title": "Created At",
@@ -7504,7 +7595,7 @@
       },
       "ReleaseSourceOut": {
         "additionalProperties": false,
-        "description": "本机有没有可构建的 Agent 源码、会打出哪个版本。\n\n``available=False`` 时 ``reason`` 一定是一句能直接显示的中文 ——\n这个接口设计成\"永远 200\"，因为\"没有源码\"是一种正常状态而不是错误。\n\n``public_url`` 是会被内嵌进包里的服务端地址。装 50 台机器时机器就靠它找\n服务端，所以它要在这里露出来：教师需要知道这个包\"能不能自己找到服务器\"，\n而不是装完 50 台之后才发现每台都得手填一次。\n\n``config_policy_keys`` / ``config_policy_defaults`` 是逐键策略的**规范清单**\n与默认值，由服务端给而不是前端自己抄一份：界面要能列出\"可以逐键覆盖哪些键\"，\n而抄一份清单的后果是两边漂 —— 漂的那一天教师配了一条**服务端不认识**的键，\n表现是\"策略没生效\"（甚至报错），而界面上看不出哪里不对。",
+        "description": "本机有没有可构建的 Agent 源码、会打出哪个版本。\n\n``available=False`` 时 ``reason`` 一定是一句能直接显示的中文 ——\n这个接口设计成\"永远 200\"，因为\"没有源码\"是一种正常状态而不是错误。\n\n``public_url`` 是会被内嵌进包里的服务端地址。装 50 台机器时机器就靠它找\n服务端，所以它要在这里露出来：教师需要知道这个包\"能不能自己找到服务器\"，\n而不是装完 50 台之后才发现每台都得手填一次。",
         "properties": {
           "agent_root": {
             "anyOf": [
@@ -7520,20 +7611,6 @@
           "available": {
             "title": "Available",
             "type": "boolean"
-          },
-          "config_policy_defaults": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Config Policy Defaults",
-            "type": "object"
-          },
-          "config_policy_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Config Policy Keys",
-            "type": "array"
           },
           "public_key": {
             "anyOf": [
@@ -9195,7 +9272,7 @@
   "info": {
     "description": "通用编程考试与竞赛模拟的在线同步评测系统",
     "title": "SyncOJ",
-    "version": "0.5.0"
+    "version": "0.6.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -9484,7 +9561,7 @@
     },
     "/api/v1/admin/agents/{agent_id}/diagnostics/request": {
       "post": {
-        "description": "要这台机器**下一次心跳**时回传一份诊断包。\n\n这里只置一个\"待取\"标记，真正的回传发生在机器下一次 tick —— 所以\n**机器不在线时什么也不会发生**：标记会一直等着，直到它下一次心跳。\n机器一直不上线就让教师再点一次。\n\n标记一次性：tick 把它取走的同时清空（见 ``api/agent.py`` 的\n``_take_diagnostics_request``），服务端不会在后续心跳里重发 ——\n\"没收到\"由教师重点一次表达，而不是由服务端猜。\n\n待配对的机器同样可以点：它卡在配对阶段的现场恰恰最有用，而那个标记在\n``_tick_pending`` 那条心跳路径上一样会被取走。",
+        "description": "要这台机器**下一次心跳**时回传一份诊断包。\n\n这里只置一个\"待取\"标记，真正的回传发生在机器下一次 tick —— 所以\n**机器不在线时什么也不会发生**：标记会一直等着，直到它下一次心跳。\n机器一直不上线就让教师再点一次。\n\n标记一次性：tick 把它取走的同时清空（见 ``services/tick.py`` 的\n``_take_diagnostics_request``），服务端不会在后续心跳里重发 ——\n\"没收到\"由教师重点一次表达，而不是由服务端猜。\n\n待配对的机器同样可以点：它卡在配对阶段的现场恰恰最有用，而那个标记在\n``_tick_pending`` 那条心跳路径上一样会被取走。",
         "operationId": "request_agent_diagnostics_api_v1_admin_agents__agent_id__diagnostics_request_post",
         "parameters": [
           {
@@ -11848,7 +11925,7 @@
     },
     "/api/v1/admin/contests/{contest_id}/judge/score": {
       "delete": {
-        "description": "抹掉一条成绩记录（某个选手的某道题）。\n\n标识用**考号**：教师是在成绩矩阵上指着那一行操作的，矩阵行首显示的就是考号；\n题目标识已经在这个请求的 `problem` 参数里了，再要求拼一遍只会让人打错。",
+        "description": "抹掉一条成绩记录（某个选手的某道题）。\n\n标识用**考号**：教师是在成绩矩阵上指着那一行操作的，矩阵行首显示的就是考号；\n题目标识已经在这个请求的 `problem` 参数里了，再要求拼一遍只会让人打错。\n\n清掉之后恢复自动扫描；已结束的场次平时不扫，所以标记它补扫一次。",
         "operationId": "clear_judge_score_api_v1_admin_contests__contest_id__judge_score_delete",
         "parameters": [
           {
@@ -15815,6 +15892,68 @@
         ]
       }
     },
+    "/api/v1/admin/settings/machine": {
+      "get": {
+        "description": "云控配置的当前值；``null`` 的项由每台机器自己的 ``agent.ini`` 决定。",
+        "operationId": "get_machine_config_api_v1_admin_settings_machine_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Machine Config",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "改云控配置（整份替换）。机器下一次心跳时生效，不用发版、重装或重启。",
+        "operationId": "update_machine_config_api_v1_admin_settings_machine_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MachineConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Machine Config",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/settings/runtime": {
       "get": {
         "description": "当前生效的运行参数。\n\n这三项决定\"机器多久心跳一次\"与\"多久没心跳算离线\"，都是**整间机房**的节奏，\n所以界面要能一眼看到当前值 —— 否则教师只能靠列表上的刷新间隔去猜。",
@@ -16382,7 +16521,7 @@
     },
     "/api/v1/judge/poll": {
       "post": {
-        "description": "自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。\n\n有命令（``stop`` / ``restart``）时不发任务：评测机要做的是评完手上的然后退出。\n暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。",
+        "description": "自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。\n``running`` 里仍在它名下的任务续租 15 分钟。\n\n有命令（``stop`` / ``restart``）时不发任务：评测机要做的是评完手上的然后退出。\n暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。",
         "operationId": "poll_api_v1_judge_poll_post",
         "requestBody": {
           "content": {

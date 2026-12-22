@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from ..judging.precheck import count_flags
 from ..judging.runner import LANGUAGES
@@ -612,6 +612,24 @@ def leased_task(session, task_id: int, worker_id: int) -> Optional[JudgeTask]:
     return task
 
 
+def renew_leases(session, worker_id: int, task_ids: Iterable[int], now: Optional[datetime] = None) -> None:
+    """评测机报告这些任务还在评：把租约延到从现在起的一整段。
+
+    数据点多的任务会超过一段租约，不续的话会被派给另一台重评、先评完的那份反而交不进去。
+    只续仍在它名下的（已被取消、重测替换或改派的不动）；用一条带条件的 UPDATE，和领任务并发时
+    不会把别人刚领走的抢回来。
+    """
+    ids = sorted({int(item) for item in task_ids})
+    if not ids:
+        return
+    session.execute(
+        update(JudgeTask)
+        .where(JudgeTask.id.in_(ids), JudgeTask.status == RUNNING, JudgeTask.worker_id == worker_id)
+        .values(lease_until=(now or utcnow()) + timedelta(seconds=LEASE_SECONDS))
+        .execution_options(synchronize_session=False)
+    )
+
+
 def result_path(ctx, contest_slug: str, player_no: str, ident: str) -> Path:
     return safe_join(ctx.settings.judge_result_root, "/".join((contest_slug, player_no, ident, RESULT_FILE_NAME)))
 
@@ -664,10 +682,17 @@ def _should_apply(session, task: JudgeTask) -> bool:
 
 
 def apply_result(ctx, task: JudgeTask, contest: Contest, player: Player, now: datetime) -> None:
-    """把任务的结果写成当前 ``result.json``（扫描器随后收进矩阵）。"""
+    """把任务的结果写成当前 ``result.json``，并让后台扫描扫一次这个场次。
+
+    已结束的场次平时不扫；标记放在这里而不是交结果那一处，抄来的结果（复用，不经过评测机）
+    才不会漏在矩阵外面。
+    """
     document = json.loads(task.result_json)
     write_result(result_path(ctx, contest.slug, player.player_no, task.problem), document)
     task.applied_at = now
+    dirty = getattr(ctx, "judge_dirty_contests", None)
+    if dirty is not None:
+        dirty.add(contest.id)
 
 
 def _int_or_none(value: Any) -> Optional[int]:
@@ -704,9 +729,6 @@ def complete(ctx, task_id: int, worker_id: int, document: Dict[str, Any], now: O
         contest = session.get(Contest, task.contest_id)
         player = session.get(Player, task.player_id)
         _store_result(ctx, session, task, contest, player, document, now)
-        dirty = getattr(ctx, "judge_dirty_contests", None)
-        if dirty is not None:
-            dirty.add(task.contest_id)
     return True
 
 

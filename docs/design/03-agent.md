@@ -68,7 +68,7 @@ bootstrap.key ──换凭据──▶   桌面「配对码.txt」 ──读码/
 
 - 第二行不按"注册失败"处理：否则 Agent 反复重注册，每次注册换新配对码，教师刚读到的码失效。
 - 未配对收到 `403` 不清 token、不重注册（凭据有效、无归属）；只有 `401` 表示凭据失效。
-- `bootstrap.key` 只给 root 读（`/etc/syncoj/bootstrap.key`，0600）；不放 `agent.ini`（chown 给选手账号，泄露即无限注册）。Agent 本体只读凭据，不读密钥。
+- `bootstrap.key` 只给 root 读（`/etc/syncoj/bootstrap.key`，0600）；不放 `agent.ini`（选手账号可读，泄露即无限注册）。Agent 本体只读凭据，不读密钥。
 
 ### 3.5 systemd unit
 
@@ -117,7 +117,7 @@ WantedBy=multi-user.target
 Type=oneshot
 RemainAfterExit=no
 User=root
-ExecStart=/bin/sh -c '...(最多 3 次，每次失败打一句可操作的收尾话)...'
+ExecStart=/bin/sh -c '...(最多 5 次、间隔 30 秒，每次失败打一句可操作的收尾话)...'
 TimeoutStartSec=…              # 几次尝试加网络超时可能超过默认 90s，别让 systemd 中途杀掉
 ProtectSystem=strict
 ReadWritePaths=-/var/lib/syncoj

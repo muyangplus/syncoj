@@ -15,6 +15,13 @@
 | M11 | 公开端口（默认 80）只放装机页与选手页 | 学生敲 `http://10.0.0.5/` 看不到登录框与 `/docs`；绑不上 80 时管理界面不受影响 |
 | M12 | 选手页考场公告（正文 = 下发的 `NOTICE.md`） | 教师写一份 `NOTICE.md` 并下发，选手页当场显示；没下发就是没有 |
 | M13 | 考试时间窗：窗口外拒收 + 到点自动结束场次 | 到点后机器安静下来（不再重试上传），且**不做**任何违规判定 |
+| M14 | 服务端主动通告（§11） | 服务端换地址后，机器靠通告自己转过去（systemd 245 冒烟） |
+| M15 | 自带沙箱评测：评测机 `syncoj-judge`、题型、自动评测、版本与 timeline（§12） | 不装外部评测器也能出成绩，每个测试点可查 |
+| M16 | 题目配置导入导出（§12.8） | LemonLime / HOJ / Hydro 等题目包直接导入 |
+| M17 | 一机绑多份名单、按姓名匹配机器（§4.6）、场次归档（§4.9） | 换一份名单不用逐台重配 |
+| M18 | 发布（CD）（§7.5） | 推 `v<版本号>` 标签即生成 GitHub Release |
+
+以上均已实现；真机与外部评测器上还没验证的部分见 §9。
 
 ## 9. 待补信息
 
@@ -22,11 +29,9 @@
 2. LemonLime / Arbiter 的结果输出路径与格式样例（阻塞 M4 精确解析）。
 3. 浏览器里的实际界面验收：前端只经过 `vue-tsc` 与 `vite build`，没人真正点过。
 
-选手代码目录的规范位置是产品决定（默认运行账号的 `~/Desktop` 下），见 ../design/00-decisions.md §0 与 ../design/04-server.md §4.5。
+选手代码目录的规范位置是产品决定（默认运行账号的 `~/Desktop` 下），见 [`00-decisions.md`](00-decisions.md) 与 [`04-server.md`](04-server.md) §4.5。
 
 ## 10. 待办
-
-「发布当前版本」已实现，见 ../design/07-ops-and-install.md §7.2。
 
 ### 10.1 内置评测
 
@@ -68,7 +73,7 @@
 
 - 「运行参数」（「机器配对」页）现只有三个整数秒（`services/runtime_settings.py`，整间机房粒度、非法值拒绝）；加布尔开关需同步界面与校验。
 - `docs/reference/protocol.md` 的 tick 响应加下发项（时区名 / 时间基准 / 偏差回执），`agent/tools/build_fixture.py` 契约样本重生成。
-- 时区名若走配置项：`docs/reference/config-keys.md` 与 `CONFIG_POLICY_KEYS` 同步（文档守卫逐键对账）。
+- 时区名若走配置项：`docs/reference/config-keys.md` 与 `agent/config.example.ini` 同步（文档守卫逐键对账）。
 - 客户机时间**不参与**考试时间窗判定（服务端算，选手页倒计时也取服务端时间），要写进协议文档。
 
 ### 10.3 已知限制
@@ -106,12 +111,12 @@
 * 小项：配置里空的 `pass` 告警分支删掉；安装器"三选一"改"四选一"；导出接口 `include_deleted` 默认与界面一致为 True。
 * **服务端主动通告**（新想法，已实现）：见 §11（`09-server-announce.md`）。服务端周期通告 + 「召集机器」，Agent 挑战应答验签后切换；Agent 自己探测保留为兜底（ADR-0015）。systemd 245 冒烟里关掉局域网发现、服务端换端口重启，机器靠通告转过去。
 * **系统自带沙箱评测**（新想法，已实现）：见 §12（`10-builtin-judge.md`）。按题选外部评测器 / 自带评测；数据包上传时校验；独立账号的评测机（`syncoj-judge`）经 HTTP 领任务，碰不到私钥与数据库；沙箱 isolate（推荐）/ rlimit（仅开发）；结果写进 `judge_result/` 走现有扫描（ADR-0016）。
+* **结构与安装器小项**：`api/agent.py` 拆出 `services/tick.py`（返回 `TickOutcome`）与 `services/upload.py`；root 对状态目录递归 chown 改为 `fwalk` + `dir_fd` + 不跟随链接（硬链接跳过）；在线安装的临时目录装完即删；安装器拆成 `syncoj_install/` 包，tar 安全解包、RSA 验签、版本号解析各只有一份源码（`agent/tools/vendor_installer.py` 逐字节拷给安装器；路径校验仍是两份独立实现）。
+* **按 uuid 认回要求原机离线**：在线时拒绝注册（`409 machine_online`）并记 `enroll_conflict`；否决"出示旧 token 可立即认回"：手上有有效 token 的机器本来就不会重新注册。
 
 **还没做**：
 
-* **按 uuid 认回已配对机器**需原机离线或出示旧 token（与还原卡场景、注册重试窗口对齐），可由 root 管理单元持有凭据；`agent.ini` 改 `root:root 0644`；删 `config_policy` 逐键合并器；注册单元不再以 root 执行发布目录里的代码。
-* **安装器拆包**：`syncoj_install/` 包 + zipapp 单文件分发，先 plan 后 apply；顺带 root 对选手目录递归 chown 改安全实现（`fwalk` + `follow_symlinks=False`）、重跑不再无条件重启服务、`--from-dir` 与 `build_bundle` 共用文件清单、`mkdtemp` 泄漏、删 `--service-name`；届时测试宿主沙箱（`conftest._installer_never_touches_the_host`）可收回（现在留作安全网）。
-* **结构**：`api/agent.py` 拆出 `services/tick.py`（返回 `TickOutcome`）与 `services/upload.py`；tar 安全解包、RSA 验签、`parse_version` 各留一份源码，安装器用构建生成的 vendored 拷贝 + 逐字节一致测试（路径校验除外，按硬规则保持两份独立实现）。
+* **安装器**（已拆成 `syncoj_install/` 包 + zip 单文件分发）：先 plan 后 apply；届时测试宿主沙箱（`conftest._installer_never_touches_the_host`）可收回（现在留作安全网）。
 * 小项：选手删掉的文件在 `source/` 里仍留着、照样被评测（要不要清待定）。
 
 **推迟（本轮不做）**：`api/admin.py` 与 `agent/main.py` 的整体拆分；zip 改密码改后台任务（纯 Python 约 1.9 MB/s、同步跑在请求线程）；TLS + pinning；全局 person 表；"blob 已有就直接物化免上传"（要限定在本人历史出现过的 sha，需单独设计）。

@@ -238,6 +238,8 @@ curl -H "Authorization: Bearer <管理员令牌>" \
 
 ## 6. 自带评测（§12）
 
+操作步骤 → 见 [`../judge.md`](../judge.md)；本节是字段、格式与接口。
+
 ### 题目怎么配
 
 `PUT /api/v1/admin/problems/{id}/judge`：
@@ -496,7 +498,7 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 
 | 接口 | 说明 |
 |---|---|
-| `POST /api/v1/judge/poll` | 体 `{version, backend, isolated, hostname, platform, slots, poll_seconds, want, boot_id, features}`（自报状态；`want` 1 = 顺带领一个任务；`features` 是能力列表，`slots` = 认下发的并发数，`type:grader` / `type:answer_only` / `type:interactive` = 能评的题型，没报的题型不派，旧评测机只评传统题）。返回 `{task, command, enabled, slots, service}`：`task` 形状同 `/lease` 的响应，没领到为 `null`（无任务、已暂停、评测服务关着、`want` 0 或有命令）；`command` 为 `run` / `stop` / `restart` / `uninstall`；`slots` 是管理端设定的并发数（没设、评测机没报 `slots` 能力、或后端不是 isolate 而设定 > 1 时为 `null`），与评测机当前的不同时评测机评完手上的、以它重启；`service` 是「评测服务」开关。评测机遇到旧服务端（多了 `features` 回 `422`）时去掉 `features` 重发 |
+| `POST /api/v1/judge/poll` | 体 `{version, backend, isolated, hostname, platform, slots, poll_seconds, want, boot_id, features, running}`（自报状态；`running` 是手上在评的任务 id，仍在它名下的续租 15 分钟，不带则租约到期照旧回队列；`want` 1 = 顺带领一个任务；`features` 是能力列表，`slots` = 认下发的并发数，`type:grader` / `type:answer_only` / `type:interactive` = 能评的题型，没报的题型不派，旧评测机只评传统题）。返回 `{task, command, enabled, slots, service}`：`task` 形状同 `/lease` 的响应，没领到为 `null`（无任务、已暂停、评测服务关着、`want` 0 或有命令）；`command` 为 `run` / `stop` / `restart` / `uninstall`；`slots` 是管理端设定的并发数（没设、评测机没报 `slots` 能力、或后端不是 isolate 而设定 > 1 时为 `null`），与评测机当前的不同时评测机评完手上的、以它重启；`service` 是「评测服务」开关。评测机遇到旧服务端（多了 `features` / `running` 回 `422`）时去掉被点名的字段重发 |
 | `POST /api/v1/judge/goodbye` | `{kind}`（`systemd` / `schtask` / `local` / `manual`，只进审计）。只在管理端下过卸载时认：删掉这台评测机（令牌失效、名下在评的任务退回队列）并返回 `200`；否则 `409 judge_worker_not_uninstalling` |
 | `POST /api/v1/judge/lease` | 旧评测机用：领任务（租约 15 分钟，过期回队列）；无任务、已暂停或评测服务关着 `204`。返回 `id`、`contest_slug`、`player_no`、`problem`（`ident` / `time_limit_ms` / `memory_limit_mb` / `io_mode` / `input_file` / `output_file` / `compile_flags`；文件名为 `null` = 用 `<ident>.in` / `<ident>.out`）、`source`（`path` / `sha256`）、`testdata`（`sha256` / `name`）、`attempt`；新字段 `problem.problem_type` / `problem.compare_mode`，提交答案题的 `sources[{case, name, path, sha256}]`（`sha256` 为空 = 这个点没交）。`/lease` 只派传统题 |
 | `GET /api/v1/judge/tasks/{id}/blobs/{sha256}` | 取本任务的代码（提交答案题：清单里的答案文件）或数据包；其他内容 `404` |

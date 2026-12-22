@@ -456,7 +456,7 @@ function openPlayerTimeline(): void {
         评测 / 重测
       </el-button>
       <el-button :disabled="!targetPlayer" @click="openPlayerTimeline">
-        <el-icon><TrendCharts /></el-icon>版本与分数
+        <el-icon><DataLine /></el-icon>版本与分数
       </el-button>
       </template>
 

@@ -35,7 +35,7 @@ needs_sh = pytest.mark.skipif(shutil.which("sh") is None, reason="需要 POSIX s
 
 def render(installer_module) -> str:
     return installer_module.render_enroll_unit(
-        prefix=PREFIX,
+        admin_script=Path("/usr/lib/syncoj/install.py"),
         config_path=CONFIG,
         state_dir=STATE,
         run_user="noi",
@@ -125,8 +125,8 @@ def build_loop(installer_module, tmp: Path, ok_at: int) -> "tuple":
     text = render(installer_module)
     inner = inner_shell(text)
     real_command = (
-        "/usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py "
-        "--config /etc/syncoj/agent.ini --provision --chown-to noi"
+        "/usr/bin/python3 -E -s /usr/lib/syncoj/install.py "
+        "--provision --config /etc/syncoj/agent.ini --chown-to noi"
     )
     assert real_command in inner, inner
     shell_script = tmp / "enroll.sh"

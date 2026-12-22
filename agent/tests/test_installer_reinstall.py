@@ -291,6 +291,11 @@ def test_from_dir_内容变了也要覆盖(installer_module, workdir: Path) -> N
     assert again.install_release(source) == version
     assert main_of(again, version).read_text(encoding="utf-8") == NEW_MAIN
 
+    # 不分发的东西（测试、缓存、仓库里的别的目录）既不装上去，也不影响指纹
+    for name in ("syncoj_agent/__pycache__/main.cpython-38.pyc", "tests/test_x.py", "notes.txt"):
+        (source / name).parent.mkdir(parents=True, exist_ok=True)
+        (source / name).write_text("x", encoding="utf-8")
+
     # 内容不变 → 跳过，且不重写
     probe = main_of(again, version)
     os.utime(str(probe), (946684800, 946684800))
@@ -298,3 +303,51 @@ def test_from_dir_内容变了也要覆盖(installer_module, workdir: Path) -> N
     assert third.install_release(source) == version
     assert int(probe.stat().st_mtime) == 946684800
     assert leftovers(third) == []
+
+    # 真要重装时也只装清单里的
+    (source / "syncoj_agent" / "main.py").write_text(OLD_MAIN, encoding="utf-8")
+    assert third.install_release(source) == version
+    installed = {
+        path.relative_to(probe.parents[1]).as_posix()
+        for path in probe.parents[1].rglob("*") if path.is_file()
+    }
+    assert installed == {"syncoj_agent/__init__.py", "syncoj_agent/main.py", ".syncoj-bundle-sha256"}
+
+
+# --------------------------------------------------------------------------- #
+# 重跑时重不重启服务
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.skipif(os.name == "nt", reason="要建符号链接、走整机安装")
+def test_重跑且内容没变时不重启_换了内容才重启(
+    installer_module, workdir: Path, monkeypatch
+) -> None:
+    calls = []
+    active = []
+    monkeypatch.setattr(installer_module, "_which", lambda name: "/bin/" + name)
+    monkeypatch.setattr(installer_module, "run", lambda cmd, check=True: calls.append(cmd) or 0)
+    monkeypatch.setattr(installer_module, "_service_active", lambda name: bool(active))
+    monkeypatch.setattr(installer_module, "visudo_lint", lambda path: True)
+
+    def install(bundle, *extra):
+        calls.clear()
+        code = installer_module.main([
+            "--bundle", str(bundle), "--prefix", str(workdir / "opt"),
+            "--config-dir", str(workdir / "etc"), "--state-dir", str(workdir / "state"),
+            "--unit-dir", str(workdir / "units"), "--admin-dir", str(workdir / "admin"),
+            "--server", "http://10.0.0.1:8000", "--user", "student",
+            "--skip-user", "--skip-python-check", "--quiet",
+        ] + list(extra))
+        assert code == 0
+        return [cmd[1] for cmd in calls if cmd[2:] == ["syncoj-agent"] and cmd[1] in ("start", "restart")]
+
+    first = make_bundle(workdir / "a.tar.gz", main_text=OLD_MAIN)
+    assert install(first) == ["restart"]
+    active.append(True)
+    assert install(first) == [], "什么都没变，不该让机器掉线一次"
+    active.clear()
+    assert install(first) == ["start"], "没在跑就拉起来"
+    active.append(True)
+    assert install(first, "--bootstrap-key", "k" * 43) == ["restart"], "补了密钥"
+    assert install(make_bundle(workdir / "b.tar.gz", main_text=OLD_MAIN + "# 新\n")) == ["restart"]

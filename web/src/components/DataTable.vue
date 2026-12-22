@@ -14,6 +14,8 @@
  *
  * 这两条合起来才让"勾 10 个人 → 翻页核对 → 回来批量删"这条真实流程可行。
  */
+import { computed } from 'vue'
+
 const props = defineProps<{
   rows: T[]
   rowKey: (row: T) => string | number
@@ -53,7 +55,22 @@ const emit = defineEmits<{
   'empty-action': []
 }>()
 
-const paginated = () => props.total !== undefined && props.pageSize !== undefined
+const PAGE_SIZES = [20, 50, 100, 200, 500]
+
+/** 条数不到最小一档、又停在第一页时，分页器没有任何可做的事，不占一行。 */
+const paginated = computed(
+  () =>
+    props.total !== undefined &&
+    props.pageSize !== undefined &&
+    (props.total > PAGE_SIZES[0] || (props.page ?? 1) > 1),
+)
+
+/** 只有一页时不给「前往第几页」。 */
+const pagerLayout = computed(() =>
+  (props.total ?? 0) > (props.pageSize ?? 0)
+    ? 'total, sizes, prev, pager, next, jumper'
+    : 'total, sizes',
+)
 
 function rowClassName(data: { row: T }): string {
   return props.rowClass ? props.rowClass(data.row) : ''
@@ -91,14 +108,14 @@ function rowClassName(data: { row: T }): string {
       </template>
     </el-table>
 
-    <div v-if="paginated()" class="pager">
+    <div v-if="paginated" class="pager">
       <el-pagination
         background
-        layout="total, sizes, prev, pager, next, jumper"
+        :layout="pagerLayout"
         :total="total ?? 0"
         :current-page="page ?? 1"
         :page-size="pageSize ?? 50"
-        :page-sizes="[20, 50, 100, 200, 500]"
+        :page-sizes="PAGE_SIZES"
         @current-change="(value: number) => emit('update:page', value)"
         @size-change="(value: number) => emit('update:pageSize', value)"
       />
@@ -112,6 +129,17 @@ function rowClassName(data: { row: T }): string {
   justify-content: flex-end;
   padding: 12px 16px;
   border-top: 1px solid var(--sj-border);
+}
+
+@media (max-width: 760px) {
+  .pager :deep(.el-pagination) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 8px;
+  }
+  .pager :deep(.el-pagination__jump) {
+    display: none;
+  }
 }
 
 .empty-block {

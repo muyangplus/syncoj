@@ -259,6 +259,18 @@ def test_旧的手填查找已移除_参数被忽略也不泄露任何人(client
 # --------------------------------------------------------------------------- #
 
 
+def test_取消了的公告不再显示_退回上一份(client, contest, admin_headers, player):
+    old = text_asset(client, contest, admin_headers, "NOTICE.md", "仍有效")
+    deploy_to(client, contest, admin_headers, old["id"], [player["id"]])
+    new = text_asset(client, contest, admin_headers, "notice.md", "发错了")
+    task = deploy_to(client, contest, admin_headers, new["id"], [player["id"]])
+    assert fetch(client).json()["notice"]["content"] == "发错了"
+
+    response = client.post("/api/v1/admin/deploys/%d/cancel" % task["id"], headers=admin_headers)
+    assert response.status_code == 200, response.text
+    assert fetch(client).json()["notice"]["content"] == "仍有效"
+
+
 def test_下发的_NOTICE_md_成为考场公告(client, contest, admin_headers, player):
     """公告走的就是「文件下发」那条路：它既是公告，也是一份普通的下发文件。
 

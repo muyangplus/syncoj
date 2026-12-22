@@ -410,7 +410,7 @@ const caseSubtask = computed(() => {
     <template #footer>
       <template v-if="run">
         <el-button @click="emit('timeline', run)">
-          <el-icon><TrendCharts /></el-icon>版本
+          <el-icon><DataLine /></el-icon>版本
         </el-button>
         <el-button @click="emit('rejudge', run)">
           <el-icon><RefreshRight /></el-icon>重测

@@ -141,6 +141,12 @@ function eventTone(level: string): string {
   if (level === 'warning') return 'warning'
   return 'info'
 }
+
+function eventDot(level: string): string {
+  if (level === 'error') return 'danger'
+  if (level === 'warning') return 'warning'
+  return 'idle'
+}
 </script>
 
 <template>
@@ -262,7 +268,7 @@ function eventTone(level: string): string {
         </template>
         <ul v-if="events.length" class="events">
           <li v-for="item in events" :key="item.id">
-            <span class="status-dot" :class="eventTone(item.level) === 'info' ? 'online' : 'warning'" />
+            <span class="status-dot" :class="eventDot(item.level)" />
             <el-tag size="small" :type="eventTone(item.level)" effect="plain">
               {{ eventCategoryLabel(item.category) }}
             </el-tag>
@@ -280,6 +286,7 @@ function eventTone(level: string): string {
 <style scoped>
 .contest-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 6px;
@@ -291,7 +298,7 @@ function eventTone(level: string): string {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  padding: 8px 16px;
+  padding: 6px 16px;
   border-radius: var(--sj-radius);
   background: var(--sj-surface);
   border: 1px solid var(--sj-border);
@@ -308,9 +315,24 @@ function eventTone(level: string): string {
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 16px;
+}
+@media (max-width: 1240px) {
+  .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .stats {
+    gap: 10px;
+  }
 }
 
 .grid {
@@ -413,6 +435,24 @@ function eventTone(level: string): string {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .events li {
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    gap: 6px 10px;
+  }
+  .event-msg {
+    flex-basis: 100%;
+    order: 1;
+    white-space: normal;
+  }
+  .event-time {
+    margin-left: auto;
+  }
 }
 .event-time {
   color: var(--sj-text-3);

@@ -122,7 +122,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 ### 认机器的顺序（服务端）
 
-1. `machine_uuid` 命中 → 该机器。
+1. `machine_uuid` 命中 → 该机器；原机在线（注册之后有过心跳且未超时）→ 拒绝，`409 machine_online`，事件 `enroll_conflict`。
 2. UUID 未命中，指纹命中一台离线机器 → 认回该机器，记录新 UUID。
 3. 指纹命中在线机器（事件 `enroll_conflict`）或多台机器（事件 `enroll_ambiguous`）→ 不自动认回，按新机器处理。
 4. 均未命中 → 新机器，发六位配对码。
@@ -234,6 +234,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `404` | `bootstrap_key_invalid` | 统一密钥不存在 |
 | `403` | `bootstrap_key_revoked` | 统一密钥已吊销 |
 | `403` | `bootstrap_key_expired` | 统一密钥已过期 |
+| `409` | `machine_online` | 同一 `machine_uuid` 的机器还在线；带 `Retry-After` 与 `details.retry_after`（秒） |
 | `422` | `validation_error` | 报文缺字段 / 字段过长 |
 | `426` | `agent_outdated` | 协议版本过低 |
 | `429` | `rate_limited` | 限速，带 `Retry-After` |
@@ -485,7 +486,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `bulk_rewrite` | 服务端 | 单轮 ≥20 个文件内容变化 |
 | `offline` | 服务端 | 超时未 tick |
 | `enroll` | 服务端 | 注册 / 重新注册 |
-| `enroll_conflict` | 服务端 | 指纹撞上在线机器，拒绝自动认回 |
+| `enroll_conflict` | 服务端 | UUID 或指纹撞上在线机器，拒绝自动认回（同一来源 10 分钟内只记一条） |
 | `enroll_ambiguous` | 服务端 | 多台机器共用同一指纹 |
 | `bind` | 服务端 | 机器被配对到名单条目 |
 
@@ -551,7 +552,8 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
   "max_files": 5000,
   "policy_version": 1,
   "tick_idle_seconds": 30,
-  "tick_active_seconds": 2
+  "tick_active_seconds": 2,
+  "machine": { "scan_roots": ["{desktop}/{player_no}"], "log_level": "DEBUG" }
 }
 ```
 
@@ -566,6 +568,23 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `policy_version` | `1` |
 | `tick_idle_seconds` / `tick_active_seconds` | 运行参数（默认 30 / 2） |
 
+| `machine` | `{}`；云控配置，只含管理端设过的键 |
+
+`machine` 的键（`GET` / `PUT /api/v1/admin/settings/machine`，`null` = 机器用自己 `agent.ini` 里的）：
+
+| 键 | 取值 |
+|---|---|
+| `scan_roots` | 字符串数组，1–10 个；绝对路径或以 `{desktop}` / `{home}` 开头，可含 `{player_no}` / `{contest_slug}` |
+| `scan_prefix` | `none` / `auto` / 字面量相对路径 |
+| `deploy_root` | 以 `{desktop}` / `{home}` 开头，只能在运行账号家目录里 |
+| `pairing_show_on_desktop` | 布尔 |
+| `pairing_file_name` | 文件名，不含路径 |
+| `log_level` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
+| `upgrade_mode` | `apply` / `stage` / `off`；本机没有发布公钥时只接受 `off` |
+
+- 键缺失 = 还原成 `agent.ini` 的值；整段缺失（旧服务端）= 维持现状。
+- Agent 重新校验每一项：不合法的那项用本机的并报 `cloud_config_rejected` 事件；套用后报 `cloud_config_applied`。
+- 扫描目录、前缀或下发目录变了时，本轮余下的上传与下载跳过，下一轮按新目录重扫。
 - Agent 逐键校验合并：某键不合法只回退该键。
 - `extensions` 会随场次追加：场次里有提交答案题（§12.13）时，服务端在默认后缀之后追加它们的答案扩展名（如 `.out`）；字段与默认值不变，回收时仍按题目代码路径模式过滤。
 
@@ -577,12 +596,13 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 | 文件 | 内容 |
 |---|---|
-| `/etc/syncoj/agent.ini` | 配置，`0600`，属主 = 运行账号；逐键说明见 `docs/reference/config-keys.md` |
+| `/etc/syncoj/agent.ini` | 配置，`0644`，属主 root；逐键说明见 `docs/reference/config-keys.md` |
 | `/etc/syncoj/bootstrap.key` | 统一注册密钥，root 只读 |
 | `/etc/syncoj/machine_uuid` | 权威机器 UUID；读不到时退回 `<state_dir>/machine_uuid` |
 | `<state_dir>/credential.json` | token 与身份 |
 | `<state_dir>/hash_cache.json` | 哈希缓存 |
 | `<state_dir>/server_uuid` | 上次 tick 成功的服务端实例 ID，`0600`；缺失 = 发现与通告只验签 |
+| `<state_dir>/cloud_config.json` | 上次收到的云控配置（第 7 节 `machine`）；重启后先按它跑 |
 | `<state_dir>/agent.log` | 日志（`log.file` 留空时） |
 | `<deploy_root>/.syncoj-parts/<sha256>.part` | 未完成的下载分片 |
 

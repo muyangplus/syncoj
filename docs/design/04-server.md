@@ -19,6 +19,7 @@
 | `contest` | 场次（draft/running/frozen/closed/archived；归档见 §4.9） |
 | `player` | `(contest_id, player_no, name, seat)`。**不随机器出现自动创建**，教师应用名单才产生 |
 | `roster` / `roster_entry` | 全局可复用的名单（人）；机器永久绑 `roster_entry` |
+| `problem` | 场次里的题目：标识、标题、代码路径模式、评测方式与时空限制（§12） |
 | `bootstrap_key` | 镜像内置的统一注册密钥（只存哈希、可吊销、带过期） |
 | `agent` | 每机 Token 哈希、`machine_uuid`、指纹、可选 `contest_id`、配对码哈希、吊销状态 |
 | `agent_binding` | 机器 ↔ 名单条目 `(agent_id, roster_entry_id, roster_id)`；唯一约束 `(agent_id, roster_id)` 与 `(roster_entry_id)`（一机可绑多份名单，见 §4.6） |
@@ -28,7 +29,9 @@
 | `asset` | 内容寻址的下发文件 |
 | `deploy_task` / `deploy_target` | 下发任务与逐选手进度（含 `bytes_done`） |
 | `judge_run` | 成绩回写 |
+| `judge_worker` / `judge_task` | 自带评测的评测机与评测任务（§12、§12.10） |
 | `event_log` | 审计事件 |
+| `runtime_setting` | 管理端可改的运行参数（心跳节奏、离线判定、「评测服务」开关） |
 | `agent_release` | Agent 版本与签名 |
 | `admin` / `admin_session` | 管理员账号与会话 |
 
@@ -155,7 +158,7 @@ bootstrap.key  ──换凭据──▶  桌面「配对码.txt」 ──读码/
 
 规则：
 
-1. **密钥只给 root 读**（`/etc/syncoj/bootstrap.key`，0600）；不放 chown 给选手的 `agent.ini`（泄露即无限注册）。
+1. **密钥只给 root 读**（`/etc/syncoj/bootstrap.key`，0600）；不放选手账号可读的 `agent.ini`（泄露即无限注册）。
 2. **配对码六位数字**，只存哈希，限时 30 分钟（`pair_code_ttl_seconds`），**一次性**，绑定即作废；配对后认机器只靠 `machine_uuid`。否决更长的码：人工在屏幕与教师之间传递，越长越易抄错；"限时 + 一次性 + 管理员鉴权"已消除爆破空间。
    `claimed=false` 的机器**每次 tick 都回发此码**，明文在服务端内存留到过期或配对（库里只有哈希）；缓存规则见 [`../reference/protocol.md`](../reference/protocol.md) §3。
 3. **未配对不另立表**：机器在 `agent_binding` 里没有行。
@@ -177,7 +180,7 @@ bootstrap.key  ──换凭据──▶  桌面「配对码.txt」 ──读码/
 
 | 顺序 | 依据 | 适用情形 |
 |---|---|---|
-| 1 | `machine_uuid` | 配对后的常态；镜像通用化后 UUID 各不相同 |
+| 1 | `machine_uuid`（原机器在线时拒绝注册，不当成新机器） | 配对后的常态；镜像通用化后 UUID 各不相同 |
 | 2 | `machine_fingerprint`（要求原机器离线） | 快照还原抹掉了 UUID |
 | 3 | 都对不上 → 新机器 + 配对码 | 由人确认，不猜 |
 
@@ -188,7 +191,7 @@ bootstrap.key  ──换凭据──▶  桌面「配对码.txt」 ──读码/
 | 情况 | 要不要再配 | 靠什么 |
 |---|---|---|
 | 换到另一场比赛 | **不用** | 绑的是名单库里的**人**，场次动态解析；新场次应用了含此 `player_no` 的名单即可 |
-| 系统重装 / 凭据被删 | **不用** | 重注册时按 `machine_uuid` 认回（指纹只在原机离线时兜底） |
+| 系统重装 / 凭据被删 | **不用** | 重注册时按 `machine_uuid` 认回（原机离线后，默认最多等 90 秒；指纹兜底） |
 | 快照还原（UUID 也没了） | **不用** | 硬件指纹 + 原机器必须离线 |
 | 升级 Agent | **不用** | 升级包与凭据无关；验签公钥装机时随包带走 |
 | **换了人**（改派 / 解绑） | 要 | 唯一有意的重配 |

@@ -384,6 +384,8 @@ def _check_running() -> None:
     for path in ("/opt/syncoj", "/opt/syncoj/releases", "/etc/syncoj", "/usr/lib/syncoj"):
         mode = int(sh("stat -c %%a %s" % path).strip(), 8)
         expect(not mode & 0o022, "%s 是 %o，组 / 其他人不可写" % (path, mode))
+    expect(sh("stat -c '%U:%G %a' /etc/syncoj/agent.ini").strip() == "root:root 644",
+           "agent.ini 归 root、运行账号只读")
     wait_for("配对码写到桌面",
              lambda: sh("test -f '/home/%s/Desktop/配对码.txt' && echo y || true" % RUN_USER, check=False).strip() == "y")
     owner = sh("stat -c %%U '/home/%s/Desktop/配对码.txt'" % RUN_USER).strip()

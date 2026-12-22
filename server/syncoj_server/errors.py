@@ -99,6 +99,7 @@ ERROR_CODES = {
     "bootstrap_key_expired": "统一密钥已过期",
     "pair_code_invalid": "配对码不对，或者已经过期了",
     "machine_already_bound": "这台机器在这份名单里已经配对给别人了",
+    "machine_online": "同一身份的机器还在线，先不换发凭据",
     "machine_mismatch": "凭据与这台机器对不上（凭据可能被复制到了别的机器）",
     "stale_upload": "这份内容已经过期，服务端手上是更新的版本",
     #: 上传了一个台账里**没有在等上传**的路径：没被扫描上报过、不属于任何题目、

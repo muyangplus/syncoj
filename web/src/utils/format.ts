@@ -149,6 +149,10 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   // 服务端更新
   self_update: '服务端更新',
   self_update_settings: '修改更新设置',
+  // 备份与磁盘
+  backup: '数据备份',
+  backup_settings: '修改备份设置',
+  disk_space: '磁盘空间',
   // 场次与选手
   contest_delete: '删除场次',
   contest_clone: '复制场次',

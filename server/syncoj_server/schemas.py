@@ -676,6 +676,16 @@ class AdminHealthOut(_Base):
     agents_total: int
     agents_online: int
     data_root: str
+    #: 数据目录所在磁盘（以及不在同一块盘上的备份目录）；读不出来的不列
+    disks: List["DiskOut"] = Field(default_factory=list)
+
+
+class DiskOut(_Base):
+    #: ``数据目录`` / ``备份目录``
+    label: str
+    free_bytes: int
+    total_bytes: int
+    level: Literal["ok", "warning", "critical"]
 
 
 class PendingMachineOut(_Base):
@@ -2487,6 +2497,46 @@ class MachineConfig(_Base):
     pairing_file_name: Optional[str] = None
     log_level: Optional[Literal["DEBUG", "INFO", "WARNING", "ERROR"]] = None
     upgrade_mode: Optional[Literal["apply", "stage", "off"]] = None
+
+
+class BackupSettings(_Base):
+    """整站备份设置（§7.7）。读与写同一个形状，``PUT`` 是整份替换。"""
+
+    enabled: bool = True
+    #: 每天几点（显示时区）
+    hour: int = Field(default=3, ge=0, le=23)
+    #: 定时与手动各保留几份
+    keep: int = Field(default=7, ge=1, le=90)
+    include_keys: bool = True
+
+
+class BackupItemOut(_Base):
+    name: str
+    created_at: str
+    trigger: Literal["auto", "manual"]
+    version: str
+    #: 数据库加全部文件的大小；多份备份共用内容，不等于实际占用
+    total_bytes: int
+    #: 这一份新拷进来的字节数
+    added_bytes: int
+    files: int
+    has_keys: bool
+    problems: List[str] = Field(default_factory=list)
+
+
+class BackupsOut(_Base):
+    settings: BackupSettings
+    directory: str
+    #: 与数据在同一块磁盘上：那块盘坏了，备份一起没
+    same_disk: bool
+    running: bool
+    #: 最近一次备份的失败原因；成功后清空
+    error: Optional[str] = None
+    next_run_at: Optional[str] = None
+    #: 到点了但在等什么；``null`` = 没有在等
+    waiting: Optional[str] = None
+    #: 新的在前
+    items: List[BackupItemOut]
 
 
 class SelfUpdateSettings(_Base):

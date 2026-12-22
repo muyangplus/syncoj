@@ -112,6 +112,11 @@ class Settings:
     # ---- 存储 ----
     data_root: Path = field(default_factory=lambda: _env_path("SYNCOJ_DATA_ROOT", "runtime/server"))
 
+    #: 备份放哪（§7.7）。``None`` = 数据目录下的 ``backups/``；设了就放进它下面的
+    #: ``syncoj-backups/``（那块盘可能还有别的东西，不去改它顶层的权限）。
+    #: 只能用环境变量设：备份里有密钥，不让管理端把它写到任意路径。
+    backup_dir: Optional[Path] = field(default_factory=lambda: _env_opt_path("SYNCOJ_BACKUP_DIR"))
+
     # ---- 密钥 ----
     #: 密钥目录（仓库里的 ``.key/``）。解析规则见 :mod:`syncoj_server.keys` ——
     #: 那里是"私钥在哪"的唯一定义。``None`` = 没有隐式密钥目录。
@@ -315,6 +320,10 @@ class Settings:
     @property
     def judge_result_root(self) -> Path:
         return self.data_root / "judge_result"
+
+    @property
+    def backup_root(self) -> Path:
+        return self.backup_dir / "syncoj-backups" if self.backup_dir else self.data_root / "backups"
 
     @property
     def log_root(self) -> Path:

@@ -4,7 +4,9 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
 import { authApi, updateApi } from '@/api'
+import type { DiskOut } from '@/api/types'
 import AboutDialog from '@/components/AboutDialog.vue'
+import BackupDialog from '@/components/BackupDialog.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import SupportInfoDialog from '@/components/SupportInfoDialog.vue'
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
@@ -14,7 +16,7 @@ import { NAV_GROUPS, useQuickActions } from '@/composables/useQuickActions'
 import type { NavItem } from '@/composables/useQuickActions'
 import { useAuthStore } from '@/stores/auth'
 import { useContestStore } from '@/stores/contest'
-import { contestStatusLabel, contestStatusType } from '@/utils/format'
+import { contestStatusLabel, contestStatusType, formatBytes } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -48,6 +50,9 @@ function toggleCollapsed(): void {
 }
 const aboutOpen = ref(false)
 const updateOpen = ref(false)
+const backupOpen = ref(false)
+const disks = ref<DiskOut[]>([])
+const lowDisks = computed(() => disks.value.filter((disk) => disk.level !== 'ok'))
 const supportOpen = ref(false)
 /** 有新版本时头像上亮一个点。服务端自己定时检查，这里只读它的结果。 */
 const newVersion = ref<string | null>(null)
@@ -109,6 +114,7 @@ async function refreshHealth(): Promise<void> {
     serverOk.value = health.ok
     onlineCount.value = health.agents_online
     totalCount.value = health.agents_total
+    disks.value = health.disks ?? []
   } catch {
     serverOk.value = false
   }
@@ -122,6 +128,10 @@ function runAction(key: string): void {
 async function handleUser(command: string): Promise<void> {
   if (command === 'about') {
     aboutOpen.value = true
+    return
+  }
+  if (command === 'backup') {
+    backupOpen.value = true
     return
   }
   if (command === 'update') {
@@ -351,6 +361,9 @@ onMounted(async () => {
                     {{ newVersion }}
                   </el-tag>
                 </el-dropdown-item>
+                <el-dropdown-item command="backup">
+                  <el-icon><Coin /></el-icon>数据备份
+                </el-dropdown-item>
                 <el-dropdown-item command="support">
                   <el-icon><DocumentCopy /></el-icon>复制诊断信息
                 </el-dropdown-item>
@@ -367,6 +380,19 @@ onMounted(async () => {
       </header>
 
       <main class="content">
+        <el-alert
+          v-for="disk in lowDisks"
+          :key="disk.label"
+          :type="disk.level === 'critical' ? 'error' : 'warning'"
+          :closable="false"
+          show-icon
+          class="no-contest"
+        >
+          <template #title>
+            服务端{{ disk.label }}所在磁盘{{ disk.level === 'critical' ? '即将写满' : '空间偏低' }}：剩余
+            {{ formatBytes(disk.free_bytes) }} / {{ formatBytes(disk.total_bytes) }}
+          </template>
+        </el-alert>
         <!-- 始终渲染 RouterView：没有场次时也要能进「场次管理」新建 -->
         <el-alert
           v-if="!contests.loading && contests.contests.length === 0 && route.name !== 'contests'"
@@ -388,6 +414,7 @@ onMounted(async () => {
 
     <CommandPalette ref="palette" />
     <AboutDialog v-model="aboutOpen" />
+    <BackupDialog v-model="backupOpen" :disks="disks" />
     <SupportInfoDialog v-model="supportOpen" />
     <UpdateDialog v-model="updateOpen" @loaded="(value) => (newVersion = value.latest_version ?? null)" />
   </div>

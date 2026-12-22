@@ -55,6 +55,9 @@ const CATEGORIES = [
   'runtime_settings',
   'self_update',
   'self_update_settings',
+  'backup',
+  'backup_settings',
+  'disk_space',
   // 回收与代码
   'file_deleted',
   'file_restored',

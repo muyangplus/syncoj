@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import subprocess
@@ -59,7 +60,7 @@ __all__ = [
 AGENT_DIR_NAME = "agent"
 AGENT_PACKAGE_NAME = "syncoj_agent"
 BUILDER_RELPATH = ("packaging", "build_bundle.py")
-INSTALLER_RELPATH = ("packaging", "install.py")
+INSTALLER_PACK_RELPATH = ("packaging", "syncoj_install", "pack.py")
 BOOTSTRAP_RELPATH = ("packaging", "bootstrap.sh")
 LAUNCHER_NAME = "run_agent.py"
 INIT_FILE_NAME = "__init__.py"
@@ -195,8 +196,11 @@ def _as_str(path: Optional[Path]) -> Optional[str]:
     return str(path) if path is not None else None
 
 
-def installer_path() -> Path:
-    """``install.py`` —— 装机入口要发给空机器的那一个文件。
+def installer_bytes() -> bytes:
+    """单文件 ``install.py`` 的内容 —— 装机入口要发给空机器的那一个文件。
+
+    源码是 ``agent/packaging/syncoj_install/`` 包，由它自己的 ``pack.py`` 打成一个文件
+    （同一份源码字节恒定，所以自举脚本里嵌的指纹与随后下载到的对得上）。
 
     它**不在**离线包里：``build_bundle.py`` 的 ``EXCLUDE_DIRS`` 明确排除了
     ``packaging/``，因为包是给机器运行用的，安装器是给**装机那一次**用的。
@@ -205,7 +209,14 @@ def installer_path() -> Path:
     与构建同一条定位方式（都是"服务端跑在仓库里"这个前提）；不在仓库布局里就
     抛 :class:`BuildError`，调用方翻译成一句人话。
     """
-    return _packaging_file(INSTALLER_RELPATH, "安装器")
+    path = _packaging_file(INSTALLER_PACK_RELPATH, "安装器")
+    spec = importlib.util.spec_from_file_location("syncoj_installer_pack", str(path))
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+        return module.single_file_bytes()
+    except (OSError, SyntaxError) as exc:
+        raise BuildError("安装器打包失败：%s" % exc)
 
 
 def bootstrap_path() -> Path:

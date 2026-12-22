@@ -6,6 +6,7 @@ Agent 本身零依赖，测试需要 pytest —— 但 pytest 只在开发机上
 
 from __future__ import annotations
 
+import importlib
 import importlib.util
 import logging
 import os
@@ -121,29 +122,55 @@ def capture_logs():
             logger.setLevel(old_level)
 
 
+class InstallerFacade:
+    """把 ``syncoj_install`` 包的各模块当成一个模块来读、来打补丁。
+
+    安装器拆成多个模块后，``from .system import run`` 让同一个名字出现在好几个模块里；
+    ``monkeypatch.setattr(installer_module, "run", …)`` 必须**每一处都换掉**，漏一处就是
+    "补丁打在空气上"、被测代码照旧去跑真的 systemctl。读取时哪一处都一样，取第一处。
+    """
+
+    def __init__(self, modules) -> None:
+        object.__setattr__(self, "_modules", tuple(modules))
+        object.__setattr__(self, "_originals", {})
+
+    def __getattr__(self, name):
+        for module in self._modules:
+            if name in vars(module):
+                return vars(module)[name]
+        raise AttributeError(name)
+
+    def __setattr__(self, name, value) -> None:
+        holders = [module for module in self._modules if name in vars(module)]
+        if not holders:
+            raise AttributeError(name)
+        self._originals.setdefault(name, vars(holders[0])[name])
+        for module in holders:
+            setattr(module, name, value)
+
+    def __delattr__(self, name) -> None:
+        """新版 pytest 撤销补丁时对"不在实例自己 ``__dict__`` 里"的名字用 ``delattr``：换回原值。"""
+        if name not in self._originals:
+            raise AttributeError(name)
+        setattr(self, name, self._originals[name])
+
+
 @pytest.fixture(scope="session")
 def installer_module():
-    """``packaging/install.py`` —— **整个测试会话只加载一次**。
+    """安装器（``packaging/syncoj_install``）—— **整个测试会话只加载一次**。
 
-    它不是一个包（``packaging/`` 不在 Agent 的 import 路径上），只能按路径加载，
-    而"按路径加载"带来过一个真实的坑：三个测试文件各自
-    ``spec_from_file_location("syncoj_installer", ...)`` + ``sys.modules.setdefault``。
-
-    于是**先加载的那个赢**：后面那个文件拿到的其实是最先那个模块对象，而
-    ``test_server_address.py`` 里有一处 monkeypatch 是打在
-    ``sys.modules["syncoj_installer"].render_config`` 上的 —— 当它拿到的是**另一个**
-    模块对象时，补丁打在了空气上，被测代码照旧调用真的 ``render_config``，
-    结果是一个 `KeyError: 'server_url'`。
-
-    那种失败只在**全量跑**时出现（单独跑那个文件是绿的），而且报错和被测代码毫无
-    关系。所以加载器收到这里，只此一份，谁也别再 ``setdefault``。
+    ``packaging/`` 不在 Agent 的 import 路径上，这里加进去。补丁都经
+    :class:`InstallerFacade` 打，别的测试文件不要自己再加载一份。
     """
-    path = AGENT_ROOT / "packaging" / "install.py"
-    spec = importlib.util.spec_from_file_location("syncoj_installer", path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["syncoj_installer"] = module
-    spec.loader.exec_module(module)
-    return module
+    packaging = AGENT_ROOT / "packaging"
+    if str(packaging) not in sys.path:
+        sys.path.insert(0, str(packaging))
+    names = sorted(path.stem for path in (packaging / "syncoj_install").glob("*.py"))
+    facade = InstallerFacade(
+        importlib.import_module("syncoj_install." + name) for name in names if name != "__init__"
+    )
+    sys.modules["syncoj_installer"] = facade
+    return facade
 
 
 # --------------------------------------------------------------------------- #

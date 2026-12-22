@@ -386,15 +386,15 @@ def install_installer(ctx: AppContext = Depends(get_ctx)) -> Response:
     一条 curl 拿到它，之后就全是 Python 的事了（shell 写错难查，能少写就少写）。
     """
     try:
-        path = packaging.installer_path()
+        content = packaging.installer_bytes()
     except packaging.BuildError as exc:
         # 生产上服务端可能是 pip 装出来的、根本不在仓库里。这时老实说清楚，
         # 而不是给一个 404 让人以为是路径写错了。
         raise ApiError(404, "installer_unavailable", "%s发不出去：%s" % ("安装器", exc.detail))
-    return FileResponse(
-        str(path),
-        media_type="text/x-python",
-        filename="install.py",
+    return Response(
+        content=content,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="install.py"'},
     )
 
 
@@ -457,7 +457,7 @@ def install_bootstrap(request: Request, ctx: AppContext = Depends(get_ctx)) -> R
     """
     try:
         path = packaging.bootstrap_path()
-        installer = packaging.installer_path()
+        installer = packaging.installer_bytes()
     except packaging.BuildError as exc:
         raise ApiError(404, "installer_unavailable", "%s发不出去：%s" % ("自举脚本", exc.detail))
     # 嵌进两样东西：**自己的地址**（就是 curl 用来下这个脚本的那个，脚本不必再
@@ -470,7 +470,7 @@ def install_bootstrap(request: Request, ctx: AppContext = Depends(get_ctx)) -> R
     script = script.replace('EMBEDDED_SERVER="__SYNCOJ_SERVER__"', 'EMBEDDED_SERVER="%s"' % server, 1)
     script = script.replace(
         'INSTALLER_SHA256="__SYNCOJ_INSTALLER_SHA256__"',
-        'INSTALLER_SHA256="%s"' % hashlib.sha256(installer.read_bytes()).hexdigest(),
+        'INSTALLER_SHA256="%s"' % hashlib.sha256(installer).hexdigest(),
         1,
     )
     return Response(

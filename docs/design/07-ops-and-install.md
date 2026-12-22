@@ -1,6 +1,6 @@
 ## 7. 运维与装机
 
-决定：安装器**幂等、多入口、同一份逻辑**。只有一个 `agent/packaging/install.py`（无 `install.sh`、无 `--mode`），入口由安装包来源决定：
+决定：安装器**幂等、多入口、同一份逻辑**。只有一个 `install.py`（源码是 `agent/packaging/syncoj_install/` 包，由其中 `pack.py` 打成单文件：装机入口、发布产物、管理单元用的都是这一个；无 `install.sh`、无 `--mode`），入口由安装包来源决定：
 
 ```bash
 python3 install.py --from-server --server http://<服务端>   # 从服务端拿已铺开的版本

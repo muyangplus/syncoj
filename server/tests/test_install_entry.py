@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import io
 import tarfile
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Iterator
@@ -220,13 +221,14 @@ def test_包体支持断点续传(env) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_安装器就是仓库里那个文件(env) -> None:
+def test_安装器就是仓库源码打出的单文件(env) -> None:
     """不发这个文件的话，空机器上只有一个 curl，第一步就断了。"""
     response = env.client.get("/api/v1/agent/install/installer")
 
     assert response.status_code == 200
-    assert response.content == packaging.installer_path().read_bytes()
-    assert b"class Installer" in response.content
+    assert response.content == packaging.installer_bytes()
+    with zipfile.ZipFile(io.BytesIO(response.content)) as bundle:
+        assert b"class Installer" in bundle.read("syncoj_install/installer.py")
 
 
 def test_自举脚本就是仓库里那个文件(env) -> None:
@@ -243,7 +245,7 @@ def test_自举脚本就是仓库里那个文件(env) -> None:
         'EMBEDDED_SERVER="__SYNCOJ_SERVER__"', 'EMBEDDED_SERVER="http://testserver"'
     ).replace(
         'INSTALLER_SHA256="__SYNCOJ_INSTALLER_SHA256__"',
-        'INSTALLER_SHA256="%s"' % hashlib.sha256(packaging.installer_path().read_bytes()).hexdigest(),
+        'INSTALLER_SHA256="%s"' % hashlib.sha256(packaging.installer_bytes()).hexdigest(),
     )
     assert body == expected
 

@@ -38,8 +38,8 @@ def load_module(name: str, path: Path):
 
 
 @pytest.fixture(scope="module")
-def installer():
-    return load_module("syncoj_installer_keys", PACKAGING / "install.py")
+def installer(installer_module):
+    return installer_module
 
 
 @pytest.fixture(scope="module")

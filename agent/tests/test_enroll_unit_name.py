@@ -69,7 +69,7 @@ def test_错名在全仓库里一个都不剩() -> None:
 def test_正确名出现在每个必须说它的地方() -> None:
     """错名没了还不够：这些地方**必须**真的提到它，否则说明有人把整句删了。"""
     required = {
-        REPO_ROOT / "agent" / "packaging" / "install.py",
+        REPO_ROOT / "agent" / "packaging" / "syncoj_install" / "render.py",
         REPO_ROOT / "agent" / "syncoj_agent" / "main.py",
         REPO_ROOT / "agent" / "config.example.ini",
         REPO_ROOT / "agent" / "packaging" / "README.md",
@@ -85,8 +85,9 @@ def test_机器侧的名字来自常量而不是手打() -> None:
 
     assert main_module.ENROLL_UNIT_NAME == CORRECT
 
-    install_source = (REPO_ROOT / "agent" / "packaging" / "install.py").read_text(
-        encoding="utf-8"
+    install_source = "".join(
+        path.read_text(encoding="utf-8")
+        for path in sorted((REPO_ROOT / "agent" / "packaging" / "syncoj_install").glob("*.py"))
     )
     assert 'ENROLL_UNIT_FILENAME = SERVICE_NAME + "-enroll.service"' in install_source
     # 模板注释里用的是占位符，值从常量来

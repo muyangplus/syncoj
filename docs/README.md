@@ -100,7 +100,7 @@ SyncOJ/
 │   └── tests/
 ├── agent/                    Agent（Python 3.8 零依赖）
 │   ├── syncoj_agent/
-│   ├── packaging/            install.py / build_bundle.py / bootstrap.sh
+│   ├── packaging/            install.py（入口）/ syncoj_install/（安装器）/ build_bundle.py / bootstrap.sh
 │   ├── tools/                py38 门禁、协议 fixture 生成
 │   └── tests/
 ├── scripts/                  check.py（检查步骤）、check.sh / check.ps1、release.py、smoke_systemd245.py

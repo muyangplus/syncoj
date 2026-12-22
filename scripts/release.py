@@ -34,6 +34,7 @@ import hashlib
 import io
 import json
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -161,10 +162,12 @@ def build(out: Path, tag: Optional[str] = None) -> List[Path]:
     version = check_versions(tag)
     out.mkdir(parents=True, exist_ok=True)
     artifacts = [build_server_tarball(version, out), build_agent_bundle(version, out)]
-    for name in ("install.py", "bootstrap.sh"):
-        target = out / name
-        shutil.copyfile(str(REPO_ROOT / "agent" / "packaging" / name), str(target))
-        artifacts.append(target)
+    packaging = REPO_ROOT / "agent" / "packaging"
+    installer = out / "install.py"
+    installer.write_bytes(runpy.run_path(str(packaging / "syncoj_install" / "pack.py"))["single_file_bytes"]())
+    bootstrap = out / "bootstrap.sh"
+    shutil.copyfile(str(packaging / "bootstrap.sh"), str(bootstrap))
+    artifacts += [installer, bootstrap]
     lines = []
     for path in artifacts:
         digest = hashlib.sha256(path.read_bytes()).hexdigest()

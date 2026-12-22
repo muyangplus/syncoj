@@ -8,7 +8,7 @@
   时按包里那份走、联网时按台账走，同一个包在两种装机方式下行为不同；
 * 升级清单里少一个字段 —— 机器升级时只能拿默认值，教师配的那条静默失效。
 
-三条策略的字段名与取值是**冻结的接口**（机器侧 ``agent/packaging/install.py``
+三条策略的字段名与取值是**冻结的接口**（机器侧 ``agent/packaging/syncoj_install/constants.py``
 按同样的名字读），所以这里也逐字断言名字，而不是只断言"字段存在"。
 """
 
@@ -233,10 +233,10 @@ def test_键名写法统一是_段点键() -> None:
 def test_包内策略文件名与机器侧读的那个一致() -> None:
     """名字猜错的表现是"策略静默不生效" —— 而两台机器上看起来一切正常。
 
-    机器侧的常量在 ``agent/packaging/install.py``（那个文件属另一半，这里只读它、
+    机器侧的常量在 ``agent/packaging/syncoj_install/constants.py``（那个文件属另一半，这里只读它、
     不改它）。两边共用一个字面量是刻意的：契约要有第二个人看着。
     """
-    source = (REPO_ROOT / "agent" / "packaging" / "install.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "agent" / "packaging" / "syncoj_install" / "constants.py").read_text(encoding="utf-8")
 
     assert 'POLICY_JSON_FILENAME = "%s"' % install_policy.POLICY_JSON_NAME in source
 
@@ -244,7 +244,7 @@ def test_包内策略文件名与机器侧读的那个一致() -> None:
 def test_三条策略的字段名与机器侧声明的一致() -> None:
     """机器侧把这三个名字写在常量里。**逐字**对一遍 —— 字段名漂了，
     下发过去的策略没人读，而两边都不会报错。"""
-    source = (REPO_ROOT / "agent" / "packaging" / "install.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "agent" / "packaging" / "syncoj_install" / "constants.py").read_text(encoding="utf-8")
 
     for field in sorted(POLICY_FIELDS):
         assert '"%s"' % field in source, "机器侧没有声明 %s" % field

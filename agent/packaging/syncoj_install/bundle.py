@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
-import tarfile
 from pathlib import Path
 from typing import List, Optional
 
@@ -15,89 +14,16 @@ from .constants import (
 )
 from .filelist import directory_entries
 from .report import InstallError
-
-
-# --------------------------------------------------------------------------- #
-# 安全解包
-# --------------------------------------------------------------------------- #
-#
-# 这里**刻意重写一遍**而不是 import syncoj_agent.upgrade：安装器运行时目标机上
-# 还没有 Agent 代码（鸡生蛋问题），必须自包含。
-#
-# 同时也是纵深防御：与 Agent 侧那份独立实现互为交叉验证，任何一份被改坏，
-# 另一份仍然拦得住。
-
-
-def _check_tar_member(member: tarfile.TarInfo, dest: Path) -> Path:
-    name = member.name
-    if not name:
-        raise InstallError("安装包中存在无名成员")
-    if "\\" in name:
-        raise InstallError("安装包成员名含反斜杠: %r" % name)
-    if name.startswith("/") or (len(name) >= 2 and name[1] == ":"):
-        raise InstallError("安装包成员使用绝对路径: %r" % name)
-    if member.isdev() or member.isfifo() or member.ischr() or member.isblk():
-        raise InstallError("安装包成员是设备/管道节点: %r" % name)
-    if member.issym() or member.islnk():
-        raise InstallError("安装包成员是链接，已拒绝: %r" % name)
-
-    target = (dest / name).resolve()
-    dest_resolved = dest.resolve()
-    try:
-        common = os.path.commonpath([str(target), str(dest_resolved)])
-    except ValueError:
-        raise InstallError("安装包成员路径逃逸: %r" % name)
-    if common != str(dest_resolved):
-        raise InstallError("安装包成员路径逃逸出解压目录: %r" % name)
-    return target
+from .vendored_bundle import BundleError, extract_tar
 
 
 def safe_extract(bundle: Path, dest: Path) -> List[str]:
-    """安全解压，返回顶层条目名列表。"""
-    dest.mkdir(parents=True, exist_ok=True)
-    tops: List[str] = []
-    total = 0
-
+    """安全解压，返回顶层条目名列表（逐条检查见 ``vendored_bundle.py``）。"""
     try:
-        archive = tarfile.open(str(bundle), mode="r:*")
-    except (tarfile.TarError, OSError) as exc:
-        raise InstallError("无法打开安装包（不是有效的 tar 归档）: %s" % exc)
-
-    with archive:
-        members = archive.getmembers()
-        if len(members) > MAX_MEMBERS:
-            raise InstallError("安装包成员数 %d 超过上限" % len(members))
-
-        for member in members:
-            target = _check_tar_member(member, dest)
-
-            first = member.name.split("/", 1)[0]
-            if first and first not in tops:
-                tops.append(first)
-
-            if member.isdir():
-                target.mkdir(parents=True, exist_ok=True)
-                continue
-            if not member.isfile():
-                raise InstallError("不支持的安装包成员类型: %r" % member.name)
-
-            total += max(0, member.size)
-            if total > MAX_EXTRACTED_BYTES:
-                raise InstallError("解压后总大小超过上限")
-
-            target.parent.mkdir(parents=True, exist_ok=True)
-            source = archive.extractfile(member)
-            if source is None:  # pragma: no cover
-                raise InstallError("无法读取安装包成员: %r" % member.name)
-            with source, open(str(target), "wb") as out:
-                shutil.copyfileobj(source, out, 1024 * 1024)
-            try:
-                # 剥掉 SUID/SGID/Sticky
-                os.chmod(str(target), (member.mode & 0o777) or 0o644)
-            except OSError:
-                pass
-
-    return tops
+        names = extract_tar(bundle, dest, MAX_EXTRACTED_BYTES, MAX_MEMBERS)
+    except BundleError as exc:
+        raise InstallError(str(exc))
+    return list(dict.fromkeys(name.split("/", 1)[0] for name in names))
 
 
 # --------------------------------------------------------------------------- #

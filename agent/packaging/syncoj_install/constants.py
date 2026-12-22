@@ -156,6 +156,7 @@ EXPECTED_TOP_LEVEL = "syncoj_agent"
 #: 发布根目录下的启动器。systemd 的 ExecStart 指向它，而不是包内的 main.py
 #: —— 后者使用包内相对导入，当脚本直接跑会 ImportError。
 LAUNCHER_NAME = "run_agent.py"
+#: 比自更新那一侧（1 GiB）紧：装机包就是 Agent 本身
 MAX_EXTRACTED_BYTES = 512 * 1024 * 1024
 MAX_MEMBERS = 20000
 

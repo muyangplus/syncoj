@@ -1,6 +1,6 @@
 # 部署与安装
 
-本目录：`install.py`（幂等安装器的源码入口，实现在 `syncoj_install/`；发给机器的单文件由 `syncoj_install/pack.py` 打出）、`build_bundle.py`（打包器）、`bootstrap.sh`（在线自举）。镜像预装、离线包、在线安装共用同一份逻辑。
+本目录：`install.py`（幂等安装器的源码入口，实现在 `syncoj_install/`；发给机器的单文件由 `syncoj_install/pack.py` 打出；`vendored_*.py` 是 Agent 源码的拷贝，别手改，改源文件后跑 `python agent/tools/vendor_installer.py`）、`build_bundle.py`（打包器）、`bootstrap.sh`（在线自举）。镜像预装、离线包、在线安装共用同一份逻辑。
 完整参数、排障与卸载 → 见 [`docs/install-agent.md`](../../docs/install-agent.md)。
 
 ## 注册

@@ -74,3 +74,9 @@ def test_单文件安装器不把别处的文件当成仓库里的默认密钥(s
     )
     done = subprocess.run([sys.executable, "-c", code], cwd=str(tmp_path), capture_output=True, timeout=60)
     assert done.stdout.split() == [b"False", b"False"], done.stderr.decode("utf-8", "replace")
+
+
+def test_安装器自带的代码与_Agent_源文件逐字节一致() -> None:
+    tool = Path(__file__).resolve().parents[1] / "tools" / "vendor_installer.py"
+    done = subprocess.run([sys.executable, str(tool), "--check"], capture_output=True, timeout=60)
+    assert done.returncode == 0, done.stdout.decode("utf-8", "replace")

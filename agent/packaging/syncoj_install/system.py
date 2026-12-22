@@ -10,6 +10,7 @@ from typing import List, Optional, Tuple
 
 from .constants import DEFAULT_RUN_USER
 from .report import InstallError
+from .vendored_bundle import BundleError, parse_version
 
 
 # --------------------------------------------------------------------------- #
@@ -41,11 +42,11 @@ def _posix(path: Path) -> str:
 
 
 def _version_key(text: str) -> Tuple[int, ...]:
-    """只取开头的数字段比较（与 Agent 的 parse_version 同一口径）。"""
-    import re
-
-    match = re.match(r"^([0-9]+(?:\.[0-9]+)*)", text or "")
-    return tuple(int(part) for part in match.group(1).split(".")) if match else ()
+    """用来比新旧的版本号；认不出来的排在最前面。"""
+    try:
+        return parse_version(text)
+    except BundleError:
+        return ()
 
 
 def _best_effort_unlink(path: Path) -> None:

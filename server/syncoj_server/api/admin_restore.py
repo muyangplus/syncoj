@@ -1,4 +1,4 @@
-"""管理端：把已回收的代码恢复到选手现在的机器（§4.10）。换机时自动进行，这里是手动触发。"""
+"""管理端：把已回收的代码恢复到选手现在的机器（§4.11）。换机时自动进行，这里是手动触发。"""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def restore_code(
             raise HTTPException(status_code=404, detail="选手不存在")
         if not any(row.id == player_id for _, _, row in agent_bindings.agents_in_contest(session, contest)):
             raise ApiError(409, "player_no_machine", "%s 还没有配对机器" % player.player_no)
-        closed = upload.window_violation(contest, now)
+        closed = upload.window_violation(contest, now, player)
         if closed is not None:
             raise ApiError(closed.status_code, closed.code, closed.detail, closed.details)
         count = code_restore.request(session, player_id, now, include_deleted=payload.include_deleted)

@@ -327,6 +327,10 @@ def _scan_missing_for_payload(raw) -> List[str]:
     return items[:SCAN_MISSING_MAX]
 
 
+#: 一轮最多报多少个"超过大小上限"的文件（服务端的形状上限是 1000）
+SCAN_OVERSIZE_MAX = 200
+
+
 def _writable(install_root: Path) -> bool:
     """运行账号能不能自己往安装根里放新版本（开发机 / 测试里能，真机上不能）。"""
     target = Path(install_root) / "releases"
@@ -352,8 +356,8 @@ def build_tick_payload(
     """构造 tick 请求体。
 
     ``results`` 是 ``[(前缀, ScanOutcome), ...]``；前缀可以为空串。
-    返回 ``(payload, oversize, errors)`` —— 后两项只用于产出审计事件，不进请求体；
-    报文体里只放统计摘要，避免随问题数量膨胀。
+    返回 ``(payload, oversize, errors)`` —— 后两项用于产出审计事件；超限文件的路径
+    另外进 ``stats.scan_oversize``（最多 ``SCAN_OVERSIZE_MAX`` 条），其余只放统计摘要。
 
     ``scan_complete=False`` 用于"这一轮压根没扫描"（未配对 / 没有场次）：空
     ``scan`` 与"选手把文件全删了"在报文里长得一模一样，而只有我们自己知道
@@ -388,6 +392,13 @@ def build_tick_payload(
         # 排序稳定（服务端与日志才好对账），最多 SCAN_MISSING_MAX 条。
         "scan_missing": _scan_missing_for_payload(stats.get("scan_missing")),
     }
+
+    if oversize:
+        # 这些文件还在，只是太大没收：不说的话，服务端会把它们当成选手删掉的。
+        # 有才带上 —— 老服务端不认识这个字段，会拒掉整个心跳。
+        final_stats["scan_oversize"] = sorted(set(oversize))[:SCAN_OVERSIZE_MAX]
+        if len(set(oversize)) > SCAN_OVERSIZE_MAX:
+            complete = False  # 报不全就别让服务端做删除判定
 
     payload = {
         # 协议版本：服务端对太旧的回 426 agent_outdated（见 client.PROTOCOL_VERSION）

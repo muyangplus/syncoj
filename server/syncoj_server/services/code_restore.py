@@ -1,4 +1,4 @@
-"""换机恢复代码（§4.10）：把一名选手已回收的最新代码发回他现在用的机器。
+"""换机恢复代码（§4.11）：把一名选手已回收的最新代码发回他现在用的机器。
 
 ``code_restore`` 每名选手一行，记两件事：**现在是哪台机器在交代码**，以及最近一次恢复逐个
 文件的进展。心跳对账**之前**先过 :func:`observe`：
@@ -175,8 +175,12 @@ def observe(
     scan: Sequence[Any],
     reports: Sequence[Any],
     now: datetime,
+    oversize: Sequence[str] = (),
 ) -> RestoreView:
-    """一轮心跳：认机器 → 按扫描与回执结算 → 算出还要发什么。必须在对账之前调用。"""
+    """一轮心跳：认机器 → 按扫描与回执结算 → 算出还要发什么。必须在对账之前调用。
+
+    ``oversize`` 是机器上有、但超过大小上限没收的文件：同名的已经在了，算"保留本机内容"。
+    """
     view = RestoreView()
     agent = session.get(Agent, identity.agent_id)
     if agent is None:
@@ -200,6 +204,7 @@ def observe(
 
     paths = {i["path"] for i in open_items}
     scanned = {e.path: e.sha256 for e in scan if e.path in paths}
+    too_big = set(oversize)
     reported = {(r.path, r.sha256): r for r in reports}
     known = _known_versions(
         session, identity.player_id,
@@ -215,7 +220,7 @@ def observe(
         before = (item["state"], item["failures"])
         if local == sha or (report is not None and report.ok):
             item["state"] = RESTORED
-        elif local is not None and (path, local) not in known:
+        elif path in too_big or (local is not None and (path, local) not in known):
             item["state"] = KEPT
         else:
             view.held.add(path)

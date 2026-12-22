@@ -1,4 +1,4 @@
-"""换机恢复代码（§4.10）：换了机器自动把已回收的代码发过去，且绝不盖掉选手新写的内容。"""
+"""换机恢复代码（§4.11）：换了机器自动把已回收的代码发过去，且绝不盖掉选手新写的内容。"""
 
 from __future__ import annotations
 
@@ -129,6 +129,14 @@ def test_新机器上已写的内容保留并照常回收(client, admin_headers,
     assert got["code_restore"] == [job("b/b.cpp", V2)]
     assert got["need_upload"] == ["a/a.cpp"]
     assert state_of(client, admin_headers, player)["kept"] == 1
+
+
+def test_新机器上同名文件超过大小上限算保留(app, client, admin_headers, player, swap) -> None:
+    swap().submit({"a/a.cpp": V1})
+    got = swap().tick({}, stats={"scan_oversize": ["a/a.cpp"]})
+    assert got["code_restore"] == []
+    assert state_of(client, admin_headers, player)["kept"] == 1
+    assert "a/a.cpp" in live_files(app, player)
 
 
 def test_换回原来那台时旧版本会被更新(app, client, admin_headers, bootstrap_key, player, swap, roster_entry) -> None:

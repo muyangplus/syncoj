@@ -571,7 +571,7 @@ def download_code(
     ctx: AppContext = Depends(get_ctx),
     identity: AgentIdentity = Depends(require_agent),
 ) -> Response:
-    """换机恢复时取回自己的代码（§4.10）。只给**此刻正要发给这台机器**的那几份内容 ——
+    """换机恢复时取回自己的代码（§4.11）。只给**此刻正要发给这台机器**的那几份内容 ——
     否则知道一个 sha256 就能拖走别人的代码。
     """
     with ctx.db.session() as session:

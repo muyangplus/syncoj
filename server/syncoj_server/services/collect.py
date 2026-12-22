@@ -82,6 +82,7 @@ def reconcile_scan(
     scan_complete: bool = True,
     rules: Optional[Sequence[matching.ProblemRule]] = None,
     held: AbstractSet[str] = frozenset(),
+    oversize: Sequence[str] = (),
 ) -> CollectResult:
     """对账一次扫描结果。
 
@@ -101,11 +102,19 @@ def reconcile_scan(
     * 被挡掉的路径仍然算进 ``seen``：教师改完模式之后，那些老条目不该被当成
       "选手删除了文件"，只有真的从磁盘上消失才算删除。
 
-    ``held`` 是换机后正在恢复的路径（§4.10）：机器上还没有、或者还是旧版本，这一轮的
+    ``held`` 是换机后正在恢复的路径（§4.11）：机器上还没有、或者还是旧版本，这一轮的
     扫描说明不了什么，台账原样不动。
     """
     result = CollectResult()
     now = utcnow()
+    #: ``oversize``：还在磁盘上、只是超过大小上限没收的文件。它们**不是被删了** ——
+    #: 台账保留上一次收到的那一版，评测照用。
+    still_there = set()
+    for raw in oversize:
+        try:
+            still_there.add(validate_relpath(raw, max_length=settings.max_relpath_length))
+        except PathValidationError:
+            continue
 
     if len(entries) > settings.max_files_per_scan:
         result.rejected.append(
@@ -224,7 +233,7 @@ def reconcile_scan(
     # 只在扫描完整时才敢下这个判断，理由见函数 docstring。
     if scan_complete:
         for path, row in by_path.items():
-            if path in seen or path in held or row.deleted_at is not None:
+            if path in seen or path in held or path in still_there or row.deleted_at is not None:
                 continue
             row.deleted_at = now
             result.deleted.append(path)

@@ -16,11 +16,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..context import AppContext
-from ..models import Agent, AgentRelease, Contest, EventLog, Problem, utcnow
+from ..models import Agent, AgentRelease, Contest, EventLog, Player, Problem, utcnow
 from ..policy import build_policy
 from ..schemas import DeployJob, RestoreFile, TickRequest, UpgradeInfo
 from . import code_restore, enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
 from .collect import CollectResult, reconcile_scan, record_events
+from .contest_time import player_ends_at
 from .deploy import apply_deploy_reports, collect_deploy_jobs
 
 if TYPE_CHECKING:  # pragma: no cover - 只给类型标注用，services 不在运行时依赖 api
@@ -35,6 +36,13 @@ MAX_NEED_UPLOAD = 500
 #:   None   —— 只看有没有（数量变化不算新状态）
 #:   "paths" —— 看被拒的是哪几条
 _EDGE_CATEGORIES = {"scan_incomplete": None, "scan_rejected": "paths"}
+
+#: 结束前最后一段的心跳间隔（秒）。Agent 自己把等待夹到 ≥ 5 秒，更小没有意义。
+FINAL_TICK_SECONDS = 5
+#: 最后一段从结束前多少秒开始。各台机器按 id 错开 ``FINAL_LEAD_SPREAD`` 秒，
+#: 免得整间机房在同一秒一起心跳、一起上传。
+FINAL_LEAD_SECONDS = 6
+FINAL_LEAD_SPREAD = 10
 
 
 @dataclass
@@ -57,6 +65,24 @@ class TickOutcome:
     reason: Optional[str] = None
     player_no: Optional[str] = None
     contest_slug: Optional[str] = None
+
+
+def tick_before_end(base: int, ends_at: Optional[datetime], now: datetime, agent_id: int) -> int:
+    """临近结束时把下一次心跳提前，让最后几次扫描落在结束**之前**。
+
+    结束之后不收代码，而空闲心跳默认 30 秒一次：不提前的话，最后一次心跳之后保存的
+    代码（最多几十秒的改动）永远收不上来。拒收的规则不动，只把心跳排得更准。
+
+    ``ends_at`` 由调用方给，是**这名选手**适用的结束时间；没设结束时间或已经结束时原样
+    返回 ``base``。结果不会比 ``base`` 更慢。
+    """
+    if ends_at is None:
+        return base
+    remaining = (ends_at - now).total_seconds()
+    if remaining <= 0:
+        return base
+    lead = FINAL_LEAD_SECONDS + agent_id % FINAL_LEAD_SPREAD
+    return min(base, max(FINAL_TICK_SECONDS, int(remaining - lead)))
 
 
 def run(
@@ -91,8 +117,11 @@ def run(
         # 只在上传端点 409 —— 于是开考前每台机器每 2 秒把全部文件整包传一遍再被
         # 拒（multipart 在进入处理函数前已经整包收下），结束之后的修改还会改写
         # 台账上的"最近一次扫描"。
-        outside_window = upload.window_violation(session.get(Contest, identity.contest_id), now)
         restore = code_restore.RestoreView()
+        contest = session.get(Contest, identity.contest_id)
+        player = session.get(Player, identity.player_id)
+        outside_window = upload.window_violation(contest, now, player)
+        ends_at = player_ends_at(contest, player) if contest is not None else None
         if foreign_scan or outside_window is not None:
             collect = CollectResult()
         if foreign_scan:
@@ -113,8 +142,11 @@ def run(
         elif outside_window is None:
             # 「严格按题目预设回收」：只有**这一场配了题目**时才拿模式去过滤，
             # 一场都没配就照旧全收（理由见 services/collect.reconcile_scan 的 docstring）
-            # 先看是不是换了机器：要恢复的文件这一轮不参与对账（§4.10）
-            restore = code_restore.observe(session, identity, payload.scan, payload.restore_report, now)
+            # 先看是不是换了机器：要恢复的文件这一轮不参与对账（§4.11）
+            restore = code_restore.observe(
+                session, identity, payload.scan, payload.restore_report, now,
+                oversize=payload.stats.scan_oversize,
+            )
             rules = problem_rules.rules_of(problems, ctx.settings)
             collect = reconcile_scan(
                 session,
@@ -124,6 +156,7 @@ def run(
                 scan_complete=payload.scan_complete,
                 rules=rules,
                 held=restore.held,
+                oversize=payload.stats.scan_oversize,
             )
         runtime = ctx.registry.get(identity.agent_id)
         events, edge_state = _edge_triggered(runtime, collect.events)
@@ -200,6 +233,7 @@ def run(
     # 现读的那一份）—— 教师改完下一轮就按新节奏走，不用重启服务端
     active = bool(collect.need_upload or jobs or collect.deleted or restore.active)
     next_tick = live.tick_active_seconds if active else live.tick_idle_seconds
+    next_tick = tick_before_end(next_tick, ends_at, now, identity.agent_id)
 
     return TickOutcome(
         now=now,

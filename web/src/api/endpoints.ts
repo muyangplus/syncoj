@@ -82,6 +82,7 @@ export const paths = {
   player: (playerId: number) => `${ADMIN}/players/${playerId}`,
   /** 把已回收的代码发到这名选手现在的机器（换机时自动进行，这里是手动触发）。 */
   playerRestoreCode: (playerId: number) => `${ADMIN}/players/${playerId}/restore-code`,
+  playerExtension: (playerId: number) => `${ADMIN}/players/${playerId}/extension`,
 
   // ---- 机器配对 ----
   machinesPending: () => `${ADMIN}/machines/pending`,

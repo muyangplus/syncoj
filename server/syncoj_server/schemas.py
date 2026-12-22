@@ -195,7 +195,7 @@ class DeployFailed(_Base):
 
 
 class RestoreReport(_Base):
-    """一个恢复作业（§4.10）的结果。只在服务端派过恢复作业之后才会上报。"""
+    """一个恢复作业（§4.11）的结果。只在服务端派过恢复作业之后才会上报。"""
 
     path: str = Field(max_length=1024)
     sha256: str = Field(pattern=SHA256_PATTERN)
@@ -216,6 +216,9 @@ class TickStats(_Base):
     #: 缺省空列表：老版本 Agent 不报这个字段，而"没报"与"没有缺失"在这里正好是
     #: 同一个结论（没有已知的缺失）。
     scan_missing: List[str] = Field(default_factory=list)
+    #: 还在磁盘上、但超过大小上限没收的文件（上报路径）。只用来挡住"没扫到 = 被删了"的
+    #: 误判：台账保留上一版。有才报；老版本 Agent 不报，那时照旧按消失处理。
+    scan_oversize: List[str] = Field(default_factory=list, max_length=1000)
 
 
 class ScanIdentity(_Base):
@@ -259,7 +262,7 @@ class TickRequest(_Base):
     deploy_progress: List[DeployProgress] = Field(default_factory=list, max_length=1000)
     deploy_done: List[DeployDone] = Field(default_factory=list, max_length=1000)
     deploy_failed: List[DeployFailed] = Field(default_factory=list, max_length=1000)
-    #: 恢复代码的回执（§4.10）。Agent 只在有回执时才带这个字段：不认识它的旧服务端
+    #: 恢复代码的回执（§4.11）。Agent 只在有回执时才带这个字段：不认识它的旧服务端
     #: 会把多出来的字段判成 422，而旧服务端也不会派恢复作业。
     restore_report: List[RestoreReport] = Field(default_factory=list, max_length=1000)
     #: 这台机器上**有没有可用的发布公钥**（``/etc/syncoj/release-key.pub.json``，
@@ -295,7 +298,7 @@ class DeployJob(_Base):
 
 
 class RestoreFile(_Base):
-    """要写回本机的一个代码文件（§4.10）。内容从 ``/api/v1/agent/code/{sha256}`` 取。"""
+    """要写回本机的一个代码文件（§4.11）。内容从 ``/api/v1/agent/code/{sha256}`` 取。"""
 
     #: 上报口径的相对路径（与 ``scan[].path`` 相同，可能带扫描根前缀）
     path: str
@@ -323,7 +326,7 @@ class TickResponse(_Base):
     next_tick_seconds: int
     need_upload: List[str] = Field(default_factory=list)
     deploy_jobs: List[DeployJob] = Field(default_factory=list)
-    #: 换机后要写回本机的代码（§4.10）。旧 Agent 忽略
+    #: 换机后要写回本机的代码（§4.11）。旧 Agent 忽略
     code_restore: List[RestoreFile] = Field(default_factory=list)
     upgrade: Optional[UpgradeInfo] = None
     #: 教师请求过卸载、且这台机器报过有发布公钥时，这里是一次性卸载授权令牌；
@@ -521,6 +524,9 @@ class ContestOut(_Base):
     #: ``null`` = 这一端不限制。
     starts_at: Optional[str] = None
     ends_at: Optional[str] = None
+    #: 单独延时的人数，与全场最晚的结束时间（没人延时就等于 ``ends_at``）
+    extended_count: int = 0
+    last_ends_at: Optional[str] = None
     #: 自带评测的自动入队（§12.9）：``off`` / ``on_change`` / ``smart``（§12.12）；去抖秒数
     auto_judge: str = "off"
     auto_judge_delay: int = 60
@@ -907,7 +913,7 @@ class CodeRestoreIn(_Base):
 
 
 class CodeRestoreOut(_Base):
-    """最近一次恢复代码的进展（§4.10）。"""
+    """最近一次恢复代码的进展（§4.11）。"""
 
     #: pending | done | failed
     status: str
@@ -934,6 +940,15 @@ class PlayerOut(_Base):
     last_tick_at: Optional[str] = None
     #: 最近一次恢复代码；没恢复过为 null
     code_restore: Optional[CodeRestoreOut] = None
+    #: 单独延时的分钟数，加在场次结束时间上；0 = 不延时
+    extra_minutes: int = 0
+
+
+class PlayerExtensionIn(_Base):
+    """设置一名选手的单独延时。是**总数**而不是增量：重复提交不会越加越多。"""
+
+    #: 0 = 取消延时
+    extra_minutes: int = Field(ge=0, le=24 * 60)
 
 
 # --------------------------------------------------------------------------- #
@@ -2323,7 +2338,10 @@ class PlayerContestOut(_Base):
     name: str
     status: str
     starts_at: Optional[str] = None
+    #: 本人的结束时间，已含单独延时
     ends_at: Optional[str] = None
+    #: 其中单独延时了多少分钟；0 = 没延时
+    extra_minutes: int = 0
 
 
 class PlayerProfileOut(_Base):
@@ -2359,6 +2377,20 @@ class PlayerAssetOut(_Base):
     #: 完成时间。只有 ``status == "done"`` 时才有意义，其余一律 null ——
     #: 把"最后一次状态变化的时间"当成完成时间显示，会让选手以为文件已经到手了。
     finished_at: Optional[str] = None
+
+
+class PlayerFileOut(_Base):
+    """考生页「已收到的代码」里的一行：只有位置、大小、收到时间。
+
+    **不含内容、不含指纹、不含成绩**：这一页按来源 IP 就能打开，给出的只够选手
+    自己核对"文件放对地方了没、最新一版收上去了没"。
+    """
+
+    #: 上报路径（含目录）。放错目录正是要让选手自己看出来的事，所以不只给文件名
+    path: str
+    size: int = 0
+    #: 服务端收到**这一版内容**的时刻
+    received_at: Optional[str] = None
 
 
 class PlayerNoticeOut(_Base):
@@ -2403,6 +2435,8 @@ class PlayerContextOut(_Base):
     #: 空对象会让页面显示一个"有公告、但内容是空的"的框，而事实是压根没有。
     notice: Optional[PlayerNoticeOut] = None
     assets: List[PlayerAssetOut] = Field(default_factory=list)
+    #: 服务端已收到的**本人**的代码，按路径排序
+    files: List[PlayerFileOut] = Field(default_factory=list)
     #: ``machine`` / ``token``，见类说明
     matched_by: str
     #: 服务端的 Unix 秒。时钟不一致时页面上还能显示"服务端现在几点"，

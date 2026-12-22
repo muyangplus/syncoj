@@ -33,6 +33,13 @@ export const playerApi = {
       body: { include_deleted: includeDeleted },
     }),
 
+  /** 单独延时。`minutes` 是加在场次结束时间上的**总数**，0 = 取消。 */
+  extend: (playerId: number, minutes: number) =>
+    request<PlayerOut>(paths.playerExtension(playerId), {
+      method: 'PUT',
+      body: { extra_minutes: minutes },
+    }),
+
   /** 硬删除，连同代码台账与成绩（级联）。`confirm` 是考号。 */
   remove: (playerId: number, playerNo: string) => removeItem(paths.player(playerId), playerNo),
 

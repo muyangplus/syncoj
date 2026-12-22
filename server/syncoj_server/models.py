@@ -360,6 +360,9 @@ class Player(Base, TimestampMixin):
     name = Column(String(64), nullable=True)
     seat = Column(String(32), nullable=True)
     group_name = Column(String(64), nullable=True)
+    #: 单独延时的分钟数，加在场次的 ``ends_at`` 上（见 ``services/contest_time.py``）。
+    #: NULL / 0 = 不延时
+    extra_minutes = Column(Integer, nullable=True)
 
     contest = relationship("Contest", back_populates="players")
 
@@ -814,7 +817,7 @@ class SourceVersion(Base):
 
 
 class CodeRestore(Base):
-    """换机恢复代码（§4.10），每名选手一行：现在是哪台机器在交代码，以及最近一次恢复的进展。
+    """换机恢复代码（§4.11），每名选手一行：现在是哪台机器在交代码，以及最近一次恢复的进展。
 
     机器记 ``agent_id`` 与 ``machine_uuid`` 两样：同一台机器重装 / 快照还原后按指纹认回来时
     ``agent_id`` 不变、UUID 是新的，本地代码同样没了，也要恢复。

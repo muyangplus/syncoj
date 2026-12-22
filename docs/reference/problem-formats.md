@@ -4,7 +4,7 @@
 
 | 格式 id | 名称 | 导入 | 导出 |
 |---|---|---|---|
-| `syncoj` | SyncOJ 原生 `syncoj-judge/1` | ✅ 无损 | ✅ 无损 |
+| `syncoj` | SyncOJ 原生 `syncoj-judge/1`～`/3` | ✅ 无损 | ✅ 无损 |
 | `hoj` | HOJ（HimitZH/HOJ 后台导入导出 zip） | ✅ | ✅ |
 | `lemonlime` | LemonLime 比赛目录（`.cdf` JSON + `data/`） | ✅ | ✅ |
 | `hydro` | Hydro（含旧 `config.ini`、SYZOJ `data.yml`） | ✅ | ✅ |
@@ -171,14 +171,22 @@
 
 XML：拒绝 DOCTYPE / ENTITY（`xml_unsafe`）；按 1 MB 一块流式解析，只建 `fps` → `item` → 上表元素。
 
-## 5. 原生格式 `syncoj-judge/1`、`/2`
+## 5. 原生格式 `syncoj-judge/1`、`/2`、`/3`
 
 ```
 syncoj-problems.json
 <ident>/testdata.zip          # 原样的 blob 字节
 ```
 
-`syncoj-problems.json`：`{"format": "syncoj-judge", "version": 1, "problems": [...]}`；有非传统题、比较方式不是 `both` 或 `io_mode: auto` 的题时写 `version: 2`（旧服务端读到 2 会 `version_unsupported` 拒收，不会当传统题导入）。每题字段：
+`syncoj-problems.json`：`{"format": "syncoj-judge", "version": 1, "problems": [...]}`；有非传统题、比较方式不是 `both` 或 `io_mode: auto` 的题时写 `version: 2`（旧服务端读到 2 会 `version_unsupported` 拒收，不会当传统题导入）。
+
+用到下面的能力时写 `version: 3`，并在清单顶层写 `requires`（字符串数组，必填），列出这个包用到的能力。导入时有不认识的能力就 `version_unsupported`，不会丢掉它继续导入。版本 1、2 的包照常导入，含义不变。
+
+| `requires` | 含义 |
+|---|---|
+| `subtask_rules` | 数据包的 `config.json` 用了子任务的 `scoring`（`min` 以外）或 `depends`，写法见 [`judge-result.md`](judge-result.md) |
+
+每题字段：
 
 | 字段 | 说明 |
 |---|---|
@@ -188,7 +196,7 @@ syncoj-problems.json
 | `problem_type`、`compare_mode` | 题型与比较方式（版本 2 起；缺省 `traditional` / `both`）；内层 zip 按题型过 `parse_testdata` |
 | `testdata` | `{path, name, sha256, size}`；没有数据包时省略。导入时 `name` 只取基本名、去掉控制字符、截到 255 字符，为空用 `<ident>.zip` |
 
-导入：`format` 必须是 `syncoj-judge`，`version > 2` → `version_unsupported`；内层 zip sha256 不符 → `sha_mismatch`；内层 zip 过 `parse_testdata`；各列按原值写回，只校验（ident、IO 文件名、编译参数白名单、代码路径模式）。导出再导入：各列（id 除外）与 `testdata_sha256` 相同。
+导入：`format` 必须是 `syncoj-judge`，`version > 3` → `version_unsupported`；版本 3 没有 `requires` → `bad_manifest`；内层 zip sha256 不符 → `sha_mismatch`；内层 zip 过 `parse_testdata`；各列按原值写回，只校验（ident、IO 文件名、编译参数白名单、代码路径模式）。导出再导入：各列（id 除外）与 `testdata_sha256` 相同。
 
 ## 6. 各格式导出映射
 
@@ -348,6 +356,7 @@ syncoj-problems.json
 | `no_testdata` | 无数据包，已跳过 |
 | `missing_file` | 缺少文件 {path}（blob 丢失，这道题未导出） |
 | `flags_dropped` | 编译参数 {flags} 已丢弃 |
+| `subtask_rules_dropped` | 子任务的依赖与计分方式未导出，按捆绑写出，得分可能不同 |
 | `checker_not_testlib` | checker 未使用 testlib，退出码 0 以外均判 WA |
 | `checker_needs_build` | checker 需在 LemonLime 机器上编译为 {path} |
 | `hoj_extra_headers` | {files} 写进 judgeExtraFile，HOJ 再次导出时会丢失 |
@@ -361,4 +370,4 @@ syncoj-problems.json
 
 ## 9. 不做的事
 
-逐点 / 逐组时限内存、子任务依赖、sum / max 子任务策略、小数分、checker 部分分（退出码 7）、栈限制、交互 / 通信 / 提交答案题、QDUOJ 与 FPS 导出。理由见 ADR-0017。
+逐点 / 逐组时限内存、从外来格式导入子任务依赖与 sum / max 策略（原生格式支持，见第 5 节）、小数分、checker 部分分（退出码 7）、栈限制、交互 / 通信 / 提交答案题、QDUOJ 与 FPS 导出。理由见 ADR-0017。

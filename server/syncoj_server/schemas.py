@@ -2119,6 +2119,12 @@ class JudgeSubtaskOut(_Base):
     score: int
     max_score: int
     cases: List[str] = Field(default_factory=list)
+    #: 计分方式：取各点得分比例的最低 / 最高 / 平均值
+    scoring: Literal["min", "max", "sum"] = "min"
+    #: 依赖的子任务序号（从 1 起）
+    depends: List[int] = Field(default_factory=list)
+    #: 依赖的子任务没有全部得满，所以记 0 分
+    blocked: bool = False
 
 
 class JudgePrecheckFindingOut(_Base):

@@ -11,6 +11,9 @@
 
 版本 2 多了 ``problem_type`` / ``compare_mode`` 两列与 ``io_mode: auto``（§12.13、§12.16）；只有
 用到它们时才写 2，旧服务端读到 2 会 ``version_unsupported`` 拒收，而不是悄悄当传统题导入。
+
+版本 3 的清单带 ``requires``：这个包用到的能力（:data:`CAPABILITIES`）。导入时有不认识的能力就拒收，
+以后再加能力只加一项、不必再升版本。数据包用到子任务依赖 / 计分方式（ADR-0021）时写 3。
 """
 
 from __future__ import annotations
@@ -34,7 +37,10 @@ __all__ = ["MANIFEST", "FORMAT_NAME", "VERSION", "parse", "export"]
 
 MANIFEST = "syncoj-problems.json"
 FORMAT_NAME = "syncoj-judge"
-VERSION = 2
+VERSION = 3
+#: 版本 3 的 ``requires`` 里认得的能力
+SUBTASK_RULES = "subtask_rules"
+CAPABILITIES = (SUBTASK_RULES,)
 #: 只有传统题、默认比较方式时仍写 1（旧服务端能读）
 BASE_VERSION = 1
 PROBLEM_TYPES = ("traditional", "grader", "answer_only", "interactive")
@@ -70,6 +76,10 @@ def _needs_v2(problem: ExportProblem) -> bool:
     return problem.problem_type != "traditional" or problem.compare_mode != "both" or problem.io_mode == "auto"
 
 
+def _requires(problems: List[ExportProblem]) -> List[str]:
+    return [SUBTASK_RULES] if any(problem.subtask_rules for problem in problems) else []
+
+
 def export(problems: List[ExportProblem], open_blob: OpenBlob, zf: Any) -> Dict[int, List[Notice]]:
     notices: Dict[int, List[Notice]] = {}
     entries = []
@@ -95,8 +105,11 @@ def export(problems: List[ExportProblem], open_blob: OpenBlob, zf: Any) -> Dict[
                     "size": int(problem.testdata_size or 0),
                 }
         entries.append(entry)
-    version = VERSION if any(_needs_v2(problem) for problem in problems) else BASE_VERSION
-    manifest = {"format": FORMAT_NAME, "version": version, "problems": entries}
+    requires = _requires(problems)
+    version = VERSION if requires else 2 if any(_needs_v2(problem) for problem in problems) else BASE_VERSION
+    manifest = {"format": FORMAT_NAME, "version": version, "problems": entries}  # type: Dict[str, Any]
+    if requires:
+        manifest["requires"] = requires
     zf.writestr(MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=2))
     return notices
 
@@ -128,6 +141,14 @@ def _load_manifest(view: ArchiveView) -> List[Any]:
         raise ProblemIoError("bad_manifest", path=MANIFEST, reason="缺少 version")
     if version > VERSION:
         raise ProblemIoError("version_unsupported", path=MANIFEST, version=version)
+    if version >= 3:
+        requires = data.get("requires")
+        if not isinstance(requires, list) or not all(isinstance(name, str) for name in requires):
+            raise ProblemIoError("bad_manifest", path=MANIFEST, reason="版本 3 要有 requires（字符串数组）")
+        unknown = [name for name in requires if name not in CAPABILITIES]
+        if unknown:
+            raise ProblemIoError("version_unsupported", path=MANIFEST,
+                                 version="%d（%s）" % (version, ", ".join(unknown)[:200]))
     problems = data.get("problems")
     if not isinstance(problems, list):
         raise ProblemIoError("bad_manifest", path=MANIFEST, reason="problems 不是数组")

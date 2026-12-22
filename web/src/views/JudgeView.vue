@@ -153,7 +153,12 @@ async function cancelTasks(payload: { problem?: string; player_id?: number; task
   }
 }
 
-const UNSERVABLE_LABEL: Record<string, string> = { grader: '函数交互', answer_only: '提交答案', interactive: '交互' }
+const UNSERVABLE_LABEL: Record<string, string> = {
+  grader: '函数交互',
+  answer_only: '提交答案',
+  interactive: '交互',
+  subtask_rules: '子任务依赖或计分方式',
+}
 
 // ---- 导入 / 导出题目配置 ----
 

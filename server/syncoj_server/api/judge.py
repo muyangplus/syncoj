@@ -90,7 +90,7 @@ def poll(
     if payload.want and enabled and service and command == "run":
         # 只派这台评测机报了能力的题型（features 里的 ``type:*``）；没报的只评传统题（§12.13）
         types = builtin_judge.worker_types(payload.features)
-        leased = builtin_judge.lease_next(ctx, worker_id, types=types)
+        leased = builtin_judge.lease_next(ctx, worker_id, types=types, features=payload.features or ())
         if leased is not None:
             task = JudgeLeaseOut(**leased.to_payload())
     return JudgePollOut(task=task, command=command, enabled=enabled, slots=slots, service=service)

@@ -5669,14 +5669,27 @@ export interface components {
         };
         /** JudgeSubtaskOut */
         JudgeSubtaskOut: {
+            /**
+             * Blocked
+             * @default false
+             */
+            blocked: boolean;
             /** Cases */
             cases?: string[];
+            /** Depends */
+            depends?: number[];
             /** Index */
             index: number;
             /** Max Score */
             max_score: number;
             /** Score */
             score: number;
+            /**
+             * Scoring
+             * @default min
+             * @enum {string}
+             */
+            scoring: "min" | "max" | "sum";
         };
         /**
          * JudgeTaskDetailOut

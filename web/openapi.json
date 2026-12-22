@@ -9404,6 +9404,15 @@
         "additionalProperties": false,
         "description": "服务端更新设置（§7.6）。读与写同一个形状，``PUT`` 是整份替换。",
         "properties": {
+          "channel": {
+            "default": "stable",
+            "enum": [
+              "stable",
+              "beta"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
           "during_contest": {
             "default": false,
             "title": "During Contest",
@@ -9643,6 +9652,20 @@
           "received_at"
         ],
         "title": "SourceVersionOut",
+        "type": "object"
+      },
+      "SupportInfoOut": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SupportInfoOut",
         "type": "object"
       },
       "TestdataWarningOut": {
@@ -17292,6 +17315,28 @@
           }
         },
         "summary": "Save Update Settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/support-info": {
+      "get": {
+        "description": "报问题用的诊断信息：版本、环境、设置与计数，不含人名、场次名与地址。",
+        "operationId": "get_support_info_api_v1_admin_support_info_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportInfoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Support Info",
         "tags": [
           "admin"
         ]

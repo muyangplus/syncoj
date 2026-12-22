@@ -1,0 +1,25 @@
+name: 报告问题
+description: 某个功能不工作，或者结果不对
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 做了什么、期望什么、实际看到什么。截图里请遮住选手姓名。
+    validations:
+      required: true
+  - type: textarea
+    id: support-info
+    attributes:
+      label: 诊断信息
+      description: 管理端右上角头像 →「复制诊断信息」。打不开管理端时填 SyncOJ 版本与操作系统。
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志
+      description: 服务端控制台或考试机 journalctl -u syncoj-agent 里相关的几行，去掉令牌与密码。
+      render: text

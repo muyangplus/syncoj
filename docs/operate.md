@@ -176,9 +176,10 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 | 更新设置 | 默认 | 说明 |
 |---|---|---|
 | 自动更新 | 自动安装 | 每天检查一次（失败 6 小时后重试），先下载好，空闲时安装并重启；「只下载」等你点安装；「关闭」不联网，仍可手动检查 |
+| 更新通道 | 正式版 | 「测试版」也接收 `-beta1` 这类版本，出了正式版照样升上去 |
 | 比赛过程中 | 暂停 | 有场次进行中 / 封榜，或草稿场次两小时内开考时不检查也不安装 |
 | 更新来源 | `muyangplus/syncoj` | GitHub `所有者/仓库名`，或返回同样 JSON 的 `https://` 发布接口地址 |
-| 代理源 | 自动 | 自动：先直连，失败或 5 分钟没下完就依次换内置的国内镜像；直连：只连更新来源；国内镜像：`gh-proxy.com`、`gh-proxy.org`、`github.ednovas.xyz`、`fastgit.cc` 选一个，或在「其他镜像」里自己填，只对 GitHub 来源有效；HTTP 代理：检查、下载与装依赖都走它。镜像只搬安装包，检查更新仍直连。没用 HTTP 代理时按 `HTTPS_PROXY` 环境变量 |
+| 代理源 | 自动 | 自动：先直连，失败或 5 分钟没下完就依次换内置的国内镜像；直连：只连更新来源；国内镜像：`gh-proxy.com`、`gh-proxy.org`、`github.ednovas.xyz`、`fastgit.cc` 选一个，或在「其他镜像」里自己填，只对 GitHub 来源有效；HTTP 代理：检查、下载与装依赖都走它。更新来源是别的仓库时，镜像只搬安装包，检查更新仍直连。没用 HTTP 代理时按 `HTTPS_PROXY` 环境变量 |
 
 「安装并重启」：有场次进行中时要再确认一次。服务端下载、校验、退出、换文件，再用原来的参数启动；页面自动刷新并显示更新内容。失败自动换回原版本，页面显示原因。
 
@@ -186,9 +187,12 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 |---|---|
 | 「不能在这里安装：程序目录是 git 检出」 | `git pull` 后 `syncoj-server build-web`，再重启 |
 | 「数据目录在程序目录的 server 里」等 | 把数据或密钥移出会被替换的目录，用 `SYNCOJ_DATA_ROOT` / `SYNCOJ_KEY_DIR` 指过去 |
-| 检查更新失败，直连不通 | 代理源改成 HTTP 代理（加速镜像不代理检查） |
+| 检查更新失败，直连不通 | 代理源用「自动」或换一个镜像；更新来源不是官方仓库时用 HTTP 代理 |
+| 「发布清单的签名不对」 | 换代理源再试；直连也这样就不要安装，到仓库报告 |
 | 一直「自动更新已暂停」 | 考完的场次没有结束：在「场次管理」结束它，或填结束时间 |
 | 更新后起不来 | 把 `.syncoj-update/old/` 里的目录换回程序目录，`pip install -e server`；库有迁移时一并换回数据目录里迁移前的备份 |
+
+报问题：右上角头像 →「复制诊断信息」，贴进 issue。
 
 更新只换服务端；机器要升级时照「发一个 Agent 版本」铺开。
 
@@ -211,7 +215,7 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 
    - GitHub → Actions →「release」→ Run workflow，`version` 填 `<版本号>`（不带 `v`）。在 `main` 当前提交上检查、构建，最后打标签并发布；标签已存在则失败。
 
-`.github/workflows/release.yml` 依次：`release.py versions --tag` 对账 → 复用 `check.yml` 全量检查（含 systemd 245 冒烟）→ `release.py build` → `gh release create`。版本号带 `a` / `b` / `rc` / `dev` 发为预发布。
+`.github/workflows/release.yml` 依次：`release.py versions --tag` 对账 → 复用 `check.yml` 全量检查（含 systemd 245 冒烟）→ `release.py build` → 从上一个正式版升级一次（`rehearse_update.py`）→ `release.py sign` → `gh release create`。版本号带 `-alpha1` / `-beta1` / `-rc1` 后缀发为预发布，只有选了测试版通道的服务端会收到。
 
 | 产物 | 内容 |
 |---|---|
@@ -219,8 +223,18 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 | `syncoj-agent-<版本>.tar.gz` | Agent 离线包，不带公钥、不带服务端地址 |
 | `install.py`、`bootstrap.sh` | 独立安装器 |
 | `SHA256SUMS` | 校验和 |
+| `release.signed.json` | 服务端自更新认的签名清单 |
 
 本地构建：`python scripts/release.py build --out dist [--tag v<版本号>]`。Release 里的 Agent 包需上传到本服务端签名铺开后机器才会升级 → 见 [`design/07-ops-and-install.md`](design/07-ops-and-install.md)「发布（CD）」。
+
+### 更新的签名密钥（一次性）
+
+```bash
+python scripts/release.py genkey          # 私钥写到 ~/syncoj-update-signing-key.pem，公钥写进 release_keys.json
+gh secret set SYNCOJ_UPDATE_SIGNING_KEY < ~/syncoj-update-signing-key.pem
+```
+
+没有 `gh`：仓库 Settings → Secrets and variables → Actions → New repository secret，把整个 PEM 文件的内容贴进去。提交 `server/syncoj_server/release_keys.json`；私钥另存一份离线备份。从带公钥的版本起，服务端只装签过名的官方发布。
 
 ## systemd 245 冒烟
 

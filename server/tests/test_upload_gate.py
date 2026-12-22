@@ -74,6 +74,47 @@ def test_开考之后照常对账(client, enrolled, app) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# 临近结束：心跳提前，最后保存的代码收得上来
+# --------------------------------------------------------------------------- #
+
+
+def test_临近结束时下一次心跳落在结束之前(client, enrolled, app) -> None:
+    with app.state.ctx.db.session() as session:
+        contest = session.execute(select(Contest)).scalars().first()
+        contest.starts_at = utcnow() - timedelta(hours=1)
+        contest.ends_at = utcnow() + timedelta(seconds=25)
+
+    body = tick(client, enrolled["token"], [], machine_id=enrolled["machine_id"])
+
+    assert 5 <= body["next_tick_seconds"] <= 19
+
+
+def test_最后一次心跳离结束不到六秒_各台机器都一样() -> None:
+    """从任意时刻开始按返回的间隔走下去，结束前最后一次心跳都贴着结束时间。"""
+    ends_at = utcnow()
+    for agent_id in range(1, 21):
+        for start in range(1, 121):
+            left = start
+            while True:
+                step = tick_service.tick_before_end(
+                    30, ends_at, ends_at - timedelta(seconds=left), agent_id
+                )
+                assert 5 <= step <= 30
+                if step >= left:
+                    break
+                left -= step
+            assert left <= 5 or start <= 5, (agent_id, start, left)
+
+
+def test_没设结束时间_已结束_有活时心跳不变() -> None:
+    now = utcnow()
+    assert tick_service.tick_before_end(30, None, now, 1) == 30
+    assert tick_service.tick_before_end(30, now, now, 1) == 30
+    assert tick_service.tick_before_end(30, now + timedelta(hours=1), now, 1) == 30
+    assert tick_service.tick_before_end(2, now + timedelta(seconds=20), now, 1) == 2
+
+
+# --------------------------------------------------------------------------- #
 # 上传只收台账里正在等的
 # --------------------------------------------------------------------------- #
 

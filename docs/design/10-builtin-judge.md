@@ -26,7 +26,7 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 
 * worker（`syncoj-judge --server … --token-file … --backend isolate|rlimit|winjob`）是**独立进程、独立账号**，经 HTTP 领任务（服务端持有全部状态），碰不到 `.key/`、数据库与 `source/` 目录，只拿到任务所需的代码与数据包。可与服务端同机；条件允许时放另一台（评测时 CPU 满载，避免与收代码的服务端争用）。
 * worker 令牌在「评测」→「评测机」签发，只存哈希（`judge_worker`），只授权评测相关端点；吊销 = 删行（需输评测机名称确认）。状态上报、远程动作与一键安装见 §12.10。
-* 任务表 `judge_task(contest, player, problem, status, attempt, worker, lease_until, source_path, source_sha256, outcome, error, …)`：状态 `queued → running → done / failed`；领任务带 15 分钟租约（worker 崩了租约过期自动回队列；评测中每次 poll 用 `running` 报手上的任务 id 续租，评得久的任务不会被改派），最多尝试 3 次。任务即历史（§12.9）：重测只替换同一对**还在排队**的任务，跑完的留着。没交代码的选手直接 `done`、不写 `result.json`（矩阵照旧显示未交）。
+* 任务表 `judge_task(contest, player, problem, status, attempt, worker, lease_until, source_path, source_sha256, outcome, error, …)`：状态 `queued → running → done / failed`；领任务带 15 分钟租约（worker 崩了租约过期自动回队列；评测中每次 poll 用 `running` 报手上的任务 id 续租，评得久的任务不会被改派；交结果时连不上或 5xx 退避重试约 5 分钟），最多尝试 3 次。任务即历史（§12.9）：重测只替换同一对**还在排队**的任务，跑完的留着。没交代码的选手直接 `done`、不写 `result.json`（矩阵照旧显示未交）。
 * 数据包按 sha256 缓存在 worker 的 `--cache-dir`，同题几十个选手只下载一次。
 
 ### 12.4 沙箱：可插拔后端，按安全程度排

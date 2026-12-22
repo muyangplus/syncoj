@@ -776,3 +776,44 @@ def test_worker评测中poll带上任务id_旧服务端点名就不再带(tmp_pa
     seen = [body.get("running") for body in bodies[:4]]
     assert seen == ([None, [7], None, None] if old_server else [None, [7], [7], [7]])
     assert all("features" in body for body in bodies)
+
+
+@pytest.mark.parametrize("broken", ["result", "fail"])
+def test_交结果遇到断网或5xx会重试_4xx不重试(tmp_path, monkeypatch, broken) -> None:
+    from syncoj_server.judging import runner
+
+    replies = [OSError("connection refused"), (503, b""), (200, b"{}")]
+    paths, waits = [], []
+
+    class Server(worker.Transport):
+        def __init__(self) -> None:
+            pass
+
+        def request(self, method, path, body=None):
+            paths.append(path)
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+    judge = worker.Worker(Server(), lambda: None, tmp_path / "cache", backend="isolate")
+    monkeypatch.setattr(worker.time, "sleep", waits.append)
+
+    def outcome(task, slot):
+        if broken == "fail":
+            raise RuntimeError("沙箱起不来")
+        return runner.JudgeOutcome(score=100, max_score=100, status="AC")
+
+    monkeypatch.setattr(judge, "_judge", outcome)
+    task = {"id": 5, "player_no": "S001", "problem": {"ident": "ab"}}
+    judge._run_task(task, 0)
+    assert paths == ["/api/v1/judge/tasks/5/%s" % broken] * 3 and waits == [1, 2]
+
+    replies[:] = [(404, b"")]
+    judge._run_task(task, 0)
+    assert len(paths) == 4 and waits == [1, 2]
+
+    # 一直连不上：试满就放弃，不把并发位的线程带崩
+    replies[:] = [OSError("down")] * (len(worker.SUBMIT_RETRY_SECONDS) + 1)
+    judge._run_task(task, 0)
+    assert not replies

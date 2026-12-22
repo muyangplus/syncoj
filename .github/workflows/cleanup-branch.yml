@@ -1,27 +1,29 @@
-# PR 合并后删除它的来源分支。
+# PR 合入 dev 后删除已合并的来源分支：这次的，以及以前合并后留下的。
 #
 # 为什么不用仓库设置里的「Automatically delete head branches」：发版 PR 的来源分支是 dev，
-# 那个开关会把 dev 一起删掉。这里只处理合入 main 以外分支的 PR，发版 PR 根本不触发。
+# 那个开关会把 dev 一起删掉。这里只认合入 dev 的 PR，发版 PR 既不触发也不算数。
 
 name: cleanup-branch
 
 on:
   pull_request:
     types: [closed]
-    branches-ignore: [main]
+    branches: [dev]
 
 permissions:
   contents: write
   pull-requests: read
 
+concurrency:
+  group: cleanup-branch
+
 jobs:
   delete:
     name: 删除已合并分支
-    # 没合并就关掉的 PR、外部 fork 的 PR 不动；长期分支再兜一层底
+    # 外部 fork 的 PR 只有只读令牌，跑了也删不了
     if: >-
       github.event.pull_request.merged
       && github.event.pull_request.head.repo.full_name == github.repository
-      && github.head_ref != 'dev' && github.head_ref != 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -32,25 +34,30 @@ jobs:
           BRANCH: ${{ github.head_ref }}
           MERGED_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          # 还有打开的 PR 从它发起或以它为目标：删掉会把那些 PR 一起关掉
-          in_use=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
-            --jq '.[] | select((.head.ref == env.BRANCH and .head.repo.full_name == env.GITHUB_REPOSITORY) or .base.ref == env.BRANCH) | .number')
-          if [ -n "$in_use" ]; then
-            echo "::notice::保留 $BRANCH：还有打开的 PR 在用（$(echo $in_use)）"
-            exit 0
-          fi
+          api="repos/$GITHUB_REPOSITORY/pulls?per_page=100"
+          # 每行「分支 合并时的提交」。刚合并的这个单独写上，不依赖列表接口是否已刷新
+          gh api --paginate "$api&state=closed&base=dev" \
+            --jq '.[] | select(.merged_at and .head.repo.full_name == env.GITHUB_REPOSITORY) | "\(.head.ref) \(.head.sha)"' > merged
+          echo "$BRANCH $MERGED_SHA" >> merged
+          # 打开的 PR 的来源与目标分支：删掉会把那些 PR 一起关掉
+          gh api --paginate "$api&state=open" --jq '.[] | .head.ref, .base.ref' > in_use
 
           gh auth setup-git
-          git init -q repo && cd repo
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          current=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
-          if [ -z "$current" ]; then
-            echo "$BRANCH 已经不在了"
-            exit 0
-          fi
-          if [ "$current" != "$MERGED_SHA" ]; then
-            echo "::notice::保留 $BRANCH：合并之后又有新提交（$current）"
-            exit 0
-          fi
-          # 带租约删除：核对之后、删除之前若又有人推送，这里会失败而不是丢提交
-          git push --force-with-lease="refs/heads/$BRANCH:$MERGED_SHA" origin ":refs/heads/$BRANCH"
+          git init -q repo
+          git -C repo remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -C repo ls-remote --heads origin > heads
+
+          failed=0
+          while read -r sha ref; do
+            branch=${ref#refs/heads/}
+            case "$branch" in dev|main) continue ;; esac
+            # 当前提交必须正是某次合并时的提交：合并后又推过新提交的分支对不上，留着
+            grep -qxF -- "$branch $sha" merged || continue
+            if grep -qxF -- "$branch" in_use; then
+              echo "::notice::保留 $branch：还有打开的 PR 在用"
+              continue
+            fi
+            # 带租约删除：核对之后、删除之前若又有人推送，这里会失败而不是丢提交
+            git -C repo push --force-with-lease="$ref:$sha" origin ":$ref" || failed=1
+          done < heads
+          exit $failed

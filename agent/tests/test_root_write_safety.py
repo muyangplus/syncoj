@@ -95,3 +95,34 @@ def test_安装器不受调用方umask影响(installer_module, tmp_path: Path) -
     for path in (prefix, prefix / "releases", config):
         mode = stat.S_IMODE(path.stat().st_mode)
         assert not mode & 0o022, "%s 是 %o，组 / 其他人可写" % (path, mode)
+
+
+@posix_only
+def test_交出状态目录内容时不跟随链接也不碰硬链接(installer_module, tmp_path: Path, monkeypatch) -> None:
+    import pwd
+
+    outside = tmp_path / "etc"
+    outside.mkdir()
+    (outside / "shadow").write_text("x", encoding="utf-8")
+    state = tmp_path / "state"
+    (state / "upgrade").mkdir(parents=True)
+    (state / "upgrade" / "1.0.tar.gz").write_text("x", encoding="utf-8")
+    (state / "credential.json").write_text("{}", encoding="utf-8")
+    (state / "link-dir").symlink_to(outside)
+    (state / "link-file").symlink_to(outside / "shadow")
+    os.link(str(outside / "shadow"), str(state / "hard"))
+
+    calls = []
+
+    def chown(path, uid, gid, *, dir_fd=None, follow_symlinks=True):
+        assert dir_fd is not None and follow_symlinks is False, "只能按目录句柄改，不跟随链接"
+        calls.append(path)
+
+    monkeypatch.setattr(os, "chown", chown)
+    options = installer_module.build_parser().parse_args(["--from-dir", str(tmp_path)])
+    instance = installer_module.Installer(options, installer_module.Reporter(quiet=True))
+    instance.state_dir = state
+    instance.run_user = pwd.getpwuid(os.getuid()).pw_name
+    instance._hand_over_state_dir()
+
+    assert sorted(calls) == ["1.0.tar.gz", "credential.json", "upgrade"]

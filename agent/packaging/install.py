@@ -1183,20 +1183,38 @@ class Installer:
         账号的名字**，新账号照样读不到 —— 表现是"服务起来了但一直重新注册"，
         或者"一写状态就 Permission denied"。
         """
-        try:
-            entries = list(self.state_dir.rglob("*"))
-        except OSError as exc:  # pragma: no cover - 罕见
-            self.report.warn("读取状态目录内容失败：%s" % exc)
-            return
+        # 状态目录属选手、这里以 root 运行：从目录句柄往下走（``fwalk``），按 dir_fd 改、
+        # 不跟随链接。先列路径再逐个 ``shutil.chown`` 的话，选手把中间某个目录换成符号链接，
+        # root 就会顺着它把目录外的文件（/etc/shadow）交出去。
+        import pwd
+        import stat
 
         failed = []
-        for entry in entries:
-            if entry.is_symlink():
-                continue  # 不跟随符号链接改到目录外面去
-            try:
-                shutil.chown(str(entry), user=self.run_user)
-            except (OSError, LookupError):
-                failed.append(str(entry))
+        try:
+            uid = pwd.getpwnam(self.run_user).pw_uid
+            root_fd = os.open(str(self.state_dir), os.O_RDONLY | os.O_DIRECTORY)
+        except (OSError, KeyError) as exc:  # pragma: no cover - 罕见
+            self.report.warn("读取状态目录内容失败：%s" % exc)
+            return
+        try:
+            walk = os.fwalk(".", dir_fd=root_fd, follow_symlinks=False,
+                            onerror=lambda exc: failed.append(str(exc.filename)))
+            for folder, dirs, files, dir_fd in walk:
+                for name in dirs + files:
+                    where = os.path.normpath(os.path.join(folder, name))
+                    try:
+                        info = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+                        if stat.S_ISLNK(info.st_mode):
+                            continue
+                        if stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
+                            # Agent 自己不建硬链接：多出来的那个名字可能在状态目录外面
+                            failed.append(where)
+                            continue
+                        os.chown(name, uid, -1, dir_fd=dir_fd, follow_symlinks=False)
+                    except OSError:
+                        failed.append(where)
+        finally:
+            os.close(root_fd)
 
         if failed:
             self.report.warn(

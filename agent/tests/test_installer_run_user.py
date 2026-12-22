@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -324,11 +325,18 @@ def test_状态目录已有内容的属主也交给运行账号(
         lambda path, user=None, group=None: chowns.append((str(path), user)),
     )
     monkeypatch.setattr(installer_module, "_user_exists", lambda name: name == "noi")
+    pwd = pytest.importorskip("pwd")
+    monkeypatch.setattr(pwd, "getpwnam", lambda name: SimpleNamespace(pw_uid=4321))
+    inner = []
+    monkeypatch.setattr(
+        installer_module.os, "chown",
+        lambda path, uid, gid, dir_fd=None, follow_symlinks=True: inner.append((path, uid)),
+    )
 
     instance.ensure_dirs()
 
     assert (str(state), "noi") in chowns, chowns
-    assert (str(credential), "noi") in chowns, chowns
+    assert (credential.name, 4321) in inner, inner
 
 
 def test_已有配置的属主也会跟运行账号对齐(

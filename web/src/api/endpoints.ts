@@ -115,6 +115,7 @@ export const paths = {
   updateChangelog: () => `${ADMIN}/update/changelog`,
   updateCheck: () => `${ADMIN}/update/check`,
   updateInstall: () => `${ADMIN}/update/install`,
+  supportInfo: () => `${ADMIN}/support-info`,
 
   // ---- 统一注册密钥 ----
   bootstrapKeys: () => `${ADMIN}/bootstrap-keys`,

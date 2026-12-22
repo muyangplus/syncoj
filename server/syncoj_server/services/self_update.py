@@ -7,9 +7,14 @@
 谁负责可信
 ----------
 更新包里是服务端自己的代码，而服务端持有整间机房的发布签名私钥，所以"包是真的"只能
-落在一条不经过第三方的链路上：**版本信息与 sha256 一律从更新来源用 HTTPS 直接取**，
-加速镜像只用来搬那个大文件，搬错、搬假都会被 sha256 挡下。HTTP 代理走 CONNECT 隧道，
-TLS 仍是端到端的，所以它可以同时用于两者。
+落在来源本身，不能落在搬运它的人身上：
+
+* **官方来源**（``release_keys.json`` 里有公钥）：每个发布带一份签名清单
+  ``release.signed.json``，里面有版本号、安装包 sha256 与更新内容。验过签名的东西从哪条
+  线路来都一样，所以检查更新也能走加速镜像。没有签名、签名不对一律拒绝，不退回下面那种。
+* **其他来源**：没有公钥可验，**版本信息与 sha256 一律从来源用 HTTPS 直接取**，镜像只搬安装包。
+
+HTTP 代理走 CONNECT 隧道，TLS 仍是端到端的，两种都能用。
 
 怎么装
 ------
@@ -45,7 +50,7 @@ from sqlalchemy.orm import Session
 
 from .. import __version__, keys
 from ..models import Contest, ContestStatus, EventLog, JudgeTask, RuntimeSetting, iso_utc, utcnow
-from .signing import parse_version, validate_release_version
+from .signing import b64url_decode, validate_release_version, verify_signature
 
 __all__ = [
     "DEFAULTS",
@@ -68,12 +73,14 @@ log = logging.getLogger(__name__)
 SETTING_KEY = "self_update"
 DEFAULTS: Dict[str, Any] = {
     "mode": "auto",
+    "channel": "stable",
     "during_contest": False,
     "source": "muyangplus/syncoj",
     "proxy_mode": "auto",
     "proxy_url": "",
 }
 MODES = ("off", "download", "auto")
+CHANNELS = ("stable", "beta")
 PROXY_MODES = ("auto", "direct", "mirror", "http")
 #: 国内常用的 GitHub 加速镜像：界面上可直接选，``auto`` 在直连失败后依次试。
 #: 这类站点常失效，换名单时同步 ``UpdateDialog.vue``；搬错或搬假都过不了 sha256
@@ -109,11 +116,18 @@ PACKAGE_NAME = "package.tar.gz"
 #: 程序目录里属于这台服务端自己的东西：包里出现同名项一律拒装。
 PROTECTED = {".key", ".git", ".venv", "venv", "runtime", "data", WORK_DIR}
 
+#: 官方来源：只有它的发布用 ``release_keys.json`` 里的私钥签过
+OFFICIAL_SOURCE = DEFAULTS["source"]
+MANIFEST_NAME = "release.signed.json"
+#: 签名对象 = 这一行 + 清单原文。与 Agent 安装包的签名格式不同名，互相冒充不了
+MANIFEST_TAG = b"syncoj-server-release-v1\n"
+
 _REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$")
 #: 发布说明里"更新内容"与"部署步骤"的分界，与 ``.github/workflows/release.yml`` 一致
 DEPLOY_MARKER = "<!-- syncoj:deploy -->"
 _CHANGELOG_HEADING = re.compile(r"(?m)^## (\S+?)(?:（(\d{4}-\d{2}-\d{2})）)?[ \t]*$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_VERSION = re.compile(r"^([0-9]+(?:\.[0-9]+)*)(?:-(alpha|beta|rc)([0-9]+))?(?:\+.*)?$")
 
 
 class UpdateError(RuntimeError):
@@ -142,9 +156,11 @@ def _url(label: str, raw: str, schemes: tuple) -> str:
 
 
 def _validate(values: Dict[str, Any]) -> Dict[str, Any]:
-    mode, proxy_mode = values["mode"], values["proxy_mode"]
+    mode, channel, proxy_mode = values["mode"], values["channel"], values["proxy_mode"]
     if mode not in MODES:
         raise UpdateError("更新方式只能是：%s" % "、".join(MODES))
+    if channel not in CHANNELS:
+        raise UpdateError("更新通道只能是：%s" % "、".join(CHANNELS))
     if proxy_mode not in PROXY_MODES:
         raise UpdateError("代理方式只能是：%s" % "、".join(PROXY_MODES))
     source = str(values["source"] or "").strip()
@@ -159,7 +175,7 @@ def _validate(values: Dict[str, Any]) -> Dict[str, Any]:
     elif proxy_mode == "http":
         proxy_url = _url("HTTP 代理", proxy_url, ("http",))
     return {
-        "mode": mode, "during_contest": bool(values["during_contest"]),
+        "mode": mode, "channel": channel, "during_contest": bool(values["during_contest"]),
         "source": source, "proxy_mode": proxy_mode, "proxy_url": proxy_url,
     }
 
@@ -251,8 +267,26 @@ class Release:
     sha256: str
     page_url: Optional[str] = None
     published_at: Optional[str] = None
-    #: 来源上比当前新的全部正式版（新的在前），给界面逐版本显示更新内容
+    #: 比当前新的各版（新的在前），给界面逐版本显示更新内容
     changelog: Tuple["ChangelogEntry", ...] = ()
+
+
+def version_key(version: str) -> Tuple[Any, ...]:
+    """比新旧用。``0.7.0-beta2 < 0.7.0-beta10 < 0.7.0-rc1 < 0.7.0``；认不出的后缀排在正式版前。
+
+    ``signing.parse_version`` 不看后缀（与 Agent 约定一致），这里要分得清测试版与正式版。
+    """
+    match = _VERSION.match(version)
+    if match is None:
+        return (tuple(int(part) for part in re.findall(r"[0-9]+", re.split("[-+]", version)[0])), 0, "", 0)
+    numbers = tuple(int(part) for part in match.group(1).split("."))
+    if match.group(2) is None:
+        return (numbers, 1, "", 0)
+    return (numbers, 0, match.group(2), int(match.group(3)))
+
+
+def is_prerelease(version: str) -> bool:
+    return version_key(version)[1] == 0
 
 
 class _HttpsStaysHttps(urllib.request.HTTPRedirectHandler):
@@ -301,11 +335,11 @@ def _notes(body: Any) -> str:
     return str(body or "").split(DEPLOY_MARKER, 1)[0].strip()[:MAX_NOTES_CHARS]
 
 
-def _stable_releases(data: Any) -> List[Tuple[str, Dict[str, Any]]]:
-    """发布列表（或单个发布）里的正式版，新的在前。认不出的标签跳过。"""
+def _listed(data: Any, channel: str) -> List[Tuple[str, Dict[str, Any]]]:
+    """发布列表（或单个发布）里这个通道看得到的版本，新的在前。认不出的标签跳过。"""
     found = []
     for item in data if isinstance(data, list) else [data]:
-        if item.get("draft") or item.get("prerelease"):
+        if item.get("draft"):
             continue
         tag = str(item["tag_name"])
         version = tag[1:] if tag.startswith("v") else tag
@@ -313,18 +347,110 @@ def _stable_releases(data: Any) -> List[Tuple[str, Dict[str, Any]]]:
             validate_release_version(version)
         except ValueError:
             continue
+        if channel == "stable" and (item.get("prerelease") or is_prerelease(version)):
+            continue
         found.append((version, item))
-    return sorted(found, key=lambda pair: parse_version(pair[0]), reverse=True)
+    return sorted(found, key=lambda pair: version_key(pair[0]), reverse=True)
+
+
+def release_keys() -> List[Dict[str, Any]]:
+    """官方发布的签名公钥。可以有多把：换私钥时新旧并存一个版本。"""
+    return json.loads((Path(__file__).resolve().parents[1] / "release_keys.json").read_text(encoding="utf-8"))
+
+
+def _list_url(source: str) -> str:
+    return "https://api.github.com/repos/%s/releases?per_page=30" % source
 
 
 def fetch_latest(settings: Dict[str, Any]) -> Release:
-    """来源上的最新正式版。版本信息与 sha256 都**不经过加速镜像**。"""
-    source = settings["source"]
-    api = source if "://" in source else "https://api.github.com/repos/%s/releases?per_page=30" % source
+    """这个通道上的最新版。"""
+    if settings["source"].lower() == OFFICIAL_SOURCE and release_keys():
+        return _fetch_signed(settings)
+    return _fetch_unsigned(settings)
+
+
+def _fetch_signed(settings: Dict[str, Any]) -> Release:
+    base = "https://github.com/%s/releases" % OFFICIAL_SOURCE
+    channel = settings["channel"]
+    if channel == "stable":
+        wanted, url = None, "%s/latest/download/%s" % (base, MANIFEST_NAME)
+    else:
+        # 列表没有签名，只用来知道有哪些标签；定下来的那一版仍要验清单
+        listed, _host = _by_route(
+            _list_url(OFFICIAL_SOURCE), settings,
+            lambda route, _limit: _parsed(_get(route, settings, "检查更新"), lambda data: _listed(data, channel)),
+        )
+        if not listed:
+            raise UpdateError("更新来源上还没有发布")
+        wanted = listed[0][0]
+        url = "%s/download/v%s/%s" % (base, wanted, MANIFEST_NAME)
+    manifest, _host = _by_route(
+        url, settings, lambda route, _limit: read_manifest(_get(route, settings, "检查更新"))
+    )
+    version = manifest["version"]
+    if (wanted is not None and version != wanted) or (channel == "stable" and is_prerelease(version)):
+        raise UpdateError("更新来源返回的清单不是要找的那个版本（%s）" % version)
+    return Release(
+        version=version,
+        package_url="%s/download/v%s/syncoj-%s.tar.gz" % (base, version, version),
+        sha256=manifest["sha256"],
+        page_url="%s/tag/v%s" % (base, version),
+        published_at=manifest["published_at"],
+        changelog=tuple(
+            entry for entry in manifest["changelog"]
+            if version_key(entry.version) > version_key(__version__)
+            and (channel == "beta" or not is_prerelease(entry.version))
+        ),
+    )
+
+
+def read_manifest(raw: bytes, trusted: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """验签并解析 ``release.signed.json``；验不过抛 :class:`UpdateError`。
+
+    格式由 ``scripts/release.py sign`` 写：``{"key_id", "payload", "signature"}``，``payload`` 是
+    清单原文（字符串）。签名与内容放在一个文件里，镜像缓存不会让两者对不上。
+    """
     try:
-        releases = _stable_releases(json.loads(_get(api, settings, "检查更新").decode("utf-8")))
+        envelope = json.loads(raw.decode("utf-8"))
+        payload = envelope["payload"].encode("utf-8")
+        signature = b64url_decode(envelope["signature"])
+        if not any(
+            verify_signature(key, MANIFEST_TAG + payload, signature)
+            for key in (release_keys() if trusted is None else trusted)
+        ):
+            raise UpdateError("发布清单的签名不对，已拒绝")
+        data = json.loads(payload.decode("utf-8"))
+        validate_release_version(data["version"])
+        if not _SHA256.match(data["sha256"]):
+            raise ValueError("sha256")
+        return {
+            "version": data["version"],
+            "sha256": data["sha256"],
+            "published_at": data.get("published_at"),
+            "changelog": [
+                ChangelogEntry(str(item["version"]), _notes(item["notes"]), item.get("published_at"))
+                for item in data["changelog"]
+            ],
+        }
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise UpdateError("更新来源返回的不是发布清单")
+
+
+def _parsed(raw: bytes, use: Callable[[Any], Any]) -> Any:
+    try:
+        return use(json.loads(raw.decode("utf-8")))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise UpdateError("更新来源返回的不是发布信息")
+
+
+def _fetch_unsigned(settings: Dict[str, Any]) -> Release:
+    """没有公钥可验的来源：版本信息与 sha256 都**不经过加速镜像**。"""
+    source = settings["source"]
+    api = source if "://" in source else _list_url(source)
+    try:
+        releases = _listed(json.loads(_get(api, settings, "检查更新").decode("utf-8")), settings["channel"])
         if not releases:
-            raise UpdateError("更新来源上还没有正式版")
+            raise UpdateError("更新来源上还没有%s" % ("正式版" if settings["channel"] == "stable" else "发布"))
         version, data = releases[0]
         assets = {str(item["name"]): item for item in data["assets"]}
     except (ValueError, KeyError, TypeError, AttributeError):
@@ -359,7 +485,7 @@ def fetch_latest(settings: Dict[str, Any]) -> Release:
         changelog=tuple(
             ChangelogEntry(v, _notes(item.get("body")), str(item.get("published_at") or "") or None)
             for v, item in releases
-            if parse_version(v) > parse_version(__version__)
+            if version_key(v) > version_key(__version__)
         ),
     )
 
@@ -381,13 +507,13 @@ def bundled_changelog(root: Optional[Path] = None) -> List[ChangelogEntry]:
     ]
 
 
-def download_package(
-    release: Release,
-    settings: Dict[str, Any],
-    target: Path,
-    progress: Callable[[int, Optional[int]], None] = lambda done, total: None,
-) -> str:
-    """按线路逐条试，返回成功那条的主机名；全部失败时把每条的原因合成一句。"""
+def _by_route(
+    url: str, settings: Dict[str, Any], attempt: Callable[[str, Optional[float]], Any]
+) -> Tuple[Any, str]:
+    """按代理源的线路逐条试 ``attempt(地址, 限时秒数)``，返回（结果，成功那条的主机名）。
+
+    全部失败时把每条的原因合成一句。
+    """
     prefixes: Tuple[str, ...]
     if settings["source"].startswith("https://"):
         # 镜像只认 GitHub 的地址；自建来源的地址也不该交给公共站点
@@ -400,16 +526,27 @@ def download_package(
         prefixes = ("",)
     failures = []
     for index, prefix in enumerate(prefixes):
-        url = prefix.rstrip("/") + "/" + release.package_url if prefix else release.package_url
-        host = urlsplit(url).hostname or ""
-        limit = ROUTE_SECONDS if index + 1 < len(prefixes) else None
+        route = prefix.rstrip("/") + "/" + url if prefix else url
+        host = urlsplit(route).hostname or ""
         try:
-            _download(url, release.sha256, settings, target, progress, limit)
-            return host
+            return attempt(route, ROUTE_SECONDS if index + 1 < len(prefixes) else None), host
         except UpdateError as exc:
-            log.warning("从 %s 下载安装包失败：%s", host, exc.detail)
+            log.warning("经 %s 失败：%s", host, exc.detail)
             failures.append(exc.detail if len(prefixes) == 1 else "%s：%s" % (host, exc.detail))
     raise UpdateError("；".join(failures))
+
+
+def download_package(
+    release: Release,
+    settings: Dict[str, Any],
+    target: Path,
+    progress: Callable[[int, Optional[int]], None] = lambda done, total: None,
+) -> str:
+    """下载并校验安装包，返回成功那条线路的主机名。"""
+    return _by_route(
+        release.package_url, settings,
+        lambda route, limit: _download(route, release.sha256, settings, target, progress, limit),
+    )[1]
 
 
 def _download(
@@ -687,7 +824,7 @@ class Updater:
     def available(self) -> Optional[Release]:
         """比当前新的那个版本；没有就是 ``None``。"""
         latest = self.latest
-        if latest is not None and parse_version(latest.version) > parse_version(__version__):
+        if latest is not None and version_key(latest.version) > version_key(__version__):
             return latest
         return None
 

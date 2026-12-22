@@ -2338,6 +2338,8 @@ class SelfUpdateSettings(_Base):
 
     #: ``off`` 不联网 / ``download`` 下载好等人装 / ``auto`` 空闲时自动安装并重启
     mode: Literal["off", "download", "auto"] = "auto"
+    #: ``stable`` 只看正式版 / ``beta`` 测试版也算
+    channel: Literal["stable", "beta"] = "stable"
     #: 场次进行中（或两小时内开考）是否照常自动检查与安装
     during_contest: bool = False
     #: GitHub 仓库 ``所有者/仓库名``，或返回同样 JSON 的 https 发布接口地址
@@ -2396,6 +2398,11 @@ class ChangelogOut(_Base):
     """各版本的更新内容，新的在前：还没装的来自更新来源，已装的来自随包的 ``CHANGELOG.md``。"""
 
     entries: List[ChangelogEntryOut]
+
+
+class SupportInfoOut(_Base):
+    #: 可以公开贴出去的纯文本
+    text: str
 
 
 class SelfUpdateInstallIn(_Base):

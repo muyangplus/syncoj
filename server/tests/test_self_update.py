@@ -83,6 +83,12 @@ class _Web:
 LIST = "https://api.github.com/repos/muyangplus/syncoj/releases?per_page=30"
 
 
+@pytest.fixture(autouse=True)
+def _no_release_keys(monkeypatch) -> None:
+    """这里测没有公钥可验的来源；签名清单在 ``test_self_update_signed.py``。"""
+    monkeypatch.setattr(self_update, "release_keys", lambda: [])
+
+
 # ---- 设置 ----
 
 

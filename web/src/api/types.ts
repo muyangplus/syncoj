@@ -133,6 +133,7 @@ export type RuntimeSettingsOut = S['RuntimeSettingsOut']
 export type RuntimeSettingsUpdate = S['RuntimeSettingsUpdate']
 export type ChangelogOut = S['ChangelogOut']
 export type SelfUpdateOut = S['SelfUpdateOut']
+export type SupportInfoOut = S['SupportInfoOut']
 export type SelfUpdateSettings = S['SelfUpdateSettings']
 export type MachineConfig = S['MachineConfig']
 

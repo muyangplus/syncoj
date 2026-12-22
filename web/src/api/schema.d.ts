@@ -1370,6 +1370,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/scores/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contest Score Stats
+         * @description 平均分、得分分布、分组对比与名次。
+         *
+         *     没有分数的格子（未交 / 待评测 / 未解析）分别计数，**不当成 0 分**算进均值；一题都没有分数的
+         *     选手没有总分、不排名。
+         */
+        get: operations["contest_score_stats_api_v1_admin_contests__contest_id__scores_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/unarchive": {
         parameters: {
             query?: never;
@@ -4661,6 +4684,43 @@ export interface components {
              */
             purge: boolean;
         };
+        /** GroupProblemMeanOut */
+        GroupProblemMeanOut: {
+            /** Ident */
+            ident: string;
+            /** Mean */
+            mean?: number | null;
+        };
+        /**
+         * GroupStatsOut
+         * @description 一个分组的总分概要。``name`` 为空串 = 没填分组的选手。
+         */
+        GroupStatsOut: {
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Highest */
+            highest?: number | null;
+            /** Lowest */
+            lowest?: number | null;
+            /** Mean */
+            mean?: number | null;
+            /** Median */
+            median?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * Players
+             * @default 0
+             */
+            players: number;
+            /** Problems */
+            problems?: components["schemas"]["GroupProblemMeanOut"][];
+            /** Stdev */
+            stdev?: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -6762,6 +6822,52 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** ProblemStatsOut */
+        ProblemStatsOut: {
+            /** Buckets */
+            buckets?: number[];
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /**
+             * Declared
+             * @default true
+             */
+            declared: boolean;
+            /** Full Score */
+            full_score?: number | null;
+            /** Highest */
+            highest?: number | null;
+            /** Ident */
+            ident: string;
+            /** Lowest */
+            lowest?: number | null;
+            /** Mean */
+            mean?: number | null;
+            /** Median */
+            median?: number | null;
+            /**
+             * Missing
+             * @default 0
+             */
+            missing: number;
+            /**
+             * Pending
+             * @default 0
+             */
+            pending: number;
+            /** Stdev */
+            stdev?: number | null;
+            /** Title */
+            title?: string | null;
+            /**
+             * Unparsed
+             * @default 0
+             */
+            unparsed: number;
+        };
         /**
          * ProblemTestdataOut
          * @description 题目的数据包（§12）：上传时校验出的摘要。
@@ -6840,6 +6946,46 @@ export interface components {
             order_index: number;
             /** Title */
             title?: string | null;
+        };
+        /** RankingRowOut */
+        RankingRowOut: {
+            /**
+             * Group
+             * @default
+             */
+            group: string;
+            /** Group Rank */
+            group_rank?: number | null;
+            /**
+             * Missing
+             * @default 0
+             */
+            missing: number;
+            /**
+             * Pending
+             * @default 0
+             */
+            pending: number;
+            /** Player Id */
+            player_id: number;
+            /** Player Name */
+            player_name?: string | null;
+            /** Player No */
+            player_no: string;
+            /** Rank */
+            rank?: number | null;
+            /**
+             * Scored
+             * @default 0
+             */
+            scored: number;
+            /** Total */
+            total?: number | null;
+            /**
+             * Unparsed
+             * @default 0
+             */
+            unparsed: number;
         };
         /**
          * RebindAgentIn
@@ -7302,6 +7448,58 @@ export interface components {
              * @default 0
              */
             total: number;
+        };
+        /**
+         * ScoreStatsOut
+         * @description 成绩统计与排名（§13.1）。
+         */
+        ScoreStatsOut: {
+            /** Bucket Labels */
+            bucket_labels?: string[];
+            /** Contest Id */
+            contest_id: number;
+            /** Full Score */
+            full_score?: number | null;
+            /** Groups */
+            groups?: components["schemas"]["GroupStatsOut"][];
+            /**
+             * Incomplete
+             * @default 0
+             */
+            incomplete: number;
+            /**
+             * Players
+             * @default 0
+             */
+            players: number;
+            /** Problems */
+            problems?: components["schemas"]["ProblemStatsOut"][];
+            /** Ranking */
+            ranking?: components["schemas"]["RankingRowOut"][];
+            total: components["schemas"]["ScoreSummaryOut"];
+            /** Total Buckets */
+            total_buckets?: number[];
+        };
+        /**
+         * ScoreSummaryOut
+         * @description 一组分数的概要。``count`` = 有分数的人数；一个都没有时其余全是 None。
+         */
+        ScoreSummaryOut: {
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Highest */
+            highest?: number | null;
+            /** Lowest */
+            lowest?: number | null;
+            /** Mean */
+            mean?: number | null;
+            /** Median */
+            median?: number | null;
+            /** Stdev */
+            stdev?: number | null;
         };
         /** SelfUpdateInstallIn */
         SelfUpdateInstallIn: {
@@ -9948,6 +10146,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_PlayerProgressOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    contest_score_stats_api_v1_admin_contests__contest_id__scores_stats_get: {
+        parameters: {
+            query?: {
+                /** @description 只看这一组；空串 = 没填分组的选手 */
+                group?: string | null;
+            };
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreStatsOut"];
                 };
             };
             /** @description Validation Error */

@@ -80,7 +80,14 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { name: 'files', label: '代码台账', icon: 'Document', group: '代码与评测' },
       { name: 'deploys', label: '文件下发', icon: 'UploadFilled', group: '代码与评测' },
       { name: 'judge', label: '评测', icon: 'Cpu', group: '代码与评测' },
-      { name: 'scores', label: '成绩', icon: 'Trophy', group: '代码与评测' },
+      {
+        name: 'scores',
+        label: '成绩',
+        icon: 'Trophy',
+        group: '代码与评测',
+        // 统计只从成绩页的二级菜单进入
+        match: ['scores-stats'],
+      },
     ],
   },
   {

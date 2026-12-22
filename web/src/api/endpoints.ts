@@ -221,6 +221,8 @@ export const paths = {
 
   // ---- 成绩 ----
   contestScores: (contestId: number) => `${ADMIN}/contests/${contestId}/scores`,
+  /** 平均分、得分分布、分组对比与名次。 */
+  contestScoreStats: (contestId: number) => `${ADMIN}/contests/${contestId}/scores/stats`,
   /** 每位选手的交题进度（概览页用，分页与选手列表一致）。 */
   contestScoreProgress: (contestId: number) => `${ADMIN}/contests/${contestId}/scores/progress`,
   contestJudgeRuns: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/runs`,

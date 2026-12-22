@@ -2786,6 +2786,118 @@
         "title": "FileClearIn",
         "type": "object"
       },
+      "GroupProblemMeanOut": {
+        "additionalProperties": false,
+        "properties": {
+          "ident": {
+            "title": "Ident",
+            "type": "string"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          }
+        },
+        "required": [
+          "ident"
+        ],
+        "title": "GroupProblemMeanOut",
+        "type": "object"
+      },
+      "GroupStatsOut": {
+        "additionalProperties": false,
+        "description": "一个分组的总分概要。``name`` 为空串 = 没填分组的选手。",
+        "properties": {
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "highest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highest"
+          },
+          "lowest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "players": {
+            "default": 0,
+            "title": "Players",
+            "type": "integer"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/GroupProblemMeanOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "stdev": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stdev"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "GroupStatsOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -7569,6 +7681,129 @@
         "title": "ProblemOut",
         "type": "object"
       },
+      "ProblemStatsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "buckets": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Buckets",
+            "type": "array"
+          },
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "declared": {
+            "default": true,
+            "title": "Declared",
+            "type": "boolean"
+          },
+          "full_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Score"
+          },
+          "highest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highest"
+          },
+          "ident": {
+            "title": "Ident",
+            "type": "string"
+          },
+          "lowest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "missing": {
+            "default": 0,
+            "title": "Missing",
+            "type": "integer"
+          },
+          "pending": {
+            "default": 0,
+            "title": "Pending",
+            "type": "integer"
+          },
+          "stdev": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stdev"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "unparsed": {
+            "default": 0,
+            "title": "Unparsed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ident"
+        ],
+        "title": "ProblemStatsOut",
+        "type": "object"
+      },
       "ProblemTestdataOut": {
         "additionalProperties": false,
         "description": "题目的数据包（§12）：上传时校验出的摘要。",
@@ -7742,6 +7977,94 @@
           "ident"
         ],
         "title": "ProblemUpsert",
+        "type": "object"
+      },
+      "RankingRowOut": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "default": "",
+            "title": "Group",
+            "type": "string"
+          },
+          "group_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Rank"
+          },
+          "missing": {
+            "default": 0,
+            "title": "Missing",
+            "type": "integer"
+          },
+          "pending": {
+            "default": 0,
+            "title": "Pending",
+            "type": "integer"
+          },
+          "player_id": {
+            "title": "Player Id",
+            "type": "integer"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "scored": {
+            "default": 0,
+            "title": "Scored",
+            "type": "integer"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "unparsed": {
+            "default": 0,
+            "title": "Unparsed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player_id",
+          "player_no"
+        ],
+        "title": "RankingRowOut",
         "type": "object"
       },
       "RebindAgentIn": {
@@ -8803,6 +9126,149 @@
           "player_no"
         ],
         "title": "ScoreRowOut",
+        "type": "object"
+      },
+      "ScoreStatsOut": {
+        "additionalProperties": false,
+        "description": "成绩统计与排名（§13.1）。",
+        "properties": {
+          "bucket_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bucket Labels",
+            "type": "array"
+          },
+          "contest_id": {
+            "title": "Contest Id",
+            "type": "integer"
+          },
+          "full_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Score"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupStatsOut"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "incomplete": {
+            "default": 0,
+            "title": "Incomplete",
+            "type": "integer"
+          },
+          "players": {
+            "default": 0,
+            "title": "Players",
+            "type": "integer"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemStatsOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "ranking": {
+            "items": {
+              "$ref": "#/components/schemas/RankingRowOut"
+            },
+            "title": "Ranking",
+            "type": "array"
+          },
+          "total": {
+            "$ref": "#/components/schemas/ScoreSummaryOut"
+          },
+          "total_buckets": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Total Buckets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "contest_id",
+          "total"
+        ],
+        "title": "ScoreStatsOut",
+        "type": "object"
+      },
+      "ScoreSummaryOut": {
+        "additionalProperties": false,
+        "description": "一组分数的概要。``count`` = 有分数的人数；一个都没有时其余全是 None。",
+        "properties": {
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "highest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highest"
+          },
+          "lowest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "stdev": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stdev"
+          }
+        },
+        "title": "ScoreSummaryOut",
         "type": "object"
       },
       "SelfUpdateInstallIn": {
@@ -13833,6 +14299,68 @@
           }
         },
         "summary": "Score Progress",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/scores/stats": {
+      "get": {
+        "description": "平均分、得分分布、分组对比与名次。\n\n没有分数的格子（未交 / 待评测 / 未解析）分别计数，**不当成 0 分**算进均值；一题都没有分数的\n选手没有总分、不排名。",
+        "operationId": "contest_score_stats_api_v1_admin_contests__contest_id__scores_stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "只看这一组；空串 = 没填分组的选手",
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "只看这一组；空串 = 没填分组的选手",
+              "title": "Group"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Contest Score Stats",
         "tags": [
           "admin"
         ]

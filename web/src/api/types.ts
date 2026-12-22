@@ -20,6 +20,7 @@ export type ContestOut = S['ContestOut']
 export type ContestCreate = S['ContestCreate']
 export type ContestUpdate = S['ContestUpdate']
 export type PlayerOut = S['PlayerOut']
+export type CodeRestoreOut = S['CodeRestoreOut']
 export type PlayerUpsert = S['PlayerUpsert']
 /**
  * 批量导入选手的结果。**不是列表信封** —— 信封只属于 GET 集合，

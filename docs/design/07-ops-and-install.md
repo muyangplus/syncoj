@@ -135,7 +135,20 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 1. **版本号对账**（`scripts/release.py versions --tag`）：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json` 四处一致，标签恰为 `v<版本号>`；带 `a/b/rc/dev` 的发成预发布。日常 `check.py` 也跑"四处一致"。
 2. **全量检查**：以 `workflow_call` 复用 `check.yml`（py38 / 最新 Python + 前端 / root / systemd 245 冒烟），任一路不过不发。
 3. **构建**（`scripts/release.py build`）：`syncoj-<版本>.tar.gz`（`git archive` + 预构建 `web/dist`，解开后 `pip install -e server`）、`syncoj-agent-<版本>.tar.gz`（可复现的 Agent 离线包）、独立的 `install.py` 与 `bootstrap.sh`、`SHA256SUMS`。产物 mtime 取提交时间，同一提交逐字节相同。
-4. **发布**：`gh release create`，附部署命令与自动生成的变更列表。
+4. **发布**：`gh release create`；说明 = `CHANGELOG.md` 里这一版的一节 + 分界线 `<!-- syncoj:deploy -->` + 部署命令 + 自动生成的变更列表。对账时没有这一节就不发。
 
 - 决定：**CI 不持有发布私钥，Release 里的 Agent 包不带公钥与服务端地址**；信任锚是每台服务端自己的私钥（§7.1）。否决 CI 统一签名：一把所有学校共用的私钥泄露一次即可给所有机房推包。
 - Release 是**服务端**的分发渠道；机房 Agent 从自己的服务端升级（「发布当前版本」，或「上传新版本」上传该离线包，由服务端签名铺开）。
+
+### 7.6 服务端自更新
+
+取舍见 [ADR-0020](../decisions/ADR-0020-server-self-update.md)；操作见 [`../operate.md`](../operate.md)「系统更新」。代码在 `services/self_update.py`，设置存 `runtime_setting.self_update`，状态只在内存里。
+
+1. **检查**：后台循环每分钟醒一次，距上次检查满 6 小时才联网（启动一分钟后第一次）。读发布列表，取版本号最高的正式版；比当前新的各版说明一并带回。
+2. **暂停**：场次进行中 / 封榜，或草稿场次两小时内开考时整轮跳过（`during_contest` 可改）；有评测任务在运行时只检查不装。
+3. **下载**：安装包 `syncoj-<版本>.tar.gz` 按 sha256（发布接口的 `digest`，没有则取 `SHA256SUMS`）校验，解到 `<程序目录>/.syncoj-update/new`。拒绝链接、越界路径与 `.key`、`runtime` 等同名项。自动安装在这时再确认一次没有场次开始。
+4. **安装**：请 uvicorn 退出，逐个顶层目录改名换入，旧的留在 `.syncoj-update/old`；`server/pyproject.toml` 除版本号外有变化才 `pip install -e`；子进程确认新版本能载入。任何一步失败换回旧文件。
+5. **重启**：同样的参数 `exec` 自己。更新前在跑的本机评测机重新拉起；失败记审计。
+
+- 同一版本安装失败后不再自动重试，可手动再装；下载失败等下一次检查。
+- `.key/`、数据目录、`.venv` 不在包里，不受影响。对程序目录里源码的改动会被换掉（旧文件在 `.syncoj-update/old`，留到下一次更新）。

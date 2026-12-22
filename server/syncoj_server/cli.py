@@ -12,6 +12,7 @@ import logging
 import os
 import secrets
 import socket
+import subprocess
 import sys
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -33,6 +34,7 @@ from .models import (
     utcnow,
 )
 from .paths import slugify
+from .services import self_update
 from .security import (
     hash_bootstrap_key,
     hash_password,
@@ -446,12 +448,39 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         # 不必每轮都做一次 TCP 握手。
         timeout_keep_alive=65,
     )
+    server = uvicorn.Server(config)
+    updater = app.state.ctx.updater
+
+    def _exit_for_update() -> None:
+        config.timeout_graceful_shutdown = self_update.GRACEFUL_SECONDS
+        server.should_exit = True
+
+    updater.request_exit = _exit_for_update
     try:
-        uvicorn.Server(config).run(sockets=listeners)
+        server.run(sockets=listeners)
     finally:
         for sock in listeners:
             sock.close()
-    return 0
+    if updater.pending is None:
+        return 0
+    # 服务已经停干净，这时换文件不会让新旧代码混在一个进程里（§7.6）
+    self_update.apply_update(updater.pending)
+    return _restart(args.raw_argv)
+
+
+def _restart(raw_argv: List[str]) -> int:
+    """用同样的参数重新启动自己（更新成功与否都要起来）。"""
+    argv = self_update.restart_argv(raw_argv)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if os.name == "nt":
+        # Windows 的 exec 会另起进程并让控制台以为命令已结束：留在这里等它
+        try:
+            return subprocess.call(argv)
+        except KeyboardInterrupt:
+            return 0
+    os.execv(argv[0], argv)
+    return 1  # pragma: no cover - execv 不返回
 
 
 def _cmd_info(args: argparse.Namespace) -> int:
@@ -1088,6 +1117,7 @@ def _cmd_db(args: argparse.Namespace) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    args.raw_argv = list(sys.argv[1:] if argv is None else argv)
     logging.basicConfig(
         # 默认 WARNING：CLI 的输出是给人看的（表格、注册码），不该被
         # "未配置签名私钥"这类例行 INFO 淹掉。要看细节加 -v。

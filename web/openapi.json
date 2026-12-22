@@ -1484,6 +1484,59 @@
         "title": "BuiltinJudgeQueuedOut",
         "type": "object"
       },
+      "ChangelogEntryOut": {
+        "additionalProperties": false,
+        "properties": {
+          "installed": {
+            "title": "Installed",
+            "type": "boolean"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "notes",
+          "installed"
+        ],
+        "title": "ChangelogEntryOut",
+        "type": "object"
+      },
+      "ChangelogOut": {
+        "additionalProperties": false,
+        "description": "各版本的更新内容，新的在前：还没装的来自更新来源，已装的来自随包的 ``CHANGELOG.md``。",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ChangelogEntryOut"
+            },
+            "title": "Entries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "title": "ChangelogOut",
+        "type": "object"
+      },
       "CloneAlertOut": {
         "additionalProperties": false,
         "description": "克隆镜像告警：多台机器共用同一个硬件指纹。\n\n**严重程度取决于有没有人已经被绑上去。** 一份镜像装遍整间机房时撞指纹是必然\n的、也是正常的 —— 那时一台机器都还没配对，没有任何人的身份可以被冒领，界面\n上就不该说\"可能混进了别人的凭据\"。真正要警告的是\"某个指纹上已经挂着一个具体\n的人了\"：快照还原那条\"按指纹认回原机器\"的路径会认错机器，而错的那一头就是\n某个学生的成绩。",
@@ -8454,6 +8507,261 @@
           "player_no"
         ],
         "title": "ScoreRowOut",
+        "type": "object"
+      },
+      "SelfUpdateInstallIn": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "version": {
+            "maxLength": 64,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "SelfUpdateInstallIn",
+        "type": "object"
+      },
+      "SelfUpdateOut": {
+        "additionalProperties": false,
+        "properties": {
+          "auto_waiting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Waiting"
+          },
+          "busy_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Busy Reason"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "current_version": {
+            "title": "Current Version",
+            "type": "string"
+          },
+          "downloaded_bytes": {
+            "default": 0,
+            "title": "Downloaded Bytes",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "install_blocker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Install Blocker"
+          },
+          "last_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelfUpdateResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Version"
+          },
+          "phase": {
+            "default": "idle",
+            "enum": [
+              "idle",
+              "checking",
+              "downloading",
+              "restarting"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "release_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Url"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SelfUpdateSettings"
+          },
+          "total_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Bytes"
+          }
+        },
+        "required": [
+          "settings",
+          "current_version"
+        ],
+        "title": "SelfUpdateOut",
+        "type": "object"
+      },
+      "SelfUpdateResult": {
+        "additionalProperties": false,
+        "description": "上一次安装的结果。``ok`` 为假时已换回 ``previous``。",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "previous": {
+            "title": "Previous",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "previous",
+          "ok"
+        ],
+        "title": "SelfUpdateResult",
+        "type": "object"
+      },
+      "SelfUpdateSettings": {
+        "additionalProperties": false,
+        "description": "服务端更新设置（§7.6）。读与写同一个形状，``PUT`` 是整份替换。",
+        "properties": {
+          "during_contest": {
+            "default": false,
+            "title": "During Contest",
+            "type": "boolean"
+          },
+          "mode": {
+            "default": "auto",
+            "enum": [
+              "off",
+              "check",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "proxy_mode": {
+            "default": "direct",
+            "enum": [
+              "direct",
+              "mirror",
+              "http"
+            ],
+            "title": "Proxy Mode",
+            "type": "string"
+          },
+          "proxy_url": {
+            "default": "",
+            "maxLength": 512,
+            "title": "Proxy Url",
+            "type": "string"
+          },
+          "source": {
+            "default": "muyangplus/syncoj",
+            "maxLength": 512,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "title": "SelfUpdateSettings",
         "type": "object"
       },
       "SetAgentContestIn": {
@@ -16011,6 +16319,156 @@
           }
         },
         "summary": "Update Runtime Settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/update": {
+      "put": {
+        "description": "改更新设置（整份替换），立即生效。",
+        "operationId": "save_update_settings_api_v1_admin_settings_update_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfUpdateSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Update Settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/update": {
+      "get": {
+        "description": "当前版本、上次检查的结果与更新设置。不联网。",
+        "operationId": "get_update_api_v1_admin_update_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Update",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/update/changelog": {
+      "get": {
+        "description": "逐版本的更新内容（Markdown）。不联网：新版本的那部分是上次检查带回来的。",
+        "operationId": "get_changelog_api_v1_admin_update_changelog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangelogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Changelog",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/update/check": {
+      "post": {
+        "description": "立即问一次更新来源（自动检查关着时也可以）。失败原因在 ``error`` 里。",
+        "operationId": "check_update_api_v1_admin_update_check_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Check Update",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/update/install": {
+      "post": {
+        "description": "下载并安装新版本，随后服务端重启。进度看 ``GET /update`` 的 ``phase``。",
+        "operationId": "install_update_api_v1_admin_update_install_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfUpdateInstallIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Install Update",
         "tags": [
           "admin"
         ]

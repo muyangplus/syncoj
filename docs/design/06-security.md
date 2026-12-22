@@ -54,6 +54,8 @@
 * 勾了「附带统一注册密钥」的版本铺开后，免鉴权装机入口照常下发，包内 `bootstrap.key` 对能访问公开端口的人可见；装完机即吊销该密钥。离线包拷出去就收不回来。
 * 卸载用同一条 `bootstrap.sh`；服务端地址由服务端发脚本时嵌入。否决读机器上属运行账号的 `agent.ini`：改掉其中地址即可让下次 `sudo sh` 去别处取"安装器"。
 
+**服务端自更新的信任根是更新来源**（§7.6，[ADR-0020](../decisions/ADR-0020-server-self-update.md)）：能在那个仓库发版的人能让服务端运行任意代码。版本信息与 sha256 只经 HTTPS 直接取，加速镜像换不了包；来源不允许 `http://`。不接受这个前提就把自动更新设为关闭。
+
 **3. 发布签名私钥常驻在线服务端，等于整个机群的 root 钥匙。** `release-key.pem`（`.key/` 或 `SYNCOJ_RELEASE_KEY`）由 `serve` 常驻加载，用它签：
 
 * **Agent 发布**：「Agent 发布」→「上传新版本」接受任意 tar.gz 并当场签名；铺开后 `install.py --from-server` / 自举脚本装的就是它，`upgrade.mode=apply` 的机器经 root 管理单元自更新到它。自更新来的代码只以运行账号跑：注册单元与管理单元以 root 执行的是 `/usr/lib/syncoj/install.py`，它只在重跑安装器时才换。

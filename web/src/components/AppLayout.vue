@@ -3,10 +3,11 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
-import { authApi } from '@/api'
+import { authApi, updateApi } from '@/api'
 import AboutDialog from '@/components/AboutDialog.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
+import UpdateDialog from '@/components/UpdateDialog.vue'
 import { usePolling } from '@/composables/usePolling'
 import { NAV_GROUPS, useQuickActions } from '@/composables/useQuickActions'
 import type { NavItem } from '@/composables/useQuickActions'
@@ -45,6 +46,18 @@ function toggleCollapsed(): void {
   }
 }
 const aboutOpen = ref(false)
+const updateOpen = ref(false)
+/** 有新版本时头像上亮一个点。服务端自己定时检查，这里只读它的结果。 */
+const newVersion = ref<string | null>(null)
+
+async function refreshUpdate(): Promise<void> {
+  try {
+    newVersion.value = (await updateApi.status()).latest_version ?? null
+  } catch {
+    /* 下一轮再读 */
+  }
+}
+usePolling(refreshUpdate, { interval: 10 * 60 * 1000 })
 
 function covers(item: NavItem, name: unknown): boolean {
   return (
@@ -92,6 +105,10 @@ function runAction(key: string): void {
 async function handleUser(command: string): Promise<void> {
   if (command === 'about') {
     aboutOpen.value = true
+    return
+  }
+  if (command === 'update') {
+    updateOpen.value = true
     return
   }
   if (command === 'logout') {
@@ -300,11 +317,19 @@ onMounted(async () => {
 
           <el-dropdown trigger="click" @command="handleUser">
             <button type="button" class="avatar" :title="auth.username ?? ''">
-              {{ (auth.username ?? '?').slice(0, 1).toUpperCase() }}
+              <el-badge is-dot :hidden="!newVersion" :offset="[4, 2]">
+                {{ (auth.username ?? '?').slice(0, 1).toUpperCase() }}
+              </el-badge>
             </button>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item disabled>{{ auth.username ?? '未登录' }}</el-dropdown-item>
+                <el-dropdown-item command="update">
+                  <el-icon><Upload /></el-icon>系统更新
+                  <el-tag v-if="newVersion" size="small" type="primary" effect="plain" class="menu-tag">
+                    {{ newVersion }}
+                  </el-tag>
+                </el-dropdown-item>
                 <el-dropdown-item command="about">
                   <el-icon><InfoFilled /></el-icon>关于与许可
                 </el-dropdown-item>
@@ -339,6 +364,7 @@ onMounted(async () => {
 
     <CommandPalette ref="palette" />
     <AboutDialog v-model="aboutOpen" />
+    <UpdateDialog v-model="updateOpen" @loaded="(value) => (newVersion = value.latest_version ?? null)" />
   </div>
 </template>
 
@@ -716,6 +742,9 @@ onMounted(async () => {
 </style>
 
 <style>
+.menu-tag {
+  margin-left: 8px;
+}
 .quick-menu .el-dropdown-menu__item {
   gap: 2px;
   min-width: 180px;

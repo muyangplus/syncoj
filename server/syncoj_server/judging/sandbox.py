@@ -42,6 +42,7 @@ __all__ = [
     "backend_problem",
     "BACKENDS",
     "parse_isolate_meta",
+    "resolve_program",
 ]
 
 OK, TLE, MLE, RE, OLE, SE = "OK", "TLE", "MLE", "RE", "OLE", "SE"
@@ -513,6 +514,58 @@ def parse_isolate_meta(text: str) -> Dict[str, str]:
     return meta
 
 
+#: 沙箱里的 PATH，也是给 isolate 找编译器的顺序
+SANDBOX_PATH = ("/usr/local/bin", "/usr/bin", "/bin")
+#: isolate 默认挂进沙箱、放得下程序的目录（没有 /etc、/opt、/home）
+ISOLATE_VISIBLE = ("/usr", "/bin", "/lib", "/lib64")
+
+
+def _visible_target(path: str, visible: Sequence[str]) -> Optional[str]:
+    """沿符号链接走，返回链上第一个"从它起全程都在 ``visible`` 里"的路径；没有返回 None。
+
+    Ubuntu 的 ``/usr/bin/g++ → /etc/alternatives/g++ → /usr/bin/g++-13``：沙箱里没有 ``/etc``，
+    前两跳都断，返回第三跳。不直接取链的终点：``g++ → ccache`` / ``clang++ → clang`` 这类程序靠
+    自己被叫什么名字决定干什么，本来就看得见的链接要原样用。
+    """
+    found = None  # type: Optional[str]
+    for _ in range(40):  # 与内核的 ELOOP 上限一致
+        # 目录部分可能也经过链接（/bin → usr/bin），按真实位置判断看不看得见
+        real_dir = os.path.realpath(os.path.dirname(path))
+        inside = all(
+            any(folder == root or folder.startswith(root + "/") for root in visible)
+            for folder in (os.path.dirname(path), real_dir)
+        )
+        found = (found or path) if inside else None
+        if not os.path.islink(path):
+            return found if os.path.isfile(path) and os.access(path, os.X_OK) else None
+        path = os.path.normpath(os.path.join(real_dir, os.readlink(path)))
+    return None
+
+
+def resolve_program(name: str, search: Sequence[str] = SANDBOX_PATH,
+                    visible: Sequence[str] = ISOLATE_VISIBLE) -> str:
+    """把 ``g++`` 这样的程序名换成 isolate 沙箱里能执行的完整路径；带 ``/`` 的原样返回。
+
+    isolate 用 ``execve`` 起程序、不查 PATH。找不到是评测机没装好，不是选手的错：抛
+    :class:`SandboxError`（记 SE、可重试），不能当成 CE。
+    """
+    if "/" in name:
+        return name
+    broken = []
+    for folder in search:
+        path = os.path.join(folder, name)
+        if not os.path.lexists(path):
+            continue
+        target = _visible_target(path, visible)
+        if target is not None:
+            return target
+        broken.append("%s（指向 %s）" % (path, os.path.realpath(path)))
+    if broken:
+        raise SandboxError("评测机上的 %s 在 isolate 沙箱里用不了：%s；要装在 %s 下"
+                           % (name, "、".join(broken), " / ".join(visible)))
+    raise SandboxError("评测机上没有 %s（在 %s 里找过）：先安装编译器" % (name, "、".join(search)))
+
+
 class IsolateSandbox(Sandbox):
     """IOI isolate。``--cg`` 打开时用 cgroup 记内存（更准，需要 isolate 配好 cgroup）。"""
 
@@ -547,7 +600,7 @@ class IsolateSandbox(Sandbox):
             "--wall-time=%.3f" % limits.wall_seconds,
             "--extra-time=0.5",
             "--fsize=%d" % max(1, limits.output_bytes // 1024),
-            "--env=PATH=/usr/local/bin:/usr/bin:/bin",
+            "--env=PATH=" + ":".join(SANDBOX_PATH),
         ]
         command.append("--processes" if limits.processes is None else "--processes=%d" % limits.processes)
         memory_kb = limits.memory_bytes // 1024
@@ -559,7 +612,7 @@ class IsolateSandbox(Sandbox):
         for flag, name in (("--stdin", stdin), ("--stdout", stdout), ("--stderr", stderr)):
             if name:
                 command.append("%s=%s" % (flag, name))
-        return command + ["--"] + list(argv)
+        return command + ["--", resolve_program(argv[0])] + list(argv[1:])
 
     def run(self, argv, limits, *, stdin=None, stdout=None, stderr=None) -> RunResult:
         meta_path = self._meta_dir / "meta.txt"

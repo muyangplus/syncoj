@@ -1,0 +1,112 @@
+"""真 isolate 后端：真编译、真隔离、真运行（docs/design/10-builtin-judge.md §12.4、§12.15）。
+
+要装好 IOI isolate（setuid root 或以 root 跑）和 g++。本地没有就跳过；CI 的 isolate 那一路设
+``SYNCOJ_REQUIRE_ISOLATE=1``，这时条件不满足直接失败，不会悄悄跳过。
+``SYNCOJ_ISOLATE_CGROUPS=1`` 时再带 ``--cg`` 跑一遍（要 isolate 的 cgroup 服务在跑）。
+
+假 isolate 查不出的问题都在这里：沙箱里没有 ``/etc``、``execve`` 不查 PATH、box 换账号后的文件权限。
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from syncoj_server.judging import runner, sandbox
+
+REQUIRED = os.environ.get("SYNCOJ_REQUIRE_ISOLATE") == "1"
+CGROUPS = os.environ.get("SYNCOJ_ISOLATE_CGROUPS") == "1"
+AVAILABLE = sys.platform.startswith("linux") and bool(shutil.which("isolate")) and bool(shutil.which("g++"))
+
+pytestmark = pytest.mark.skipif(not AVAILABLE and not REQUIRED, reason="需要 Linux + isolate + g++")
+
+AB = "#include <cstdio>\nint main(){long long a,b;scanf(\"%lld%lld\",&a,&b);printf(\"%lld\\n\",a+b);}\n"
+CASES = {"1.in": "1 2\n", "1.ans": "3\n", "2.in": "5 7\n", "2.ans": "12\n"}
+CHECKER = r'''#include "testlib.h"
+int main(int argc,char**argv){registerTestlibCmd(argc,argv);
+if(ouf.readInt()!=ans.readInt())quitf(_wa,"differ");quitf(_ok,"checked");}
+'''
+INTERACTOR = r'''#include "testlib.h"
+#include <iostream>
+int main(int argc,char**argv){registerInteraction(argc,argv);int a=inf.readInt(),b=inf.readInt();
+std::cout<<a<<" "<<b<<std::endl;if(ouf.readInt()!=a+b)quitf(_wa,"wrong sum");quitf(_ok,"interacted");}
+'''
+GRADER = r'''#include <cstdio>
+#include "sum.h"
+int main(){int a,b;scanf("%d%d",&a,&b);printf("%d\n",add(a,b));}
+'''
+
+
+@pytest.fixture(params=[False, True] if CGROUPS else [False], ids=lambda on: "cg" if on else "plain")
+def judge(request, tmp_path: Path):
+    def run(code: str, extra: dict = None, name: str = "ab.cpp", **config) -> runner.JudgeOutcome:
+        data = tmp_path / "data.zip"
+        with zipfile.ZipFile(str(data), "w") as archive:
+            for member, text in dict(CASES, **(extra or {})).items():
+                archive.writestr(member, text)
+        source = tmp_path / name
+        source.write_text(code, encoding="utf-8")
+        return runner.judge(source, name, data, runner.ProblemConfig(ident="ab", **config),
+                            lambda: sandbox.IsolateSandbox(box_id=7, cgroups=request.param))
+
+    return run
+
+
+def show(outcome: runner.JudgeOutcome) -> str:
+    return "%s\n%s" % (outcome.compile_message, [case.to_dict() for case in outcome.cases])
+
+
+def test_cpp与c都能编译并评测(judge) -> None:
+    outcome = judge(AB)
+    assert (outcome.status, outcome.score) == ("AC", 100), show(outcome)
+    assert outcome.isolated
+    outcome = judge(AB.replace("<cstdio>", "<stdio.h>"), name="ab.c")
+    assert (outcome.status, outcome.score) == ("AC", 100), show(outcome)
+
+
+def test_答案错与编译错分得清(judge) -> None:
+    assert judge(AB.replace("a+b", "a-b")).status == "WA"
+    outcome = judge("int main(){ return x; }\n")
+    assert outcome.status == "CE" and "main.cpp" in outcome.compile_message, show(outcome)
+
+
+def test_checker(judge) -> None:
+    outcome = judge(AB, {"checker.cpp": CHECKER})
+    assert outcome.status == "AC" and "checked" in outcome.cases[0].message, show(outcome)
+    assert judge(AB.replace("a+b", "a-b"), {"checker.cpp": CHECKER}).status == "WA"
+
+
+def test_交互题(judge) -> None:
+    outcome = judge(AB, {"interactor.cpp": INTERACTOR}, problem_type="interactive")
+    assert outcome.status == "AC" and "interacted" in outcome.cases[0].message, show(outcome)
+    outcome = judge(AB.replace("a+b", "a-b"), {"interactor.cpp": INTERACTOR}, problem_type="interactive")
+    assert outcome.status == "WA", show(outcome)
+
+
+def test_函数交互题(judge) -> None:
+    files = {"grader.cpp": GRADER, "sum.h": "int add(int a, int b);\n"}
+    outcome = judge('#include "sum.h"\nint add(int a,int b){return a+b;}\n', files, problem_type="grader")
+    assert outcome.status == "AC", show(outcome)
+
+
+def test_超时_超内存_运行错误(judge) -> None:
+    assert judge("int main(){volatile int x=0;for(;;)x=x+1;}\n", time_limit_ms=300).status == "TLE"
+    big = ("#include <cstdlib>\n#include <cstring>\nint main(){for(int i=0;i<300;i++){char*p=(char*)malloc(1<<20);"
+           "if(!p)return 1;memset(p,1,1<<20);}}\n")
+    assert judge(big, memory_limit_mb=64).status in ("MLE", "RE")
+    assert judge("int main(){return 3;}\n").status == "RE"
+
+
+def test_沙箱里看不到宿主目录(tmp_path) -> None:
+    box = sandbox.IsolateSandbox(box_id=7)
+    try:
+        limits = sandbox.Limits(cpu_seconds=5, wall_seconds=10, memory_bytes=256 << 20)
+        assert box.run(["ls", "/usr"], limits).status == "OK"
+        assert box.run(["ls", str(Path(__file__).resolve().parent)], limits).status == "RE"
+    finally:
+        box.close()

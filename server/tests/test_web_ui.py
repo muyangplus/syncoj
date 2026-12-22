@@ -94,6 +94,12 @@ def test_assets_are_served(workdir: Path, fake_dist: Path) -> None:
         assert "console.log" in response.text
 
 
+def test_带哈希的产物长期缓存_而_index_每次回源(workdir: Path, fake_dist: Path) -> None:
+    with make_client(workdir, fake_dist) as client:
+        assert "immutable" in client.get("/assets/app.js").headers["cache-control"]
+        assert client.get("/").headers["cache-control"] == "no-cache"
+
+
 def test_api_routes_are_not_shadowed(workdir: Path, fake_dist: Path) -> None:
     """API 必须优先于 SPA 兜底 —— FastAPI 按注册顺序匹配，这里验证顺序没搞反。"""
     with make_client(workdir, fake_dist) as client:

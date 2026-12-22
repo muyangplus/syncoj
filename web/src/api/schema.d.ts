@@ -3594,12 +3594,18 @@ export interface components {
         };
         /** Body_judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post */
         Body_judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_asset_api_v1_admin_contests__contest_id__assets_post */
         Body_upload_asset_api_v1_admin_contests__contest_id__assets_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Kind
@@ -3619,7 +3625,10 @@ export interface components {
         };
         /** Body_upload_file_api_v1_agent_files_post */
         Body_upload_file_api_v1_agent_files_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Path */
             path: string;
@@ -3633,7 +3642,10 @@ export interface components {
              * @default stable
              */
             channel: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Notes
@@ -3648,7 +3660,10 @@ export interface components {
         };
         /** Body_upload_testdata_api_v1_admin_problems__problem_id__testdata_post */
         Body_upload_testdata_api_v1_admin_problems__problem_id__testdata_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** BootstrapKeyIssueIn */

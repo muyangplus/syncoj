@@ -72,6 +72,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                     await task
             # 本机评测机（§12.10）随服务端一起停
             await asyncio.get_running_loop().run_in_executor(None, ctx.local_judge.shutdown)
+            ctx.tick_executor.shutdown()
+            ctx.upload_executor.shutdown()
             ctx.db.dispose()
             log.info("SyncOJ 已停止")
 

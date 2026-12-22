@@ -101,7 +101,8 @@ const window_ = computed(() => {
   if (!c) return null
   const start = c.starts_at ? new Date(c.starts_at).getTime() : null
   const end = c.ends_at ? new Date(c.ends_at).getTime() : null
-  return { start, end }
+  const last = c.last_ends_at ? new Date(c.last_ends_at).getTime() : end
+  return { start, end, last }
 })
 
 function span(ms: number): string {
@@ -117,6 +118,7 @@ const clock = computed(() => {
   if (!w) return null
   if (w.start && now.value < w.start) return { label: '距开考', value: span(w.start - now.value) }
   if (w.end && now.value < w.end) return { label: '距结束', value: span(w.end - now.value) }
+  if (w.last && now.value < w.last) return { label: '延时选手距结束', value: span(w.last - now.value) }
   if (w.end) return { label: '已结束', value: formatTime(new Date(w.end).toISOString()) }
   return null
 })

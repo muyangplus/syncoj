@@ -207,6 +207,9 @@ class TickStats(_Base):
     #: 缺省空列表：老版本 Agent 不报这个字段，而"没报"与"没有缺失"在这里正好是
     #: 同一个结论（没有已知的缺失）。
     scan_missing: List[str] = Field(default_factory=list)
+    #: 还在磁盘上、但超过大小上限没收的文件（上报路径）。只用来挡住"没扫到 = 被删了"的
+    #: 误判：台账保留上一版。有才报；老版本 Agent 不报，那时照旧按消失处理。
+    scan_oversize: List[str] = Field(default_factory=list, max_length=1000)
 
 
 class ScanIdentity(_Base):
@@ -496,6 +499,9 @@ class ContestOut(_Base):
     #: ``null`` = 这一端不限制。
     starts_at: Optional[str] = None
     ends_at: Optional[str] = None
+    #: 单独延时的人数，与全场最晚的结束时间（没人延时就等于 ``ends_at``）
+    extended_count: int = 0
+    last_ends_at: Optional[str] = None
     #: 自带评测的自动入队（§12.9）：``off`` / ``on_change`` / ``smart``（§12.12）；去抖秒数
     auto_judge: str = "off"
     auto_judge_delay: int = 60
@@ -887,6 +893,15 @@ class PlayerOut(_Base):
     online: bool = False
     file_count: int = 0
     last_tick_at: Optional[str] = None
+    #: 单独延时的分钟数，加在场次结束时间上；0 = 不延时
+    extra_minutes: int = 0
+
+
+class PlayerExtensionIn(_Base):
+    """设置一名选手的单独延时。是**总数**而不是增量：重复提交不会越加越多。"""
+
+    #: 0 = 取消延时
+    extra_minutes: int = Field(ge=0, le=24 * 60)
 
 
 # --------------------------------------------------------------------------- #
@@ -2420,7 +2435,10 @@ class PlayerContestOut(_Base):
     name: str
     status: str
     starts_at: Optional[str] = None
+    #: 本人的结束时间，已含单独延时
     ends_at: Optional[str] = None
+    #: 其中单独延时了多少分钟；0 = 没延时
+    extra_minutes: int = 0
 
 
 class PlayerProfileOut(_Base):
@@ -2456,6 +2474,20 @@ class PlayerAssetOut(_Base):
     #: 完成时间。只有 ``status == "done"`` 时才有意义，其余一律 null ——
     #: 把"最后一次状态变化的时间"当成完成时间显示，会让选手以为文件已经到手了。
     finished_at: Optional[str] = None
+
+
+class PlayerFileOut(_Base):
+    """考生页「已收到的代码」里的一行：只有位置、大小、收到时间。
+
+    **不含内容、不含指纹、不含成绩**：这一页按来源 IP 就能打开，给出的只够选手
+    自己核对"文件放对地方了没、最新一版收上去了没"。
+    """
+
+    #: 上报路径（含目录）。放错目录正是要让选手自己看出来的事，所以不只给文件名
+    path: str
+    size: int = 0
+    #: 服务端收到**这一版内容**的时刻
+    received_at: Optional[str] = None
 
 
 class PlayerNoticeOut(_Base):
@@ -2500,6 +2532,8 @@ class PlayerContextOut(_Base):
     #: 空对象会让页面显示一个"有公告、但内容是空的"的框，而事实是压根没有。
     notice: Optional[PlayerNoticeOut] = None
     assets: List[PlayerAssetOut] = Field(default_factory=list)
+    #: 服务端已收到的**本人**的代码，按路径排序
+    files: List[PlayerFileOut] = Field(default_factory=list)
     #: ``machine`` / ``token``，见类说明
     matched_by: str
     #: 服务端的 Unix 秒。时钟不一致时页面上还能显示"服务端现在几点"，

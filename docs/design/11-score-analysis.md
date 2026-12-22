@@ -15,7 +15,7 @@
 
 `/api/v1/admin/contests/{id}/similarity`（`POST` 开始、`GET` 看进度）、`…/similarity/pairs`（列表）、`…/similarity/pairs/{pair_id}`（两份代码与相同的行）。算法在 `services/code_similarity.py`，取数与调度在 `services/similarity_jobs.py`；界面在成绩页的二级菜单「代码相似度」。
 
-**只列数字，不下结论**：不设"疑似"阈值，不打标记，不写进成绩、评测记录与审计日志，界面不用警示色。「违规判定」是否决过的（[`08-milestones-and-open.md`](08-milestones-and-open.md) §10.4）：两份代码像，可能是同一个模板、同一篇题解、同一个老师教的。
+**只列数字，不下结论**：不设"疑似"阈值，不打标记，不写进成绩、评测记录与审计日志，界面不用警示色。「违规判定」是否决过的（08-milestones-and-open.md §10.4）：两份代码像，可能是同一个模板、同一篇题解、同一个老师教的。
 
 **比什么**
 

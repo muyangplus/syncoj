@@ -69,6 +69,9 @@ def scan_all_contests(ctx: AppContext, force: bool = False) -> int:
                 if contest is None:
                     continue
                 report = scan_contest_results(session, ctx.settings, contest, force=force)
+            if report.unsettled:
+                # 有结果文件刚写过：已结束的场次平时不扫，记下来下一轮再读一遍
+                ctx.judge_dirty_contests.add(contest_id)
         except Exception as exc:  # pragma: no cover - 单个场次出错不影响其他
             log.exception("扫描场次 %s 的成绩失败: %s", slug, exc)
             continue

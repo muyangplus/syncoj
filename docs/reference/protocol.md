@@ -287,6 +287,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `stats.last_error` | string | 否 | ≤1024 |
 | `stats.queue` | int | 否 | 待上报审计事件数，默认 0 |
 | `stats.scan_missing` | array | 否 | 本机不存在的扫描根（绝对路径，最多 5 条） |
+| `stats.scan_oversize` | array | 否 | 还在磁盘上、但超过 `max_file_size` 没收的文件（上报路径，最多 200 条；有才带）。服务端不把它们判成已删除，台账保留上一版 |
 
 #### `scan` 规则
 
@@ -299,7 +300,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 #### 对账规则
 
 - `scanned_for` 与服务端当前身份不同 → 整份不对账：台账不动、`need_upload` 为空、记事件 `scan_identity_mismatch`；响应带新身份。Agent 发现身份变化后重算扫描根、清哈希缓存，本轮不上传不下载。
-- 场次设了时间窗时，`[starts_at, ends_at)` 之外的 tick 不对账：台账不动、`need_upload` 为空、按空闲节奏回 `next_tick_seconds`；下发与在线状态照常。
+- 场次设了时间窗时，`[starts_at, ends_at)` 之外的 tick 不对账（`ends_at` 是**该选手自己的**结束时间，含单独延时，见 [`design/04-server.md §4.10`](../design/04-server.md)）：台账不动、`need_upload` 为空、按空闲节奏回 `next_tick_seconds`；下发与在线状态照常。
 - 服务端只认与资产当前内容一致的 `deploy_done`。
 - 连续 5 次 `deploy_failed` → 目标判 `failed`、不再派发，原因显示在管理端；内容变更、手工重试、`deploy_progress` 比上次长时计数清零。
 
@@ -365,7 +366,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 ### 规则
 
-- `next_tick_seconds`：本轮有 `need_upload`、`deploy_jobs` 或发现删除 → `tick_active_seconds`（默认 2，范围 1–60）；否则 `tick_idle_seconds`（默认 30，范围 5–3600）。两者与 `offline_after_seconds`（默认 90，范围 10–86400）在「机器配对」→「运行参数」修改，下一轮生效。
+- `next_tick_seconds`：本轮有 `need_upload`、`deploy_jobs` 或发现删除 → `tick_active_seconds`（默认 2，范围 1–60）；否则 `tick_idle_seconds`（默认 30，范围 5–3600）。两者与 `offline_after_seconds`（默认 90，范围 10–86400）在「机器配对」→「运行参数」修改，下一轮生效。临近场次结束时会给更小的值：先让下一次心跳落在结束前 6–15 秒（各机器错开），之后每 5 秒一次直到结束，让最后保存的代码收得上来。
 - `need_upload` 由服务端决定，Agent 只执行。
 - 下发作业按 `target_id` 派发；作业不带续传偏移，续传位置只看本地分片 `deploy_root/.syncoj-parts/<sha256>.part`。
 - 收到 `deploy_done` 之前每轮都派发，即使进度已满长；已取消的目标不派发、不可下载。
@@ -411,7 +412,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | 情况 | 结果 |
 |---|---|
 | 路径不在台账 | `409 upload_not_requested`，`details.reason="not_requested"`，不落盘 |
-| 场次时间窗之外 | `409 contest_not_started` / `contest_ended`，`details` = `{reason, starts_at, ends_at}`，不落盘 |
+| 场次时间窗之外 | `409 contest_not_started` / `contest_ended`，`details` = `{reason, starts_at, ends_at}`（`ends_at` 含该选手的单独延时），不落盘 |
 | 与已存下的同一份内容 | `200`，幂等，`revision` 不变 |
 | `sha256` ≠ 最近一次扫描到的版本 | `409 stale_upload`，`details` = `{reason: "stale", expected: <最近一次扫描到的 sha256>}` |
 | 内容与声明的 `sha256` 不符 | `400` |

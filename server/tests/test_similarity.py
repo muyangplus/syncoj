@@ -165,7 +165,8 @@ def _run(client, headers, cid: int, **body) -> dict:
     url = "/api/v1/admin/contests/%d/similarity" % cid
     started = client.post(url, json=body, headers=headers)
     assert started.status_code == 200, started.text
-    assert started.json()["state"] in ("running", "done")
+    # 算得快时，这里拿到的可能已经是终态（done / failed）
+    assert started.json()["state"] != "idle"
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         status = client.get(url, headers=headers).json()

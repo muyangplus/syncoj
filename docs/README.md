@@ -110,7 +110,7 @@ SyncOJ/
 │   ├── packaging/            install.py（入口）/ syncoj_install/（安装器）/ build_bundle.py / bootstrap.sh
 │   ├── tools/                py38 门禁、协议 fixture 生成
 │   └── tests/
-├── scripts/                  check.py（检查步骤）、check.sh / check.ps1、release.py、collect_licenses.py、smoke_systemd245.py
+├── scripts/                  check.py（检查步骤）、check.sh / check.ps1、release.py、rehearse_update.py（升级演练）、collect_licenses.py、smoke_systemd245.py
 └── web/                      管理界面（Vue3 + TS + Vite + Element Plus）
     ├── src/api/              client、资源声明、生成的类型
     ├── src/composables/      useList / useMutation

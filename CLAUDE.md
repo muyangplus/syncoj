@@ -34,6 +34,7 @@ cd server && python -m pytest tests/test_api_flow.py -k 名字      # 单个文�
 python agent/tools/check_py38.py agent/                          # py38 兼容门禁
 python server/tools/dump_openapi.py && (cd web && npm run gen:types)   # 改了服务端 schema 之后
 python scripts/smoke_systemd245.py                               # systemd 245 容器冒烟（要 docker；CI 也跑）
+python scripts/rehearse_update.py --new dist/syncoj-<版本>.tar.gz   # 打包后真升级一次（CI 也跑）
 python scripts/release.py versions                               # 四处版本号一致；发版 = 改版本号后推 v<版本号> 标签
 ```
 

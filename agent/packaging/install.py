@@ -978,7 +978,6 @@ class Installer:
         # 没显式给 --user 时用"跑安装的那个人"（见 default_run_user）。
         # options.user 保持 None，用来区分"默认来的"与"人明确指定的"。
         self.run_user = options.user or default_run_user()
-        self.service_name = options.service_name
         self.unit_path = Path(options.unit_dir) / UNIT_FILENAME
         # 远程卸载辅助件的两个落点。默认是系统路径；给了 --helper-dir / --sudoers-path
         # 就用给的（测试与定制用，与 --unit-dir 同一个思路）。不在这里把模块常量抄成
@@ -1588,13 +1587,13 @@ class Installer:
                 "找不到 systemctl，无法停服务；替换期间 Agent 可能读到半新半旧的目录"
             )
             return
-        result = run(["systemctl", "stop", self.service_name], check=False)
+        result = run(["systemctl", "stop", SERVICE_NAME], check=False)
         if result == 0:
-            self.report.action("已停止 %s（换完由后面那一步重新拉起）" % self.service_name)
+            self.report.action("已停止 %s（换完由后面那一步重新拉起）" % SERVICE_NAME)
         else:
             self.report.warn(
                 "systemctl stop %s 失败（退出码 %s），继续替换"
-                % (self.service_name, result)
+                % (SERVICE_NAME, result)
             )
 
     def _verify_checksum(self, bundle: Path) -> None:
@@ -2182,8 +2181,6 @@ class Installer:
         # 否则验签时去找 <配置目录>/release-key.pub.json，找不到就永远升级 / 卸载不了
         if self.options.public_key:
             args += ["--public-key", _posix(Path(self.options.public_key))]
-        if self.service_name != SERVICE_NAME:
-            args += ["--service-name", self.service_name]
         return args
 
     def _prepare_handoff_dir(self, handoff: Path) -> None:
@@ -2599,7 +2596,7 @@ class Installer:
 
             if _which("systemctl"):
                 run(["systemctl", "daemon-reload"], check=False)
-                run(["systemctl", "enable", self.service_name], check=False)
+                run(["systemctl", "enable", SERVICE_NAME], check=False)
                 self.report.action("已启用开机自启")
             else:
                 self.report.warn("找不到 systemctl，请手工启用服务")
@@ -3230,24 +3227,24 @@ class Installer:
             return
 
         self.report.section("启动服务")
-        action = "restart" if restarted or _service_active(self.service_name) else "start"
-        result = run(["systemctl", action, self.service_name], check=False)
+        action = "restart" if restarted or _service_active(SERVICE_NAME) else "start"
+        result = run(["systemctl", action, SERVICE_NAME], check=False)
         if result == 0:
-            self.report.action("已 %s %s" % (action, self.service_name))
+            self.report.action("已 %s %s" % (action, SERVICE_NAME))
             # `systemctl start` 返回 0 只代表进程被拉起来了（Type=simple），
             # 它随后立刻退出时会一直 auto-restart。把排查入口写在回执里，
             # 现场就不用猜"服务到底起没起来"。
             self.report.note(
                 "若状态一直是 activating (auto-restart)，先看 "
                 "'journalctl -u %s -n 30'：多半是沙箱路径不存在（226/NAMESPACE）"
-                "或配置有问题" % self.service_name
+                "或配置有问题" % SERVICE_NAME
             )
         else:
             self.report.warn(
                 "systemctl %s 失败（退出码 %s）。先看 'journalctl -u %s -n 30' —— "
                 "如果状态是 activating (auto-restart)，多半是单元里的沙箱路径在"
                 "真机上不存在（226/NAMESPACE）或配置有问题"
-                % (action, result, self.service_name)
+                % (action, result, SERVICE_NAME)
             )
 
     # ---------------------------------------------------------------- #
@@ -3302,8 +3299,8 @@ class Installer:
             self.report.note("以上为计划，未做任何改动（--dry-run）")
         else:
             self.report.note("共 %d 处改动" % self.report.changes)
-            self.report.note("查看状态: systemctl status %s" % self.service_name)
-            self.report.note("查看日志: journalctl -u %s -n 30" % self.service_name)
+            self.report.note("查看状态: systemctl status %s" % SERVICE_NAME)
+            self.report.note("查看日志: journalctl -u %s -n 30" % SERVICE_NAME)
         if self.install_policy.bootstrap_key_policy or self.install_policy.config_policy:
             self.report.note("生效的安装策略：%s" % self.install_policy.describe())
         mode, mode_origin = self.resolve_upgrade_mode()
@@ -3454,13 +3451,13 @@ class Installer:
         try:
             answer = input(
                 "要卸载的是 Agent「%s」，请把它原样输一遍再确认（输入别的会取消）: "
-                % self.service_name
+                % SERVICE_NAME
             )
         except EOFError:
             raise InstallError("读不到确认输入，已取消，未做任何改动")
-        if answer.strip() != self.service_name:
+        if answer.strip() != SERVICE_NAME:
             raise InstallError("确认不匹配，已取消，未做任何改动")
-        self.report.note("已确认（手工输入 %s）" % self.service_name)
+        self.report.note("已确认（手工输入 %s）" % SERVICE_NAME)
 
     @staticmethod
     def _marker_present(directory: Path, marker: str) -> bool:
@@ -4935,7 +4932,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--sudoers-path", default=None,
         help="远程卸载 sudoers 规则文件（默认 %s；测试与定制用）" % SUDOERS_PATH,
     )
-    layout.add_argument("--service-name", default=SERVICE_NAME)
     layout.add_argument(
         "--user",
         default=None,

@@ -111,7 +111,7 @@
 **还没做**：
 
 * **按 uuid 认回已配对机器**需原机离线或出示旧 token（与还原卡场景、注册重试窗口对齐），可由 root 管理单元持有凭据；`agent.ini` 改 `root:root 0644`；删 `config_policy` 逐键合并器；注册单元不再以 root 执行发布目录里的代码。
-* **安装器拆包**：`syncoj_install/` 包 + zipapp 单文件分发，先 plan 后 apply；顺带重跑不再无条件重启服务、`--from-dir` 与 `build_bundle` 共用文件清单、删 `--service-name`；届时测试宿主沙箱（`conftest._installer_never_touches_the_host`）可收回（现在留作安全网）。
+* **安装器拆包**：`syncoj_install/` 包 + zipapp 单文件分发，先 plan 后 apply；顺带重跑不再无条件重启服务、`--from-dir` 与 `build_bundle` 共用文件清单；届时测试宿主沙箱（`conftest._installer_never_touches_the_host`）可收回（现在留作安全网）。
 * **结构**：tar 安全解包、RSA 验签、`parse_version` 各留一份源码，安装器用构建生成的 vendored 拷贝 + 逐字节一致测试（路径校验除外，按硬规则保持两份独立实现）。
 * 小项：选手删掉的文件在 `source/` 里仍留着、照样被评测（要不要清待定）。
 

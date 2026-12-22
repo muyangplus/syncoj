@@ -1347,7 +1347,7 @@ class JudgePollIn(_Base):
     boot_id: Optional[str] = Field(default=None, max_length=32)
     #: 评测机的能力：``slots`` = 认响应里下发的并发数
     features: Optional[List[str]] = Field(default=None, max_length=16)
-    #: 手上还在评的任务 id：服务端据此续租。不带 = 旧评测机，租约到期照旧回队列
+    #: 手上还在评的任务 id：服务端据此续租，没报的退回队列。不带 = 旧评测机，租约到期照旧回队列
     running: Optional[List[int]] = Field(default=None, max_length=64)
 
 

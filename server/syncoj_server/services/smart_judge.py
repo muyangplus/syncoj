@@ -21,7 +21,7 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 from sqlalchemy import func, select
 
 from ..models import Contest, ContestStatus, EventLog, JudgeTask, JudgeWorker, Player, Problem, SourceVersion, utcnow
-from . import builtin_judge, judge_workers
+from . import builtin_judge, contest_time, judge_workers
 
 log = logging.getLogger(__name__)
 
@@ -111,6 +111,8 @@ class PairState:
     last_smart_at: Optional[datetime] = None
     #: 这一对已经因为「快结束」排过
     near_end_done: bool = False
+    #: 这名选手自己的结束时间（含单独延时）；没给就用场次的
+    ends_at: Optional[datetime] = None
 
 
 @dataclass(frozen=True)
@@ -165,14 +167,19 @@ def decide(
         return _ordered(picks)
 
     overloaded = queued > max(1, int(capacity)) * thresholds.queue_factor
-    near_end = (
-        thresholds.near_end > 0
-        and clock.ends_at is not None
-        and timedelta(0) < clock.ends_at - now <= timedelta(seconds=thresholds.near_end)
-    )
     for pair in pairs:
         if pair.covered:
             continue
+        ends_at = pair.ends_at or clock.ends_at
+        if pair.ends_at is not None and now >= pair.ends_at:
+            # 场次还开着只是因为有人延时，而这个人已经考完：代码不会再变，不用等最后一个人
+            picks.append(_pick(pair, CONTEST_END))
+            continue
+        near_end = (
+            thresholds.near_end > 0
+            and ends_at is not None
+            and timedelta(0) < ends_at - now <= timedelta(seconds=thresholds.near_end)
+        )
         cooled = pair.last_smart_at is None or now - pair.last_smart_at >= timedelta(seconds=thresholds.cooldown)
         stable_for = now - pair.received_at
         reason = None  # type: Optional[str]
@@ -212,10 +219,12 @@ def _ordered(picks: List[Pick]) -> List[Pick]:
 # --------------------------------------------------------------------------- #
 
 
-def contest_ended(contest: Contest, now: datetime) -> bool:
+def contest_ended(session, contest: Contest, now: datetime) -> bool:
+    """全场都考完了：状态为已结束，或最后一名（含单独延时的）选手也到点了。"""
     if contest.status == ContestStatus.CLOSED:
         return True
-    return contest.ends_at is not None and now >= contest.ends_at
+    last = contest_time.last_ends_at(session, contest)
+    return last is not None and now >= last
 
 
 def queue_load(session, now: datetime) -> Tuple[int, int]:
@@ -292,12 +301,17 @@ def contest_inputs(session, contest: Contest, settings) -> Tuple[List[PairState]
             if task.reason == NEAR_END:
                 near_end_done.add(key)
 
+    ends = {
+        player.id: contest_time.player_ends_at(contest, player)
+        for player in session.execute(select(Player).where(Player.contest_id == contest.id)).scalars()
+    }
     pairs = [
         PairState(
             player_id=player_id, problem=ident, version_id=version_id, received_at=received_at,
             covered=version_id in covered_versions or (player_id, ident) in pending,
             last_smart_at=last_smart.get((player_id, ident)),
             near_end_done=(player_id, ident) in near_end_done,
+            ends_at=ends.get(player_id),
         )
         for (player_id, ident), (version_id, received_at) in sorted(latest.items())
     ]
@@ -313,7 +327,7 @@ def evaluate_contest(ctx, contest_id: int, now: Optional[datetime] = None) -> Li
             return []
         if contest.status == ContestStatus.ARCHIVED:
             return []
-        ended = contest_ended(contest, now)
+        ended = contest_ended(session, contest, now)
         if not ended:
             # 场次重新开放（结束时间改到以后 / 状态改回进行中）：下次结束再评一遍
             contest.smart_end_done_at = None

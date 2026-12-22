@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from sqlalchemy import select
 
 from conftest import ADMIN_PASSWORD, ADMIN_USER
 from syncoj_server.models import Contest, JudgeRun, Player
+from syncoj_server.tasks.judge import scan_all_contests
 from syncoj_server.services.judge import (
     ParsedScore,
     parse_json_text,
@@ -133,6 +135,36 @@ def test_xml_multiple_cases_are_summed() -> None:
     assert parsed is not None
     assert parsed.score == 10
     assert parsed.status == "WA"
+
+
+def test_总分与得分同时存在时取得分() -> None:
+    """``total`` 可能是满分：有明确的得分键时只认得分键，不看谁写在前面。"""
+    assert parse_json_text('{"total": 100, "score": 30}').score == 30
+    assert parse_json_text('{"score": 30, "total": 100}').score == 30
+    assert parse_keyvalue_text("总分: 100\n得分: 70\n").score == 70
+    assert parse_xml_text('<result total="100" score="30"/>').score == 30
+    # 只有 total 时照旧当得分
+    assert parse_json_text('{"total": 80}').score == 80
+
+
+def test_得分键的值看不懂时不拿总分顶替() -> None:
+    assert parse_json_text('{"total": 100, "score": "N/A"}') is None
+
+
+def test_xml_总分自带明细时不重复加() -> None:
+    parsed = parse_xml_text(
+        '<result score="80" max_score="100"><case score="50" status="AC"/><case score="30" status="WA"/></result>'
+    )
+    assert (parsed.score, parsed.max_score, parsed.status) == (80, 100, "WA")
+
+    nested = parse_xml_text(
+        '<report><subtask score="40"><case score="20"/><case score="20"/></subtask><subtask score="10"/></report>'
+    )
+    assert nested.score == 50
+
+
+def test_xml_并排两种元素都带分数时不猜() -> None:
+    assert parse_xml_text('<r><summary score="100"/><case score="50"/><case score="50"/></r>') is None
 
 
 def test_xml_without_score_returns_none() -> None:
@@ -274,8 +306,43 @@ def test_scan_creates_judge_run(judge_setup) -> None:
     assert runs[0].problem == "p1"
 
 
+def test_一个大得离谱的分数不影响其他成绩(judge_setup) -> None:
+    write_result(judge_setup, judge_setup["player_no"], "p0", "result.json", '{"score": 9%s}' % ("9" * 30))
+    write_result(judge_setup, judge_setup["player_no"], "p1", "result.json", '{"score": 60}')
+
+    report = do_scan(judge_setup)
+
+    assert (report.parsed, report.unparsed) == (1, 1)
+    with judge_setup["ctx"].db.session() as session:
+        runs = {run.problem: run for run in session.execute(select(JudgeRun)).scalars()}
+        assert runs["p1"].score == 60
+        assert runs["p0"].score is None and runs["p0"].parse_status == "unparsed"
+
+
+def test_写到一半的结果在同一秒写完也会重新读(judge_setup) -> None:
+    path = write_result(judge_setup, judge_setup["player_no"], "p1", "result.json", '{"score": 1')
+    stamp = path.stat().st_mtime
+    first = do_scan(judge_setup, force=False)
+    assert (first.unparsed, first.unsettled) == (1, 1)
+
+    path.write_text('{"score": 100}', encoding="utf-8")
+    os.utime(str(path), (stamp, stamp))  # 整秒（连同小数）都没变
+    second = do_scan(judge_setup, force=False)
+
+    assert (second.parsed, second.unchanged) == (1, 0)
+
+
+def test_已结束的场次里刚写过的结果会再扫一次(judge_setup) -> None:
+    ctx = judge_setup["ctx"]
+    write_result(judge_setup, judge_setup["player_no"], "p1", "result.json", '{"score": 1')
+    ctx.judge_dirty_contests.clear()
+    scan_all_contests(ctx)
+    assert judge_setup["contest_id"] in ctx.judge_dirty_contests
+
+
 def test_scan_skips_unchanged_files(judge_setup) -> None:
-    write_result(judge_setup, judge_setup["player_no"], "p1", "result.json", '{"score": 100}')
+    path = write_result(judge_setup, judge_setup["player_no"], "p1", "result.json", '{"score": 100}')
+    os.utime(str(path), (path.stat().st_mtime - 60,) * 2)  # 早就写完了，不是"刚写过"
     do_scan(judge_setup)
     report = do_scan(judge_setup, force=False)
 
@@ -594,7 +661,9 @@ def test_已结束场次_自带评测交回结果后照扫一次(app, client, ad
         session.get(Contest, contest["id"]).status = ContestStatus.CLOSED
     folder = Path(ctx.settings.judge_result_root) / contest["slug"] / player["player_no"] / "p1"
     folder.mkdir(parents=True)
-    (folder / "result.json").write_text(json_module.dumps({"score": 42}), encoding="utf-8")
+    result = folder / "result.json"
+    result.write_text(json_module.dumps({"score": 42}), encoding="utf-8")
+    os.utime(str(result), (result.stat().st_mtime - 60,) * 2)  # 早就写完了，不必再读一遍
 
     def cell():
         matrix = client.get("/api/v1/admin/contests/%d/scores" % contest["id"], headers=admin_headers).json()

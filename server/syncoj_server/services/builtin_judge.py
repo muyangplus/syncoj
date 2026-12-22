@@ -682,10 +682,17 @@ def _should_apply(session, task: JudgeTask) -> bool:
 
 
 def apply_result(ctx, task: JudgeTask, contest: Contest, player: Player, now: datetime) -> None:
-    """把任务的结果写成当前 ``result.json``（扫描器随后收进矩阵）。"""
+    """把任务的结果写成当前 ``result.json``，并让后台扫描扫一次这个场次。
+
+    已结束的场次平时不扫；标记放在这里而不是交结果那一处，抄来的结果（复用，不经过评测机）
+    才不会漏在矩阵外面。
+    """
     document = json.loads(task.result_json)
     write_result(result_path(ctx, contest.slug, player.player_no, task.problem), document)
     task.applied_at = now
+    dirty = getattr(ctx, "judge_dirty_contests", None)
+    if dirty is not None:
+        dirty.add(contest.id)
 
 
 def _int_or_none(value: Any) -> Optional[int]:
@@ -722,9 +729,6 @@ def complete(ctx, task_id: int, worker_id: int, document: Dict[str, Any], now: O
         contest = session.get(Contest, task.contest_id)
         player = session.get(Player, task.player_id)
         _store_result(ctx, session, task, contest, player, document, now)
-        dirty = getattr(ctx, "judge_dirty_contests", None)
-        if dirty is not None:
-            dirty.add(task.contest_id)
     return True
 
 

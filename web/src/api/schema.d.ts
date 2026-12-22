@@ -990,6 +990,8 @@ export interface paths {
          *
          *     标识用**考号**：教师是在成绩矩阵上指着那一行操作的，矩阵行首显示的就是考号；
          *     题目标识已经在这个请求的 `problem` 参数里了，再要求拼一遍只会让人打错。
+         *
+         *     清掉之后恢复自动扫描；已结束的场次平时不扫，所以标记它补扫一次。
          */
         delete: operations["clear_judge_score_api_v1_admin_contests__contest_id__judge_score_delete"];
         options?: never;

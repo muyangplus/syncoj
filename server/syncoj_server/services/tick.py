@@ -146,6 +146,7 @@ def run(
                 ctx.settings,
                 scan_complete=payload.scan_complete,
                 rules=rules,
+                oversize=payload.stats.scan_oversize,
             )
         runtime = ctx.registry.get(identity.agent_id)
         events, edge_state = _edge_triggered(runtime, collect.events)

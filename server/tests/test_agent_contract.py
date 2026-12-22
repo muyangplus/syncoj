@@ -124,7 +124,7 @@ def test_tick_stats_are_valid(fixture: dict) -> None:
     stats = fixture["tick"]["stats"]
     # 字段集**逐个列出**而不是"包含"：服务端多一个不认的字段会让整台机器的心跳
     # 422（``extra="forbid"``），而那种故障只在真机上看得见
-    assert set(stats) <= {"disk_free", "last_error", "queue", "scan_missing"}, (
+    assert set(stats) <= {"disk_free", "last_error", "queue", "scan_missing", "scan_oversize"}, (
         "stats 里出现了服务端 TickStats 不认的字段；两侧模型需同步"
     )
     assert {"disk_free", "last_error", "queue"} <= set(stats), (
@@ -135,6 +135,9 @@ def test_tick_stats_are_valid(fixture: dict) -> None:
     assert "scan_missing" in stats, "tick 请求体缺少 scan_missing"
     model = TickRequest.model_validate(fixture["tick"])
     assert model.stats.scan_missing == stats["scan_missing"]
+    # 样本里有一个超限文件：路径要带上报前缀，与台账里的路径是同一种写法
+    assert model.stats.scan_oversize == stats["scan_oversize"]
+    assert stats["scan_oversize"][0].endswith("big_input.txt")
 
 
 def test_scan_complete_flag_is_present(fixture: dict) -> None:

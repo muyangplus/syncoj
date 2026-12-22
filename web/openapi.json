@@ -9584,6 +9584,14 @@
             },
             "title": "Scan Missing",
             "type": "array"
+          },
+          "scan_oversize": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Scan Oversize",
+            "type": "array"
           }
         },
         "title": "TickStats",

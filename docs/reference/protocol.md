@@ -287,6 +287,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `stats.last_error` | string | 否 | ≤1024 |
 | `stats.queue` | int | 否 | 待上报审计事件数，默认 0 |
 | `stats.scan_missing` | array | 否 | 本机不存在的扫描根（绝对路径，最多 5 条） |
+| `stats.scan_oversize` | array | 否 | 还在磁盘上、但超过 `max_file_size` 没收的文件（上报路径，最多 200 条；有才带）。服务端不把它们判成已删除，台账保留上一版 |
 
 #### `scan` 规则
 

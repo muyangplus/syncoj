@@ -701,6 +701,9 @@ class JudgeTask(Base):
         Index("ix_judge_task_pair", "contest_id", "player_id", "problem"),
         Index("ix_judge_task_version", "source_version_id"),
         Index("ix_judge_task_key", "judge_key"),
+        Index("ix_judge_task_player", "player_id"),
+        Index("ix_judge_task_worker", "worker_id"),
+        Index("ix_judge_task_target", "target_version_id"),
     )
 
 
@@ -889,6 +892,11 @@ class DeployTask(Base, TimestampMixin):
     asset = relationship("Asset")
     targets = relationship("DeployTarget", back_populates="task", cascade="all, delete-orphan")
 
+    __table_args__ = (
+        Index("ix_deploy_task_contest", "contest_id"),
+        Index("ix_deploy_task_asset", "asset_id"),
+    )
+
 
 class DeployTarget(Base):
     __tablename__ = "deploy_target"
@@ -912,6 +920,8 @@ class DeployTarget(Base):
 
     __table_args__ = (
         UniqueConstraint("task_id", "player_id", name="uq_deploy_task_player"),
+        # 每次心跳都按选手查一遍待派发的目标
+        Index("ix_deploy_target_player", "player_id", "status"),
     )
 
 
@@ -955,6 +965,7 @@ class JudgeRun(Base):
     __table_args__ = (
         UniqueConstraint("contest_id", "player_id", "problem", name="uq_judge_run"),
         Index("ix_judge_contest", "contest_id"),
+        Index("ix_judge_run_player", "player_id"),
     )
 
 
@@ -976,7 +987,9 @@ class EventLog(Base):
 
     __table_args__ = (
         Index("ix_event_ts", "ts"),
-        Index("ix_event_contest_ts", "contest_id", "ts"),
+        # 只放 contest_id：SQLite 的索引自带 rowid，"这一场最新的 N 条"（ORDER BY id DESC）
+        # 与计数都能直接走它；(contest_id, ts) 反而要把整场事件取出来重排
+        Index("ix_event_contest", "contest_id"),
     )
 
 

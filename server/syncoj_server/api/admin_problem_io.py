@@ -45,6 +45,7 @@ from ..schemas import (
     NoticeOut,
 )
 from ..services import problem_io
+from ..services.builtin_judge import needs_subtask_rules
 from ..services.problem_io.build import BuildBudget, try_build, try_summarize
 from ..services.problem_io.bundle import ExportProblem, Notice, ProblemBundle
 from ..services.problem_io.notices import ProblemIoError
@@ -554,6 +555,7 @@ def _snapshot(row: Problem, settings: Settings) -> ExportProblem:
         testdata_sha256=row.testdata_sha256,
         testdata_name=row.testdata_name,
         testdata_size=int(row.testdata_size) if row.testdata_size is not None else None,
+        subtask_rules=needs_subtask_rules(row),
     )
 
 

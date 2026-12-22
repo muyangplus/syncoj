@@ -159,7 +159,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 ### 7.7 整站备份与恢复
 
-取舍见 [ADR-0021](../decisions/ADR-0021-site-backup.md)；操作见 [`../operate.md`](../operate.md)「备份与恢复」。代码在 `services/backup.py`，设置存 `runtime_setting.backup`；备份列表就是目录本身，不进库（库坏了也要列得出来）。
+取舍见 [ADR-0022](../decisions/ADR-0022-site-backup.md)；操作见 [`../operate.md`](../operate.md)「备份与恢复」。代码在 `services/backup.py`，设置存 `runtime_setting.backup`；备份列表就是目录本身，不进库（库坏了也要列得出来）。
 
 ```
 <备份目录>/  0700

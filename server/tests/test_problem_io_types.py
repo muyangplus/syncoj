@@ -82,7 +82,7 @@ def test_原生格式_只有传统题仍写v1(client: TestClient, contest: dict,
 
 
 def test_原生格式_比现在新的版本拒收(client: TestClient, contest: dict, admin_headers: dict) -> None:
-    data = _zip({"syncoj-problems.json": json.dumps({"format": "syncoj-judge", "version": 3, "problems": []})})
+    data = _zip({"syncoj-problems.json": json.dumps({"format": "syncoj-judge", "version": 4, "problems": []})})
     response = preview(client, contest, admin_headers, data)
     assert response.status_code == 400 and response.json()["details"]["code_detail"] == "version_unsupported"
 
@@ -125,3 +125,35 @@ def test_HOJ导出_交互题写judgeMode_其余题型跳过(client: TestClient, 
     assert modes.get("GUESS") == "interactive" and "ANS" not in modes and "ADD" not in modes
     plain = next(doc for doc in docs if doc["problem"]["problemId"] == "PLAIN")
     assert plain["problem"]["isRemoveEndBlank"] is False
+
+
+RULES = {"subtasks": [{"score": 40, "cases": ["1"]}, {"score": 60, "cases": ["2"], "scoring": "max", "depends": [1]}]}
+RULES_DATA = _zip({"1.in": "1", "1.ans": "1", "2.in": "2", "2.ans": "2", "config.json": json.dumps(RULES)})
+
+
+def test_原生格式_子任务规则写v3_往返无损_别的格式给警告(client: TestClient, contest: dict, admin_headers: dict) -> None:
+    row = client.post("%s/contests/%d/problems" % (ADMIN, contest["id"]), json=[{"ident": "sub"}],
+                      headers=admin_headers).json()["problems"][0]
+    assert client.post("%s/problems/%d/testdata" % (ADMIN, row["id"]), files={"file": ("s.zip", RULES_DATA)},
+                       headers=admin_headers).status_code == 200
+    client.put("%s/problems/%d/judge" % (ADMIN, row["id"]), json={"judge_mode": "builtin"}, headers=admin_headers)
+    export = "%s/contests/%d/judge-export" % (ADMIN, contest["id"])
+    archive = export_zip(client, export + "?format=syncoj", admin_headers)
+    manifest = json.loads(archive.read("syncoj-problems.json"))
+    assert (manifest["version"], manifest["requires"]) == (3, ["subtask_rules"])
+
+    target = make_contest(client, admin_headers, "rules-round-trip")
+    body = preview(client, target, admin_headers, _zip({n: archive.read(n) for n in archive.namelist()})).json()
+    apply(client, target, admin_headers, body["token"], accept_all(body))
+    assert _columns(client, target["id"], admin_headers) == _columns(client, contest["id"], admin_headers)
+
+    for fmt in ("hoj", "lemonlime", "hydro"):
+        report = client.get(export + "/preview?format=" + fmt, headers=admin_headers)
+        assert "subtask_rules_dropped" in report.text, fmt
+
+
+def test_原生格式_v3不认识的能力拒收(client: TestClient, contest: dict, admin_headers: dict) -> None:
+    for requires, code in ((["time_travel"], "version_unsupported"), (None, "bad_manifest")):
+        manifest = {"format": "syncoj-judge", "version": 3, "requires": requires, "problems": []}
+        response = preview(client, contest, admin_headers, _zip({"syncoj-problems.json": json.dumps(manifest)}))
+        assert response.status_code == 400 and response.json()["details"]["code_detail"] == code

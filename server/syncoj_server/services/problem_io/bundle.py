@@ -177,6 +177,8 @@ class ExportProblem:
     testdata_sha256: Optional[str] = None
     testdata_name: Optional[str] = None
     testdata_size: Optional[int] = None
+    #: 数据包用到了子任务依赖或 min 以外的计分方式（摘要里的 ``subtask_rules``）
+    subtask_rules: bool = False
 
     @property
     def effective_time_limit_ms(self) -> int:

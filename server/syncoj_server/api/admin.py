@@ -5572,6 +5572,9 @@ def _result_details(raw: Optional[str]) -> Dict[str, Any]:
                 "score": _int_or_none(item.get("score")) or 0,
                 "max_score": _int_or_none(item.get("max_score")) or 0,
                 "cases": [str(name)[:128] for name in item.get("cases") or []][:1000],
+                "scoring": item["scoring"] if item.get("scoring") in ("max", "sum") else "min",
+                "depends": [n for n in map(_int_or_none, item.get("depends") or []) if n is not None][:500],
+                "blocked": item.get("blocked") is True,
             }
         )
     precheck_warnings = []

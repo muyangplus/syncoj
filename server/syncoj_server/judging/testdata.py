@@ -19,6 +19,8 @@
 
 * 没写分值：总分 100 按测试点平均分（除不尽的余数给最后几个点）。
 * 子任务：里面**全部** AC 才得这个子任务的分（捆绑测试）；子任务里的点不再单独计分。
+  可选 ``"scoring": "min" | "max" | "sum"``（取最低 / 最高 / 平均得分比例，缺省 min）与
+  ``"depends": [1]``（依赖的子任务序号，从 1 起；没全部得满分时这个子任务记 0 分）。
 * ``precheck``：编译前源码预检的模式与关闭的规则（:mod:`.precheck`）；缺省按默认。
 
 题型与 checker 相关的键（§12.13、§12.14，全部可选）::
@@ -74,6 +76,8 @@ TESTLIB_NAME = "testlib.h"
 
 #: 题型（§12.13）：传统 / 函数交互（grader）/ 提交答案 / 交互（双向管道）
 PROBLEM_TYPES = ("traditional", "grader", "answer_only", "interactive")
+#: 子任务计分方式：取各点得分比例的最低 / 最高 / 平均值
+SUBTASK_SCORINGS = ("min", "max", "sum")
 CHECKER_PROTOCOLS = ("testlib", "lemon", "exitcode")
 CHECKER_POINTS = ("ratio", "percent", "auto")
 TESTLIB_MODES = ("builtin", "bundled")
@@ -127,6 +131,9 @@ def read_member(archive: zipfile.ZipFile, member: Optional[str]) -> bytes:
 class Subtask:
     score: int
     cases: List[str]
+    scoring: str = "min"
+    #: 依赖的子任务序号（从 1 起）
+    depends: List[int] = field(default_factory=list)
 
 
 @dataclass
@@ -166,6 +173,11 @@ class Testdata:
             case.score for case in self.cases if case.name not in in_subtask
         )
 
+    @property
+    def subtask_rules(self) -> bool:
+        """用到了依赖或 min 以外的计分方式：旧评测机不认这两个键，会按捆绑算错分。"""
+        return any(sub.depends or sub.scoring != "min" for sub in self.subtasks)
+
     def answer_name(self, case: str, ident: str) -> str:
         return expand_answer_name(self.answer_names[case], ident)
 
@@ -176,6 +188,8 @@ class Testdata:
             "has_checker": self.checker is not None,
             "total_score": self.total_score,
         }
+        if self.subtask_rules:
+            document["subtask_rules"] = True
         if self.problem_type != "traditional":
             document["type"] = self.problem_type
         if self.declared_type:
@@ -545,5 +559,31 @@ def _parse_subtasks(cases: Sequence[Case], config: Dict[str, object]) -> List[Su
         if dup:
             raise TestdataError("测试点 %s 出现在多个子任务里" % ", ".join(dup))
         seen.update(members)
-        subtasks.append(Subtask(score=score, cases=members))
+        scoring = item.get("scoring", "min")
+        if scoring not in SUBTASK_SCORINGS:
+            raise TestdataError("第 %d 个子任务的 scoring 只能是 %s" % (index, " / ".join(SUBTASK_SCORINGS)))
+        depends = item.get("depends", [])
+        if not isinstance(depends, list) or any(isinstance(n, bool) or not isinstance(n, int) for n in depends):
+            raise TestdataError("第 %d 个子任务的 depends 必须是子任务序号数组（从 1 起）" % index)
+        for number in depends:
+            if number == index or not 1 <= number <= len(raw):
+                raise TestdataError("第 %d 个子任务依赖的子任务 %d %s" % (
+                    index, number, "是它自己" if number == index else "不存在"))
+        subtasks.append(Subtask(score=score, cases=members, scoring=str(scoring), depends=sorted(set(depends))))
+    subtask_order(subtasks)
     return subtasks
+
+
+def subtask_order(subtasks: Sequence[Subtask]) -> List[int]:
+    """子任务序号（从 1 起）按依赖排好：被依赖的在前。有环就抛 :class:`TestdataError`。"""
+    order: List[int] = []
+    waiting = list(range(1, len(subtasks) + 1))
+    done = set()
+    while waiting:
+        ready = [n for n in waiting if done.issuperset(subtasks[n - 1].depends)]
+        if not ready:
+            raise TestdataError("子任务的依赖成环：%s" % "、".join(str(n) for n in waiting))
+        order.extend(ready)
+        done.update(ready)
+        waiting = [n for n in waiting if n not in done]
+    return order

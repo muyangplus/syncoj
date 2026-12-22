@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import AbstractSet, Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -81,6 +81,7 @@ def reconcile_scan(
     settings: Settings,
     scan_complete: bool = True,
     rules: Optional[Sequence[matching.ProblemRule]] = None,
+    held: AbstractSet[str] = frozenset(),
     oversize: Sequence[str] = (),
 ) -> CollectResult:
     """对账一次扫描结果。
@@ -100,6 +101,9 @@ def reconcile_scan(
       就什么都收不上来，是最糟的默认值；严格只在"有预设可依"时才严格。
     * 被挡掉的路径仍然算进 ``seen``：教师改完模式之后，那些老条目不该被当成
       "选手删除了文件"，只有真的从磁盘上消失才算删除。
+
+    ``held`` 是换机后正在恢复的路径（§4.11）：机器上还没有、或者还是旧版本，这一轮的
+    扫描说明不了什么，台账原样不动。
     """
     result = CollectResult()
     now = utcnow()
@@ -149,6 +153,8 @@ def reconcile_scan(
         if path in seen:
             continue
         seen.add(path)
+        if path in held:
+            continue
 
         # 「严格按题目预设回收」：不属于任何题目的文件不进台账、不要求上传。
         # 放在 sha256 校验**之前** —— 一个本来就不该收的文件，它的 sha256 合不合法
@@ -227,7 +233,7 @@ def reconcile_scan(
     # 只在扫描完整时才敢下这个判断，理由见函数 docstring。
     if scan_complete:
         for path, row in by_path.items():
-            if path in seen or path in still_there or row.deleted_at is not None:
+            if path in seen or path in held or path in still_there or row.deleted_at is not None:
                 continue
             row.deleted_at = now
             result.deleted.append(path)

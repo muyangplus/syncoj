@@ -55,6 +55,7 @@ from .config import (
     expand_placeholders,
 )
 from .download import download_asset, part_size, sweep_stale_parts
+from .restore import RestoreError, locate, restore_file
 from .policy import DEFAULT_POLICY, merge_policy
 from .rsa import RSAPublicKey, SignatureError
 from .scan import ScanOutcome, ScanPolicy, scan_directory
@@ -350,6 +351,7 @@ def build_tick_payload(
     scan_complete: bool = True,
     release_public_key: bool = False,
     scanned_for: Optional[Dict[str, str]] = None,
+    restore_report: Optional[List[dict]] = None,
 ):
     """构造 tick 请求体。
 
@@ -425,6 +427,9 @@ def build_tick_payload(
         # 机器被改派后，服务端解析出的身份已经换了，而这份扫描还是上一个人的目录：
         # 服务端据此拒收这一轮的对账，不把上一个人的代码记进新身份的台账。
         payload["scanned_for"] = dict(scanned_for)
+    if restore_report:
+        # 只在有回执时才带：旧服务端不认识这个字段会回 422，而它也不会派恢复作业
+        payload["restore_report"] = list(restore_report)
     return payload, oversize, errors
 
 
@@ -465,6 +470,8 @@ class Agent:
         #: 待下一轮 tick 回报的下发结果（tick 成功后清空）
         self._deploy_done: List[dict] = []
         self._deploy_failed: Dict[int, str] = {}
+        #: 换机恢复代码的回执，同样由下一轮 tick 带走
+        self._restore_report: List[dict] = []
         #: 上一轮服务端派下来的作业：进度就按它们去分片目录里看，不再遍历整个桌面
         self._deploy_jobs: List[dict] = []
         #: 每个目标最近一次失败的原因：只在原因变化时发审计事件（否则每轮一条）
@@ -1162,6 +1169,7 @@ class Agent:
                 {"target_id": target_id, "reason": reason[:300]}
                 for target_id, reason in self._deploy_failed.items()
             ],
+            restore_report=self._restore_report[:1000],
             scan_complete=scan_complete,
             # 服务端据此决定"能不能发远程卸载授权"：没有信任锚的机器一定验不了签
             release_public_key=self._has_release_public_key(),
@@ -1288,6 +1296,47 @@ class Agent:
                         log.warning("磁盘已满，本轮剩下的下发作业不再尝试")
                         break
         return ok, failed
+
+    def _restore_code(self, items: List[dict]) -> None:
+        """换机后把服务端回收过的代码写回选手目录（规矩见 ``restore.py``）。
+
+        ``_ensure_roots`` 刻意不建选手目录，这里会建：有代码要放回去，它本来就该在。
+        """
+        max_bytes = int(self.policy.get("max_file_size", 2 * 1024 * 1024))  # type: ignore[arg-type]
+        deadline = time.monotonic() + DOWNLOAD_ROUND_SECONDS
+        written = 0
+        with self._watchdog_paused():
+            for item in items:
+                if self._stop or time.monotonic() > deadline:
+                    break
+                if not isinstance(item, dict):
+                    continue
+                path, sha = str(item.get("path") or ""), str(item.get("sha256") or "")
+                try:
+                    # 扫描见过的文件按它的真实名字找（磁盘上可能是 NFD），没见过的才推算位置
+                    dest = self._local_paths.get(path) or locate(self._roots, path)
+                    existed = dest.exists()
+                    done = restore_file(self.client, item, dest, max_bytes)
+                except (AuthError, RateLimited):
+                    raise
+                except NetworkError as exc:
+                    log.warning("恢复 %s 时断网，下一轮继续：%s", path, exc)
+                    break
+                except (RestoreError, AgentError, OSError) as exc:
+                    log.warning("恢复 %s 失败：%s", path, exc)
+                    self._restore_report.append(
+                        {"path": path, "sha256": sha, "ok": False, "reason": str(exc)[:300]}
+                    )
+                    continue
+                if done is None:
+                    log.info("本机已有不同内容，保留：%s", path)
+                    continue
+                self._restore_report.append({"path": path, "sha256": sha, "ok": True, "reason": ""})
+                written += 1
+                if not existed:
+                    self._nudge_desktop_refresh(dest.parent)
+        if written:
+            log.info("已恢复 %d 个代码文件", written)
 
     def _note_deploy_done(self, outcome) -> None:
         if not outcome.target_id:
@@ -2060,6 +2109,7 @@ class Agent:
         # 必须在 tick 之后、下载之前清 —— 下载新产生的回报属于下一轮。
         del self._deploy_done[:]
         self._deploy_failed.clear()
+        del self._restore_report[:]
 
         # 诊断包需要的几个计数：tick 成功一轮、服务端给的下一轮间隔、最近一次错误
         self._diag_tick_count += 1
@@ -2101,6 +2151,10 @@ class Agent:
         need_upload = tick.get("need_upload") or []
         self._deploy_jobs = [job for job in jobs if isinstance(job, dict)]
 
+        restore = tick.get("code_restore")
+        if isinstance(restore, list) and restore:
+            # 先还代码再收下发：换了机器的选手正等着接着写
+            self._restore_code(restore)
         if jobs:
             self._download(jobs)
         if need_upload:

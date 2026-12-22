@@ -2218,6 +2218,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/players/{player_id}/restore-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Code
+         * @description 把这名选手已回收的最新代码发到他现在的机器；机器下一次心跳时开始。
+         *
+         *     只补缺的和旧的：机器上改过的同名文件保留。场次时间窗之外不收也不发代码，409。
+         */
+        post: operations["restore_code_api_v1_admin_players__player_id__restore_code_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/problems/{problem_id}": {
         parameters: {
             query?: never;
@@ -2832,6 +2854,27 @@ export interface paths {
         };
         /** Download Asset */
         get: operations["download_asset_api_v1_agent_assets__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/code/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Code
+         * @description 换机恢复时取回自己的代码（§4.11）。只给**此刻正要发给这台机器**的那几份内容 ——
+         *     否则知道一个 sha256 就能拖走别人的代码。
+         */
+        get: operations["download_code_api_v1_agent_code__sha256__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4337,6 +4380,43 @@ export interface components {
             hostnames?: string[];
             /** Machine Count */
             machine_count: number;
+        };
+        /** CodeRestoreIn */
+        CodeRestoreIn: {
+            /**
+             * Include Deleted
+             * @default false
+             */
+            include_deleted: boolean;
+        };
+        /**
+         * CodeRestoreOut
+         * @description 最近一次恢复代码的进展（§4.11）。
+         */
+        CodeRestoreOut: {
+            /** Error */
+            error?: string | null;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Kept
+             * @default 0
+             */
+            kept: number;
+            /**
+             * Restored
+             * @default 0
+             */
+            restored: number;
+            /** Status */
+            status: string;
+            /** Total */
+            total: number;
+            /** Trigger */
+            trigger: string;
         };
         /**
          * ConfirmIn
@@ -6745,6 +6825,7 @@ export interface components {
         };
         /** PlayerOut */
         PlayerOut: {
+            code_restore?: components["schemas"]["CodeRestoreOut"] | null;
             /** Contest Id */
             contest_id: number;
             /**
@@ -6908,7 +6989,7 @@ export interface components {
         };
         /**
          * PreflightOut
-         * @description 开考前检查（§4.11）。三个列表只含有问题的项；各 ``*_count`` 是台数。
+         * @description 开考前检查（§4.13）。三个列表只含有问题的项；各 ``*_count`` 是台数。
          */
         PreflightOut: {
             /** Checked At */
@@ -7398,6 +7479,37 @@ export interface components {
             channel?: string | null;
             /** Notes */
             notes?: string | null;
+        };
+        /**
+         * RestoreFile
+         * @description 要写回本机的一个代码文件（§4.11）。内容从 ``/api/v1/agent/code/{sha256}`` 取。
+         */
+        RestoreFile: {
+            /** Path */
+            path: string;
+            /** Replaces */
+            replaces?: string | null;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+        };
+        /**
+         * RestoreReport
+         * @description 一个恢复作业（§4.11）的结果。只在服务端派过恢复作业之后才会上报。
+         */
+        RestoreReport: {
+            /** Ok */
+            ok: boolean;
+            /** Path */
+            path: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Sha256 */
+            sha256: string;
         };
         /** RosterCreate */
         RosterCreate: {
@@ -8148,6 +8260,8 @@ export interface components {
              * @default false
              */
             release_public_key: boolean;
+            /** Restore Report */
+            restore_report?: components["schemas"]["RestoreReport"][];
             /** Scan */
             scan?: components["schemas"]["ScanEntry"][];
             /** Scan Complete */
@@ -8171,6 +8285,8 @@ export interface components {
              * @default true
              */
             claimed: boolean;
+            /** Code Restore */
+            code_restore?: components["schemas"]["RestoreFile"][];
             /** Config */
             config: {
                 [key: string]: unknown;
@@ -11897,6 +12013,41 @@ export interface operations {
             };
         };
     };
+    restore_code_api_v1_admin_players__player_id__restore_code_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                player_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeRestoreIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeRestoreOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_problem_api_v1_admin_problems__problem_id__delete: {
         parameters: {
             query: {
@@ -12998,6 +13149,37 @@ export interface operations {
             header?: never;
             path: {
                 asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_code_api_v1_agent_code__sha256__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sha256: string;
             };
             cookie?: never;
         };

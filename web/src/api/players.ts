@@ -4,7 +4,7 @@ import { request } from './client'
 import { clearCollection, listPage, removeItem } from './crud'
 import type { ListParams } from './crud'
 import { paths } from './endpoints'
-import type { PlayerImportOut, PlayerOut, PlayerUpsert } from './types'
+import type { CodeRestoreOut, PlayerImportOut, PlayerOut, PlayerUpsert } from './types'
 
 export const playerApi = {
   list: (contestId: number, params: ListParams = {}, signal?: AbortSignal) =>
@@ -25,6 +25,13 @@ export const playerApi = {
 
   update: (playerId: number, payload: PlayerUpsert) =>
     request<PlayerOut>(paths.player(playerId), { method: 'PATCH', body: payload }),
+
+  /** 恢复代码到现在的机器。`includeDeleted` 连已经从选手目录消失的文件也恢复。 */
+  restoreCode: (playerId: number, includeDeleted: boolean) =>
+    request<CodeRestoreOut>(paths.playerRestoreCode(playerId), {
+      method: 'POST',
+      body: { include_deleted: includeDeleted },
+    }),
 
   /** 单独延时。`minutes` 是加在场次结束时间上的**总数**，0 = 取消。 */
   extend: (playerId: number, minutes: number) =>

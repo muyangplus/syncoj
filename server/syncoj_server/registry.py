@@ -107,7 +107,7 @@ class AgentRegistry:
         self._lock = threading.Lock()
         self._agents: Dict[int, AgentRuntime] = {}
         #: 各机器最近一次心跳报的磁盘余量。单独放：还干不了活的机器（未配对、场次没开）
-        #: 不在 ``_agents`` 里，而开考前检查恰好要看它们（§4.11）
+        #: 不在 ``_agents`` 里，而开考前检查恰好要看它们（§4.13）
         self._disk_free: Dict[int, int] = {}
         self._offline_after = offline_after_seconds
 

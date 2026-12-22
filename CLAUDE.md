@@ -61,6 +61,7 @@ python scripts/release.py versions                               # 四处版本�
 - **前端**：`src/api/` 声明资源，`schema.d.ts` 由 `web/openapi.json` 生成（`openapi.json` 由 `server/tools/dump_openapi.py` 导出并入库）；
   页面通过 `composables/useList` / `useMutation` 取数，只描述长相。`scripts/check-routes.mjs` 校验声明的接口都有界面入口。
 - **Agent**：扫描 → 上传 → tick → 下载（Range 续传）→ RSA 签名自更新（自实现 `rsa.py`，PKCS#1 v1.5 + SHA-256）。
+  `main.py` 只编排一轮与常驻，各步骤在 `identity` / `transfer` / `selfupdate` / `reporting` / `relocate`，报文在 `payload.py`。
   `agent/packaging/` 是幂等安装器 / 打包器 / 在线自举脚本，镜像预装、离线包、在线安装共用同一份逻辑。
 
 ## 硬规则（有测试或检查守着）

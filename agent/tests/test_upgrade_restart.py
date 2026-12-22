@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from syncoj_agent import main as main_module
+from syncoj_agent import selfupdate as selfupdate_module
 from syncoj_agent.upgrade import (
     ReleaseManifest,
     UpgradeError,
@@ -143,14 +144,14 @@ def test_写不进安装根时不抛出_也不再每轮重下(agent, workdir: Pa
     bundle = make_bundle(workdir / "b.tar.gz")
     downloads: dict = {}
     monkeypatch.setattr(agent.client, "download_to_file", counting_download(bundle, downloads))
-    monkeypatch.setattr(main_module, "verify_bundle", lambda *args: None)
+    monkeypatch.setattr(selfupdate_module, "verify_bundle", lambda *args: None)
 
     def denied(*args):
         raise PermissionError(13, "Permission denied: /opt/syncoj/releases/.staging")
 
-    monkeypatch.setattr(main_module, "stage_release", denied)
+    monkeypatch.setattr(selfupdate_module, "stage_release", denied)
     # 这条测的是"自己往安装根里放"那条（开发机）路径的失败：假装安装根可写
-    monkeypatch.setattr(main_module, "_writable", lambda root: True)
+    monkeypatch.setattr(selfupdate_module, "_writable", lambda root: True)
     info = manifest_for(bundle)
 
     for _ in range(3):
@@ -167,12 +168,12 @@ def test_换了内容的清单会再试一次(agent, workdir: Path, monkeypatch)
     bundle = make_bundle(workdir / "b.tar.gz")
     downloads: dict = {}
     monkeypatch.setattr(agent.client, "download_to_file", counting_download(bundle, downloads))
-    monkeypatch.setattr(main_module, "verify_bundle", lambda *args: None)
+    monkeypatch.setattr(selfupdate_module, "verify_bundle", lambda *args: None)
     monkeypatch.setattr(
-        main_module, "stage_release",
+        selfupdate_module, "stage_release",
         lambda *args: (_ for _ in ()).throw(PermissionError(13, "denied")),
     )
-    monkeypatch.setattr(main_module, "_writable", lambda root: True)
+    monkeypatch.setattr(selfupdate_module, "_writable", lambda root: True)
 
     agent._handle_upgrade(manifest_for(bundle, "99.0.0"))
     agent._handle_upgrade(manifest_for(bundle, "99.0.1"))
@@ -185,7 +186,7 @@ def test_stage_模式暂存成功后不再每轮重下(agent, workdir: Path, mon
     bundle = make_bundle(workdir / "b.tar.gz")
     downloads: dict = {}
     monkeypatch.setattr(agent.client, "download_to_file", counting_download(bundle, downloads))
-    monkeypatch.setattr(main_module, "verify_bundle", lambda *args: None)
+    monkeypatch.setattr(selfupdate_module, "verify_bundle", lambda *args: None)
     info = manifest_for(bundle)
 
     for _ in range(3):
@@ -243,10 +244,10 @@ def test_安装根写不进时把验过签的包交给_root_管理单元(agent, 
     bundle = make_bundle(workdir / "b.tar.gz")
     downloads: dict = {}
     monkeypatch.setattr(agent.client, "download_to_file", counting_download(bundle, downloads))
-    monkeypatch.setattr(main_module, "verify_bundle", lambda *args: None)
-    monkeypatch.setattr(main_module, "_writable", lambda root: False)
+    monkeypatch.setattr(selfupdate_module, "verify_bundle", lambda *args: None)
+    monkeypatch.setattr(selfupdate_module, "_writable", lambda root: False)
     monkeypatch.setattr(
-        main_module, "stage_release",
+        selfupdate_module, "stage_release",
         lambda *args: (_ for _ in ()).throw(AssertionError("不该自己暂存")),
     )
     info = manifest_for(bundle)

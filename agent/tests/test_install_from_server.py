@@ -391,6 +391,33 @@ def test_预览模式不联网也能给计划(make_installer) -> None:
     assert "取装机台账" in messages_of(instance, "plan")
 
 
+@pytest.mark.parametrize("broken", [False, True])
+def test_装完或失败都不留下临时目录(make_installer, monkeypatch, tmp_path, broken) -> None:
+    """包里可能带统一注册密钥：装完还躺在 /tmp 里就是把它留给了选手。"""
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    instance = make_installer("--from-server")
+    seen = []
+
+    def install_release(source):
+        seen.append(source.read_bytes())
+        raise installer_module_errors("InstallError")("到这里就够了")
+
+    for name in ("preflight", "ensure_user", "ensure_dirs", "install_machine_uuid"):
+        monkeypatch.setattr(instance, name, lambda: None)
+    monkeypatch.setattr(instance, "load_install_policy", lambda source: None)
+    monkeypatch.setattr(instance, "install_release", install_release)
+    ledger = make_ledger(BUNDLE, sha256="0" * 64) if broken else make_ledger(BUNDLE)
+    with fake_server(ledger, BUNDLE) as server:
+        instance.options.server = server.base
+        with pytest.raises(installer_module_errors("InstallError")):
+            instance.run()
+
+    assert seen == ([] if broken else [BUNDLE])
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_来源只能指定一个(make_installer) -> None:
     """`--from-server` 与 `--bundle` 同时给是写错了，不该猜哪个优先。"""
     instance = make_installer("--dry-run", "--from-server", "--bundle", "/nonexistent.tar.gz")

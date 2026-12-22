@@ -1000,6 +1000,8 @@ class Installer:
         self.install_policy = InstallPolicy()
         #: 本次是否按策略替换过机器上的注册密钥（回执里要留一句）。
         self.bootstrap_key_replaced = False
+        #: 下载安装包用的临时目录，:meth:`run` 结束时（含失败）删掉
+        self._scratch: List[Path] = []
         #: 配置落盘之后 ``upgrade.mode`` 实际是多少（回执里报这个，而不是"本来想写
         #: 多少"—— 没有发布公钥时会自动降级成 off，回执必须和文件一致）。
         self.effective_upgrade_mode: Optional[str] = None
@@ -1222,6 +1224,11 @@ class Installer:
                 % (len(failed), self.run_user, "、".join(failed[:3]))
             )
 
+    def _scratch_dir(self) -> Path:
+        path = Path(tempfile.mkdtemp(prefix="syncoj-install-"))
+        self._scratch.append(path)
+        return path
+
     def fetch_bundle(self) -> Path:
         """把安装包弄到本地，返回路径。"""
         if self.options.bundle:
@@ -1232,7 +1239,7 @@ class Installer:
 
         if self.options.download_url:
             url = self.options.download_url
-            target = Path(tempfile.mkdtemp(prefix="syncoj-install-")) / "bundle.tar.gz"
+            target = self._scratch_dir() / "bundle.tar.gz"
             if self.report.dry_run:
                 self.report.plan("从 %s 下载安装包" % url)
                 return target
@@ -1283,7 +1290,7 @@ class Installer:
             # 而不是先去把台账拉下来 —— 那样"预览"会在服务端没起来时直接失败。
             self.report.plan("从 %s 取装机台账（当前已铺开的版本）" % base)
             self.report.plan("下载并校验 sha256" + ("与签名" if self.options.public_key else "（未给 --public-key，只能校验 sha256）"))
-            return Path(tempfile.mkdtemp(prefix="syncoj-install-")) / "bundle.tar.gz"
+            return self._scratch_dir() / "bundle.tar.gz"
 
         ledger_url = "%s%s" % (base, INSTALL_LEDGER_PATH)
         self.report.plan("从 %s 取装机台账" % base)
@@ -1303,7 +1310,7 @@ class Installer:
                 "这通常意味着中间有人改过（或者界面上的版本换了）。停下来是对的。" % (expected, given)
             )
 
-        target = Path(tempfile.mkdtemp(prefix="syncoj-install-")) / "bundle.tar.gz"
+        target = self._scratch_dir() / "bundle.tar.gz"
         bundle_path = str(ledger.get("bundle") or INSTALL_BUNDLE_PATH)
         url = bundle_path if bundle_path.startswith("http") else base + bundle_path
         size = self._download(url, target)
@@ -3248,6 +3255,13 @@ class Installer:
     # ---------------------------------------------------------------- #
 
     def run(self) -> int:
+        try:
+            return self._run()
+        finally:
+            while self._scratch:
+                shutil.rmtree(str(self._scratch.pop()), ignore_errors=True)
+
+    def _run(self) -> int:
         self.preflight()
         self.ensure_user()
         self.ensure_dirs()

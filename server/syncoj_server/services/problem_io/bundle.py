@@ -17,6 +17,8 @@ __all__ = [
     "Notice",
     "ProblemBundle",
     "ImportResult",
+    "BundleFile",
+    "ExportFile",
     "ExportProblem",
     "DEFAULT_TIME_LIMIT_MS",
     "DEFAULT_MEMORY_LIMIT_MB",
@@ -61,6 +63,19 @@ class BundleSubtask:
 
 
 @dataclass
+class BundleFile:
+    """题面 / 附件里的一个文件（只有原生格式有）。"""
+
+    #: statement | attachment
+    kind: str
+    #: 在题面 / 附件目录里的相对路径
+    path: str
+    ref: FileRef
+    sha256: str
+    size: int
+
+
+@dataclass
 class Notice:
     """警告或错误。``message`` 是给教师看的中文后果陈述；用 ``notices.notice()`` 构造。"""
 
@@ -80,6 +95,8 @@ class ProblemBundle:
     #: None = 评测时按 1000 ms / 256 MB（与题目列的 NULL 同义；外来格式一律填具体值）
     time_limit_ms: Optional[int] = None
     memory_limit_mb: Optional[int] = None
+    #: 栈限制；None = 不单独限制
+    stack_limit_mb: Optional[int] = None
     #: "stdio" | "file" | "auto"
     io_mode: str = "stdio"
     #: 文件 IO 的文件名；None = <ident>.in / <ident>.out。框架会把等于默认名的值规整成 None
@@ -118,6 +135,8 @@ class ProblemBundle:
     #: native：解析时已核对过的内层包 sha256 与摘要。都有时构建直接流式取归档成员，不再落临时文件
     raw_sha256: Optional[str] = None
     raw_summary: Optional[Dict[str, object]] = None
+    #: native：题面与附件。None = 包里没写，覆盖已有题目时不动它原来的文件
+    files: Optional[List[BundleFile]] = None
     #: native：数据包原名
     testdata_name: Optional[str] = None
     warnings: List[Notice] = field(default_factory=list)
@@ -152,6 +171,16 @@ class ImportResult:
 
 
 @dataclass
+class ExportFile:
+    """题目的一个题面 / 附件文件。"""
+
+    kind: str
+    path: str
+    sha256: str
+    size: int
+
+
+@dataclass
 class ExportProblem:
     """导出用的题目快照（与 ``models.Problem`` 列一一对应，``file_patterns`` 已解析成列表）。"""
 
@@ -168,6 +197,8 @@ class ExportProblem:
     judge_mode: str = "external"
     time_limit_ms: Optional[int] = None
     memory_limit_mb: Optional[int] = None
+    #: 栈限制；None = 不单独限制
+    stack_limit_mb: Optional[int] = None
     io_mode: str = "stdio"
     input_file: Optional[str] = None
     output_file: Optional[str] = None
@@ -179,6 +210,8 @@ class ExportProblem:
     testdata_size: Optional[int] = None
     #: 数据包用到了子任务依赖或 min 以外的计分方式（摘要里的 ``subtask_rules``）
     subtask_rules: bool = False
+    #: 题面与附件；只有原生格式写得出
+    files: List[ExportFile] = field(default_factory=list)
 
     @property
     def effective_time_limit_ms(self) -> int:

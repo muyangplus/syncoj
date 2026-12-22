@@ -157,3 +157,43 @@ def test_原生格式_v3不认识的能力拒收(client: TestClient, contest: di
         manifest = {"format": "syncoj-judge", "version": 3, "requires": requires, "problems": []}
         response = preview(client, contest, admin_headers, _zip({"syncoj-problems.json": json.dumps(manifest)}))
         assert response.status_code == 400 and response.json()["details"]["code_detail"] == code
+
+
+def test_原生格式_栈限制写v3_往返无损_别的格式(client: TestClient, contest: dict, admin_headers: dict) -> None:
+    row = client.post("%s/contests/%d/problems" % (ADMIN, contest["id"]), json=[{"ident": "deep"}],
+                      headers=admin_headers).json()["problems"][0]
+    client.put("%s/problems/%d/judge" % (ADMIN, row["id"]), json={"judge_mode": "builtin", "stack_limit_mb": 64},
+               headers=admin_headers)
+    client.post("%s/problems/%d/testdata" % (ADMIN, row["id"]), files={"file": ("d.zip", ANSWER_DATA)},
+                headers=admin_headers)
+    export = "%s/contests/%d/judge-export" % (ADMIN, contest["id"])
+    archive = export_zip(client, export + "?format=syncoj", admin_headers)
+    manifest = json.loads(archive.read("syncoj-problems.json"))
+    assert (manifest["version"], manifest["requires"]) == (3, ["stack_limit"])
+    assert manifest["problems"][0]["stack_limit_mb"] == 64
+
+    def load(slug: str, **changes) -> tuple:
+        files = {n: archive.read(n) for n in archive.namelist()}
+        document = json.loads(json.dumps(manifest))
+        document.update({k: v for k, v in changes.items() if k != "stack_limit_mb"})
+        if "stack_limit_mb" in changes:
+            document["problems"][0]["stack_limit_mb"] = changes["stack_limit_mb"]
+        files["syncoj-problems.json"] = json.dumps(document)
+        target = make_contest(client, admin_headers, slug)
+        body = preview(client, target, admin_headers, _zip(files)).json()
+        shown = body["problems"][0]
+        apply(client, target, admin_headers, body["token"], accept_all(body))
+        items = client.get("%s/contests/%d/problems" % (ADMIN, target["id"]), headers=admin_headers).json()["items"]
+        assert items[0]["stack_limit_mb"] == shown["stack_limit_mb"]
+        return shown["stack_limit_mb"], [w["code"] for w in shown["warnings"]]
+
+    assert load("stack-same") == (64, [])
+    assert load("stack-clamped", stack_limit_mb=1) == (4, ["stack_limit_clamped"])
+    # 旧版本的包没有这一项：写了也不认，与旧服务端导入的结果一样
+    assert load("stack-v2", version=2) == (None, [])
+
+    for fmt in ("lemonlime", "hydro"):
+        assert "stack_limit_dropped" in client.get(export + "/preview?format=" + fmt, headers=admin_headers).text, fmt
+    hoj = export_zip(client, export + "?format=hoj", admin_headers)
+    problem = json.loads(hoj.read(next(n for n in hoj.namelist() if n.endswith(".json"))))["problem"]
+    assert (problem["memoryLimit"], problem["stackLimit"]) == (256, 64)

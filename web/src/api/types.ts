@@ -70,6 +70,8 @@ export type BootstrapKeyIssuedOut = S['BootstrapKeyIssuedOut']
 export type BootstrapKeyIssueIn = S['BootstrapKeyIssueIn']
 
 export type ProblemOut = S['ProblemOut']
+export type ProblemFileOut = S['ProblemFileOut']
+export type ProblemFileListOut = S['ProblemFileListOut']
 export type ProblemUpsert = S['ProblemUpsert']
 export type ProblemImportOut = S['ProblemImportOut']
 export type ProblemMatchIn = S['ProblemMatchIn']

@@ -66,6 +66,8 @@ class Limits:
     output_bytes: int = 64 * 1024 * 1024
     #: None = 不限（编译器要起子进程）
     processes: Optional[int] = 1
+    #: None = 栈不单独限制（只受内存限制）
+    stack_bytes: Optional[int] = None
 
 
 @dataclass
@@ -327,7 +329,8 @@ class RlimitSandbox(Sandbox):
             resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
             memory = limits.memory_bytes + 64 * 1024 * 1024  # 动态库、栈的余量；判 MLE 看峰值
             resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
-            resource.setrlimit(resource.RLIMIT_STACK, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+            stack = resource.RLIM_INFINITY if limits.stack_bytes is None else limits.stack_bytes
+            resource.setrlimit(resource.RLIMIT_STACK, (stack, stack))
             resource.setrlimit(resource.RLIMIT_FSIZE, (limits.output_bytes, limits.output_bytes))
             resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
             if uid is not None:
@@ -614,6 +617,8 @@ class IsolateSandbox(Sandbox):
             "--env=PATH=" + ":".join(SANDBOX_PATH),
         ]
         command.append("--processes" if limits.processes is None else "--processes=%d" % limits.processes)
+        if limits.stack_bytes is not None:
+            command.append("--stack=%d" % (limits.stack_bytes // 1024))
         memory_kb = limits.memory_bytes // 1024
         if self.cgroups:
             command.append("--cg-mem=%d" % memory_kb)

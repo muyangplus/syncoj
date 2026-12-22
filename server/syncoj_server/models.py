@@ -434,6 +434,8 @@ class Problem(Base, TimestampMixin):
     problem_type = Column(String(16), nullable=True)
     #: 默认比较器的空白处理（迁移 026，§12.5）：strict | trailing_spaces | trailing_newlines | both；NULL = both
     compare_mode = Column(String(16), nullable=True)
+    #: 选手程序的栈上限（MB，迁移 029）；NULL = 不单独限制（只受内存限制）
+    stack_limit_mb = Column(Integer, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("contest_id", "ident", name="uq_problem_contest_ident"),
@@ -846,6 +848,30 @@ class CodeRestore(Base):
     __table_args__ = (Index("ix_code_restore_agent", "agent_id"),)
 
 
+class ProblemFile(Base):
+    """题目的题面与附件（ADR-0021）：随原生题目包导入，只存档、供教师下载。
+
+    不下发给选手、不上选手页、不进评测机的任务报文 —— 开考前题面不能从任何一条自动通道漏出去。
+    """
+
+    __tablename__ = "problem_file"
+
+    id = Column(Integer, primary_key=True)
+    problem_id = Column(Integer, ForeignKey("problem.id", ondelete="CASCADE"), nullable=False)
+    #: statement（题面）| attachment（附件）
+    kind = Column(String(16), nullable=False)
+    #: 在题面 / 附件目录里的相对路径
+    path = Column(String(255), nullable=False)
+    #: 内容指纹，内容在 blobs/ 里
+    sha256 = Column(String(64), nullable=False)
+    size = Column(BigInteger, nullable=False, default=0)
+
+    __table_args__ = (
+        UniqueConstraint("problem_id", "kind", "path", name="uq_problem_file_path"),
+        Index("ix_problem_file_sha256", "sha256"),
+    )
+
+
 # --------------------------------------------------------------------------- #
 # 文件下发
 # --------------------------------------------------------------------------- #
@@ -919,7 +945,7 @@ class DeployTarget(Base):
     failure_count = Column(Integer, nullable=True, default=0)
     last_error = Column(Text, nullable=True)
     updated_at = Column(DateTime, default=utcnow, nullable=False)
-    #: 报回完成 / 失败的是哪台机器（``deploy.machine_key``，迁移 029）。与现在这台不同 =
+    #: 报回完成 / 失败的是哪台机器（``deploy.machine_key``，迁移 030）。与现在这台不同 =
     #: 换过机器，要补发（§4.11）。NULL = 还没报过，或迁移之前的老行
     machine_key = Column(String(96), nullable=True)
 

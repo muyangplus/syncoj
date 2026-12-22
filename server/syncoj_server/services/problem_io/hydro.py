@@ -892,6 +892,8 @@ def _export_one(problem: ExportProblem, open_blob: OpenBlob, zf: Any) -> List[No
         config["filename"] = filename
     if problem.compile_flags:
         warnings.append(notice("flags_dropped", flags=problem.compile_flags))
+    if problem.stack_limit_mb:
+        warnings.append(notice("stack_limit_dropped", mb=problem.stack_limit_mb))
     prefix = "%s/%s/" % (folder, TESTDATA_DIR)
     with open_testdata(problem, open_blob) as (zf_in, testdata):
         if testdata.subtask_rules:

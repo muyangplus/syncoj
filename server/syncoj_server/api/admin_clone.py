@@ -16,7 +16,7 @@ from sqlalchemy import select
 from ..config import Settings
 from ..context import AppContext
 from ..errors import ApiError
-from ..models import Contest, ContestStatus, EventLog, Player, Problem, Roster
+from ..models import Contest, ContestStatus, EventLog, Player, Problem, ProblemFile, Roster
 from ..paths import slugify
 from ..schemas import ContestCloneIn, ContestOut
 from .admin import AdminIdentity, _contest_out, _parse_iso, _require_valid_window, require_admin
@@ -109,8 +109,19 @@ def clone_contest(
             ).scalars()
         )
         # 数据包按内容寻址：两场的题指向同一份 blob，回收时按引用判断，删掉哪一场都不影响另一场
+        copies = {row.id: Problem(contest_id=contest.id, **_pick(row, problem_fields)) for row in problems}
+        session.add_all(copies.values())
+        session.flush()
+        # 题面与附件（ADR-0021）同样只抄引用
         session.add_all(
-            Problem(contest_id=contest.id, **_pick(row, problem_fields)) for row in problems
+            ProblemFile(
+                problem_id=copies[item.problem_id].id, kind=item.kind, path=item.path,
+                sha256=item.sha256, size=item.size,
+            )
+            for item in session.execute(
+                select(ProblemFile).join(Problem, ProblemFile.problem_id == Problem.id)
+                .where(Problem.contest_id == source.id)
+            ).scalars()
         )
 
         players = []

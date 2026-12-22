@@ -57,6 +57,8 @@ TYPE_FEATURE_PREFIX = "type:"
 #: 子任务依赖与计分方式：旧评测机不认数据包里的这两个键、会按捆绑算错分，所以只派给报了这项能力的。
 #: 数据包用到时摘要（``testdata_info``）里有同名的键
 SUBTASK_RULES = "subtask_rules"
+#: 单独的栈限制：旧评测机会当没有，爆栈的程序也能过
+STACK_LIMIT = "stack_limit"
 
 #: 触发方式：收到新版本自动排 / 智能模式判断"可能写完了"才排（§12.12）/ 教师排（评最新版）/
 #: 教师指定历史版本重测
@@ -109,6 +111,7 @@ def problem_config(row: Problem) -> Dict[str, Any]:
         "compile_flags": row.compile_flags or None,
         "problem_type": problem_type_of(row),
         "compare_mode": row.compare_mode or "both",
+        "stack_limit_mb": row.stack_limit_mb or None,
     }
 
 
@@ -120,13 +123,15 @@ CHECKER_REVISION = 2
 def judge_key(problem: Problem, source_sha256: str) -> str:
     """(数据包 sha, 评测配置, 代码 sha) 的指纹：三者都相同的两次评测，结果没有理由不同。
 
-    题型与比较方式是默认值（传统题、两种空白都忽略）时不进指纹，老题目的指纹与以前相同；
+    题型、比较方式与栈限制是默认值（传统题、两种空白都忽略、不限）时不进指纹，老题目的指纹与以前相同；
     有 checker 的题带上判定口径的版本。"""
     config = problem_config(problem)
     if config["problem_type"] == TRADITIONAL:
         config.pop("problem_type")
     if config["compare_mode"] == "both":
         config.pop("compare_mode")
+    if config["stack_limit_mb"] is None:
+        config.pop("stack_limit_mb")
     if testdata_info(problem).get("has_checker"):
         config["checker_revision"] = CHECKER_REVISION
     raw = json.dumps(
@@ -449,6 +454,12 @@ def needs_subtask_rules(problem: Problem) -> bool:
     return bool(testdata_info(problem).get(SUBTASK_RULES))
 
 
+def needed_features(problem: Problem) -> List[str]:
+    """题型之外，评测机要报哪些能力才能评这道题（与 ``_lease_next`` 的筛选一致）。"""
+    needed = [SUBTASK_RULES] if needs_subtask_rules(problem) else []
+    return needed + [STACK_LIMIT] if problem.stack_limit_mb else needed
+
+
 def lease_next(ctx, worker_id: int, now: Optional[datetime] = None,
                types: Iterable[str] = (TRADITIONAL,), features: Iterable[str] = ()) -> Optional[Lease]:
     """领下一个任务（只领 ``types`` 里的题型、``features`` 够用的题；不能评的任务留在队列里、不消耗次数）。
@@ -502,6 +513,8 @@ def _lease_next(ctx, worker_id: int, now: datetime, types: Tuple[str, ...] = (TR
     if SUBTASK_RULES not in features:
         # 摘要是服务端自己写的 JSON，这个键只在用到时才写
         able = able & (func.instr(func.coalesce(Problem.testdata_info, ""), '"%s"' % SUBTASK_RULES) == 0)
+    if STACK_LIMIT not in features:
+        able = able & Problem.stack_limit_mb.is_(None)
     with ctx.db.session() as session:
         while True:
             task = session.execute(
@@ -898,13 +911,15 @@ def online_abilities(session, now: datetime) -> List[Tuple[Tuple[str, ...], Froz
 
 
 def _lacking(problem: Problem, abilities: Sequence[Tuple[Tuple[str, ...], FrozenSet[str]]]) -> Optional[str]:
-    """没有在线评测机能评这道题时，缺的是什么：题型，或 ``subtask_rules``。能评为 None。
+    """没有在线评测机能评这道题时，缺的是什么：题型，或 ``needed_features`` 里的一项。能评为 None。
 
     要**同一台**评测机样样都行：两台各会一半，谁也领不走这道题。"""
     kind = problem_type_of(problem)
     capable = [features for types, features in abilities if kind in types]
     if not capable:
         return kind
-    if needs_subtask_rules(problem) and not any(SUBTASK_RULES in features for features in capable):
-        return SUBTASK_RULES
-    return None
+    needed = needed_features(problem)
+    if any(features.issuperset(needed) for features in capable):
+        return None
+    missing = [name for name in needed if not any(name in features for features in capable)]
+    return (missing or needed)[0]

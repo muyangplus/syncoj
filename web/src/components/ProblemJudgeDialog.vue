@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 一道题的评测设置（§12）：外部评测器 / 自带评测、题型（§12.13）、时限内存、IO 方式与文件名、编译参数、
- * 比较方式（§12.16）、数据包。
+ * 比较方式（§12.16）、数据包，以及随题目包导入的题面与附件（ADR-0021）。
  */
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -9,7 +9,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { JUDGE_EXPORT_FORMATS, judgeIoApi, judgingApi } from '@/api'
 import type { JudgeExportFormat } from '@/api'
 import { ApiError } from '@/api/client'
-import type { ProblemOut } from '@/api/types'
+import type { ProblemFileOut, ProblemOut } from '@/api/types'
 import { useMutation } from '@/composables/useMutation'
 import { COMPARE_MODES, PROBLEM_TYPES, problemTypeLabel } from '@/utils/judgeStatus'
 import type { CompareMode, ProblemType } from '@/utils/judgeStatus'
@@ -29,6 +29,7 @@ const form = reactive({
   judge_mode: 'external' as 'external' | 'builtin',
   time_limit_ms: null as number | null,
   memory_limit_mb: null as number | null,
+  stack_limit_mb: null as number | null,
   io_mode: 'stdio' as 'stdio' | 'file' | 'auto',
   input_file: '',
   output_file: '',
@@ -48,6 +49,47 @@ watch(
 )
 const current = ref<ProblemOut | null>(null)
 
+const files = ref<ProblemFileOut[]>([])
+
+async function loadFiles(problemId: number): Promise<void> {
+  files.value = []
+  try {
+    const { items } = await judgeIoApi.listFiles(problemId)
+    if (current.value?.id === problemId) files.value = items
+  } catch (err) {
+    ElMessage.error((err as Error).message)
+  }
+}
+
+async function downloadFile(file: ProblemFileOut): Promise<void> {
+  if (!current.value) return
+  try {
+    await judgeIoApi.downloadFile(current.value.id, file)
+  } catch (err) {
+    ElMessage.error((err as Error).message)
+  }
+}
+
+async function removeFile(file: ProblemFileOut): Promise<void> {
+  if (!current.value) return
+  const problemId = current.value.id
+  try {
+    await ElMessageBox.confirm(`将删除 ${file.path}，不可恢复。`, '删除文件？', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  try {
+    await judgeIoApi.removeFile(problemId, file.id)
+    await loadFiles(problemId)
+  } catch (err) {
+    ElMessage.error((err as Error).message)
+  }
+}
+
 watch(
   () => [props.modelValue, props.problem] as const,
   ([open, problem]) => {
@@ -56,12 +98,14 @@ watch(
     form.judge_mode = (problem.judge_mode as 'external' | 'builtin') || 'external'
     form.time_limit_ms = problem.time_limit_ms ?? null
     form.memory_limit_mb = problem.memory_limit_mb ?? null
+    form.stack_limit_mb = problem.stack_limit_mb ?? null
     form.io_mode = (problem.io_mode as 'stdio' | 'file' | 'auto') || 'stdio'
     form.input_file = problem.input_file ?? ''
     form.output_file = problem.output_file ?? ''
     form.compile_flags = problem.compile_flags ?? ''
     form.problem_type = (problem.problem_type as ProblemType) || 'traditional'
     form.compare_mode = (problem.compare_mode as CompareMode) || 'both'
+    void loadFiles(problem.id)
   },
   { immediate: true },
 )
@@ -77,6 +121,7 @@ const save = useMutation(
       judge_mode: form.judge_mode,
       time_limit_ms: form.time_limit_ms || null,
       memory_limit_mb: form.memory_limit_mb || null,
+      stack_limit_mb: form.stack_limit_mb || null,
       io_mode: form.io_mode,
       input_file: (form.io_mode !== 'stdio' && form.input_file.trim()) || null,
       output_file: (form.io_mode !== 'stdio' && form.output_file.trim()) || null,
@@ -207,6 +252,9 @@ function formatSize(bytes: number): string {
         <el-form-item label="内存（MB）">
           <el-input-number v-model="form.memory_limit_mb" :min="16" :max="4096" :step="16" placeholder="例如 256" />
         </el-form-item>
+        <el-form-item label="栈（MB）">
+          <el-input-number v-model="form.stack_limit_mb" :min="4" :max="4096" :step="16" placeholder="不单独限制" />
+        </el-form-item>
         <el-form-item label="输入输出">
           <el-radio-group v-model="form.io_mode">
             <el-radio value="stdio">标准输入输出</el-radio>
@@ -291,6 +339,19 @@ function formatSize(bytes: number): string {
           </div>
         </el-form-item>
       </template>
+      <el-form-item v-if="files.length" label="题面与附件">
+        <ul class="problem-files">
+          <li v-for="file in files" :key="file.id">
+            <el-tag size="small" effect="plain" :type="file.kind === 'statement' ? 'primary' : 'info'">
+              {{ file.kind === 'statement' ? '题面' : '附件' }}
+            </el-tag>
+            <span class="mono problem-file-path" :title="file.path">{{ file.path }}</span>
+            <span class="cell-sub nowrap">{{ formatSize(file.size) }}</span>
+            <el-button link type="primary" size="small" @click="downloadFile(file)">下载</el-button>
+            <el-button link type="danger" size="small" @click="removeFile(file)">删除</el-button>
+          </li>
+        </ul>
+      </el-form-item>
     </el-form>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
@@ -317,6 +378,29 @@ function formatSize(bytes: number): string {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+}
+.problem-files {
+  width: 100%;
+  max-height: 200px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.problem-files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.problem-files :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.problem-file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .testdata .mono {
   color: var(--sj-text);

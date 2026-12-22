@@ -249,6 +249,7 @@ curl -H "Authorization: Bearer <管理员令牌>" \
 | `judge_mode` | `external` / `builtin` | `external` |
 | `time_limit_ms` | 100–60000 | 1000 |
 | `memory_limit_mb` | 16–4096 | 256 |
+| `stack_limit_mb` | 4–4096；只限选手程序，超出记 RE。只派给报了 `stack_limit` 能力的评测机 | 空 = 不单独限制，只受内存限制 |
 | `problem_type` | `traditional` / `grader`（函数交互）/ `answer_only`（提交答案）/ `interactive`（交互）；不传 = 不改。已有数据包按新题型重新校验，不合格 `422 testdata_invalid_for_type`；交互题配 `file` / `auto` `422 io_mode_conflict`；提交答案题不存时限、内存与编译参数（§12.13） | `traditional` |
 | `io_mode` | `stdio` / `file`（读输入文件、写输出文件）/ `auto`（输入同时是 stdin 与输入文件，输出优先取输出文件、否则取标准输出） | `stdio` |
 | `compare_mode` | 默认比较器的空白处理：`strict` / `trailing_spaces` / `trailing_newlines` / `both`；不传 = 不改；有 checker、交互题时不适用（§12.16） | `both` |
@@ -431,12 +432,12 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 - 前置：Python ≥ 3.8；MinGW-w64 的 `g++` 在 `PATH` 里（找不到记 SE「评测机上找不到 g++（MinGW-w64）」）。
 - 评测机以 LOCAL SERVICE 运行（install.ps1）；选手程序与 checker 以受限令牌（无特权）+ 低完整性级别运行：只能写工作目录，读不了令牌文件与数据包缓存（`NO_READ_UP`）与评测机进程内存；**能联网**，能读低完整性可读的文件。降权失败时退回评测机权限并在日志告警。
 - 工作目录的根须为纯 ASCII 路径（MinGW 限制），否则依次换到 `SYNCOJ_JUDGE_BOXES`、`%ProgramData%\SyncOJ\judge\boxes`、`%SystemDrive%\syncoj-judge-boxes`。
-- 编译追加 `-pipe -static -Wl,--stack=<内存限制>`，产物 `prog.exe`；checker 同样处理。
+- 编译追加 `-pipe -static -Wl,--stack=<栈限制，没设就是内存限制>`，产物 `prog.exe`；checker 同样处理。
 - 与 Linux 评测环境的差异：
 
 | 项 | Linux | Windows（`winjob`） |
 |---|---|---|
-| 栈 | 不限 | 主线程栈保留到内存限制 |
+| 栈 | 不限；设了 `stack_limit_mb` 就按它限 | 主线程栈保留到 `stack_limit_mb`，没设就是内存限制 |
 | 内存 | 峰值常驻集 | 峰值提交量（未触碰的大全局数组也计入） |
 | `long double` | 80 位，`printf("%Lf")` 正常 | 80 位，但 MinGW 的 `printf("%Lf")` 可能输出错误（视运行库） |
 | 计时 | CPU 时间 | CPU 时间（Job 记账，粒度为系统时钟中断，通常约 15.6 ms） |
@@ -502,7 +503,7 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 
 | 接口 | 说明 |
 |---|---|
-| `POST /api/v1/judge/poll` | 体 `{version, backend, isolated, hostname, platform, slots, poll_seconds, want, boot_id, features, running}`（自报状态；`running` 是手上在评的任务 id，仍在它名下的续租 15 分钟，不带则租约到期照旧回队列；`want` 1 = 顺带领一个任务；`features` 是能力列表，`slots` = 认下发的并发数，`type:grader` / `type:answer_only` / `type:interactive` = 能评的题型，没报的题型不派，旧评测机只评传统题；`subtask_rules` = 认子任务的依赖与计分方式，没报就不派用到它们的题）。返回 `{task, command, enabled, slots, service}`：`task` 形状同 `/lease` 的响应，没领到为 `null`（无任务、已暂停、评测服务关着、`want` 0 或有命令）；`command` 为 `run` / `stop` / `restart` / `uninstall`；`slots` 是管理端设定的并发数（没设、评测机没报 `slots` 能力、或后端不是 isolate 而设定 > 1 时为 `null`），与评测机当前的不同时评测机评完手上的、以它重启；`service` 是「评测服务」开关。评测机遇到旧服务端（多了 `features` / `running` 回 `422`）时去掉被点名的字段重发 |
+| `POST /api/v1/judge/poll` | 体 `{version, backend, isolated, hostname, platform, slots, poll_seconds, want, boot_id, features, running}`（自报状态；`running` 是手上在评的任务 id，仍在它名下的续租 15 分钟，不带则租约到期照旧回队列；`want` 1 = 顺带领一个任务；`features` 是能力列表，`slots` = 认下发的并发数，`type:grader` / `type:answer_only` / `type:interactive` = 能评的题型，没报的题型不派，旧评测机只评传统题；`subtask_rules` = 认子任务的依赖与计分方式，没报就不派用到它们的题；`stack_limit` = 认单独的栈限制，同样处理）。返回 `{task, command, enabled, slots, service}`：`task` 形状同 `/lease` 的响应，没领到为 `null`（无任务、已暂停、评测服务关着、`want` 0 或有命令）；`command` 为 `run` / `stop` / `restart` / `uninstall`；`slots` 是管理端设定的并发数（没设、评测机没报 `slots` 能力、或后端不是 isolate 而设定 > 1 时为 `null`），与评测机当前的不同时评测机评完手上的、以它重启；`service` 是「评测服务」开关。评测机遇到旧服务端（多了 `features` / `running` 回 `422`）时去掉被点名的字段重发 |
 | `POST /api/v1/judge/goodbye` | `{kind}`（`systemd` / `schtask` / `local` / `manual`，只进审计）。只在管理端下过卸载时认：删掉这台评测机（令牌失效、名下在评的任务退回队列）并返回 `200`；否则 `409 judge_worker_not_uninstalling` |
 | `POST /api/v1/judge/lease` | 旧评测机用：领任务（租约 15 分钟，过期回队列）；无任务、已暂停或评测服务关着 `204`。返回 `id`、`contest_slug`、`player_no`、`problem`（`ident` / `time_limit_ms` / `memory_limit_mb` / `io_mode` / `input_file` / `output_file` / `compile_flags`；文件名为 `null` = 用 `<ident>.in` / `<ident>.out`）、`source`（`path` / `sha256`）、`testdata`（`sha256` / `name`）、`attempt`；新字段 `problem.problem_type` / `problem.compare_mode`，提交答案题的 `sources[{case, name, path, sha256}]`（`sha256` 为空 = 这个点没交）。`/lease` 只派传统题 |
 | `GET /api/v1/judge/tasks/{id}/blobs/{sha256}` | 取本任务的代码（提交答案题：清单里的答案文件）或数据包；其他内容 `404` |

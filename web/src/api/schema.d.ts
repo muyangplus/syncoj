@@ -2352,6 +2352,50 @@ export interface paths {
         patch: operations["update_problem_api_v1_admin_problems__problem_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/problems/{problem_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Problem Files
+         * @description 题目的题面与附件：题面在前，按路径排序。
+         */
+        get: operations["list_problem_files_api_v1_admin_problems__problem_id__files_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/problems/{problem_id}/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Problem File
+         * @description 下载一个题面 / 附件文件（字节不变，一律当附件下载，不在浏览器里打开）。
+         */
+        get: operations["download_problem_file_api_v1_admin_problems__problem_id__files__file_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Problem File
+         * @description 删除一个题面 / 附件文件，不可恢复。
+         */
+        delete: operations["delete_problem_file_api_v1_admin_problems__problem_id__files__file_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/problems/{problem_id}/judge": {
         parameters: {
             query?: never;
@@ -2362,7 +2406,7 @@ export interface paths {
         get?: never;
         /**
          * Set Problem Judge
-         * @description 题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、IO 方式与文件名、编译参数、比较方式。
+         * @description 题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、栈、IO 方式与文件名、编译参数、比较方式。
          *
          *     改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用
          *     标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。
@@ -5454,6 +5498,11 @@ export interface components {
              */
             action: "create" | "update" | "skip";
             /**
+             * Attachments
+             * @default 0
+             */
+            attachments: number;
+            /**
              * Cases
              * @default 0
              */
@@ -5506,6 +5555,13 @@ export interface components {
             problem_type: string;
             /** Source Name */
             source_name: string;
+            /** Stack Limit Mb */
+            stack_limit_mb?: number | null;
+            /**
+             * Statement Files
+             * @default 0
+             */
+            statement_files: number;
             /**
              * Subtasks
              * @default 0
@@ -5708,6 +5764,8 @@ export interface components {
              * @default traditional
              */
             problem_type: string;
+            /** Stack Limit Mb */
+            stack_limit_mb?: number | null;
             /** Time Limit Ms */
             time_limit_ms: number;
         };
@@ -7388,6 +7446,36 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** ProblemFileListOut */
+        ProblemFileListOut: {
+            /** Items */
+            items: components["schemas"]["ProblemFileOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * ProblemFileOut
+         * @description 题目的一个题面 / 附件文件（ADR-0021）。
+         */
+        ProblemFileOut: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "statement" | "attachment";
+            /** Path */
+            path: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+        };
         /** ProblemImportOut */
         ProblemImportOut: {
             /**
@@ -7434,6 +7522,8 @@ export interface components {
             output_file?: string | null;
             /** Problem Type */
             problem_type?: ("traditional" | "grader" | "answer_only" | "interactive") | null;
+            /** Stack Limit Mb */
+            stack_limit_mb?: number | null;
             /** Time Limit Ms */
             time_limit_ms?: number | null;
         };
@@ -7507,6 +7597,8 @@ export interface components {
              * @enum {string}
              */
             problem_type: "traditional" | "grader" | "answer_only" | "interactive";
+            /** Stack Limit Mb */
+            stack_limit_mb?: number | null;
             testdata?: components["schemas"]["ProblemTestdataOut"] | null;
             /** Time Limit Ms */
             time_limit_ms?: number | null;
@@ -12602,6 +12694,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_problem_files_api_v1_admin_problems__problem_id__files_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                problem_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemFileListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_problem_file_api_v1_admin_problems__problem_id__files__file_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                problem_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_problem_file_api_v1_admin_problems__problem_id__files__file_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                problem_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleAck"];
                 };
             };
             /** @description Validation Error */

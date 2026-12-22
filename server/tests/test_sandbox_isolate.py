@@ -102,6 +102,16 @@ def test_超时_超内存_运行错误(judge) -> None:
     assert judge("int main(){return 3;}\n").status == "RE"
 
 
+def test_栈限制_设了才限(judge) -> None:
+    from test_judging_runner import DEEP
+
+    outcome = judge(DEEP)
+    assert outcome.status == "AC", show(outcome)
+    assert judge(DEEP, stack_limit_mb=128).status == "AC"
+    outcome = judge(DEEP, stack_limit_mb=8)
+    assert outcome.status == "RE", show(outcome)
+
+
 @pytest.mark.parametrize("cgroups", [False, True] if CGROUPS else [False])
 def test_清空后不带上一次运行的时间与内存(cgroups: bool) -> None:
     box = sandbox.IsolateSandbox(box_id=7, cgroups=cgroups)

@@ -209,6 +209,7 @@ function rowClass({ row }: { row: Row }): string {
         <el-table-column label="时限 / 内存" width="150">
           <template #default="{ row }">
             <span class="nowrap">{{ row.item.time_limit_ms ?? 1000 }} ms / {{ row.item.memory_limit_mb ?? 256 }} MB</span>
+            <div v-if="row.item.stack_limit_mb" class="nowrap">栈 {{ row.item.stack_limit_mb }} MB</div>
           </template>
         </el-table-column>
         <el-table-column label="题型" width="90">
@@ -225,6 +226,9 @@ function rowClass({ row }: { row: Row }): string {
               {{ row.item.cases }} · {{ row.item.subtasks }} · {{ row.item.total_score }}
             </template>
             <span v-else class="muted">—</span>
+            <div v-if="row.item.statement_files || row.item.attachments" class="nowrap">
+              题面 {{ row.item.statement_files }} · 附件 {{ row.item.attachments }}
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="checker" width="90">

@@ -4,6 +4,8 @@
 
     syncoj-problems.json
     <ident>/testdata.zip          # 原样的 blob 字节（sha256 不变）
+    <ident>/statement/…           # 题面（版本 3）
+    <ident>/attachments/…         # 附件（版本 3）
 
 清单里每道题的列按原值写出（``file_patterns`` 是库里的原值，None = 默认模式）；
 导入时原样写回，内层 zip 的 sha256 必须与清单一致。多道题指向同一个内层包时按 path 只校验一遍；
@@ -13,7 +15,8 @@
 用到它们时才写 2，旧服务端读到 2 会 ``version_unsupported`` 拒收，而不是悄悄当传统题导入。
 
 版本 3 的清单带 ``requires``：这个包用到的能力（:data:`CAPABILITIES`）。导入时有不认识的能力就拒收，
-以后再加能力只加一项、不必再升版本。数据包用到子任务依赖 / 计分方式（ADR-0021）时写 3。
+以后再加能力只加一项、不必再升版本。数据包用到子任务依赖 / 计分方式、题目单独限制了栈、或带题面与附件
+（ADR-0021）时写 3。
 """
 
 from __future__ import annotations
@@ -24,12 +27,13 @@ import re
 import shutil
 import tempfile
 import zipfile
-from typing import IO, Any, Dict, List, Optional
+from typing import IO, Any, Dict, List, Optional, Tuple
 
 from ...judging.testdata import TestdataError, parse_testdata
-from .archive import CORRUPT_ERRORS, ArchiveView, load_json
+from ...paths import PathValidationError, validate_relpath
+from .archive import CORRUPT_ERRORS, ArchiveView, human_size, load_json
 from .build import MAX_TESTDATA_BYTES
-from .bundle import ExportProblem, FileRef, ImportResult, Notice, ProblemBundle
+from .bundle import BundleFile, ExportProblem, FileRef, ImportResult, Notice, ProblemBundle
 from .exporting import OpenBlob
 from .notices import ProblemIoError, notice
 
@@ -40,7 +44,14 @@ FORMAT_NAME = "syncoj-judge"
 VERSION = 3
 #: 版本 3 的 ``requires`` 里认得的能力
 SUBTASK_RULES = "subtask_rules"
-CAPABILITIES = (SUBTASK_RULES,)
+STACK_LIMIT = "stack_limit"
+PROBLEM_FILES = "problem_files"
+CAPABILITIES = (SUBTASK_RULES, STACK_LIMIT, PROBLEM_FILES)
+#: 清单的键（也是包里的目录名）→ ``ProblemFile.kind``
+FILE_FOLDERS = (("statement", "statement"), ("attachments", "attachment"))
+#: 每道题的题面与附件：个数与合计大小的上限
+MAX_FILES = 200
+MAX_FILES_BYTES = 256 * 1024 * 1024
 #: 只有传统题、默认比较方式时仍写 1（旧服务端能读）
 BASE_VERSION = 1
 PROBLEM_TYPES = ("traditional", "grader", "answer_only", "interactive")
@@ -77,7 +88,36 @@ def _needs_v2(problem: ExportProblem) -> bool:
 
 
 def _requires(problems: List[ExportProblem]) -> List[str]:
-    return [SUBTASK_RULES] if any(problem.subtask_rules for problem in problems) else []
+    requires = [SUBTASK_RULES] if any(problem.subtask_rules for problem in problems) else []
+    if any(problem.stack_limit_mb for problem in problems):
+        requires.append(STACK_LIMIT)
+    if any(problem.files for problem in problems):
+        requires.append(PROBLEM_FILES)
+    return requires
+
+
+def _export_files(problem: ExportProblem, open_blob: OpenBlob, zf: Any, notices: List[Notice]) -> Dict[str, Any]:
+    """把题面与附件写进包，返回清单里的 ``statement`` / ``attachments``。"""
+    dry_run = getattr(zf, "dry_run", False)
+    listed = {}  # type: Dict[str, Any]
+    for folder, kind in FILE_FOLDERS:
+        entries = []
+        for item in problem.files:
+            if item.kind != kind:
+                continue
+            path = "%s/%s/%s" % (problem.ident, folder, item.path)
+            try:
+                if dry_run:
+                    open_blob(item.sha256).close()
+                else:
+                    with open_blob(item.sha256) as source, zf.open(path, "w") as target:
+                        shutil.copyfileobj(source, target, 256 * 1024)
+            except FileNotFoundError:
+                notices.append(notice("missing_file", path=path))
+                continue
+            entries.append({"path": path, "size": item.size, "sha256": item.sha256})
+        listed[folder] = entries
+    return listed
 
 
 def export(problems: List[ExportProblem], open_blob: OpenBlob, zf: Any) -> Dict[int, List[Notice]]:
@@ -104,6 +144,10 @@ def export(problems: List[ExportProblem], open_blob: OpenBlob, zf: Any) -> Dict[
                     "sha256": problem.testdata_sha256,
                     "size": int(problem.testdata_size or 0),
                 }
+        if problem.stack_limit_mb:
+            entry["stack_limit_mb"] = problem.stack_limit_mb
+        if problem.files:
+            entry.update(_export_files(problem, open_blob, zf, notices[problem.id]))
         entries.append(entry)
     requires = _requires(problems)
     version = VERSION if requires else 2 if any(_needs_v2(problem) for problem in problems) else BASE_VERSION
@@ -127,7 +171,8 @@ def _opt_int(value: Any) -> Optional[int]:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def _load_manifest(view: ArchiveView) -> List[Any]:
+def _load_manifest(view: ArchiveView) -> Tuple[int, List[Any]]:
+    """清单的版本与题目数组。"""
     try:
         data = load_json(view.read(MANIFEST))
     except (ValueError, UnicodeDecodeError) as exc:
@@ -152,7 +197,7 @@ def _load_manifest(view: ArchiveView) -> List[Any]:
     problems = data.get("problems")
     if not isinstance(problems, list):
         raise ProblemIoError("bad_manifest", path=MANIFEST, reason="problems 不是数组")
-    return problems
+    return version, problems
 
 
 class _Inner:
@@ -233,6 +278,63 @@ def _check_testdata(view: ArchiveView, bundle: ProblemBundle, meta: Any, cache: 
     bundle.testdata_name = clean_testdata_name(meta.get("name"))
 
 
+def _check_files(view: ArchiveView, bundle: ProblemBundle, item: Dict[str, Any]) -> None:
+    """清单里的 ``statement`` / ``attachments``：路径在各自目录下，大小与 sha256 都对得上。"""
+    if all(item.get(folder) is None for folder, _kind in FILE_FOLDERS):
+        return
+    files: List[BundleFile] = []
+    seen = set()
+    total = 0
+    for folder, kind in FILE_FOLDERS:
+        listed = item.get(folder)
+        if listed is None:
+            continue
+        if not isinstance(listed, list):
+            bundle.fail(notice("bad_manifest", path=MANIFEST, reason="%s 不是数组" % folder))
+            return
+        if len(files) + len(listed) > MAX_FILES:
+            bundle.fail(notice("files_too_many", count=len(files) + len(listed), limit=MAX_FILES))
+            return
+        prefix = "%s/%s/" % (bundle.ident, folder)
+        for meta in listed:
+            path = meta.get("path") if isinstance(meta, dict) else None
+            if not isinstance(path, str) or not path.startswith(prefix):
+                bundle.fail(notice("bad_manifest", path=MANIFEST, reason="%s 的文件要放在 %s 下" % (folder, prefix)))
+                return
+            try:
+                name = validate_relpath(path[len(prefix):], max_length=255)
+            except PathValidationError as exc:
+                bundle.fail(notice("bad_manifest", path=MANIFEST, reason="%s：%s" % (path[:200], exc)))
+                return
+            if (kind, name) in seen:
+                bundle.fail(notice("bad_manifest", path=MANIFEST, reason="%s 重复" % path[:200]))
+                return
+            seen.add((kind, name))
+            if not view.exists(path):
+                bundle.fail(notice("missing_file", path=path))
+                return
+            digest = hashlib.sha256()
+            size = 0
+            try:
+                with view.open(path) as source:
+                    for chunk in iter(lambda: source.read(256 * 1024), b""):
+                        size += len(chunk)
+                        if total + size > MAX_FILES_BYTES:
+                            bundle.fail(notice("files_too_large", limit=human_size(MAX_FILES_BYTES)))
+                            return
+                        digest.update(chunk)
+            except CORRUPT_ERRORS:
+                bundle.fail(notice("member_corrupt", path=path))
+                return
+            total += size
+            if digest.hexdigest() != str(meta.get("sha256") or "").lower() or meta.get("size") != size:
+                bundle.fail(notice("sha_mismatch", path=path))
+                return
+            files.append(BundleFile(kind=kind, path=name, ref=FileRef(member=view.full(path)),
+                                    sha256=digest.hexdigest(), size=size))
+    bundle.files = files
+
+
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -248,7 +350,8 @@ def clean_testdata_name(value: Any) -> Optional[str]:
 def parse(view: ArchiveView) -> ImportResult:
     result = ImportResult(format="syncoj")
     checked: Dict[str, _Inner] = {}
-    for index, item in enumerate(_load_manifest(view)):
+    version, items = _load_manifest(view)
+    for index, item in enumerate(items):
         key = "problems[%d]" % index
         if not isinstance(item, dict):
             bundle = ProblemBundle(key=key, source_name=key, ident="")
@@ -264,6 +367,7 @@ def parse(view: ArchiveView) -> ImportResult:
             title=_opt_str(item.get("title")),
             time_limit_ms=_opt_int(item.get("time_limit_ms")),
             memory_limit_mb=_opt_int(item.get("memory_limit_mb")),
+            stack_limit_mb=_opt_int(item.get("stack_limit_mb")) if version >= 3 else None,
             io_mode=item.get("io_mode") if item.get("io_mode") in ("file", "auto") else "stdio",
             input_file=_opt_str(item.get("input_file")),
             output_file=_opt_str(item.get("output_file")),
@@ -279,5 +383,7 @@ def parse(view: ArchiveView) -> ImportResult:
         )
         if item.get("testdata") is not None:
             _check_testdata(view, bundle, item["testdata"], checked)
+        if version >= 3:
+            _check_files(view, bundle, item)
         result.problems.append(bundle)
     return result

@@ -898,7 +898,14 @@ def _migration_028_player_extra_minutes(engine: Engine) -> None:
     _add_column(engine, "player", "extra_minutes", "INTEGER")
 
 
-def _migration_029_deploy_target_machine(engine: Engine) -> None:
+def _migration_029_stack_limit(engine: Engine) -> None:
+    """题目加单独的栈空间限制。NULL = 不单独限制，老题目行为不变。"""
+    if "problem" not in _tables(engine):
+        return
+    _add_column(engine, "problem", "stack_limit_mb", "INTEGER")
+
+
+def _migration_030_deploy_target_machine(engine: Engine) -> None:
     """下发目标记下是哪台机器收到的，换机后据此补发。
 
     老行为 NULL：下一次心跳时认下当时那台机器，不补发 —— 分不清它是不是换过。
@@ -1035,8 +1042,13 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     ),
     (
         29,
+        "题目可单独限制栈空间",
+        _migration_029_stack_limit,
+    ),
+    (
+        30,
         "下发目标记下是哪台机器收到的",
-        _migration_029_deploy_target_machine,
+        _migration_030_deploy_target_machine,
     ),
 ]
 

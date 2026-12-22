@@ -81,6 +81,7 @@ export const paths = {
   /** 清空选手名单。体里要带场次 `slug`。 */
   contestPlayersClear: (contestId: number) => `${ADMIN}/contests/${contestId}/players/clear`,
   player: (playerId: number) => `${ADMIN}/players/${playerId}`,
+  playerExtension: (playerId: number) => `${ADMIN}/players/${playerId}/extension`,
 
   // ---- 机器配对 ----
   machinesPending: () => `${ADMIN}/machines/pending`,
@@ -207,6 +208,9 @@ export const paths = {
   contestJudgeExportPreview: (contestId: number) =>
     `${ADMIN}/contests/${contestId}/judge-export/preview`,
   contestJudgeExport: (contestId: number) => `${ADMIN}/contests/${contestId}/judge-export`,
+  // ---- 对外访问令牌 ----
+  accessTokens: () => `${ADMIN}/access-tokens`,
+  accessTokenRevoke: (tokenId: number) => `${ADMIN}/access-tokens/${tokenId}/revoke`,
   problemJudgeExport: (problemId: number) => `${ADMIN}/problems/${problemId}/judge-export`,
   /** 数据包原样下载（上传时的 zip）。 */
   problemTestdataFile: (problemId: number) => `${ADMIN}/problems/${problemId}/testdata/file`,

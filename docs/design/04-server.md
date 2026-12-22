@@ -49,7 +49,9 @@
 - **维护循环**：`tasks/flush.py` 每 `flush_interval_seconds`（默认 5s）做离线判定与到点结束场次。在线状态**不落库**（`agent_status` 表无人读，迁移 017 已删）。
 - **其余写逐请求提交**：每次 tick 开一个会话（`db.py` 的 `Database.session()`，退出时 commit），对账台账、写审计、收下发回执、更新 `agent.last_seen_at` 都在其中；上传、注册、管理操作同理。连接来自 SQLAlchemy 默认连接池、`check_same_thread=False`，写锁由 SQLite 排队。
 - SQLite 参数（`db.py:_install_pragmas`）：`journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000`、`foreign_keys=ON`、`temp_store=MEMORY`；连接另有 30s 超时。写锁争抢由 WAL + `busy_timeout` 兜住。
-- 否决写串行化：高频写已收敛，剩余写都低频（详见 `db.py` 模块说明）；"单写线程 + 队列"在单场次超过 500 台时再议。
+- **心跳与上传各有专用线程**（`context.py` 的 `tick_executor` 1 条、`upload_executor` 2 条），不进框架默认的 40 条线程池。心跳几乎全是 Python 与 SQLite 的细碎步骤，每取一行都要交还再抢一次 GIL，线程越多越慢：200 台机器的库、16 路并发，40 条线程约 60 次/s，1 条约 200 次/s；同时打开的成绩矩阵从等 8s 降到 0.5s 以内。上传要等 `fsync`，所以给 2 条。
+- **外键列必须有索引**（行数会涨的子表）：SQLite 删父行时按外键列找子行，缺一列就是每删一行扫一遍子表。补齐前删一场 200 人的旧场次要 22s，期间写锁不放、心跳写不进库；补齐后 0.15s（迁移 027，`test_migrations.py` 看守）。
+- 否决写串行化（数据库层的单写连接）：高频写已收敛，剩余写都低频（详见 `db.py` 模块说明）；"单写线程 + 队列"在单场次超过 500 台时再议。
 
 ### 4.4 评测结果回写
 
@@ -259,6 +261,19 @@ raw.execute("PRAGMA foreign_keys=ON")
 - 接口：`POST /contests/{id}/archive` / `unarchive`（取消归档回到 `closed`）；`PATCH` 改 `status=archived` 走同一套规矩。可逆，**不要名称确认**；`running` / `frozen` 回 409 `contest_running`（先结束）。`GET /contests?archived=false|true` 筛选。
 - 界面：侧栏只有「场次管理」一项；已归档只从场次页的二级菜单「场次 / 已归档」进入；场次管理页与顶栏下拉默认不列已归档（下拉里「显示已归档」开关）。
 - 否决归档 = 删除或导出后删除：归档的意义是"收起来但随时能翻"，硬删走 §5.4 的另一条路。
+
+### 4.10 个别选手延时
+
+机器故障后给一名选手补时：`player.extra_minutes`（分钟，NULL = 不延时），入口是「选手状态」行内的「延时」，接口 `PUT /admin/players/{id}/extension`。
+
+- 存**分钟数**，不存绝对时刻：之后整体改结束时间时一起顺延。提交的是总数，不是增量。
+- 两个问题各用各的函数（`services/contest_time.py`），都不直接读 `contest.ends_at`：
+  - **这个人还能不能交**（上传门禁、tick 对账、考生页倒计时）→ `player_ends_at`；
+  - **这一场还有没有人在考**（到点自动结束、考后全员评测）→ `last_ends_at`。
+- 其他人到点照常停收，场次状态保持「进行中」直到最后一名延时的选手到点。已考完的选手，智能评测不等最后一人，到点即评。
+- **不挡下一场**：动态解析场次有多个候选时，本人已考完的场次不算；正在延时的那一场优先。否则为一个人延时，全场机器都会卡在 `ambiguous_contest`。
+- 场次到点**自动结束之后**才补时：重新置为「进行中」（其他人都已过自己的结束时间，不会多交）。**提前手动结束**的场次回 409：重新打开会让全场恢复收代码，只能由教师自己改状态。
+- 延时期间手动置「已结束」，延时的选手也立即停收。
 
 ### 4.12 复制场次
 

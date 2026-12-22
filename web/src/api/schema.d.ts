@@ -4,6 +4,50 @@
  */
 
 export interface paths {
+    "/api/v1/admin/access-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Access Tokens
+         * @description 列出访问令牌，新的在前。令牌明文不在这里（库里没有）。
+         */
+        get: operations["list_access_tokens_api_v1_admin_access_tokens_get"];
+        put?: never;
+        /**
+         * Issue Access Token
+         * @description 签发访问令牌。**明文只返回这一次**，库里只有哈希。
+         */
+        post: operations["issue_access_token_api_v1_admin_access_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access-tokens/{token_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke Access Token
+         * @description 吊销访问令牌：立即失效，记录留着。重复吊销不报错。
+         */
+        post: operations["revoke_access_token_api_v1_admin_access_tokens__token_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/agents/{agent_id}": {
         parameters: {
             query?: never;
@@ -347,7 +391,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Contests */
+        /**
+         * List Contests
+         * @description 场次列表。对外稳定接口：访问令牌也能调，只列它限定的场次。
+         */
         get: operations["list_contests_api_v1_admin_contests_get"];
         put?: never;
         /** Create Contest */
@@ -824,6 +871,9 @@ export interface paths {
         /**
          * Judge Import Apply
          * @description 按预览时的 token 应用导入。每题只采用客户端给的 ident 与动作（新建 / 覆盖 / 跳过）。
+         *
+         *     场次进行中覆盖已有题目要带 ``confirm_overwrite``，否则 409 ``contest_in_progress``
+         *     （``details.idents`` 是会被覆盖的题目）；只新建不受影响。对外稳定接口：访问令牌也能调。
          */
         post: operations["judge_import_apply_api_v1_admin_contests__contest_id__judge_import_apply_post"];
         delete?: never;
@@ -844,6 +894,8 @@ export interface paths {
         /**
          * Judge Import Preview
          * @description 上传题目配置包（zip / FPS xml）：识别格式、解析、试构建数据包，返回预览与暂存 token。
+         *
+         *     对外稳定接口：访问令牌也能调。
          */
         post: operations["judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post"];
         delete?: never;
@@ -2093,6 +2145,33 @@ export interface paths {
         patch: operations["update_player_api_v1_admin_players__player_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/players/{player_id}/extension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Player Extension
+         * @description 给一名选手单独延时（机器故障后补时）；``0`` 取消。
+         *
+         *     只影响他自己：上传、心跳对账、考生页倒计时按他自己的结束时间算，其他人到点照常停收。
+         *     场次等最后一名延时的选手到点才自动结束。
+         *
+         *     场次**已经到点自动结束**之后才来补时也可以：把场次重新置为进行中（别人都过了自己的
+         *     结束时间，不会因此多交）。提前手动结束的场次不会被重新打开 —— 那会让全场恢复收代码，
+         *     只能由教师自己去改状态。
+         */
+        put: operations["set_player_extension_api_v1_admin_players__player_id__extension_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/problems/{problem_id}": {
         parameters: {
             query?: never;
@@ -3270,7 +3349,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Healthz */
+        /**
+         * Healthz
+         * @description 探活。``ok`` / ``version`` / ``integration_api`` 是对外稳定字段（docs/reference/integration-api.md）。
+         */
         get: operations["healthz_healthz_get"];
         put?: never;
         post?: never;
@@ -3344,6 +3426,85 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccessTokenIn
+         * @description 签发对外访问令牌（docs/reference/integration-api.md）。
+         */
+        AccessTokenIn: {
+            /** Contest Ids */
+            contest_ids: number[] | null;
+            /** Expires Days */
+            expires_days: number | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * AccessTokenIssuedOut
+         * @description 签发结果。``token`` 明文**只在这一刻出现**，之后库里只有哈希。
+         */
+        AccessTokenIssuedOut: {
+            /** Contest Ids */
+            contest_ids?: number[] | null;
+            /** Created At */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Id */
+            id: number;
+            /** Last Used At */
+            last_used_at?: string | null;
+            /** Last Used Ip */
+            last_used_ip?: string | null;
+            /** Name */
+            name: string;
+            /** Revoked At */
+            revoked_at?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "expired" | "revoked";
+            /** Token */
+            token: string;
+            /**
+             * Use Count
+             * @default 0
+             */
+            use_count: number;
+        };
+        /** AccessTokenOut */
+        AccessTokenOut: {
+            /** Contest Ids */
+            contest_ids?: number[] | null;
+            /** Created At */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Id */
+            id: number;
+            /** Last Used At */
+            last_used_at?: string | null;
+            /** Last Used Ip */
+            last_used_ip?: string | null;
+            /** Name */
+            name: string;
+            /** Revoked At */
+            revoked_at?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "expired" | "revoked";
+            /**
+             * Use Count
+             * @default 0
+             */
+            use_count: number;
+        };
         /**
          * AdminHealthOut
          * @description 管理端探活：概览卡片直接要用的几个数。
@@ -4128,7 +4289,7 @@ export interface components {
         };
         /**
          * ContestCloneIn
-         * @description 复制场次（§4.10）。时间不沿用原场次：不传就是不限制。
+         * @description 复制场次（§4.12）。时间不沿用原场次：不传就是不限制。
          */
         ContestCloneIn: {
             /**
@@ -4186,12 +4347,19 @@ export interface components {
             /** Ends At */
             ends_at?: string | null;
             /**
+             * Extended Count
+             * @default 0
+             */
+            extended_count: number;
+            /**
              * Has Player Password
              * @default false
              */
             has_player_password: boolean;
             /** Id */
             id: number;
+            /** Last Ends At */
+            last_ends_at?: string | null;
             /** Name */
             name: string;
             /** Note */
@@ -4363,7 +4531,7 @@ export interface components {
         };
         /**
          * DeployScheduleCreate
-         * @description 定时下发（§5.7）。
+         * @description 定时下发（§5.8）。
          */
         DeployScheduleCreate: {
             /**
@@ -4868,6 +5036,11 @@ export interface components {
         };
         /** JudgeImportApplyIn */
         JudgeImportApplyIn: {
+            /**
+             * Confirm Overwrite
+             * @default false
+             */
+            confirm_overwrite: boolean;
             /** Items */
             items?: components["schemas"]["JudgeImportApplyItem"][];
             /**
@@ -4999,6 +5172,11 @@ export interface components {
         };
         /** JudgeImportPreviewOut */
         JudgeImportPreviewOut: {
+            /**
+             * Contest In Progress
+             * @default false
+             */
+            contest_in_progress: boolean;
             /** Existing Idents */
             existing_idents?: string[];
             /** Format */
@@ -5911,6 +6089,26 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** Page[AccessTokenOut] */
+        Page_AccessTokenOut_: {
+            /** Items */
+            items?: components["schemas"]["AccessTokenOut"][];
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
         /** Page[AgentRuntimeOut] */
         Page_AgentRuntimeOut_: {
             /** Items */
@@ -6404,6 +6602,11 @@ export interface components {
         PlayerContestOut: {
             /** Ends At */
             ends_at?: string | null;
+            /**
+             * Extra Minutes
+             * @default 0
+             */
+            extra_minutes: number;
             /** Name */
             name: string;
             /** Slug */
@@ -6436,12 +6639,40 @@ export interface components {
             /** Assets */
             assets?: components["schemas"]["PlayerAssetOut"][];
             contest: components["schemas"]["PlayerContestOut"];
+            /** Files */
+            files?: components["schemas"]["PlayerFileOut"][];
             /** Matched By */
             matched_by: string;
             notice?: components["schemas"]["PlayerNoticeOut"] | null;
             player: components["schemas"]["PlayerProfileOut"];
             /** Server Time */
             server_time: number;
+        };
+        /**
+         * PlayerExtensionIn
+         * @description 设置一名选手的单独延时。是**总数**而不是增量：重复提交不会越加越多。
+         */
+        PlayerExtensionIn: {
+            /** Extra Minutes */
+            extra_minutes: number;
+        };
+        /**
+         * PlayerFileOut
+         * @description 考生页「已收到的代码」里的一行：只有位置、大小、收到时间。
+         *
+         *     **不含内容、不含指纹、不含成绩**：这一页按来源 IP 就能打开，给出的只够选手
+         *     自己核对"文件放对地方了没、最新一版收上去了没"。
+         */
+        PlayerFileOut: {
+            /** Path */
+            path: string;
+            /** Received At */
+            received_at?: string | null;
+            /**
+             * Size
+             * @default 0
+             */
+            size: number;
         };
         /**
          * PlayerImportOut
@@ -6509,6 +6740,11 @@ export interface components {
         PlayerOut: {
             /** Contest Id */
             contest_id: number;
+            /**
+             * Extra Minutes
+             * @default 0
+             */
+            extra_minutes: number;
             /**
              * File Count
              * @default 0
@@ -7733,6 +7969,104 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_access_tokens_api_v1_admin_access_tokens_get: {
+        parameters: {
+            query?: {
+                /** @description 每页条数 */
+                limit?: number;
+                /** @description 起始位置 */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AccessTokenOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_access_token_api_v1_admin_access_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessTokenIssuedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_access_token_api_v1_admin_access_tokens__token_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessTokenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     revoke_agent_api_v1_admin_agents__agent_id__delete: {
         parameters: {
             query: {
@@ -11067,6 +11401,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PlayerUpsert"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_player_extension_api_v1_admin_players__player_id__extension_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                player_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerExtensionIn"];
             };
         };
         responses: {

@@ -25,17 +25,19 @@
 
 from __future__ import annotations
 
+import asyncio
+from concurrent.futures import Executor
 from dataclasses import dataclass
-from typing import List, Optional, Tuple, Union
+from typing import Any, Callable, List, Optional, Tuple, Union
 
 from fastapi import Depends, Query, Request
 from sqlalchemy import select
 
 from ..context import AppContext
 from ..errors import ApiError
-from ..models import Agent, Contest, ContestStatus, Player, RosterEntry
+from ..models import Agent, Contest, ContestStatus, Player, RosterEntry, utcnow
 from ..security import hash_token
-from ..services import bindings
+from ..services import bindings, contest_time
 
 __all__ = [
     "AgentIdentity",
@@ -46,11 +48,15 @@ __all__ = [
     "get_ctx",
     "require_agent",
     "require_principal",
+    "require_tick_principal",
+    "require_upload_agent",
     "resolve_machine",
+    "run_on",
 ]
 
 
-def get_ctx(request: Request) -> AppContext:
+async def get_ctx(request: Request) -> AppContext:
+    # async：同步依赖会被扔进线程池，为了取一个属性每个请求多一次线程切换
     ctx: Optional[AppContext] = getattr(request.app.state, "ctx", None)
     if ctx is None:  # pragma: no cover - 装配错误
         raise RuntimeError("AppContext 未初始化")
@@ -176,7 +182,8 @@ def resolve_machine(session, agent: Agent) -> Resolution:
        * 恰好一个 → 用它
        * 一个都没有 → 说清"还没有含你的场次"（或"你的场次已经结束"）
        * 多于一个 → 说清"需要指定"，**不自己挑一个**（挑错的后果是代码与成绩
-         落到另一场比赛里，而两场可能同时在跑）
+         落到另一场比赛里，而两场可能同时在跑）。例外只有单独延时引出的两种确定情况：
+         他已经考完的场次不算；他正在延时的那一场优先
 
     ``Player`` 行必须已经存在（教师把名单应用到场次时物化出来的）。
     这里**不自动创建** —— 靠机器在线与否去给一个场次添参赛者，
@@ -265,6 +272,21 @@ def resolve_machine(session, agent: Agent) -> Resolution:
             candidates.append((contest, players[pick.person.player_no], entry))
         else:
             finished.append(contest)
+
+    if len(candidates) > 1:
+        # 有人单独延时的场次会在原定结束时间之后继续开着。对**已经考完**的人它等于已结束，
+        # 不能和他的下一场抢机器 —— 否则为一个人延时，全场的机器都会卡在"需要指定场次"。
+        now = utcnow()
+        going = []
+        for item in candidates:
+            ends_at = contest_time.player_ends_at(item[0], item[1])
+            if ends_at is None or now < ends_at:
+                going.append(item)
+            else:
+                finished.append(item[0])
+        # 反过来，正在延时的人还在考这一场：下一场哪怕已经开了，也先把这一场收完。
+        overtime = [item for item in going if item[0].ends_at is not None and now >= item[0].ends_at]
+        candidates = overtime if len(overtime) == 1 else going
 
     if not candidates:
         # "没有进行中的场次"里有两种完全不同的情况，说错了会让现场误判：
@@ -468,3 +490,18 @@ def require_principal(request: Request, ctx: AppContext = Depends(get_ctx)) -> P
             roster_entry_name=entry.name if entry else None,
             reason=resolved.reason,
         )
+
+
+async def run_on(executor: Executor, func: Callable[..., Any], *args: Any) -> Any:
+    """在指定的线程上跑 ``func``（心跳与上传各有专用线程，见 ``AppContext.tick_executor``）。"""
+    return await asyncio.get_running_loop().run_in_executor(executor, func, *args)
+
+
+async def require_tick_principal(request: Request, ctx: AppContext = Depends(get_ctx)) -> Principal:
+    """:func:`require_principal` 的心跳版：查库那一步也排进心跳专用线程。"""
+    return await run_on(ctx.tick_executor, require_principal, request, ctx)
+
+
+async def require_upload_agent(request: Request, ctx: AppContext = Depends(get_ctx)) -> AgentIdentity:
+    """:func:`require_agent` 的上传版：查库那一步也排进上传专用线程。"""
+    return await run_on(ctx.upload_executor, require_agent, request, ctx)

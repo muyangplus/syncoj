@@ -145,6 +145,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   contest_auto_closed: '到点结束场次',
   roster_apply: '应用名单',
   player_delete: '删除选手',
+  player_extension: '选手延时',
   players_clear: '清空选手',
   // 代码台账
   files_clear: '清理台账',
@@ -171,6 +172,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   judge_worker_uninstall: '评测机卸载',
   judge_service: '评测服务开关',
   judge_import: '导入题目配置',
+  access_token: '访问令牌',
   scores_clear: '清空成绩',
   // 审计
   events_clear: '清空日志',

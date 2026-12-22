@@ -496,6 +496,9 @@ class ContestOut(_Base):
     #: ``null`` = 这一端不限制。
     starts_at: Optional[str] = None
     ends_at: Optional[str] = None
+    #: 单独延时的人数，与全场最晚的结束时间（没人延时就等于 ``ends_at``）
+    extended_count: int = 0
+    last_ends_at: Optional[str] = None
     #: 自带评测的自动入队（§12.9）：``off`` / ``on_change`` / ``smart``（§12.12）；去抖秒数
     auto_judge: str = "off"
     auto_judge_delay: int = 60
@@ -836,6 +839,37 @@ class BootstrapKeyIssuedOut(BootstrapKeyOut):
     key: str
 
 
+class AccessTokenIn(_Base):
+    """签发对外访问令牌（docs/reference/integration-api.md）。"""
+
+    name: str = Field(min_length=1, max_length=64)
+    #: 限定的场次 id；``null`` = 全部场次。必填：范围要签发的人明说，漏传不能变成"全部"
+    contest_ids: Optional[List[int]] = Field(min_length=1, max_length=200)
+    #: 有效天数；``null`` = 不过期。同样必填
+    expires_days: Optional[int] = Field(ge=1, le=3650)
+
+
+class AccessTokenOut(_Base):
+    id: int
+    name: str
+    status: Literal["active", "expired", "revoked"]
+    #: 限定的场次 id；``null`` = 全部；空列表 = 限定的场次都已删除
+    contest_ids: Optional[List[int]] = None
+    created_by: str
+    created_at: str
+    expires_at: Optional[str] = None
+    revoked_at: Optional[str] = None
+    last_used_at: Optional[str] = None
+    last_used_ip: Optional[str] = None
+    use_count: int = 0
+
+
+class AccessTokenIssuedOut(AccessTokenOut):
+    """签发结果。``token`` 明文**只在这一刻出现**，之后库里只有哈希。"""
+
+    token: str
+
+
 class PlayerUpsert(_Base):
     player_no: str = Field(min_length=1, max_length=64)
     name: Optional[str] = Field(default=None, max_length=64)
@@ -868,6 +902,15 @@ class PlayerOut(_Base):
     online: bool = False
     file_count: int = 0
     last_tick_at: Optional[str] = None
+    #: 单独延时的分钟数，加在场次结束时间上；0 = 不延时
+    extra_minutes: int = 0
+
+
+class PlayerExtensionIn(_Base):
+    """设置一名选手的单独延时。是**总数**而不是增量：重复提交不会越加越多。"""
+
+    #: 0 = 取消延时
+    extra_minutes: int = Field(ge=0, le=24 * 60)
 
 
 # --------------------------------------------------------------------------- #
@@ -1425,6 +1468,8 @@ class JudgeImportPreviewOut(_Base):
     warnings: List[NoticeOut] = Field(default_factory=list)
     #: 本场次已有的题目标识：界面改标识后据此在新建 / 覆盖之间切换
     existing_idents: List[str] = Field(default_factory=list)
+    #: 场次此刻是否进行中：是的话覆盖已有题目要带 ``confirm_overwrite``
+    contest_in_progress: bool = False
 
 
 class JudgeImportApplyItem(_Base):
@@ -1438,6 +1483,8 @@ class JudgeImportApplyIn(_Base):
     items: List[JudgeImportApplyItem] = Field(default_factory=list, max_length=200)
     #: 覆盖已有题目时是否把评测方式改为自带评测（新建的题一律自带评测；原生格式按包里的值）
     set_builtin: bool = True
+    #: 场次进行中覆盖已有题目时必须为 true，否则 409 ``contest_in_progress``
+    confirm_overwrite: bool = False
 
 
 class JudgeImportErrorOut(_Base):
@@ -2286,7 +2333,10 @@ class PlayerContestOut(_Base):
     name: str
     status: str
     starts_at: Optional[str] = None
+    #: 本人的结束时间，已含单独延时
     ends_at: Optional[str] = None
+    #: 其中单独延时了多少分钟；0 = 没延时
+    extra_minutes: int = 0
 
 
 class PlayerProfileOut(_Base):
@@ -2322,6 +2372,20 @@ class PlayerAssetOut(_Base):
     #: 完成时间。只有 ``status == "done"`` 时才有意义，其余一律 null ——
     #: 把"最后一次状态变化的时间"当成完成时间显示，会让选手以为文件已经到手了。
     finished_at: Optional[str] = None
+
+
+class PlayerFileOut(_Base):
+    """考生页「已收到的代码」里的一行：只有位置、大小、收到时间。
+
+    **不含内容、不含指纹、不含成绩**：这一页按来源 IP 就能打开，给出的只够选手
+    自己核对"文件放对地方了没、最新一版收上去了没"。
+    """
+
+    #: 上报路径（含目录）。放错目录正是要让选手自己看出来的事，所以不只给文件名
+    path: str
+    size: int = 0
+    #: 服务端收到**这一版内容**的时刻
+    received_at: Optional[str] = None
 
 
 class PlayerNoticeOut(_Base):
@@ -2366,6 +2430,8 @@ class PlayerContextOut(_Base):
     #: 空对象会让页面显示一个"有公告、但内容是空的"的框，而事实是压根没有。
     notice: Optional[PlayerNoticeOut] = None
     assets: List[PlayerAssetOut] = Field(default_factory=list)
+    #: 服务端已收到的**本人**的代码，按路径排序
+    files: List[PlayerFileOut] = Field(default_factory=list)
     #: ``machine`` / ``token``，见类说明
     matched_by: str
     #: 服务端的 Unix 秒。时钟不一致时页面上还能显示"服务端现在几点"，

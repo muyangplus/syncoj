@@ -1,6 +1,264 @@
 {
   "components": {
     "schemas": {
+      "AccessTokenIn": {
+        "additionalProperties": false,
+        "description": "签发对外访问令牌（docs/reference/integration-api.md）。",
+        "properties": {
+          "contest_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 200,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contest Ids"
+          },
+          "expires_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires Days"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "contest_ids",
+          "expires_days"
+        ],
+        "title": "AccessTokenIn",
+        "type": "object"
+      },
+      "AccessTokenIssuedOut": {
+        "additionalProperties": false,
+        "description": "签发结果。``token`` 明文**只在这一刻出现**，之后库里只有哈希。",
+        "properties": {
+          "contest_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contest Ids"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "last_used_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used Ip"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "use_count": {
+            "default": 0,
+            "title": "Use Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "created_by",
+          "created_at",
+          "token"
+        ],
+        "title": "AccessTokenIssuedOut",
+        "type": "object"
+      },
+      "AccessTokenOut": {
+        "additionalProperties": false,
+        "properties": {
+          "contest_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contest Ids"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "last_used_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used Ip"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "use_count": {
+            "default": 0,
+            "title": "Use Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "created_by",
+          "created_at"
+        ],
+        "title": "AccessTokenOut",
+        "type": "object"
+      },
       "AdminHealthOut": {
         "additionalProperties": false,
         "description": "管理端探活：概览卡片直接要用的几个数。",
@@ -1588,7 +1846,7 @@
       },
       "ContestCloneIn": {
         "additionalProperties": false,
-        "description": "复制场次（§4.10）。时间不沿用原场次：不传就是不限制。",
+        "description": "复制场次（§4.12）。时间不沿用原场次：不传就是不限制。",
         "properties": {
           "copy_players": {
             "default": true,
@@ -1774,6 +2032,11 @@
             ],
             "title": "Ends At"
           },
+          "extended_count": {
+            "default": 0,
+            "title": "Extended Count",
+            "type": "integer"
+          },
           "has_player_password": {
             "default": false,
             "title": "Has Player Password",
@@ -1782,6 +2045,17 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "last_ends_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ends At"
           },
           "name": {
             "title": "Name",
@@ -2127,7 +2401,7 @@
       },
       "DeployScheduleCreate": {
         "additionalProperties": false,
-        "description": "定时下发（§5.7）。",
+        "description": "定时下发（§5.8）。",
         "properties": {
           "anchor": {
             "enum": [
@@ -3266,6 +3540,11 @@
       "JudgeImportApplyIn": {
         "additionalProperties": false,
         "properties": {
+          "confirm_overwrite": {
+            "default": false,
+            "title": "Confirm Overwrite",
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/JudgeImportApplyItem"
@@ -3553,6 +3832,11 @@
       "JudgeImportPreviewOut": {
         "additionalProperties": false,
         "properties": {
+          "contest_in_progress": {
+            "default": false,
+            "title": "Contest In Progress",
+            "type": "boolean"
+          },
           "existing_idents": {
             "items": {
               "type": "string"
@@ -5905,6 +6189,34 @@
         "title": "NoticeOut",
         "type": "object"
       },
+      "Page_AccessTokenOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccessTokenOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "title": "Page[AccessTokenOut]",
+        "type": "object"
+      },
       "Page_AgentRuntimeOut_": {
         "properties": {
           "items": {
@@ -6671,6 +6983,11 @@
             ],
             "title": "Ends At"
           },
+          "extra_minutes": {
+            "default": 0,
+            "title": "Extra Minutes",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -6717,6 +7034,13 @@
           "contest": {
             "$ref": "#/components/schemas/PlayerContestOut"
           },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
           "matched_by": {
             "title": "Matched By",
             "type": "string"
@@ -6746,6 +7070,54 @@
           "server_time"
         ],
         "title": "PlayerContextOut",
+        "type": "object"
+      },
+      "PlayerExtensionIn": {
+        "additionalProperties": false,
+        "description": "设置一名选手的单独延时。是**总数**而不是增量：重复提交不会越加越多。",
+        "properties": {
+          "extra_minutes": {
+            "maximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Extra Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "extra_minutes"
+        ],
+        "title": "PlayerExtensionIn",
+        "type": "object"
+      },
+      "PlayerFileOut": {
+        "additionalProperties": false,
+        "description": "考生页「已收到的代码」里的一行：只有位置、大小、收到时间。\n\n**不含内容、不含指纹、不含成绩**：这一页按来源 IP 就能打开，给出的只够选手\n自己核对\"文件放对地方了没、最新一版收上去了没\"。",
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "size": {
+            "default": 0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "PlayerFileOut",
         "type": "object"
       },
       "PlayerImportOut": {
@@ -6849,6 +7221,11 @@
         "properties": {
           "contest_id": {
             "title": "Contest Id",
+            "type": "integer"
+          },
+          "extra_minutes": {
+            "default": 0,
+            "title": "Extra Minutes",
             "type": "integer"
           },
           "file_count": {
@@ -9875,6 +10252,150 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/access-tokens": {
+      "get": {
+        "description": "列出访问令牌，新的在前。令牌明文不在这里（库里没有）。",
+        "operationId": "list_access_tokens_api_v1_admin_access_tokens_get",
+        "parameters": [
+          {
+            "description": "每页条数",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "每页条数",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "起始位置",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "起始位置",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AccessTokenOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Access Tokens",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "签发访问令牌。**明文只返回这一次**，库里只有哈希。",
+        "operationId": "issue_access_token_api_v1_admin_access_tokens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessTokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTokenIssuedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Access Token",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/access-tokens/{token_id}/revoke": {
+      "post": {
+        "description": "吊销访问令牌：立即失效，记录留着。重复吊销不报错。",
+        "operationId": "revoke_access_token_api_v1_admin_access_tokens__token_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "title": "Token Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTokenOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Access Token",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/agents/{agent_id}": {
       "delete": {
         "description": "作废一台机器的凭据（硬删）。\n\n删行而不是打 ``revoked_at`` 标记，有两个具体原因：\n\n* ``agent`` 表上有机器 UUID 唯一约束。留着那一行，同一台机器重新注册时\n  会撞唯一约束 —— 而\"作废后重新配对\"正是最常见的后续动作。\n* 凭据是哈希存的行，删掉它就等于立刻失效；留着标记还要在每个鉴权点记得查。\n\n代价是这台机器的历史在线记录（``agent_status``）会一起级联删掉。\n要保留历史就别删，用「改派」。",
@@ -10592,6 +11113,7 @@
     },
     "/api/v1/admin/contests": {
       "get": {
+        "description": "场次列表。对外稳定接口：访问令牌也能调，只列它限定的场次。",
         "operationId": "list_contests_api_v1_admin_contests_get",
         "parameters": [
           {
@@ -12117,7 +12639,7 @@
     },
     "/api/v1/admin/contests/{contest_id}/judge-import/apply": {
       "post": {
-        "description": "按预览时的 token 应用导入。每题只采用客户端给的 ident 与动作（新建 / 覆盖 / 跳过）。",
+        "description": "按预览时的 token 应用导入。每题只采用客户端给的 ident 与动作（新建 / 覆盖 / 跳过）。\n\n场次进行中覆盖已有题目要带 ``confirm_overwrite``，否则 409 ``contest_in_progress``\n（``details.idents`` 是会被覆盖的题目）；只新建不受影响。对外稳定接口：访问令牌也能调。",
         "operationId": "judge_import_apply_api_v1_admin_contests__contest_id__judge_import_apply_post",
         "parameters": [
           {
@@ -12170,7 +12692,7 @@
     },
     "/api/v1/admin/contests/{contest_id}/judge-import/preview": {
       "post": {
-        "description": "上传题目配置包（zip / FPS xml）：识别格式、解析、试构建数据包，返回预览与暂存 token。",
+        "description": "上传题目配置包（zip / FPS xml）：识别格式、解析、试构建数据包，返回预览与暂存 token。\n\n对外稳定接口：访问令牌也能调。",
         "operationId": "judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post",
         "parameters": [
           {
@@ -15477,6 +15999,59 @@
         ]
       }
     },
+    "/api/v1/admin/players/{player_id}/extension": {
+      "put": {
+        "description": "给一名选手单独延时（机器故障后补时）；``0`` 取消。\n\n只影响他自己：上传、心跳对账、考生页倒计时按他自己的结束时间算，其他人到点照常停收。\n场次等最后一名延时的选手到点才自动结束。\n\n场次**已经到点自动结束**之后才来补时也可以：把场次重新置为进行中（别人都过了自己的\n结束时间，不会因此多交）。提前手动结束的场次不会被重新打开 —— 那会让全场恢复收代码，\n只能由教师自己去改状态。",
+        "operationId": "set_player_extension_api_v1_admin_players__player_id__extension_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "player_id",
+            "required": true,
+            "schema": {
+              "title": "Player Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerExtensionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Player Extension",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/problems/{problem_id}": {
       "delete": {
         "description": "删除题目登记。\n\n只删\"清单里的一条\"，**不动已有的成绩记录** —— 已经收到的评测结果不该因为\n清单调整而消失。那些成绩会以\"未登记\"的形式继续显示在矩阵里。",
@@ -17935,6 +18510,7 @@
     },
     "/healthz": {
       "get": {
+        "description": "探活。``ok`` / ``version`` / ``integration_api`` 是对外稳定字段（docs/reference/integration-api.md）。",
         "operationId": "healthz_healthz_get",
         "responses": {
           "200": {

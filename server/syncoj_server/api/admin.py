@@ -35,7 +35,7 @@ from fastapi import (
 # /openapi.json 上 —— 而 /docs 和前端类型生成都依赖那个端点。
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from sqlalchemy import delete, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ..services import bindings as agent_bindings
 from ..services.player_no import player_no_problem
@@ -67,6 +67,7 @@ from ..models import (
     SourceFile,
     SourceVersion,
     iso_utc,
+    local_clock,
     utcnow,
 )
 from ..judging.precheck import LEVEL_RISK, level_of
@@ -117,6 +118,7 @@ from ..schemas import (
     Page,
     PendingMachineOut,
     PlayerClearIn,
+    PlayerExtensionIn,
     PlayerImportOut,
     PlayerOut,
     PlayerProgressOut,
@@ -160,6 +162,8 @@ from ..security import (
     verify_password,
 )
 from ..services import (
+    access_tokens,
+    contest_time,
     discovery,
     enrollment,
     install_policy,
@@ -291,6 +295,9 @@ def require_admin(request: Request, ctx: AppContext = Depends(get_ctx)) -> Admin
     raw = header[7:].strip()
     if not raw:
         raise _unauthorized("凭据为空")
+    if access_tokens.is_access_token(raw):
+        # 只有声明了 integration_access 的接口认访问令牌，走到这里的都不认
+        raise ApiError(403, "forbidden", "访问令牌不能使用这个接口")
 
     now = utcnow()
     with ctx.db.session() as session:
@@ -315,6 +322,37 @@ def require_admin(request: Request, ctx: AppContext = Depends(get_ctx)) -> Admin
     # main._remember_public_url —— 只从这种请求的 Host 头学）
     request.state.admin_authenticated = True
     return AdminIdentity(id=admin.id, username=admin.username)
+
+
+@dataclass
+class IntegrationCaller:
+    """对外接口的调用者：登录的管理员，或者一枚访问令牌。"""
+
+    #: 写进审计日志的称呼
+    label: str
+    #: 能碰的场次；None = 全部（管理员恒为 None）
+    contest_ids: Optional[List[int]] = None
+
+
+def integration_access(action: str):
+    """对外稳定接口的鉴权：管理员会话或访问令牌都行（docs/reference/integration-api.md）。
+
+    令牌还要过场次范围（路径里的 ``contest_id``），并记一笔使用。``action`` 见 ``access_tokens.ACTIONS``。
+    """
+
+    def dependency(request: Request, ctx: AppContext = Depends(get_ctx)) -> IntegrationCaller:
+        header = request.headers.get("authorization") or ""
+        raw = header[7:].strip() if header.lower().startswith("bearer ") else ""
+        if not access_tokens.is_access_token(raw):
+            return IntegrationCaller(label=require_admin(request, ctx).username)
+        contest_id = request.path_params.get("contest_id")
+        caller = access_tokens.authorize(
+            ctx, raw, action, int(contest_id) if contest_id and str(contest_id).isdigit() else None,
+            request.client.host if request.client else None,
+        )
+        return IntegrationCaller(label="访问令牌「%s」" % caller.name, contest_ids=caller.contest_ids)
+
+    return dependency
 
 
 # --------------------------------------------------------------------------- #
@@ -438,8 +476,9 @@ def list_contests(
         None, description="true 只列已归档的；false 只列未归档的；不传列全部"
     ),
     ctx: AppContext = Depends(get_ctx),
-    admin: AdminIdentity = Depends(require_admin),
+    caller: IntegrationCaller = Depends(integration_access("list_contests")),
 ) -> Page[ContestOut]:
+    """场次列表。对外稳定接口：访问令牌也能调，只列它限定的场次。"""
     with ctx.db.session() as session:
         counts = dict(
             session.execute(
@@ -452,7 +491,10 @@ def list_contests(
             stmt = stmt.where(Contest.status == ContestStatus.ARCHIVED)
         elif archived is False:
             stmt = stmt.where(Contest.status != ContestStatus.ARCHIVED)
+        if caller.contest_ids is not None:
+            stmt = stmt.where(Contest.id.in_(caller.contest_ids))
         contests = list(session.execute(stmt).scalars())
+        extended = contest_time.extensions(session, [contest.id for contest in contests])
         result = []
         for contest in contests:
             online = sum(1 for a in ctx.registry.all(contest.id) if a.online)
@@ -462,6 +504,7 @@ def list_contests(
                     counts.get(contest.id, 0),
                     online,
                     roster=rosters.get(contest.default_roster_id),
+                    extension=extended.get(contest.id),
                 )
             )
         return slice_page(result, page)
@@ -538,7 +581,13 @@ def update_contest(
             select(func.count(Player.id)).where(Player.contest_id == contest_id)
         ).scalar_one()
         online = sum(1 for a in ctx.registry.all(contest_id) if a.online)
-        return _contest_out(contest, player_count, online, roster=roster)
+        return _contest_out(
+            contest,
+            player_count,
+            online,
+            roster=roster,
+            extension=contest_time.extensions(session, [contest_id]).get(contest_id),
+        )
 
 
 def _resolve_roster(session, roster_id: Optional[int]) -> Optional[Roster]:
@@ -555,7 +604,10 @@ def _contest_out(
     player_count: int,
     online_count: int,
     roster: Optional[Roster] = None,
+    extension: Optional[Tuple[int, int]] = None,
 ) -> ContestOut:
+    """``extension`` = ``contest_time.extensions`` 里这一场的 (延时人数, 最长分钟数)。"""
+    extended_count, longest = extension or (0, 0)
     return ContestOut(
         id=contest.id,
         slug=contest.slug,
@@ -571,6 +623,8 @@ def _contest_out(
         # 不回显的话他会重新填一遍，而且永远不知道自己有没有填上。
         starts_at=_iso(contest.starts_at),
         ends_at=_iso(contest.ends_at),
+        extended_count=extended_count,
+        last_ends_at=_iso(contest.ends_at + timedelta(minutes=longest) if contest.ends_at else None),
         auto_judge=contest.auto_judge or "off",
         auto_judge_delay=60 if contest.auto_judge_delay is None else contest.auto_judge_delay,
         has_player_password=bool(contest.player_password_hash),
@@ -1800,7 +1854,96 @@ def _player_out(
         online=online,
         file_count=file_count,
         last_tick_at=_iso(last_tick),
+        extra_minutes=int(player.extra_minutes or 0),
     )
+
+
+def _player_row(ctx: AppContext, session, player: Player) -> PlayerOut:
+    """单个选手的完整一行（机器、在线、代码数现查）。"""
+    file_count = session.execute(
+        select(func.count(SourceFile.id)).where(
+            SourceFile.player_id == player.id, SourceFile.deleted_at.is_(None)
+        )
+    ).scalar_one()
+    runtime = next(
+        (a for a in ctx.registry.all(player.contest_id) if a.player_id == player.id), None
+    )
+    return _player_out(
+        player,
+        has_agent=bool(_machines_for_player(session, player)),
+        online=bool(runtime and runtime.online),
+        file_count=int(file_count),
+        last_tick=runtime.last_tick_at if runtime else None,
+    )
+
+
+@router.put("/players/{player_id}/extension", response_model=PlayerOut)
+def set_player_extension(
+    player_id: int,
+    payload: PlayerExtensionIn,
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> PlayerOut:
+    """给一名选手单独延时（机器故障后补时）；``0`` 取消。
+
+    只影响他自己：上传、心跳对账、考生页倒计时按他自己的结束时间算，其他人到点照常停收。
+    场次等最后一名延时的选手到点才自动结束。
+
+    场次**已经到点自动结束**之后才来补时也可以：把场次重新置为进行中（别人都过了自己的
+    结束时间，不会因此多交）。提前手动结束的场次不会被重新打开 —— 那会让全场恢复收代码，
+    只能由教师自己去改状态。
+    """
+    with ctx.db.session() as session:
+        player = session.get(Player, player_id)
+        if player is None:
+            raise HTTPException(status_code=404, detail="选手不存在")
+        contest = session.get(Contest, player.contest_id)
+        minutes = payload.extra_minutes
+        reopened = False
+        if minutes:
+            now = utcnow()
+            if contest.is_archived:
+                raise ApiError(409, "contest_archived", "场次已归档，不能延时")
+            if contest.ends_at is None:
+                raise HTTPException(status_code=409, detail="本场没有设结束时间，不需要延时")
+            if contest.ends_at + timedelta(minutes=minutes) <= now:
+                needed = int((now - contest.ends_at).total_seconds() // 60) + 1
+                raise HTTPException(
+                    status_code=409,
+                    detail="延时 %d 分钟后仍早于现在，至少要 %d 分钟" % (minutes, needed),
+                )
+            if contest.status == ContestStatus.CLOSED:
+                if contest.ends_at > now:
+                    raise HTTPException(
+                        status_code=409, detail="场次已提前结束，先在「场次管理」改回进行中再延时"
+                    )
+                contest.status = ContestStatus.RUNNING
+                reopened = True
+
+        previous = int(player.extra_minutes or 0)
+        player.extra_minutes = minutes or None
+        if previous != minutes or reopened:
+            if minutes:
+                message = "选手 %s 延时 %d 分钟，到 %s 结束" % (
+                    player.player_no,
+                    minutes,
+                    local_clock(contest_time.player_ends_at(contest, player)),
+                )
+                if reopened:
+                    message += "；场次重新置为进行中"
+            else:
+                message = "取消选手 %s 的延时（原 %d 分钟）" % (player.player_no, previous)
+            session.add(
+                EventLog(
+                    level="info",
+                    category="player_extension",
+                    contest_id=contest.id,
+                    player_id=player.id,
+                    message=message,
+                )
+            )
+        session.flush()
+        return _player_row(ctx, session, player)
 
 
 @router.patch("/players/{player_id}", response_model=PlayerOut)
@@ -1849,22 +1992,7 @@ def update_player(
         player.group_name = payload.group_name
         session.flush()
 
-        machine_count = _machines_for_player(session, player)
-        file_count = session.execute(
-            select(func.count(SourceFile.id)).where(
-                SourceFile.player_id == player_id, SourceFile.deleted_at.is_(None)
-            )
-        ).scalar_one()
-        runtime = next(
-            (a for a in ctx.registry.all(player.contest_id) if a.player_id == player_id), None
-        )
-        return _player_out(
-            player,
-            has_agent=bool(machine_count),
-            online=bool(runtime and runtime.online),
-            file_count=int(file_count),
-            last_tick=runtime.last_tick_at if runtime else None,
-        )
+        return _player_row(ctx, session, player)
 
 
 @router.delete("/players/{player_id}", response_model=SimpleAck)
@@ -5033,6 +5161,11 @@ def _testdata_out(row: Problem) -> Optional[ProblemTestdataOut]:
 # --------------------------------------------------------------------------- #
 
 
+#: 「这条成绩有没有测试点明细」，在库里判。``raw_json`` 是结果文件原文，单份可以有
+#: 2 MB：列表只要这一个是非，不该把整场的原文都读进内存（配 ``defer`` 一起用）。
+HAS_CASES = func.instr(JudgeRun.raw_json, '"cases"') > 0
+
+
 @router.get("/contests/{contest_id}/scores", response_model=ScoreMatrixOut)
 def score_matrix(
     contest_id: int,
@@ -5060,7 +5193,11 @@ def score_matrix(
             ).scalars()
         )
         runs = list(
-            session.execute(select(JudgeRun).where(JudgeRun.contest_id == contest_id)).scalars()
+            session.execute(
+                select(JudgeRun, HAS_CASES)
+                .where(JudgeRun.contest_id == contest_id)
+                .options(defer(JudgeRun.raw_json))
+            )
         )
         # 列顺序：**先按教师的题目清单**（有稳定的人工顺序），再把只在评测结果里
         # 出现过的题目补在后面。补的那些要标出来 —— 它们可能是漏登记，
@@ -5093,7 +5230,7 @@ def score_matrix(
             if ident is not None:
                 submitted_pairs.add((player_id, ident))
 
-        problems = sorted({run.problem for run in runs})
+        problems = sorted({run.problem for run, _ in runs})
         declared_idents = [row.ident for row in declared]
         declared_set = set(declared_idents)
         undeclared = [name for name in problems if name not in declared_set]
@@ -5104,7 +5241,7 @@ def score_matrix(
             ProblemColumnOut(ident=row.ident, title=row.title, declared=True) for row in declared
         ] + [ProblemColumnOut(ident=name, title=None, declared=False) for name in undeclared]
 
-        by_key = {(run.player_id, run.problem): run for run in runs}
+        by_key = {(run.player_id, run.problem): (run, has_cases) for run, has_cases in runs}
 
         rows: List[ScoreRowOut] = []
         unparsed = 0
@@ -5113,12 +5250,13 @@ def score_matrix(
             total = 0
             for ident in declared_idents + undeclared:
                 submitted = (player.id, ident) in submitted_pairs
-                run = by_key.get((player.id, ident))
-                if run is None:
+                found = by_key.get((player.id, ident))
+                if found is None:
                     cells.append(
                         ScoreCellOut(problem=ident, parse_status="missing", submitted=submitted)
                     )
                     continue
+                run, has_cases = found
                 if run.parse_status == "unparsed":
                     unparsed += 1
                 if run.score:
@@ -5134,7 +5272,7 @@ def score_matrix(
                         detail=run.detail,
                         updated_at=_iso(run.updated_at),
                         run_id=run.id,
-                        has_cases=_has_cases(run),
+                        has_cases=bool(has_cases),
                         warning_count=int(run.warning_count or 0),
                         risk_count=int(run.risk_count or 0),
                     )
@@ -5282,26 +5420,28 @@ def list_judge_runs(
             select(func.count(JudgeRun.id)).where(*filters)
         ).scalar_one()
         stmt = (
-            select(JudgeRun, Player.player_no)
+            select(JudgeRun, Player.player_no, HAS_CASES)
             .join(Player, JudgeRun.player_id == Player.id)
             .where(*filters)
+            .options(defer(JudgeRun.raw_json))
             .order_by(Player.player_no, JudgeRun.problem)
             .limit(page.limit)
             .offset(page.offset)
         )
 
         items = [
-            _judge_run_out(run, player_no)
-            for run, player_no in session.execute(stmt)
+            _judge_run_out(run, player_no, bool(has_cases))
+            for run, player_no, has_cases in session.execute(stmt)
         ]
         return page_of(items, total, page)
 
 
 def _has_cases(run: JudgeRun) -> bool:
-    return bool(run.raw_json) and '"cases"' in run.raw_json
+    """单条成绩用；列表用 :data:`HAS_CASES`。"""
+    return '"cases"' in (run.raw_json or "")
 
 
-def _judge_run_out(run: JudgeRun, player_no: str) -> JudgeRunOut:
+def _judge_run_out(run: JudgeRun, player_no: str, has_cases: bool) -> JudgeRunOut:
     return JudgeRunOut(
         id=run.id,
         player_id=run.player_id,
@@ -5314,7 +5454,7 @@ def _judge_run_out(run: JudgeRun, player_no: str) -> JudgeRunOut:
         detail=run.detail,
         source_path=run.source_path,
         updated_at=_iso(run.updated_at) or "",
-        has_cases=_has_cases(run),
+        has_cases=has_cases,
         warning_count=int(run.warning_count or 0),
         risk_count=int(run.risk_count or 0),
     )
@@ -5425,7 +5565,7 @@ def _ratio_or_none(value: Any) -> Optional[float]:
 
 def _run_detail(run: JudgeRun, player_no: str) -> JudgeRunDetailOut:
     """结果文件原文里的测试点明细。"""
-    base = _judge_run_out(run, player_no).model_dump()
+    base = _judge_run_out(run, player_no, _has_cases(run)).model_dump()
     return JudgeRunDetailOut(**base, **_result_details(run.raw_json))
 
 
@@ -5530,7 +5670,7 @@ def set_judge_score(
             )
         )
 
-        return _judge_run_out(run, player.player_no)
+        return _judge_run_out(run, player.player_no, _has_cases(run))
 
 
 @router.delete("/contests/{contest_id}/judge/score", response_model=SimpleAck)

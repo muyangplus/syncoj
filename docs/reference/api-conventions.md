@@ -134,6 +134,7 @@
 | 时间 | ISO-8601 字符串（`*_at`）或 Unix 秒（`ts`） | `last_seen_at` |
 | 布尔 | 陈述式 | `claimed`、`bound`、`is_active` |
 
+- 少数接口对外稳定、认访问令牌：改它们之前先看 [`integration-api.md`](integration-api.md)。新接口默认不认令牌（`require_admin`），要放行用 `integration_access`。
 - `PATCH` 只改普通字段；状态变更用子路径动词。
 
 | 动作 | 形状 |

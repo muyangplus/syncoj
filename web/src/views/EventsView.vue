@@ -70,6 +70,7 @@ const CATEGORIES = [
   'contest_delete',
   'roster_apply',
   'player_delete',
+  'player_extension',
   'players_clear',
   // 下发
   'deploy_created',
@@ -81,6 +82,8 @@ const CATEGORIES = [
   'deploy_delete',
   // 题目与成绩
   'problem_import',
+  'judge_import',
+  'access_token',
   'problem_clear',
   'judge_manual',
   'scores_clear',

@@ -24,7 +24,7 @@ from sqlalchemy import select
 from ..context import AppContext
 from ..models import Contest, ContestStatus, EventLog, local_clock, utcnow
 from ..registry import AgentRuntime
-from ..services import deploy_schedule, runtime_settings
+from ..services import contest_time, deploy_schedule, runtime_settings
 
 __all__ = [
     "run_maintenance_loop",
@@ -52,6 +52,10 @@ def close_finished_contests(ctx: AppContext, now: Optional[datetime] = None) -> 
     ``draft`` 一并关掉是因为"配了结束时间就该按它结束"—— 一个忘了点开考的场次
     留在 ``draft`` 里，界面上看起来像"还没开始"，其实它的时间早就过了，教师会
     一直等一个永远不会到的开考；``frozen``（封榜）本来就还在收卷，到点也该停。
+    **有人单独延时就等到最后一个人到点**（``contest_time.last_ends_at``）：提前置成"已结束"，
+    延时的那台机器就解析不到场次、收不上代码了。其余选手不受影响 —— 上传门禁按各人自己的
+    结束时间判。
+
     幂等就靠这一个判据：已经 ``closed`` 的场次不会再进结果集，也就不会再记事件。
     """
     moment = now or utcnow()
@@ -67,6 +71,9 @@ def close_finished_contests(ctx: AppContext, now: Optional[datetime] = None) -> 
             ).scalars()
         )
         for contest in found:
+            last = contest_time.last_ends_at(session, contest)
+            if last is not None and last > moment:
+                continue
             contest.status = ContestStatus.CLOSED
             # 这是**状态变更的审计**，不是对谁的判定：说清"哪一场、按哪个时间、
             # 被谁关的（这里没有谁）"。教师事后查"这场怎么自己结束了"时，答案
@@ -77,7 +84,7 @@ def close_finished_contests(ctx: AppContext, now: Optional[datetime] = None) -> 
                     category="contest_auto_closed",
                     contest_id=contest.id,
                     message="场次「%s」已到配置的结束时间（%s），自动置为已结束"
-                    % (contest.name, local_clock(contest.ends_at)),
+                    % (contest.name, local_clock(last)),
                     meta_json=None,
                 )
             )

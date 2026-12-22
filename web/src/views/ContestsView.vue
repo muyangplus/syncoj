@@ -274,6 +274,9 @@ function clearDetail(count: number): string {
                 <span v-if="row.starts_at || row.ends_at" class="window">
                   <span>{{ shortTime(row.starts_at) }}</span>
                   <span class="muted">至 {{ shortTime(row.ends_at) }}</span>
+                  <span v-if="row.extended_count" class="muted">
+                    {{ row.extended_count }} 人延时至 {{ shortTime(row.last_ends_at).slice(6) }}
+                  </span>
                 </span>
                 <span v-else class="muted">不限</span>
               </el-tooltip>

@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { contestApi, playerApi } from '@/api'
 import type { ContestOut } from '@/api/types'
 import ConfirmByNameDialog from '@/components/ConfirmByNameDialog.vue'
+import ContestCloneDialog from '@/components/ContestCloneDialog.vue'
 import ContestCreateDialog from '@/components/ContestCreateDialog.vue'
 import ContestSettingsDialog from '@/components/ContestSettingsDialog.vue'
 import DataTable from '@/components/DataTable.vue'
@@ -64,6 +65,8 @@ function readyLabel(row: ContestOut): string {
 
 const createVisible = ref(false)
 const settingsVisible = ref(false)
+const cloneVisible = ref(false)
+const cloneSource = ref<ContestOut | null>(null)
 const settingsTarget = ref<ContestOut | null>(null)
 const problemVisible = ref(false)
 const problemContestId = ref<number | null>(null)
@@ -85,7 +88,10 @@ function openSettings(row: ContestOut): void {
 }
 
 function onRowCommand(command: string, row: ContestOut): void {
-  if (command === 'clear') askClear(row)
+  if (command === 'clone') {
+    cloneSource.value = row
+    cloneVisible.value = true
+  } else if (command === 'clear') askClear(row)
   else if (command === 'delete') askDelete(row)
   else if (command === 'archive') void archive.run(row)
 }
@@ -327,6 +333,7 @@ function clearDetail(count: number): string {
                 </el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
+                    <el-dropdown-item command="clone">复制</el-dropdown-item>
                     <el-dropdown-item command="archive" :disabled="!canArchive(row)">
                       {{ canArchive(row) ? '归档' : '归档（先结束场次）' }}
                     </el-dropdown-item>
@@ -353,6 +360,7 @@ function clearDetail(count: number): string {
     </SectionCard>
 
     <ContestCreateDialog v-model="createVisible" @created="refreshAll" />
+    <ContestCloneDialog v-model="cloneVisible" :source="cloneSource" @cloned="refreshAll" />
     <ContestSettingsDialog
       v-model="settingsVisible"
       :contest="settingsTarget"

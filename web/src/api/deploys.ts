@@ -4,7 +4,13 @@ import { request } from './client'
 import { listPage, removeItem } from './crud'
 import type { ListParams } from './crud'
 import { paths } from './endpoints'
-import type { DeployCreate, DeployTaskOut, SimpleAck } from './types'
+import type {
+  DeployCreate,
+  DeployScheduleCreate,
+  DeployScheduleOut,
+  DeployTaskOut,
+  SimpleAck,
+} from './types'
 
 export const deployApi = {
   list: (
@@ -32,4 +38,18 @@ export const deployApi = {
     request<SimpleAck>(paths.deployRetry(taskId), { method: 'POST' }),
 
   remove: (taskId: number) => removeItem(paths.deploy(taskId)),
+
+  /** 还没到点的定时下发。发出后转成下发任务，不再列在这里。 */
+  schedules: (contestId: number, params: ListParams = {}, signal?: AbortSignal) =>
+    listPage<DeployScheduleOut>(paths.contestDeploySchedules(contestId), params, signal),
+
+  /** 早于开考要带 `confirm_before_start`（场次标识），否则 409 `release_before_start`。 */
+  schedule: (contestId: number, payload: DeployScheduleCreate) =>
+    request<DeployScheduleOut>(paths.contestDeploySchedules(contestId), {
+      method: 'POST',
+      body: payload,
+    }),
+
+  /** 撤销。已经发出的回 409。 */
+  unschedule: (scheduleId: number) => removeItem(paths.deploySchedule(scheduleId)),
 }

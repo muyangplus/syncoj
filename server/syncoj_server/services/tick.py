@@ -357,6 +357,7 @@ def run_pending(
     # （机器明明都在线）；也不能照记心跳 —— 那会让它挂着旧的选手 / 场次一直显示在线。
     # 重新能干活时，下一次带凭据的请求会按新身份把它放回来（deps.upsert_identity）。
     ctx.registry.forget(identity.agent_id)
+    ctx.registry.note_disk(identity.agent_id, payload.stats.disk_free)
 
     return TickOutcome(
         now=now,
@@ -599,6 +600,19 @@ def _pending_uninstall_token(ctx: AppContext, agent: Agent, now) -> Optional[str
     )
 
 
+def rolled_out_release(session) -> Optional[AgentRelease]:
+    """当前铺开的 Agent 版本（最近发布且未撤回）；没有则 ``None``。"""
+    return session.execute(
+        select(AgentRelease)
+        .where(
+            AgentRelease.published_at.isnot(None),
+            AgentRelease.yanked_at.is_(None),
+        )
+        .order_by(AgentRelease.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
 def _pending_upgrade(session, ctx: AppContext) -> Optional[UpgradeInfo]:
     """当前是否有向 Agent 铺开的升级版本。
 
@@ -609,15 +623,7 @@ def _pending_upgrade(session, ctx: AppContext) -> Optional[UpgradeInfo]:
     """
     if ctx.signing_key is None:
         return None
-    row = session.execute(
-        select(AgentRelease)
-        .where(
-            AgentRelease.published_at.isnot(None),
-            AgentRelease.yanked_at.is_(None),
-        )
-        .order_by(AgentRelease.id.desc())
-        .limit(1)
-    ).scalar_one_or_none()
+    row = rolled_out_release(session)
     if row is None:
         return None
     return UpgradeInfo(

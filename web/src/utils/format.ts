@@ -57,6 +57,20 @@ export function formatTime(iso: string | null | undefined): string {
   )
 }
 
+/** 距某个时刻还有多久：「3 天 2 小时后」「5 分 20 秒后」；已到点返回「即将」。 */
+export function formatUntil(iso: string | null | undefined, now: number = Date.now()): string {
+  const left = iso ? Math.floor((new Date(iso).getTime() - now) / 1000) : Number.NaN
+  if (Number.isNaN(left)) return '—'
+  if (left <= 0) return '即将'
+  const days = Math.floor(left / 86400)
+  const hours = Math.floor((left % 86400) / 3600)
+  const minutes = Math.floor((left % 3600) / 60)
+  if (days) return `${days} 天 ${hours} 小时后`
+  if (hours) return `${hours} 小时 ${minutes} 分后`
+  if (minutes) return `${minutes} 分 ${left % 60} 秒后`
+  return `${left} 秒后`
+}
+
 /** 相对时间。心跳场景下"12 秒前"比绝对时间有用得多。 */
 export function formatSince(
   seconds: number | null | undefined,
@@ -137,6 +151,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   self_update_settings: '修改更新设置',
   // 场次与选手
   contest_delete: '删除场次',
+  contest_clone: '复制场次',
   contest_archive: '归档场次',
   contest_unarchive: '取消归档',
   contest_auto_closed: '到点结束场次',
@@ -152,6 +167,10 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   // 下发与题目
   deploy_created: '下发创建',
   deploy_cancelled: '下发取消',
+  deploy_scheduled: '排定时下发',
+  deploy_schedule_cancelled: '撤销定时下发',
+  deploy_schedule_expired: '定时下发撤下',
+  deploy_schedule_held: '定时下发暂缓',
   deploy_delete: '删除下发任务',
   deploy_failed: '下发失败',
   asset_text_edited: '在线改正文',

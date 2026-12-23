@@ -2863,6 +2863,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Notify Settings
+         * @description 异常通知的设置与最近一次发送的结果。机器人地址只回最后几位。
+         */
+        get: operations["get_notify_settings_api_v1_admin_settings_notify_get"];
+        /**
+         * Save Notify Settings
+         * @description 改异常通知设置，只改给出的项，立即生效。
+         */
+        put: operations["save_notify_settings_api_v1_admin_settings_notify_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/notify/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Notify
+         * @description 往每个已配置的机器人发一条测试消息，当场返回结果。
+         */
+        post: operations["test_notify_api_v1_admin_settings_notify_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/runtime": {
         parameters: {
             query?: never;
@@ -6580,6 +6624,65 @@ export interface components {
             code: string;
             /** Message */
             message: string;
+        };
+        /**
+         * NotifySettingsOut
+         * @description 机器人地址等同密码，只回最后几位。
+         */
+        NotifySettingsOut: {
+            /** Backup */
+            backup: boolean;
+            /** Dingtalk */
+            dingtalk?: string | null;
+            /** Dingtalk Signed */
+            dingtalk_signed: boolean;
+            /** Disk */
+            disk: boolean;
+            /** Error */
+            error?: string | null;
+            /** Offline */
+            offline: boolean;
+            /** Offline Count */
+            offline_count: number;
+            /** Sent At */
+            sent_at?: string | null;
+            /** Wecom */
+            wecom?: string | null;
+        };
+        /**
+         * NotifySettingsUpdate
+         * @description 改异常通知设置（§7.9）。没给的项不动；地址给空串 = 清除。
+         */
+        NotifySettingsUpdate: {
+            /** Backup */
+            backup?: boolean | null;
+            /** Dingtalk Secret */
+            dingtalk_secret?: string | null;
+            /** Dingtalk Url */
+            dingtalk_url?: string | null;
+            /** Disk */
+            disk?: boolean | null;
+            /** Offline */
+            offline?: boolean | null;
+            /** Offline Count */
+            offline_count?: number | null;
+            /** Wecom Url */
+            wecom_url?: string | null;
+        };
+        /** NotifyTestItem */
+        NotifyTestItem: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "wecom" | "dingtalk";
+            /** Error */
+            error?: string | null;
+        };
+        /** NotifyTestOut */
+        NotifyTestOut: {
+            /** Results */
+            results: components["schemas"]["NotifyTestItem"][];
         };
         /** Page[AccessTokenOut] */
         Page_AccessTokenOut_: {
@@ -13817,6 +13920,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_notify_settings_api_v1_admin_settings_notify_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifySettingsOut"];
+                };
+            };
+        };
+    };
+    save_notify_settings_api_v1_admin_settings_notify_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotifySettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifySettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_notify_api_v1_admin_settings_notify_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifyTestOut"];
                 };
             };
         };

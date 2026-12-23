@@ -35,6 +35,7 @@ from .api import admin_events as admin_events_api
 from .api import admin_files as admin_files_api
 from .api import admin_judge as admin_judge_api
 from .api import admin_players as admin_players_api
+from .api import admin_notify as admin_notify_api
 from .api import admin_preflight as admin_preflight_api
 from .api import admin_problem_files as admin_problem_files_api
 from .api import admin_problem_io as admin_problem_io_api
@@ -105,6 +106,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             await asyncio.get_running_loop().run_in_executor(None, ctx.backup.stop)
             # 本机评测机（§12.10）随服务端一起停
             await asyncio.get_running_loop().run_in_executor(None, ctx.local_judge.shutdown)
+            await asyncio.get_running_loop().run_in_executor(None, ctx.notifier.stop)
             ctx.similarity.shutdown()
             ctx.tick_executor.shutdown()
             ctx.upload_executor.shutdown()
@@ -150,6 +152,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_bindings_api.router)
     app.include_router(admin_clone_api.router)
     app.include_router(admin_judge_api.router)
+    app.include_router(admin_notify_api.router)
     app.include_router(admin_preflight_api.router)
     app.include_router(admin_problem_files_api.router)
     app.include_router(admin_problem_io_api.router)

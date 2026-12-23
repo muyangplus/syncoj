@@ -6631,6 +6631,221 @@
         "title": "NoticeOut",
         "type": "object"
       },
+      "NotifySettingsOut": {
+        "additionalProperties": false,
+        "description": "机器人地址等同密码，只回最后几位。",
+        "properties": {
+          "backup": {
+            "title": "Backup",
+            "type": "boolean"
+          },
+          "dingtalk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dingtalk"
+          },
+          "dingtalk_signed": {
+            "title": "Dingtalk Signed",
+            "type": "boolean"
+          },
+          "disk": {
+            "title": "Disk",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "offline": {
+            "title": "Offline",
+            "type": "boolean"
+          },
+          "offline_count": {
+            "title": "Offline Count",
+            "type": "integer"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "wecom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wecom"
+          }
+        },
+        "required": [
+          "dingtalk_signed",
+          "disk",
+          "backup",
+          "offline",
+          "offline_count"
+        ],
+        "title": "NotifySettingsOut",
+        "type": "object"
+      },
+      "NotifySettingsUpdate": {
+        "additionalProperties": false,
+        "description": "改异常通知设置（§7.9）。没给的项不动；地址给空串 = 清除。",
+        "properties": {
+          "backup": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup"
+          },
+          "dingtalk_secret": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dingtalk Secret"
+          },
+          "dingtalk_url": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dingtalk Url"
+          },
+          "disk": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disk"
+          },
+          "offline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offline"
+          },
+          "offline_count": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offline Count"
+          },
+          "wecom_url": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wecom Url"
+          }
+        },
+        "title": "NotifySettingsUpdate",
+        "type": "object"
+      },
+      "NotifyTestItem": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "enum": [
+              "wecom",
+              "dingtalk"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "required": [
+          "channel"
+        ],
+        "title": "NotifyTestItem",
+        "type": "object"
+      },
+      "NotifyTestOut": {
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/NotifyTestItem"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "NotifyTestOut",
+        "type": "object"
+      },
       "Page_AccessTokenOut_": {
         "properties": {
           "items": {
@@ -19881,6 +20096,90 @@
           }
         },
         "summary": "Update Machine Config",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/notify": {
+      "get": {
+        "description": "异常通知的设置与最近一次发送的结果。机器人地址只回最后几位。",
+        "operationId": "get_notify_settings_api_v1_admin_settings_notify_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotifySettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Notify Settings",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "改异常通知设置，只改给出的项，立即生效。",
+        "operationId": "save_notify_settings_api_v1_admin_settings_notify_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotifySettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotifySettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Notify Settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/notify/test": {
+      "post": {
+        "description": "往每个已配置的机器人发一条测试消息，当场返回结果。",
+        "operationId": "test_notify_api_v1_admin_settings_notify_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotifyTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Test Notify",
         "tags": [
           "admin"
         ]

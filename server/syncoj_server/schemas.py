@@ -2575,6 +2575,47 @@ class BackupSettings(_Base):
     include_keys: bool = True
 
 
+class NotifySettingsUpdate(_Base):
+    """改异常通知设置（§7.9）。没给的项不动；地址给空串 = 清除。"""
+
+    wecom_url: Optional[str] = Field(default=None, max_length=512)
+    dingtalk_url: Optional[str] = Field(default=None, max_length=512)
+    #: 「加签」密钥。换了钉钉地址又没给它时一并清掉
+    dingtalk_secret: Optional[str] = Field(default=None, max_length=256)
+    disk: Optional[bool] = None
+    backup: Optional[bool] = None
+    offline: Optional[bool] = None
+    offline_count: Optional[int] = Field(default=None, ge=1, le=1000)
+
+
+class NotifySettingsOut(_Base):
+    """机器人地址等同密码，只回最后几位。"""
+
+    #: 空 = 没配置
+    wecom: Optional[str] = None
+    dingtalk: Optional[str] = None
+    dingtalk_signed: bool
+    disk: bool
+    backup: bool
+    offline: bool
+    #: 10 分钟内有这么多台掉线才通知
+    offline_count: int
+    #: 服务端这次启动后最近一次发送成功的时刻
+    sent_at: Optional[str] = None
+    #: 最近一次发送失败的原因；之后成功就清空
+    error: Optional[str] = None
+
+
+class NotifyTestItem(_Base):
+    channel: Literal["wecom", "dingtalk"]
+    #: 空 = 发送成功
+    error: Optional[str] = None
+
+
+class NotifyTestOut(_Base):
+    results: List[NotifyTestItem]
+
+
 class BackupItemOut(_Base):
     name: str
     created_at: str

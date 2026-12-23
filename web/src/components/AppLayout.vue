@@ -8,6 +8,7 @@ import type { DiskOut } from '@/api/types'
 import AboutDialog from '@/components/AboutDialog.vue'
 import BackupDialog from '@/components/BackupDialog.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
+import NotifyDialog from '@/components/NotifyDialog.vue'
 import SupportInfoDialog from '@/components/SupportInfoDialog.vue'
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
@@ -51,6 +52,7 @@ function toggleCollapsed(): void {
 const aboutOpen = ref(false)
 const updateOpen = ref(false)
 const backupOpen = ref(false)
+const notifyOpen = ref(false)
 const disks = ref<DiskOut[]>([])
 const lowDisks = computed(() => disks.value.filter((disk) => disk.level !== 'ok'))
 const supportOpen = ref(false)
@@ -132,6 +134,10 @@ async function handleUser(command: string): Promise<void> {
   }
   if (command === 'backup') {
     backupOpen.value = true
+    return
+  }
+  if (command === 'notify') {
+    notifyOpen.value = true
     return
   }
   if (command === 'update') {
@@ -364,6 +370,9 @@ onMounted(async () => {
                 <el-dropdown-item command="backup">
                   <el-icon><Coin /></el-icon>数据备份
                 </el-dropdown-item>
+                <el-dropdown-item command="notify">
+                  <el-icon><Bell /></el-icon>异常通知
+                </el-dropdown-item>
                 <el-dropdown-item command="support">
                   <el-icon><DocumentCopy /></el-icon>复制诊断信息
                 </el-dropdown-item>
@@ -415,6 +424,7 @@ onMounted(async () => {
     <CommandPalette ref="palette" />
     <AboutDialog v-model="aboutOpen" />
     <BackupDialog v-model="backupOpen" :disks="disks" />
+    <NotifyDialog v-model="notifyOpen" />
     <SupportInfoDialog v-model="supportOpen" />
     <UpdateDialog v-model="updateOpen" @loaded="(value) => (newVersion = value.latest_version ?? null)" />
   </div>

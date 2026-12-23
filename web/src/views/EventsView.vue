@@ -57,6 +57,8 @@ const CATEGORIES = [
   'self_update_settings',
   'backup',
   'backup_settings',
+  'notify',
+  'notify_settings',
   'disk_space',
   // 回收与代码
   'file_deleted',

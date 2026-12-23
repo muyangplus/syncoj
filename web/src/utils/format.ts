@@ -153,6 +153,8 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   backup: '数据备份',
   backup_settings: '修改备份设置',
   disk_space: '磁盘空间',
+  notify: '通知未发出',
+  notify_settings: '修改通知设置',
   // 场次与选手
   contest_delete: '删除场次',
   contest_clone: '复制场次',

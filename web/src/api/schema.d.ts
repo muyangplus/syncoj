@@ -408,6 +408,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cleanups/{cleanup_id}/allow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow Cleanup
+         * @description 同意丢弃这台机器报回的未回收文件，不可撤销；要原样输入考号。
+         *
+         *     只放行清单上那几份内容：机器重新核对时又出现别的，仍然不删。
+         */
+        post: operations["allow_cleanup_api_v1_admin_cleanups__cleanup_id__allow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests": {
         parameters: {
             query?: never;
@@ -662,6 +684,52 @@ export interface paths {
          *     就地替换，不是新建一条；回执里的 ``packaged`` 说明这次走的是哪条路。
          */
         post: operations["set_asset_zip_password_api_v1_admin_contests__contest_id__assets__asset_id__zip_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contest Cleanup
+         * @description 这一场用过的机器：代码收齐没有、清理到哪一步。只读。
+         */
+        get: operations["contest_cleanup_api_v1_admin_contests__contest_id__cleanup_get"];
+        put?: never;
+        /**
+         * Start Cleanup
+         * @description 删掉考试机上的选手目录和下发文件，不可撤销；场次结束后才能用，要原样输入场次名称。
+         *
+         *     机器动手前自己核对：有服务端没存下的代码就一个文件都不删，报回来等确认。
+         */
+        post: operations["start_cleanup_api_v1_admin_contests__contest_id__cleanup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/cleanup/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Cleanup
+         * @description 撤下还没执行的清理；已经删掉的找不回来。
+         */
+        post: operations["cancel_cleanup_api_v1_admin_contests__contest_id__cleanup_cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4806,6 +4874,190 @@ export interface components {
         ChangelogOut: {
             /** Entries */
             entries: components["schemas"]["ChangelogEntryOut"][];
+        };
+        /** CleanupAllowIn */
+        CleanupAllowIn: {
+            /** Confirm */
+            confirm: string;
+        };
+        /** CleanupDeployed */
+        CleanupDeployed: {
+            /** Dest */
+            dest: string;
+            /** Sha256 */
+            sha256: string;
+        };
+        /**
+         * CleanupJob
+         * @description 考后清理一名选手留在这台机器上的文件（§4.17）。只派给此刻没有场次的机器。
+         *
+         *     机器先核对再删：``extensions`` 范围内的代码，内容不在 ``saved`` 里就整台不动、如实报回。
+         */
+        CleanupJob: {
+            /** Contest Slug */
+            contest_slug: string;
+            /** Deployed */
+            deployed?: components["schemas"]["CleanupDeployed"][];
+            /** Extensions */
+            extensions: string[];
+            /** Id */
+            id: number;
+            /** Player No */
+            player_no: string;
+            /** Saved */
+            saved?: string[];
+        };
+        /**
+         * CleanupMachineOut
+         * @description 一台机器上一名选手的清理情况（§4.17）。
+         */
+        CleanupMachineOut: {
+            /** Agent Id */
+            agent_id: number;
+            /** Error */
+            error?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Hostname */
+            hostname?: string | null;
+            /** Id */
+            id?: number | null;
+            /** Last Seen At */
+            last_seen_at?: string | null;
+            /** Machine Id */
+            machine_id: string;
+            /**
+             * Missing Files
+             * @default 0
+             */
+            missing_files: number;
+            /** Online */
+            online: boolean;
+            /** Player Id */
+            player_id: number;
+            /** Player Name */
+            player_name?: string | null;
+            /** Player No */
+            player_no: string;
+            /**
+             * Removed Bytes
+             * @default 0
+             */
+            removed_bytes: number;
+            /**
+             * Removed Files
+             * @default 0
+             */
+            removed_files: number;
+            /** Seat */
+            seat?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "pending" | "blocked" | "done" | "failed" | "cancelled";
+            /**
+             * Stored Files
+             * @default 0
+             */
+            stored_files: number;
+            /** Unsaved */
+            unsaved?: components["schemas"]["CleanupUnsavedOut"][];
+            /**
+             * Unsaved Total
+             * @default 0
+             */
+            unsaved_total: number;
+        };
+        /** CleanupOut */
+        CleanupOut: {
+            /** Can Start */
+            can_start: boolean;
+            /** Contest Id */
+            contest_id: number;
+            /** Machines */
+            machines?: components["schemas"]["CleanupMachineOut"][];
+        };
+        /**
+         * CleanupReport
+         * @description 一个清理作业（§4.17）的结果。只在服务端派过清理作业之后才会上报。
+         */
+        CleanupReport: {
+            /** Id */
+            id: number;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Removed Bytes
+             * @default 0
+             */
+            removed_bytes: number;
+            /**
+             * Removed Files
+             * @default 0
+             */
+            removed_files: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "done" | "blocked" | "failed";
+            /** Unsaved */
+            unsaved?: components["schemas"]["CleanupUnsaved"][];
+            /**
+             * Unsaved Total
+             * @default 0
+             */
+            unsaved_total: number;
+        };
+        /** CleanupStartIn */
+        CleanupStartIn: {
+            /** Agent Ids */
+            agent_ids?: number[] | null;
+            /** Confirm */
+            confirm: string;
+            /**
+             * Discard Extras
+             * @default false
+             */
+            discard_extras: boolean;
+        };
+        /**
+         * CleanupUnsaved
+         * @description 清理前发现的、服务端没有的一份内容（§4.17）。
+         */
+        CleanupUnsaved: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "code" | "deploy";
+            /** Path */
+            path: string;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Size
+             * @default 0
+             */
+            size: number;
+        };
+        /** CleanupUnsavedOut */
+        CleanupUnsavedOut: {
+            /** Extra */
+            extra: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "code" | "deploy";
+            /** Path */
+            path: string;
+            /** Size */
+            size: number;
         };
         /**
          * CloneAlertOut
@@ -9243,6 +9495,8 @@ export interface components {
         TickRequest: {
             /** Agent Version */
             agent_version?: string | null;
+            /** Cleanup Report */
+            cleanup_report?: components["schemas"]["CleanupReport"][];
             /** Deploy Done */
             deploy_done?: components["schemas"]["DeployDone"][];
             /** Deploy Failed */
@@ -9288,6 +9542,8 @@ export interface components {
              * @default true
              */
             claimed: boolean;
+            /** Cleanup Jobs */
+            cleanup_jobs?: components["schemas"]["CleanupJob"][];
             /** Code Restore */
             code_restore?: components["schemas"]["RestoreFile"][];
             /** Config */
@@ -10100,6 +10356,41 @@ export interface operations {
             };
         };
     };
+    allow_cleanup_api_v1_admin_cleanups__cleanup_id__allow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cleanup_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanupAllowIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_contests_api_v1_admin_contests_get: {
         parameters: {
             query?: {
@@ -10534,6 +10825,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetZipPasswordSavedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    contest_cleanup_api_v1_admin_contests__contest_id__cleanup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_cleanup_api_v1_admin_contests__contest_id__cleanup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanupStartIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_cleanup_api_v1_admin_contests__contest_id__cleanup_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleAck"];
                 };
             };
             /** @description Validation Error */

@@ -2000,6 +2000,432 @@
         "title": "ChangelogOut",
         "type": "object"
       },
+      "CleanupAllowIn": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "maxLength": 64,
+            "title": "Confirm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "CleanupAllowIn",
+        "type": "object"
+      },
+      "CleanupDeployed": {
+        "additionalProperties": false,
+        "properties": {
+          "dest": {
+            "title": "Dest",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dest",
+          "sha256"
+        ],
+        "title": "CleanupDeployed",
+        "type": "object"
+      },
+      "CleanupJob": {
+        "additionalProperties": false,
+        "description": "考后清理一名选手留在这台机器上的文件（§4.17）。只派给此刻没有场次的机器。\n\n机器先核对再删：``extensions`` 范围内的代码，内容不在 ``saved`` 里就整台不动、如实报回。",
+        "properties": {
+          "contest_slug": {
+            "title": "Contest Slug",
+            "type": "string"
+          },
+          "deployed": {
+            "items": {
+              "$ref": "#/components/schemas/CleanupDeployed"
+            },
+            "title": "Deployed",
+            "type": "array"
+          },
+          "extensions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Extensions",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "saved": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Saved",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "player_no",
+          "contest_slug",
+          "extensions"
+        ],
+        "title": "CleanupJob",
+        "type": "object"
+      },
+      "CleanupMachineOut": {
+        "additionalProperties": false,
+        "description": "一台机器上一名选手的清理情况（§4.17）。",
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostname"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "string"
+          },
+          "missing_files": {
+            "default": 0,
+            "title": "Missing Files",
+            "type": "integer"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "player_id": {
+            "title": "Player Id",
+            "type": "integer"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "removed_bytes": {
+            "default": 0,
+            "title": "Removed Bytes",
+            "type": "integer"
+          },
+          "removed_files": {
+            "default": 0,
+            "title": "Removed Files",
+            "type": "integer"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat"
+          },
+          "state": {
+            "enum": [
+              "none",
+              "pending",
+              "blocked",
+              "done",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "stored_files": {
+            "default": 0,
+            "title": "Stored Files",
+            "type": "integer"
+          },
+          "unsaved": {
+            "items": {
+              "$ref": "#/components/schemas/CleanupUnsavedOut"
+            },
+            "title": "Unsaved",
+            "type": "array"
+          },
+          "unsaved_total": {
+            "default": 0,
+            "title": "Unsaved Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agent_id",
+          "machine_id",
+          "player_id",
+          "player_no",
+          "online",
+          "state"
+        ],
+        "title": "CleanupMachineOut",
+        "type": "object"
+      },
+      "CleanupOut": {
+        "additionalProperties": false,
+        "properties": {
+          "can_start": {
+            "title": "Can Start",
+            "type": "boolean"
+          },
+          "contest_id": {
+            "title": "Contest Id",
+            "type": "integer"
+          },
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/CleanupMachineOut"
+            },
+            "title": "Machines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "contest_id",
+          "can_start"
+        ],
+        "title": "CleanupOut",
+        "type": "object"
+      },
+      "CleanupReport": {
+        "additionalProperties": false,
+        "description": "一个清理作业（§4.17）的结果。只在服务端派过清理作业之后才会上报。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          },
+          "removed_bytes": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Removed Bytes",
+            "type": "integer"
+          },
+          "removed_files": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Removed Files",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "blocked",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "unsaved": {
+            "items": {
+              "$ref": "#/components/schemas/CleanupUnsaved"
+            },
+            "maxItems": 200,
+            "title": "Unsaved",
+            "type": "array"
+          },
+          "unsaved_total": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Unsaved Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "state"
+        ],
+        "title": "CleanupReport",
+        "type": "object"
+      },
+      "CleanupStartIn": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 5000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Ids"
+          },
+          "confirm": {
+            "maxLength": 200,
+            "title": "Confirm",
+            "type": "string"
+          },
+          "discard_extras": {
+            "default": false,
+            "title": "Discard Extras",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "CleanupStartIn",
+        "type": "object"
+      },
+      "CleanupUnsaved": {
+        "additionalProperties": false,
+        "description": "清理前发现的、服务端没有的一份内容（§4.17）。",
+        "properties": {
+          "kind": {
+            "enum": [
+              "code",
+              "deploy"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 1024,
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "kind"
+        ],
+        "title": "CleanupUnsaved",
+        "type": "object"
+      },
+      "CleanupUnsavedOut": {
+        "additionalProperties": false,
+        "properties": {
+          "extra": {
+            "title": "Extra",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "code",
+              "deploy"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "kind",
+          "extra"
+        ],
+        "title": "CleanupUnsavedOut",
+        "type": "object"
+      },
       "CloneAlertOut": {
         "additionalProperties": false,
         "description": "克隆镜像告警：多台机器共用同一个硬件指纹。\n\n**严重程度取决于有没有人已经被绑上去。** 一份镜像装遍整间机房时撞指纹是必然\n的、也是正常的 —— 那时一台机器都还没配对，没有任何人的身份可以被冒领，界面\n上就不该说\"可能混进了别人的凭据\"。真正要警告的是\"某个指纹上已经挂着一个具体\n的人了\"：快照还原那条\"按指纹认回原机器\"的路径会认错机器，而错的那一头就是\n某个学生的成绩。",
@@ -12280,6 +12706,14 @@
             ],
             "title": "Agent Version"
           },
+          "cleanup_report": {
+            "items": {
+              "$ref": "#/components/schemas/CleanupReport"
+            },
+            "maxItems": 100,
+            "title": "Cleanup Report",
+            "type": "array"
+          },
           "deploy_done": {
             "items": {
               "$ref": "#/components/schemas/DeployDone"
@@ -12405,6 +12839,13 @@
             "default": true,
             "title": "Claimed",
             "type": "boolean"
+          },
+          "cleanup_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/CleanupJob"
+            },
+            "title": "Cleanup Jobs",
+            "type": "array"
           },
           "code_restore": {
             "items": {
@@ -13854,6 +14295,59 @@
         ]
       }
     },
+    "/api/v1/admin/cleanups/{cleanup_id}/allow": {
+      "post": {
+        "description": "同意丢弃这台机器报回的未回收文件，不可撤销；要原样输入考号。\n\n只放行清单上那几份内容：机器重新核对时又出现别的，仍然不删。",
+        "operationId": "allow_cleanup_api_v1_admin_cleanups__cleanup_id__allow_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cleanup_id",
+            "required": true,
+            "schema": {
+              "title": "Cleanup Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CleanupAllowIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Allow Cleanup",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/contests": {
       "get": {
         "description": "场次列表。对外稳定接口：访问令牌也能调，只列它限定的场次。",
@@ -14584,6 +15078,143 @@
           }
         },
         "summary": "Set Asset Zip Password",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/cleanup": {
+      "get": {
+        "description": "这一场用过的机器：代码收齐没有、清理到哪一步。只读。",
+        "operationId": "contest_cleanup_api_v1_admin_contests__contest_id__cleanup_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Contest Cleanup",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "删掉考试机上的选手目录和下发文件，不可撤销；场次结束后才能用，要原样输入场次名称。\n\n机器动手前自己核对：有服务端没存下的代码就一个文件都不删，报回来等确认。",
+        "operationId": "start_cleanup_api_v1_admin_contests__contest_id__cleanup_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CleanupStartIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Cleanup",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/cleanup/cancel": {
+      "post": {
+        "description": "撤下还没执行的清理；已经删掉的找不回来。",
+        "operationId": "cancel_cleanup_api_v1_admin_contests__contest_id__cleanup_cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Cleanup",
         "tags": [
           "admin"
         ]

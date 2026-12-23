@@ -17,6 +17,8 @@ from .client import (
     RateLimited,
     StaleUpload,
 )
+from .cleanup import CleanupError, CleanupRoot, check_segment, clean, is_dedicated
+from .config import ConfigError
 from .constants import DOWNLOAD_ROUND_SECONDS
 from .download import download_asset, part_size
 from .restore import RestoreError, locate, restore_file
@@ -178,6 +180,44 @@ class TransferSteps:
                     self._nudge_desktop_refresh(dest.parent)
         if written:
             log.info("已恢复 %d 个代码文件", written)
+
+    def _clean_up(self, jobs: List[dict]) -> None:
+        """考后清理（规矩见 ``cleanup.py``）。结果由下一轮 tick 带走。"""
+        with self._watchdog_paused():
+            for job in jobs:
+                if self._stop:
+                    return
+                if not isinstance(job, dict) or not isinstance(job.get("id"), int):
+                    continue
+                try:
+                    report = clean(
+                        job, self._cleanup_roots(job), self.config.deploy_root,
+                        [Path.home(), self.config.deploy_root, self.config.state_dir], self.policy,
+                    )
+                except (CleanupError, ConfigError) as exc:
+                    report = {"state": "failed", "reason": str(exc)[:300]}
+                report["id"] = job["id"]
+                self._cleanup_report.append(report)
+                if report["state"] == "blocked":
+                    log.warning("有 %s 个文件服务端没有，没有清理", report["unsaved_total"])
+                elif report["state"] == "failed":
+                    log.warning("考后清理失败：%s", report["reason"])
+                else:
+                    log.info("考后清理完成：删除 %s 个文件", report["removed_files"])
+        # 目录没了：别再拿它报"扫描根不存在"，哈希缓存也作废。下次有场次时重新展开
+        self._roots, self._roots_ready, self._roots_identity = [], False, None
+        self.cache.prune_to(set())
+
+    def _cleanup_roots(self, job: dict) -> List[CleanupRoot]:
+        """按作业里的身份展开扫描目录：机器此刻没有场次，自己的身份是空的。"""
+        player_no = check_segment(job.get("player_no"), "考号")
+        slug = check_segment(job.get("contest_slug"), "场次标识")
+        return [
+            (name, root, is_dedicated(str(template)))
+            for (name, root), template in zip(
+                self._resolve_roots(player_no, slug), self.config.scan_roots
+            )
+        ]
 
     def _note_deploy_done(self, outcome) -> None:
         if not outcome.target_id:

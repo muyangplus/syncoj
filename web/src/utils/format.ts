@@ -171,6 +171,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   file_deleted: '文件消失',
   file_restored: '文件恢复',
   code_restore: '恢复代码',
+  machine_cleanup: '考后清理',
   // 下发与题目
   deploy_created: '下发创建',
   deploy_reissued: '换机补发',

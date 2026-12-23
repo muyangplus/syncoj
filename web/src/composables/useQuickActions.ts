@@ -74,6 +74,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
         // 座位图从选手状态页的二级菜单进入
         match: ['seats'],
       },
+      { name: 'cleanup', label: '考后清理', icon: 'Brush', group: '考务' },
     ],
   },
   {

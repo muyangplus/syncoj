@@ -1274,6 +1274,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/judge/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Std Verify
+         * @description 各题的验题结果。只含自带评测的题，提交答案题除外。
+         */
+        get: operations["list_std_verify_api_v1_admin_contests__contest_id__judge_verify_get"];
+        put?: never;
+        /**
+         * Queue Std Verify
+         * @description 用标程跑一遍数据：指定的题，或全部有标程和数据包的题。总是真跑，不复用旧结果。
+         */
+        post: operations["queue_std_verify_api_v1_admin_contests__contest_id__judge_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/judge/versions": {
         parameters: {
             query?: never;
@@ -1508,6 +1532,29 @@ export interface paths {
          *     确认内容是**场次 slug**：即便只删其中几道题，范围也还是"这场比赛的题目清单"。
          */
         post: operations["clear_problems_api_v1_admin_contests__contest_id__problems_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/problems/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Problems From
+         * @description 把别的场次的题抄进本场次：题目设置、评测设置、数据包、标程、题面与附件。
+         *
+         *     排在本场次已有题目之后。标识已被占用或互相重复时 409 ``ident_conflict``（``details.idents``），
+         *     整批不动。
+         */
+        post: operations["copy_problems_from_api_v1_admin_contests__contest_id__problems_copy_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2619,6 +2666,30 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/problems/{problem_id}/std": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Std
+         * @description 上传标程（C / C++ 源文件，≤ 1 MB），替换原来的。题目有数据包、比赛没在进行时马上排一次验题。
+         */
+        post: operations["upload_std_api_v1_admin_problems__problem_id__std_post"];
+        /**
+         * Delete Std
+         * @description 删除标程，连同它的验题结果。
+         */
+        delete: operations["delete_std_api_v1_admin_problems__problem_id__std_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4636,6 +4707,14 @@ export interface components {
              */
             version: string;
         };
+        /** Body_upload_std_api_v1_admin_problems__problem_id__std_post */
+        Body_upload_std_api_v1_admin_problems__problem_id__std_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_upload_testdata_api_v1_admin_problems__problem_id__testdata_post */
         Body_upload_testdata_api_v1_admin_problems__problem_id__testdata_post: {
             /**
@@ -6603,7 +6682,7 @@ export interface components {
             /** Phase */
             phase?: string | null;
             /** Player Id */
-            player_id: number;
+            player_id?: number | null;
             /** Player No */
             player_no: string;
             /** Precheck Warnings */
@@ -7578,6 +7657,26 @@ export interface components {
              */
             total: number;
         };
+        /** Page[StdVerifyOut] */
+        Page_StdVerifyOut_: {
+            /** Items */
+            items?: components["schemas"]["StdVerifyOut"][];
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
         /**
          * PendingMachineOut
          * @description 一台注册上来、还没配对到人的机器。
@@ -8002,7 +8101,7 @@ export interface components {
         };
         /**
          * PreflightOut
-         * @description 开考前检查（§4.13）。三个列表只含有问题的项；各 ``*_count`` 是台数。
+         * @description 开考前检查（§4.13）。各列表只含有问题的项；各 ``*_count`` 是台数。
          */
         PreflightOut: {
             /** Checked At */
@@ -8031,6 +8130,8 @@ export interface components {
             problem_count: number;
             /** Problems */
             problems?: components["schemas"]["PreflightProblemOut"][];
+            /** Stds */
+            stds?: components["schemas"]["PreflightStdOut"][];
             /** Unpaired Count */
             unpaired_count: number;
         };
@@ -8063,6 +8164,23 @@ export interface components {
             title?: string | null;
         };
         /**
+         * PreflightStdOut
+         * @description 有标程、但没有验题通过的题。
+         */
+        PreflightStdOut: {
+            /** Id */
+            id: number;
+            /** Ident */
+            ident: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "unverified" | "queued" | "running" | "tight" | "failed" | "error" | "stale";
+            /** Title */
+            title?: string | null;
+        };
+        /**
          * ProblemColumnOut
          * @description 成绩矩阵的一列。
          *
@@ -8079,6 +8197,26 @@ export interface components {
             ident: string;
             /** Title */
             title?: string | null;
+        };
+        /**
+         * ProblemCopyIn
+         * @description 从其他场次选题（§4.16）。任一道标识冲突就整批不动。
+         */
+        ProblemCopyIn: {
+            /** Items */
+            items: components["schemas"]["ProblemCopyItemIn"][];
+        };
+        /** ProblemCopyItemIn */
+        ProblemCopyItemIn: {
+            /** Ident */
+            ident?: string | null;
+            /** Problem Id */
+            problem_id: number;
+        };
+        /** ProblemCopyOut */
+        ProblemCopyOut: {
+            /** Problems */
+            problems?: components["schemas"]["ProblemOut"][];
         };
         /** ProblemFileListOut */
         ProblemFileListOut: {
@@ -8233,6 +8371,7 @@ export interface components {
             problem_type: "traditional" | "grader" | "answer_only" | "interactive";
             /** Stack Limit Mb */
             stack_limit_mb?: number | null;
+            std?: components["schemas"]["ProblemStdOut"] | null;
             testdata?: components["schemas"]["ProblemTestdataOut"] | null;
             /** Time Limit Ms */
             time_limit_ms?: number | null;
@@ -8284,6 +8423,18 @@ export interface components {
              * @default 0
              */
             unparsed: number;
+        };
+        /**
+         * ProblemStdOut
+         * @description 题目的标程（§12.18）。只在管理端出现。
+         */
+        ProblemStdOut: {
+            /** Name */
+            name: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
         };
         /**
          * ProblemTestdataOut
@@ -9475,6 +9626,60 @@ export interface components {
              * @default 0
              */
             tasks: number;
+        };
+        /**
+         * StdVerifyIn
+         * @description 标程验题。``problem`` 不传 = 全部有标程和数据包的题。
+         */
+        StdVerifyIn: {
+            /** Problem */
+            problem?: string | null;
+        };
+        /**
+         * StdVerifyOut
+         * @description 一道题的标程验题结果（§12.18）。
+         *
+         *     ``state``：``none`` 没有标程 / ``unverified`` 没验过 / ``queued`` / ``running`` / ``passed`` 满分 /
+         *     ``tight`` 满分但最慢的点超过时限一半 / ``failed`` 没得满分 / ``error`` 没评成 /
+         *     ``stale`` 验过之后标程、数据包或评测设置改了。``stale`` 时成绩与用时是改之前那次的。
+         */
+        StdVerifyOut: {
+            /** Error */
+            error?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /**
+             * Has Result
+             * @default false
+             */
+            has_result: boolean;
+            /** Ident */
+            ident: string;
+            /** Max Memory Kb */
+            max_memory_kb?: number | null;
+            /** Max Score */
+            max_score?: number | null;
+            /** Max Time Ms */
+            max_time_ms?: number | null;
+            /** Memory Limit Mb */
+            memory_limit_mb: number;
+            /** Outcome */
+            outcome?: string | null;
+            /** Problem Id */
+            problem_id: number;
+            /** Score */
+            score?: number | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "unverified" | "queued" | "running" | "passed" | "tight" | "failed" | "error" | "stale";
+            /** Task Id */
+            task_id?: number | null;
+            /** Time Limit Ms */
+            time_limit_ms: number;
+            /** Unservable */
+            unservable?: string | null;
         };
         /** SupportInfoOut */
         SupportInfoOut: {
@@ -11884,6 +12089,77 @@ export interface operations {
             };
         };
     };
+    list_std_verify_api_v1_admin_contests__contest_id__judge_verify_get: {
+        parameters: {
+            query?: {
+                /** @description 每页条数 */
+                limit?: number;
+                /** @description 起始位置 */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_StdVerifyOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    queue_std_verify_api_v1_admin_contests__contest_id__judge_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StdVerifyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuiltinJudgeQueuedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_source_versions_api_v1_admin_contests__contest_id__judge_versions_get: {
         parameters: {
             query: {
@@ -12297,6 +12573,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimpleAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    copy_problems_from_api_v1_admin_contests__contest_id__problems_copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProblemCopyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemCopyOut"];
                 };
             };
             /** @description Validation Error */
@@ -14106,6 +14417,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_std_api_v1_admin_problems__problem_id__std_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                problem_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_std_api_v1_admin_problems__problem_id__std_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_std_api_v1_admin_problems__problem_id__std_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                problem_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
                 };
             };
             /** @description Validation Error */

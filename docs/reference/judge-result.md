@@ -497,6 +497,16 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 | `GET /api/v1/admin/contests/{id}/judge/tasks/{task_id}/source` | 这次评测的代码 `{task_id, path, sha256, size, content}`（按任务记下的 sha256 取，UTF-8 解码）；还没选定代码或内容已清掉 `404`，超过 1 MB `413 payload_too_large` |
 | `POST /api/v1/admin/contests/{id}/judge/tasks/{task_id}/adopt` | 采用此版本成绩：写成当前 `result.json` 并立即重扫；无结果 `409 judge_task_no_result`，手工录入的格子 `409 manual_score` |
 
+### 标程验题（§12.18）
+
+| 接口 | 说明 |
+|---|---|
+| `POST /api/v1/admin/problems/{id}/std` | 上传标程（multipart `file`），替换原来的；返回题目，`std{name, size, sha256}`。`DELETE` 同路径删除，连同验题结果 |
+| `POST /api/v1/admin/contests/{id}/judge/verify` | `{problem?}`，不填 = 全部能验的题；响应 `{queued, problems}`。没有可验的题 `400`，已归档 `409 contest_archived` |
+| `GET /api/v1/admin/contests/{id}/judge/verify` | 各题结果（列表信封）：`problem_id` / `ident` / `state`（`none` / `unverified` / `queued` / `running` / `passed` / `tight` / `failed` / `error` / `stale`）/ `task_id` / `score` / `max_score` / `outcome` / `error` / `max_time_ms` / `max_memory_kb` / `time_limit_ms` / `memory_limit_mb` / `finished_at` / `unservable`。只含自带评测的题，提交答案题除外 |
+
+测试点明细与代码用 `judge/tasks/{task_id}` 与 `…/source` 取（`trigger = verify`、`player_id = null`、`player_no = "标程"`）；它不出现在任务列表里，也不能 `adopt`。
+
 ### 评测机接口
 
 均带 `Authorization: Bearer <评测机令牌>`：

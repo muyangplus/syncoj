@@ -201,6 +201,45 @@ async function removeTestdata(): Promise<void> {
   }
 }
 
+// ---- 标程（§12.18）----
+
+const stdInput = ref<HTMLInputElement | null>(null)
+const stdUploading = ref(false)
+
+async function onPickStd(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || !current.value) return
+  stdUploading.value = true
+  try {
+    updated(await judgingApi.uploadStd(current.value.id, file))
+    ElMessage.success('标程已上传')
+  } catch (err) {
+    ElMessage.error((err as Error).message)
+  } finally {
+    stdUploading.value = false
+  }
+}
+
+async function removeStd(): Promise<void> {
+  if (!current.value?.std) return
+  try {
+    await ElMessageBox.confirm(`将删除 ${current.value.std.name} 与验题结果，不可恢复。`, '删除标程？', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  try {
+    updated(await judgingApi.removeStd(current.value.id))
+  } catch (err) {
+    ElMessage.error((err as Error).message)
+  }
+}
+
 async function downloadTestdata(): Promise<void> {
   if (!current.value?.testdata) return
   try {
@@ -336,6 +375,22 @@ function formatSize(bytes: number): string {
               </el-button>
             </div>
             <input ref="fileInput" type="file" accept=".zip" hidden @change="onPick" />
+          </div>
+        </el-form-item>
+        <el-form-item v-if="!isAnswerOnly" label="标程">
+          <div class="testdata">
+            <template v-if="current?.std">
+              <span class="mono">{{ current.std.name }}</span>
+              <span class="cell-sub">{{ formatSize(current.std.size) }}</span>
+            </template>
+            <span v-else class="muted">无</span>
+            <div class="testdata-actions">
+              <el-button :loading="stdUploading" @click="stdInput?.click()">
+                <el-icon><Upload /></el-icon>上传源文件
+              </el-button>
+              <el-button v-if="current?.std" type="danger" plain @click="removeStd">删除</el-button>
+            </div>
+            <input ref="stdInput" type="file" accept=".cpp,.cc,.cxx,.c" hidden @change="onPickStd" />
           </div>
         </el-form-item>
       </template>

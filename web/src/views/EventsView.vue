@@ -89,6 +89,8 @@ const CATEGORIES = [
   'deploy_delete',
   // 题目与成绩
   'problem_import',
+  'problem_copy',
+  'judge_verify',
   'judge_import',
   'access_token',
   'problem_clear',

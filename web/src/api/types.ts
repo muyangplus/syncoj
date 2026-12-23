@@ -28,6 +28,7 @@ export type CleanupStartIn = S['CleanupStartIn']
 export type PreflightOut = S['PreflightOut']
 export type PreflightMachineOut = S['PreflightMachineOut']
 export type PreflightPlayerOut = S['PreflightPlayerOut']
+export type PreflightStdOut = S['PreflightStdOut']
 export type PreflightProblemOut = S['PreflightProblemOut']
 export type PlayerOut = S['PlayerOut']
 export type CodeRestoreOut = S['CodeRestoreOut']
@@ -77,6 +78,8 @@ export type BootstrapKeyIssueIn = S['BootstrapKeyIssueIn']
 export type ProblemOut = S['ProblemOut']
 export type ProblemFileOut = S['ProblemFileOut']
 export type ProblemFileListOut = S['ProblemFileListOut']
+export type ProblemCopyIn = S['ProblemCopyIn']
+export type ProblemCopyOut = S['ProblemCopyOut']
 export type ProblemUpsert = S['ProblemUpsert']
 export type ProblemImportOut = S['ProblemImportOut']
 export type ProblemMatchIn = S['ProblemMatchIn']
@@ -177,6 +180,7 @@ export type ContestStatus = 'draft' | 'running' | 'frozen' | 'closed' | 'archive
 
 // ---- 自带评测（§12）----
 export type ProblemJudgeIn = S['ProblemJudgeIn']
+export type StdVerifyOut = S['StdVerifyOut']
 export type ProblemTestdataOut = S['ProblemTestdataOut']
 
 /** 题目评测配置导入 / 导出 */

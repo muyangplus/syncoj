@@ -185,11 +185,13 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   asset_text_edited: '在线改正文',
   asset_zip_password: '压缩包加密',
   problem_import: '题目登记',
+  problem_copy: '跨场次选题',
   problem_clear: '清空题目',
   // 成绩
   judge_manual: '手工录分',
   judge_queue: '排评测任务',
   judge_auto: '自动评测设置',
+  judge_verify: '标程验题',
   judge_adopt: '采用版本成绩',
   judge_worker_uninstall: '评测机卸载',
   judge_service: '评测服务开关',

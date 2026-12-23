@@ -1416,6 +1416,21 @@
         "title": "Body_upload_release_api_v1_admin_releases_post",
         "type": "object"
       },
+      "Body_upload_std_api_v1_admin_problems__problem_id__std_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_std_api_v1_admin_problems__problem_id__std_post",
+        "type": "object"
+      },
       "Body_upload_testdata_api_v1_admin_problems__problem_id__testdata_post": {
         "properties": {
           "file": {
@@ -5929,8 +5944,15 @@
             "title": "Phase"
           },
           "player_id": {
-            "title": "Player Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
           },
           "player_no": {
             "title": "Player No",
@@ -6085,7 +6107,6 @@
         },
         "required": [
           "id",
-          "player_id",
           "player_no",
           "problem",
           "status",
@@ -8098,6 +8119,34 @@
         "title": "Page[SourceVersionOut]",
         "type": "object"
       },
+      "Page_StdVerifyOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StdVerifyOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "title": "Page[StdVerifyOut]",
+        "type": "object"
+      },
       "PendingMachineOut": {
         "additionalProperties": false,
         "description": "一台注册上来、还没配对到人的机器。",
@@ -9080,7 +9129,7 @@
       },
       "PreflightOut": {
         "additionalProperties": false,
-        "description": "开考前检查（§4.13）。三个列表只含有问题的项；各 ``*_count`` 是台数。",
+        "description": "开考前检查（§4.13）。各列表只含有问题的项；各 ``*_count`` 是台数。",
         "properties": {
           "checked_at": {
             "title": "Checked At",
@@ -9148,6 +9197,13 @@
               "$ref": "#/components/schemas/PreflightProblemOut"
             },
             "title": "Problems",
+            "type": "array"
+          },
+          "stds": {
+            "items": {
+              "$ref": "#/components/schemas/PreflightStdOut"
+            },
+            "title": "Stds",
             "type": "array"
           },
           "unpaired_count": {
@@ -9251,6 +9307,51 @@
         "title": "PreflightProblemOut",
         "type": "object"
       },
+      "PreflightStdOut": {
+        "additionalProperties": false,
+        "description": "有标程、但没有验题通过的题。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ident": {
+            "title": "Ident",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "unverified",
+              "queued",
+              "running",
+              "tight",
+              "failed",
+              "error",
+              "stale"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "id",
+          "ident",
+          "state"
+        ],
+        "title": "PreflightStdOut",
+        "type": "object"
+      },
       "ProblemColumnOut": {
         "additionalProperties": false,
         "description": "成绩矩阵的一列。\n\n``declared=False`` 表示这个题目**只在评测结果里出现过，没在题目清单里登记**。\n仍然显示出来，避免因为漏登记而丢掉真实成绩；界面上应当标注提醒教师去补登记。",
@@ -9280,6 +9381,66 @@
           "ident"
         ],
         "title": "ProblemColumnOut",
+        "type": "object"
+      },
+      "ProblemCopyIn": {
+        "additionalProperties": false,
+        "description": "从其他场次选题（§4.16）。任一道标识冲突就整批不动。",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemCopyItemIn"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ProblemCopyIn",
+        "type": "object"
+      },
+      "ProblemCopyItemIn": {
+        "additionalProperties": false,
+        "properties": {
+          "ident": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ident"
+          },
+          "problem_id": {
+            "title": "Problem Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "problem_id"
+        ],
+        "title": "ProblemCopyItemIn",
+        "type": "object"
+      },
+      "ProblemCopyOut": {
+        "additionalProperties": false,
+        "properties": {
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          }
+        },
+        "title": "ProblemCopyOut",
         "type": "object"
       },
       "ProblemFileListOut": {
@@ -9699,6 +9860,16 @@
             ],
             "title": "Stack Limit Mb"
           },
+          "std": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProblemStdOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "testdata": {
             "anyOf": [
               {
@@ -9861,6 +10032,31 @@
           "ident"
         ],
         "title": "ProblemStatsOut",
+        "type": "object"
+      },
+      "ProblemStdOut": {
+        "additionalProperties": false,
+        "description": "题目的标程（§12.18）。只在管理端出现。",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "title": "ProblemStdOut",
         "type": "object"
       },
       "ProblemTestdataOut": {
@@ -12656,6 +12852,176 @@
           "received_at"
         ],
         "title": "SourceVersionOut",
+        "type": "object"
+      },
+      "StdVerifyIn": {
+        "additionalProperties": false,
+        "description": "标程验题。``problem`` 不传 = 全部有标程和数据包的题。",
+        "properties": {
+          "problem": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "title": "StdVerifyIn",
+        "type": "object"
+      },
+      "StdVerifyOut": {
+        "additionalProperties": false,
+        "description": "一道题的标程验题结果（§12.18）。\n\n``state``：``none`` 没有标程 / ``unverified`` 没验过 / ``queued`` / ``running`` / ``passed`` 满分 /\n``tight`` 满分但最慢的点超过时限一半 / ``failed`` 没得满分 / ``error`` 没评成 /\n``stale`` 验过之后标程、数据包或评测设置改了。``stale`` 时成绩与用时是改之前那次的。",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "has_result": {
+            "default": false,
+            "title": "Has Result",
+            "type": "boolean"
+          },
+          "ident": {
+            "title": "Ident",
+            "type": "string"
+          },
+          "max_memory_kb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Memory Kb"
+          },
+          "max_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Score"
+          },
+          "max_time_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Time Ms"
+          },
+          "memory_limit_mb": {
+            "title": "Memory Limit Mb",
+            "type": "integer"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "problem_id": {
+            "title": "Problem Id",
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "state": {
+            "enum": [
+              "none",
+              "unverified",
+              "queued",
+              "running",
+              "passed",
+              "tight",
+              "failed",
+              "error",
+              "stale"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "time_limit_ms": {
+            "title": "Time Limit Ms",
+            "type": "integer"
+          },
+          "unservable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unservable"
+          }
+        },
+        "required": [
+          "problem_id",
+          "ident",
+          "state",
+          "time_limit_ms",
+          "memory_limit_mb"
+        ],
+        "title": "StdVerifyOut",
         "type": "object"
       },
       "SupportInfoOut": {
@@ -17052,6 +17418,127 @@
         ]
       }
     },
+    "/api/v1/admin/contests/{contest_id}/judge/verify": {
+      "get": {
+        "description": "各题的验题结果。只含自带评测的题，提交答案题除外。",
+        "operationId": "list_std_verify_api_v1_admin_contests__contest_id__judge_verify_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "每页条数",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "每页条数",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "起始位置",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "起始位置",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_StdVerifyOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Std Verify",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "用标程跑一遍数据：指定的题，或全部有标程和数据包的题。总是真跑，不复用旧结果。",
+        "operationId": "queue_std_verify_api_v1_admin_contests__contest_id__judge_verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StdVerifyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuiltinJudgeQueuedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Queue Std Verify",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/contests/{contest_id}/judge/versions": {
       "get": {
         "description": "一位选手的代码版本历史（旧的在前），每版带最近一次评测结果 —— 分数 timeline 的数据。\n\n归题按**当前**题目模式现算（改了题目标识或模式也对得上）。一个人的版本数有界，在\nPython 里切页。",
@@ -17784,6 +18271,59 @@
           }
         },
         "summary": "Clear Problems",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/problems/copy": {
+      "post": {
+        "description": "把别的场次的题抄进本场次：题目设置、评测设置、数据包、标程、题面与附件。\n\n排在本场次已有题目之后。标识已被占用或互相重复时 409 ``ident_conflict``（``details.idents``），\n整批不动。",
+        "operationId": "copy_problems_from_api_v1_admin_contests__contest_id__problems_copy_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProblemCopyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemCopyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Copy Problems From",
         "tags": [
           "admin"
         ]
@@ -20566,6 +21106,100 @@
           }
         },
         "summary": "Judge Export Problem",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/problems/{problem_id}/std": {
+      "delete": {
+        "description": "删除标程，连同它的验题结果。",
+        "operationId": "delete_std_api_v1_admin_problems__problem_id__std_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problem_id",
+            "required": true,
+            "schema": {
+              "title": "Problem Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Std",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "上传标程（C / C++ 源文件，≤ 1 MB），替换原来的。题目有数据包、比赛没在进行时马上排一次验题。",
+        "operationId": "upload_std_api_v1_admin_problems__problem_id__std_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problem_id",
+            "required": true,
+            "schema": {
+              "title": "Problem Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_std_api_v1_admin_problems__problem_id__std_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Std",
         "tags": [
           "admin"
         ]

@@ -189,6 +189,8 @@ class Contest(Base, TimestampMixin):
     #: 「准考证号 + 密码」登录考生页 —— 那一页只剩降级预览与本机自动匹配。
     #: 只写不读：接口只回 ``has_player_password``（迁移 022）。
     player_password_hash = Column(String(255), nullable=True)
+    #: 向考生公布成绩的时刻（迁移 031，§13.3）。NULL = 没公布，考生页不出现任何成绩
+    scores_published_at = Column(DateTime, nullable=True)
 
     #: 默认名单。建场次时从名单库挑一份，之后可以「一键应用」把名单落到选手表。
     #: 对**选手表**它只是模板 —— 改了名单不会动已有选手，得显式应用一次。

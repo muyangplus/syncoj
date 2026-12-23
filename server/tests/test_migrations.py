@@ -156,6 +156,8 @@ MIGRATION_ADDED_COLUMNS = {
         "default_roster_id", "auto_judge", "auto_judge_delay", "player_password_hash",
         "smart_stable_seconds", "smart_idle_seconds", "smart_near_end_seconds",
         "smart_cooldown_seconds", "smart_queue_factor", "smart_end_done_at",
+        #: 成绩公布时刻（迁移 031），NULL = 没公布
+        "scores_published_at",
     },
     #: file_patterns；以及自带评测的配置与数据包指纹（迁移 018，§12）
     "problem": {

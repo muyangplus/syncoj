@@ -139,6 +139,7 @@ def test_预览只含在考场次与全场公告_不含任何个人信息(client
     item = body["contests"][0]
     assert set(item) == {
         "slug", "name", "status", "starts_at", "ends_at", "notice", "login_enabled",
+        "scores_published",
     }
     assert item["slug"] == "mock-1"
     assert item["notice"] == {"filename": "NOTICE.md", "content": "# 全场都看\n开考后不准离场"}

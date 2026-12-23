@@ -29,7 +29,8 @@
       "starts_at": "2026-11-22T01:00:00Z",
       "ends_at": "2026-11-22T05:00:00Z",
       "notice": {"filename": "NOTICE.md", "content": "# 考场须知\n…"},
-      "login_enabled": true
+      "login_enabled": true,
+      "scores_published": false
     }
   ],
   "server_time": 1795309200
@@ -38,7 +39,7 @@
 
 | 规则 | 说明 |
 |---|---|
-| 哪些场次 | 状态 `running` / `frozen`，且没到 `ends_at`（有选手单独延时的，留到最后一人到点；还没开考的也列，页面显示「距开考」）；其余状态一律不算在考 |
+| 哪些场次 | 状态 `running` / `frozen`，且没到 `ends_at`（有选手单独延时的，留到最后一人到点；还没开考的也列，页面显示「距开考」）；其余状态一律不算在考。后面另列**已公布成绩**的场次（`scores_published = true`、`notice` 为 null，刚公布的在前） |
 | 顺序 | 没配开考时间的在前，其余按 `starts_at` 升序；最多 20 场 |
 | `notice` | 只取**目标是全场**（`target_kind = "all"`）且未取消的 `NOTICE.md` 下发，多份取最后下发的；只发给分组 / 指定选手的公告不出现 |
 | 绝不出现 | 任何选手的考号、姓名、座位、分组、个人下发清单 |
@@ -61,7 +62,8 @@
 
 - 带 `X-Player-Token` → 令牌身份；不带 → 本机自动匹配。
 - 自动匹配失败：404 `not_found`（机器没注册）/ 403 `pairing_required`、`no_active_contest` / 409 `ambiguous_contest`、`contest_missing`、`contest_player_missing`。页面据此退到降级预览。
-- 响应：`contest`（`ends_at` 是**本人的**结束时间，已含单独延时；`extra_minutes` 是延了多少分钟）、`player`（考号 / 姓名 / 座位 / 分组）、`notice`（发给本人、没取消的 `NOTICE.md`）、`assets`（发给本人的下发台账，每行带资产 `id`）、`files`（服务端已收到的本人代码：`path`、`size`、`received_at`，最多 200 行）、`matched_by`、`server_time`。不含代码内容、成绩、其他选手。
+- 响应：`contest`（`ends_at` 是**本人的**结束时间，已含单独延时；`extra_minutes` 是延了多少分钟）、`player`（考号 / 姓名 / 座位 / 分组）、`notice`（发给本人、没取消的 `NOTICE.md`）、`assets`（发给本人的下发台账，每行带资产 `id`）、`files`（服务端已收到的本人代码：`path`、`size`、`received_at`，最多 200 行）、`scores`、`matched_by`、`server_time`。不含代码内容、其他选手。
+- `scores`：教师没公布（默认）或没考完时为 null。公布后是本人的 `total`、`full_score` 与 `problems`（`problem`、`title`、`state`、`score`、`max_score`）；`state` 是 `scored` / `pending`（未出分）/ `missing`（未交）。没有分数时是 null，不是 0。不含名次与测试点明细。
 - `files` 只列内容已存下、且选手机器上还在的文件；选手刚改完、新版本还没传上来时，大小与时间仍是已收到的那一版。
 
 旧的 `?contest=&player_no=` 免密码查找已删除：参数被忽略，等同于本机自动匹配。

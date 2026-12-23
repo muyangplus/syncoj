@@ -6,7 +6,7 @@
 页面分三层，从谁都能看的到只有本人能看的：
 
 0. **降级预览**（``GET /preview``，默认）：当前在考的场次（``running`` / ``frozen``
-   且还没到结束时间；多场可切换），每场只有名称、时间窗和**面向全场**的公告 ——
+   且还没到结束时间；多场可切换）与已公布成绩的场次，每场只有名称、时间窗和**面向全场**的公告 ——
    ``NOTICE.md`` 的下发任务目标是"全场"（``target_kind == "all"``）才算。
    这一层谁都能打开，所以**绝不**含任何选手的信息或个人下发清单：只发给部分人的
    公告也不出现（那是给那部分人的话）。
@@ -31,8 +31,9 @@
 * 返回的只有这个选手自己的东西：下发给他的资产台账（按 ``DeployTarget.player_id``
   过滤）、**从他自己的下发目标里认出来的公告**（文件名 ``NOTICE.md``，见
   ``_notice_for``）、服务端已收到的他自己的代码的**路径、大小、收到时间**（见
-  ``_files_for``），以及他自己的考号/姓名/座位/分组。代码内容、成绩
-  （``JudgeRun``）、别的选手一律**不进模型**。前端不显示不是边界，
+  ``_files_for``），以及他自己的考号/姓名/座位/分组。成绩默认是 null，教师公布且全场
+  考完之后才给**本人的**各题得分（``services/score_publish.py``，§13.3）。代码内容、
+  测试点明细、别的选手一律**不进模型**。前端不显示不是边界，
   服务端不返回才是。
 * 网页下载（``GET /assets/{id}``）只给**确实下发给这个人、且没取消**的资产。
 * 来源 IP 只用来缩小"打开这一页的是哪台机器"的范围，它**不是身份依据**
@@ -87,9 +88,10 @@ from ..schemas import (
     PlayerPreviewContestOut,
     PlayerPreviewOut,
     PlayerProfileOut,
+    PlayerScoresOut,
 )
 from ..security import verify_password
-from ..services import contest_time, player_tokens
+from ..services import contest_time, player_tokens, score_publish
 from ..services.deploy import expand_dest_template
 from .attachments import blob_response
 from .deps import get_ctx, resolve_machine
@@ -189,6 +191,9 @@ def player_preview(ctx: AppContext = Depends(get_ctx)) -> PlayerPreviewOut:
     "在考" = 状态是 ``running`` / ``frozen``（不是这两个就不算，以后加的状态也一样），
     并且还没到结束时间。**还没开考的也列出来**：考生提前进场时要看到"距开考"
     倒计时和全场公告，而那份公告本来就已经下发到了每台机器上。
+
+    后面再列**已公布成绩**的场次（设了考生页密码的，刚公布的在前）：考完之后机器不再对应
+    任何场次，考生只能从这里选场次登录。它们不带公告。
     """
     now = utcnow()
     with ctx.db.session() as session:
@@ -214,6 +219,24 @@ def player_preview(ctx: AppContext = Depends(get_ctx)) -> PlayerPreviewOut:
                 login_enabled=bool(row.player_password_hash),
             )
             for row in live[:MAX_PREVIEW_CONTESTS]
+        ]
+        published = session.execute(
+            select(Contest)
+            .where(Contest.scores_published_at.is_not(None), Contest.player_password_hash.is_not(None))
+            .order_by(Contest.scores_published_at.desc(), Contest.id.desc())
+        ).scalars().all()
+        visible = [row for row in published if score_publish.is_visible(session, row, now)]
+        items += [
+            PlayerPreviewContestOut(
+                slug=row.slug,
+                name=row.name,
+                status=row.status,
+                starts_at=_iso(row.starts_at),
+                ends_at=_iso(row.ends_at),
+                login_enabled=True,
+                scores_published=True,
+            )
+            for row in visible[: MAX_PREVIEW_CONTESTS - len(items)]
         ]
     return PlayerPreviewOut(contests=items, server_time=_unix(now))
 
@@ -482,6 +505,11 @@ def _build_context(
         notice=notice,
         assets=assets,
         files=_files_for(session, player.id),
+        scores=PlayerScoresOut(
+            **score_publish.for_player(session, contest_row.id, player.id, ctx.settings)
+        )
+        if score_publish.is_visible(session, contest_row, now)
+        else None,
         matched_by=matched_by,
         server_time=_unix(now),
     )

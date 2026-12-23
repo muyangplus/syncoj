@@ -238,6 +238,10 @@ export const paths = {
   contestScores: (contestId: number) => `${ADMIN}/contests/${contestId}/scores`,
   /** 平均分、得分分布、分组对比与名次。 */
   contestScoreStats: (contestId: number) => `${ADMIN}/contests/${contestId}/scores/stats`,
+  /** 公布给考生：GET 看状态，PUT 公布，DELETE 撤回。 */
+  contestScorePublication: (contestId: number) => `${ADMIN}/contests/${contestId}/scores/publication`,
+  /** 按名单汇总多场成绩。 */
+  rosterScores: (rosterId: number) => `${ADMIN}/rosters/${rosterId}/scores`,
   /** 代码相似度比对：GET 看进度，POST 开始。 */
   contestSimilarity: (contestId: number) => `${ADMIN}/contests/${contestId}/similarity`,
   contestSimilarityPairs: (contestId: number) => `${ADMIN}/contests/${contestId}/similarity/pairs`,

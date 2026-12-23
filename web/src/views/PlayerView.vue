@@ -219,6 +219,7 @@ async function downloadAsset(row: PlayerAssetOut): Promise<void> {
 // ---- 显示 ----
 
 const assets = computed(() => context.value?.assets ?? [])
+const scores = computed(() => context.value?.scores ?? null)
 const files = computed(() => context.value?.files ?? [])
 
 /** 当前卡片上的场次：个人上下文优先，否则是降级预览里选中的那一场。 */
@@ -399,7 +400,7 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
                 :key="item.slug"
                 :value="item.slug"
               >
-                {{ item.name }}
+                {{ item.name }}{{ item.scores_published ? ' · 查成绩' : '' }}
               </el-radio-button>
             </el-radio-group>
           </div>
@@ -410,7 +411,7 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
         </template>
 
         <template v-if="shownContest">
-          <!-- 顺序：场次卡 → 考场公告 → 下发文件 → 已收到的代码 / 以选手身份查看 -->
+          <!-- 顺序：场次卡 → 考场公告 → 我的成绩 → 下发文件 → 已收到的代码 / 以选手身份查看 -->
           <section class="panel block contest-card">
             <div class="contest-main">
               <div class="contest-title-row">
@@ -470,10 +471,35 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
             <div class="notice-text md" v-html="noticeHtml"></div>
           </section>
 
+          <!-- 我的成绩：教师公布后才有 -->
+          <section v-if="scores" class="panel block panel-flush">
+            <div class="panel-head padded">
+              <h2 class="block-title">我的成绩</h2>
+              <span class="score-total">
+                <strong>{{ scores.total ?? '—' }}</strong>
+                <span v-if="scores.full_score" class="muted"> / {{ scores.full_score }}</span>
+              </span>
+            </div>
+            <el-table :data="scores.problems ?? []">
+              <el-table-column label="题目" min-width="160">
+                <template #default="{ row }">{{ row.title || row.problem }}</template>
+              </el-table-column>
+              <el-table-column label="得分" width="140" align="right">
+                <template #default="{ row }">
+                  <template v-if="row.state === 'scored'">
+                    <strong>{{ row.score }}</strong>
+                    <span v-if="row.max_score" class="muted"> / {{ row.max_score }}</span>
+                  </template>
+                  <span v-else class="muted">{{ row.state === 'pending' ? '未出分' : '未交' }}</span>
+                </template>
+              </el-table-column>
+            </el-table>
+          </section>
+
           <!-- 以选手身份查看：只在本场开放了考生登录时出现 -->
           <section v-if="!context && previewContest?.login_enabled" class="panel block">
             <div class="panel-head">
-              <h2 class="block-title">以选手身份查看</h2>
+              <h2 class="block-title">{{ previewContest.scores_published ? '查成绩' : '以选手身份查看' }}</h2>
               <span v-if="machineNote" class="muted">{{ machineNote }}</span>
             </div>
             <div class="query-row">
@@ -716,6 +742,14 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
 .mono-input :deep(input) {
   font-family: var(--sj-mono);
   letter-spacing: 1px;
+}
+
+.score-total {
+  margin-left: auto;
+}
+
+.score-total strong {
+  font-size: 20px;
 }
 
 .result-area {

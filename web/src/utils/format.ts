@@ -156,6 +156,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   // 场次与选手
   contest_delete: '删除场次',
   contest_clone: '复制场次',
+  score_publish: '公布成绩',
   contest_archive: '归档场次',
   contest_unarchive: '取消归档',
   contest_auto_closed: '到点结束场次',

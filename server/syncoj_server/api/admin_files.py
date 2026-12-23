@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from ..context import AppContext
 from ..models import Contest, EventLog, Player, SourceFile, SourceVersion
 from ..schemas import FileClearIn, Page, SimpleAck, SourceFileOut, page_of
-from ..services import matching, problem_rules
+from ..services import manual_submit, matching, problem_rules
 from .admin import (
     AdminIdentity,
     _bulk_delete,
@@ -70,6 +70,8 @@ def list_files(
             .offset(page.offset)
         )
 
+        found = session.execute(stmt).all()
+        manual = manual_submit.manual_shas(session, [row.player_id for row, _ in found])
         items = [
             SourceFileOut(
                 id=row.id,
@@ -84,8 +86,9 @@ def list_files(
                 last_seen_at=_iso(row.last_seen_at) or "",
                 deleted_at=_iso(row.deleted_at),
                 problem=matching.match_problem(row.rel_path, rules),
+                manual=(row.player_id, row.rel_path, row.sha256) in manual,
             )
-            for row, player_no in session.execute(stmt)
+            for row, player_no in found
         ]
         return page_of(items, total, page)
 

@@ -218,3 +218,11 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 * **比较方式**（`problem.compare_mode`，NULL = `both`）：所有方式先把 `\r\n` 当 `\n`；`strict` 逐字节、`trailing_spaces` 忽略行末空格与制表、`trailing_newlines` 忽略文末空行、`both` 两者都忽略。只作用于默认比较器（有 checker、交互题时不适用）。
 * **IO 方式 `auto`**：输入同时写成输入文件与 stdin，stdout 写到 `stdout.txt`；运行后优先取输出文件（存在且是普通文件），否则取 `stdout.txt`。交互题不允许 `file` / `auto`。
 * 外部评测器结果的状态别名：`PC` / `Partially Correct` / `Partial Accepted` 规整为 PA，`Presentation Error` 规整为 PE；整题取最严重时 PA 比 PE、WA 轻。
+
+### 12.17 代码版本对比
+
+- 入口：「代码台账」行内的「对比」、版本历史（§12.9）每一版的「对比」。默认与上一版比，两边都可以换。
+- `GET …/judge/versions/diff?base=&target=`：给两版全文与不同的行段，界面并排显示，未改动的长段折叠。只读。
+- 两版必须是同一名选手的；比两个人的代码用代码相似度（§13.2）。
+- 换行符统一后再比，只差 CRLF / LF 的显示「只有换行符不同」。
+- 单个文件超过 512 KB 或 10000 行不比（413）：在服务端用标准库 `difflib` 现算，要保证时间有界。

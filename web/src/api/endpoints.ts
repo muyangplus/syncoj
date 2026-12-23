@@ -135,6 +135,10 @@ export const paths = {
   /** 清代码台账。体里带场次 `slug` 与 `purge`。 */
   contestFilesClear: (contestId: number) => `${ADMIN}/contests/${contestId}/files/clear`,
   file: (fileId: number) => `${ADMIN}/files/${fileId}`,
+  /** 手工补交代码：先看放到哪、归哪题，再逐个上传。 */
+  contestManualSubmit: (contestId: number) => `${ADMIN}/contests/${contestId}/manual-submit`,
+  contestManualSubmitPreview: (contestId: number) =>
+    `${ADMIN}/contests/${contestId}/manual-submit/preview`,
   fileContent: (fileId: number) => `${ADMIN}/files/${fileId}/content`,
 
   // ---- 审计日志 ----
@@ -215,6 +219,9 @@ export const paths = {
     `${ADMIN}/contests/${contestId}/judge/tasks/${taskId}/adopt`,
   /** 一位选手的代码版本历史与每版评测结果（分数 timeline）。 */
   contestJudgeVersions: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/versions`,
+  /** 同一名选手两版代码的逐行对比。 */
+  contestJudgeVersionsDiff: (contestId: number) =>
+    `${ADMIN}/contests/${contestId}/judge/versions/diff`,
   // ---- 题目评测配置导入 / 导出 ----
   contestJudgeImportPreview: (contestId: number) =>
     `${ADMIN}/contests/${contestId}/judge-import/preview`,

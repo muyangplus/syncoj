@@ -1351,6 +1351,30 @@ class SourceVersionOut(_Base):
     judge: Optional[VersionJudgeOut] = None
     #: 成绩矩阵当前这一格用的是这一版的结果
     in_matrix: bool = False
+    #: 教师手工补交的（§4.14）
+    manual: bool = False
+
+
+class DiffChangeOut(_Base):
+    """一处改动：旧版从 ``base_start`` 起的 ``base_count`` 行，换成新版从 ``target_start`` 起的
+    ``target_count`` 行。起始从 0 数；某一边行数为 0 就是纯新增 / 纯删除。"""
+
+    base_start: int
+    base_count: int
+    target_start: int
+    target_count: int
+
+
+class VersionDiffOut(_Base):
+    """同一名选手两版代码的逐行对比（§12.17）。"""
+
+    base_lines: List[str]
+    target_lines: List[str]
+    changes: List[DiffChangeOut]
+    added: int = 0
+    removed: int = 0
+    #: 两版逐字节相同。为假而 ``changes`` 为空 = 只差换行符
+    identical: bool = False
 
 
 class JudgeWorkerIn(_Base):
@@ -1838,6 +1862,42 @@ class SourceFileOut(_Base):
     #: 归属的题目 ``ident``；``None`` 表示按当前模式没能归类。
     #: 只是**提示**，不影响文件的收发与存储 —— 教师改完模式不需要重收文件。
     problem: Optional[str] = None
+    #: 当前这一版是教师手工补交的（§4.14）
+    manual: bool = False
+
+
+class ManualSubmitPreviewIn(_Base):
+    player_id: int
+    #: 文件名或带目录的相对路径
+    names: List[str] = Field(min_length=1, max_length=200)
+
+
+class ManualSubmitPreviewItem(_Base):
+    name: str
+    #: 建议放进选手目录的位置
+    path: str
+    problem: Optional[str] = None
+    #: 不能补交的原因
+    error: Optional[str] = None
+    #: 这个位置已收到的那一版；没收到过为 null
+    current_size: Optional[int] = None
+    current_received_at: Optional[str] = None
+
+
+class ManualSubmitPreviewOut(_Base):
+    items: List[ManualSubmitPreviewItem]
+
+
+class ManualSubmitOut(_Base):
+    path: str
+    sha256: str
+    size: int
+    revision: int
+    problem: Optional[str] = None
+    #: 与已收到的当前版本相同，没有新增版本
+    unchanged: bool = False
+    #: 自动评测已为这道题排上
+    judge_queued: bool = False
 
 
 # --------------------------------------------------------------------------- #

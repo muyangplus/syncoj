@@ -25,6 +25,7 @@ from ..models import (
     JudgeWorker,
     Player,
     Problem,
+    ManualVersion,
     SourceFile,
     SourceVersion,
     utcnow,
@@ -660,6 +661,9 @@ def list_source_versions(
                 tasks.setdefault(task.source_version_id, []).append(task)
         matrix = _matrix_task_ids(session, contest_id, [player_id])
         matrix_ids = set(matrix.values())
+        manual = set(session.execute(
+            select(ManualVersion.version_id).where(ManualVersion.player_id == player_id)
+        ).scalars())
 
         items = []
         for version in chunk:
@@ -690,6 +694,7 @@ def list_source_versions(
                     finished_at=_iso(chosen.finished_at),
                 ),
                 in_matrix=any(task.id in matrix_ids for task in mine),
+                manual=version.id in manual,
             ))
     return page_of(items, total, page)
 

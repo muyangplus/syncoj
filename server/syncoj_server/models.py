@@ -47,6 +47,7 @@ __all__ = [
     "AgentDiagnostic",
     "SourceFile",
     "SourceVersion",
+    "ManualVersion",
     "Asset",
     "DeployTask",
     "DeployTarget",
@@ -827,6 +828,23 @@ class SourceVersion(Base):
         Index("ix_source_version_player", "player_id", "rel_path", "id"),
         Index("ix_source_version_sha", "sha256"),
     )
+
+
+class ManualVersion(Base):
+    """教师手工补交的那些代码版本（§4.14），一条版本一行；随版本一起删。"""
+
+    __tablename__ = "manual_version"
+
+    version_id = Column(Integer, ForeignKey("source_version.id", ondelete="CASCADE"), primary_key=True)
+    player_id = Column(Integer, ForeignKey("player.id", ondelete="CASCADE"), nullable=False)
+    operator = Column(String(64), nullable=False)
+    #: 补交那一刻机器最近一次报的内容指纹：可能从没传上来过，机器再报它也算旧内容
+    replaced_scan = Column(String(64), nullable=True)
+    #: 机器上已经是这一版、或之后收到了更新的版本：不用再护着它。NULL = 心跳对账时跳过这个路径
+    settled_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+    __table_args__ = (Index("ix_manual_version_player", "player_id", "settled_at"),)
 
 
 class CodeRestore(Base):

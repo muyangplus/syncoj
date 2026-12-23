@@ -32,6 +32,7 @@ import type {
   SimpleAck,
   SourceVersionOut,
   StdVerifyOut,
+  VersionDiffOut,
 } from './types'
 
 export const judgingApi = {
@@ -108,9 +109,23 @@ export const judgingApi = {
   adopt: (contestId: number, taskId: number) =>
     request<JudgeTaskOut>(paths.contestJudgeTaskAdopt(contestId, taskId), { method: 'POST' }),
 
-  /** 一位选手的代码版本（旧的在前），每版带最近一次评测结果。`problem` 只看归到这道题的。 */
-  versions: (contestId: number, params: ListParams = {}, signal?: AbortSignal) =>
-    listPage<SourceVersionOut>(paths.contestJudgeVersions(contestId), { limit: 500, ...params }, signal),
+  /** 一位选手的全部代码版本（旧的在前，逐页取完），每版带最近一次评测结果。 */
+  versions: async (contestId: number, playerId: number): Promise<SourceVersionOut[]> => {
+    const all: SourceVersionOut[] = []
+    for (;;) {
+      const page = await listPage<SourceVersionOut>(paths.contestJudgeVersions(contestId), {
+        limit: 500,
+        player_id: playerId,
+        offset: all.length,
+      })
+      all.push(...page.items)
+      if (!page.items.length || all.length >= page.total) return all
+    }
+  },
+
+  /** 对比同一名选手的两版代码。文件太大 413，内容已不在 410。 */
+  diffVersions: (contestId: number, base: number, target: number) =>
+    request<VersionDiffOut>(`${paths.contestJudgeVersionsDiff(contestId)}${query({ base, target })}`),
 
   /** 一条评测记录与测试点明细。 */
   run: (contestId: number, runId: number) =>

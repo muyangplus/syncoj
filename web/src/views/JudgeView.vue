@@ -94,7 +94,7 @@ usePolling(
   async () => {
     try {
       await loadProgress()
-      if (progress.value && (progress.value.queued || progress.value.running)) await tasks.reload()
+      if (progress.value && (progress.value.queued || progress.value.running)) await tasks.poll()
     } catch {
       // 轮询失败不打断页面；下一轮再取
     }

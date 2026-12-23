@@ -832,7 +832,7 @@ export interface paths {
          * List Files
          * @description 这场比赛回收上来的代码台账。
          *
-         *     ``total`` 是**过滤后**的总条数（含 ``player_id`` 筛选），因为前端要拿它
+         *     ``total`` 是**过滤后**的总条数（含全部筛选），因为前端要拿它
          *     显示"共 N 份"并且据此分页；拿本页条数充数会让第二页显示"共 50 份"。
          */
         get: operations["list_files_api_v1_admin_contests__contest_id__files_get"];
@@ -11360,6 +11360,13 @@ export interface operations {
             query?: {
                 player_id?: number | null;
                 include_deleted?: boolean;
+                /** @description 路径、考号或姓名里的一段 */
+                q?: string;
+                /** @description 只看归到这道题的 */
+                problem?: string | null;
+                /** @description true 只看已归题，false 只看未归类 */
+                matched?: boolean | null;
+                order?: "path" | "recent";
                 /** @description 每页条数 */
                 limit?: number;
                 /** @description 起始位置 */
@@ -12309,6 +12316,10 @@ export interface operations {
     list_players_api_v1_admin_contests__contest_id__players_get: {
         parameters: {
             query?: {
+                /** @description 考号、姓名或座位里的一段 */
+                q?: string;
+                online?: boolean | null;
+                order?: "no" | "offline" | "behind";
                 /** @description 每页条数 */
                 limit?: number;
                 /** @description 起始位置 */

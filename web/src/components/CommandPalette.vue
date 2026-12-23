@@ -15,12 +15,18 @@ const router = useRouter()
 const contest = useContestStore()
 const { actions } = useQuickActions()
 
+const props = defineProps<{
+  /** 头像菜单里的那几项，也能搜到 */
+  system: { command: string; label: string; icon: string }[]
+}>()
+const emit = defineEmits<{ system: [command: string] }>()
+
 interface Entry {
   key: string
   label: string
   keywords?: string
   icon: string
-  kind: '页面' | '操作'
+  kind: '页面' | '操作' | '切换场次' | '系统'
   disabled: boolean
   run: () => void | Promise<void>
 }
@@ -45,6 +51,25 @@ const entries = computed<Entry[]>(() => [
       void router.push({ name: item.name })
     },
   })),
+  ...props.system.map((item) => ({
+    key: `s:${item.command}`,
+    label: item.label,
+    icon: item.icon,
+    kind: '系统' as const,
+    disabled: false,
+    run: () => emit('system', item.command),
+  })),
+  ...contest.contests
+    .filter((item) => item.id !== contest.currentId)
+    .map((item) => ({
+      key: `c:${item.id}`,
+      label: item.name,
+      keywords: item.slug,
+      icon: 'Calendar',
+      kind: '切换场次' as const,
+      disabled: false,
+      run: () => contest.select(item.id),
+    })),
 ])
 
 const filtered = computed(() => {
@@ -109,7 +134,7 @@ defineExpose({ show })
         ref="input"
         v-model="query"
         class="palette-input"
-        placeholder="搜索页面或操作"
+        placeholder="搜索页面、操作或场次"
         @keydown="onInputKey"
       />
       <kbd>Esc</kbd>

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import tempfile
 import zipfile
-from typing import Dict, Iterator, Optional
+from typing import Dict, Iterator, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 # 返回类型必须在模块顶层可见：标注是字符串，FastAPI 生成 OpenAPI 时才去解析，找不到就让 /openapi.json 报错
 from fastapi.responses import Response, StreamingResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from ..context import AppContext
 from ..models import Contest, EventLog, Player, SourceFile, SourceVersion
@@ -36,12 +36,16 @@ def list_files(
     page: PageParams = Depends(),
     player_id: Optional[int] = None,
     include_deleted: bool = False,
+    q: str = Query("", max_length=128, description="路径、考号或姓名里的一段"),
+    problem: Optional[str] = Query(None, max_length=64, description="只看归到这道题的"),
+    matched: Optional[bool] = Query(None, description="true 只看已归题，false 只看未归类"),
+    order: Literal["path", "recent"] = "path",
     ctx: AppContext = Depends(get_ctx),
     admin: AdminIdentity = Depends(require_admin),
 ) -> Page[SourceFileOut]:
     """这场比赛回收上来的代码台账。
 
-    ``total`` 是**过滤后**的总条数（含 ``player_id`` 筛选），因为前端要拿它
+    ``total`` 是**过滤后**的总条数（含全部筛选），因为前端要拿它
     显示"共 N 份"并且据此分页；拿本页条数充数会让第二页显示"共 50 份"。
     """
     with ctx.db.session() as session:
@@ -54,21 +58,46 @@ def list_files(
             filters.append(SourceFile.player_id == player_id)
         if not include_deleted:
             filters.append(SourceFile.deleted_at.is_(None))
-
-        total = session.execute(
-            select(func.count(SourceFile.id))
-            .join(Player, SourceFile.player_id == Player.id)
-            .where(*filters)
-        ).scalar_one()
+        if q.strip():
+            needle = q.strip()
+            filters.append(
+                or_(*(
+                    column.icontains(needle, autoescape=True)
+                    for column in (SourceFile.rel_path, Player.player_no, Player.name)
+                ))
+            )
+        by_path = (SourceFile.player_id, SourceFile.rel_path)
+        ordering = (SourceFile.last_seen_at.desc(), *by_path) if order == "recent" else by_path
 
         stmt = (
             select(SourceFile, Player.player_no)
             .join(Player, SourceFile.player_id == Player.id)
-            .where(*filters)
-            .order_by(SourceFile.player_id, SourceFile.rel_path)
-            .limit(page.limit)
-            .offset(page.offset)
+            .order_by(*ordering)
         )
+        if problem is None and matched is None:
+            total = session.execute(
+                select(func.count(SourceFile.id))
+                .join(Player, SourceFile.player_id == Player.id)
+                .where(*filters)
+            ).scalar_one()
+            stmt = stmt.where(*filters).limit(page.limit).offset(page.offset)
+        else:
+            # 归属不在库里，按路径现算：先只取 id 与路径筛一遍，整行只取这一页
+            wanted = []
+            for file_id, rel_path in session.execute(
+                select(SourceFile.id, SourceFile.rel_path)
+                .join(Player, SourceFile.player_id == Player.id)
+                .where(*filters)
+                .order_by(*ordering)
+            ):
+                ident = matching.match_problem(rel_path, rules)
+                if problem is not None and ident != problem:
+                    continue
+                if matched is not None and (ident is not None) != matched:
+                    continue
+                wanted.append(file_id)
+            total = len(wanted)
+            stmt = stmt.where(SourceFile.id.in_(wanted[page.offset:page.offset + page.limit]))
 
         found = session.execute(stmt).all()
         manual = manual_submit.manual_shas(session, [row.player_id for row, _ in found])

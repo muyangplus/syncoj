@@ -2,10 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
-import { fileApi, playerApi } from '@/api'
-import type { PlayerOut, SourceFileOut } from '@/api/types'
+import { fileApi, playerApi, problemApi } from '@/api'
+import type { PlayerOut, ProblemOut, SourceFileOut } from '@/api/types'
 import ConfirmByNameDialog from '@/components/ConfirmByNameDialog.vue'
 import DataTable from '@/components/DataTable.vue'
 import ManualSubmitDialog from '@/components/ManualSubmitDialog.vue'
@@ -20,56 +20,110 @@ import { formatBytes, formatTime } from '@/utils/format'
 
 const contest = useContestStore()
 const router = useRouter()
+const route = useRoute()
 
 const playerFilter = ref<number | null>(null)
 const includeDeleted = ref(false)
 const keyword = ref('')
 /** 归题筛选：``'all'`` / ``'matched'`` / ``'loose'`` / 具体题目标识。 */
 const problemFilter = ref('all')
+/** 默认最近更新在前：收卷时盯的是「谁还在改」；按路径适合核对「谁交了哪几题」。 */
+const sortMode = ref<'recent' | 'path'>('recent')
+
+/** 停手 300 毫秒才发请求，不逐字查 */
+const search = ref('')
+let typing = 0
+watch(keyword, (value) => {
+  window.clearTimeout(typing)
+  typing = window.setTimeout(() => (search.value = value.trim()), 300)
+})
+
+// 从选手状态、座位图过来时只看这一个人
+watch(
+  () => route.query.player,
+  (value) => {
+    const id = Number(value)
+    if (value && Number.isInteger(id)) playerFilter.value = id
+  },
+  { immediate: true },
+)
+
+const pickedProblem = computed(() =>
+  ['all', 'matched', 'loose'].includes(problemFilter.value) ? undefined : problemFilter.value,
+)
+/** 全场未归类的文件数，不受筛选影响。 */
+const looseTotal = ref(0)
 
 const list = useList<SourceFileOut>({
   rowKey: (row) => row.id,
-  loader: ({ limit, offset, signal }) => {
+  loader: async ({ limit, offset, signal }) => {
     const contestId = contest.currentId
     // 还没选场次时返回 null —— 列表空着但**不报错**。"没选场次"不是错误
-    if (!contestId) return Promise.resolve(null)
-    return fileApi.list(
-      contestId,
-      {
-        limit,
-        offset,
-        playerId: playerFilter.value ?? undefined,
-        includeDeleted: includeDeleted.value,
-      },
-      signal,
-    )
+    if (!contestId) return null
+    const [page, loose] = await Promise.all([
+      fileApi.list(
+        contestId,
+        {
+          limit,
+          offset,
+          playerId: playerFilter.value ?? undefined,
+          includeDeleted: includeDeleted.value,
+          q: search.value || undefined,
+          problem: pickedProblem.value,
+          matched: { matched: true, loose: false }[problemFilter.value],
+          order: sortMode.value,
+        },
+        signal,
+      ),
+      fileApi.list(contestId, { limit: 1, matched: false }, signal),
+    ])
+    looseTotal.value = loose.total
+    return page
   },
   // 8 秒一轮：考试进行中教师会盯着这一页看"谁交上来了"
   interval: 8000,
-  watches: [() => contest.currentId, () => playerFilter.value, () => includeDeleted.value],
+  watches: [
+    () => contest.currentId,
+    () => playerFilter.value,
+    () => includeDeleted.value,
+    () => search.value,
+    () => problemFilter.value,
+    () => sortMode.value,
+  ],
 })
 
-/** 选手列表只用来做筛选下拉。它很小，一次取完。 */
+/** 选手与题目只用来做筛选下拉。都很小，一次取完。 */
 const players = ref<PlayerOut[]>([])
+const problems = ref<ProblemOut[]>([])
 
-async function loadPlayers(): Promise<void> {
+async function loadOptions(): Promise<void> {
   const contestId = contest.currentId
-  if (!contestId) {
-    players.value = []
-    return
-  }
-  try {
-    const page = await playerApi.list(contestId, { limit: 500 })
-    players.value = page.items
-  } catch {
-    // 筛选项拉不到不该把主列表也弄成错误状态：主列表自己会报它的问题
-    players.value = []
-  }
+  players.value = []
+  problems.value = []
+  if (!contestId) return
+  // 筛选项拉不到不该把主列表也弄成错误状态：主列表自己会报它的问题
+  const [playerPage, problemPage] = await Promise.allSettled([
+    playerApi.list(contestId, { limit: 500 }),
+    problemApi.list(contestId, { limit: 500 }),
+  ])
+  if (contest.currentId !== contestId) return
+  if (playerPage.status === 'fulfilled') players.value = playerPage.value.items
+  if (problemPage.status === 'fulfilled') problems.value = problemPage.value.items
 }
 
-void loadPlayers()
-// 场次变了要重新取筛选下拉
-watch(() => contest.currentId, () => void loadPlayers())
+void loadOptions()
+watch(
+  () => contest.currentId,
+  (_now, before) => {
+    // 选手与题目都是上一场的，留着会让新场次看起来一份代码都没有。
+    // before 为空是首次加载：地址里带来的 ?player= 要留住
+    if (before) {
+      playerFilter.value = null
+      problemFilter.value = 'all'
+    }
+    void loadOptions()
+  },
+)
 
 /** 复制正文用的小工具。只服务于这个页面的对话框，不值得单独成模块。 */
 async function copyText(text: string): Promise<void> {
@@ -83,67 +137,11 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
-/**
- * 出现过的题目归属（含"未归类"）。
- *
- * 归属是服务端按当前模式算出来的 —— 改模式立刻变，不需要重收文件。
- */
-const problems = computed(() => {
-  const seen = new Set<string>()
-  let loose = false
-  for (const file of list.rows.value) {
-    if (file.problem) seen.add(file.problem)
-    else loose = true
-  }
-  return { matched: [...seen].sort(), loose }
-})
-
-/**
- * 本页的筛选与统计。
- *
- * 归题与关键词都是**本页内**的过滤：服务端的列表接口只认 `player_id` 与
- * `include_deleted`，没有关键词参数。界面把这件事写出来，而不是假装它筛了全部 ——
- * 假装会让人以为"搜不到就是没有"。
- */
-/**
- * 收卷后的默认排序：最近更新在前。
- *
- * 服务端按「选手 + 路径」出数据，那个顺序适合核对「谁交了哪几题」，
- * 但收卷时教师盯的是「谁还在改」 —— 时间戳最近的那些才是要看的。
- */
-const sortMode = ref<'recent' | 'path'>('recent')
-
-const rows = computed(() => {
-  const needle = keyword.value.trim().toLowerCase()
-  const matched = list.rows.value.filter((file) => {
-    // 归题筛选：``未归类`` 单独一档。回收时已经按题目预设过滤过，所以这一档剩下的
-    // 是两种历史记录："收上来的时候还没配题目" 与 "模式后来被改过"
-    if (problemFilter.value === 'matched' && !file.problem) return false
-    if (problemFilter.value === 'loose' && file.problem) return false
-    if (
-      problemFilter.value !== 'all' &&
-      problemFilter.value !== 'matched' &&
-      problemFilter.value !== 'loose' &&
-      file.problem !== problemFilter.value
-    ) {
-      return false
-    }
-    if (!needle) return true
-    return (
-      file.rel_path.toLowerCase().includes(needle) ||
-      file.player_no.toLowerCase().includes(needle)
-    )
-  })
-  // 排序只作用在**本页**：列表接口没有排序参数。控件是显式的，
-  // 所以教师看得见自己正在按什么排，而不是以为系统替他挑过一遍。
-  if (sortMode.value === 'path') return matched
-  return [...matched].sort((a, b) => b.last_seen_at.localeCompare(a.last_seen_at))
-})
-
 /** 本页字节合计。**精确值** —— 核对代码时"1.2 KB"答不了"是不是这一份"。 */
-const pageBytes = computed(() => rows.value.reduce((sum, file) => sum + file.size, 0))
-const looseCount = computed(() => rows.value.filter((file) => !file.problem).length)
-const filtered = computed(() => rows.value.length !== list.rows.value.length)
+const pageBytes = computed(() => list.rows.value.reduce((sum, file) => sum + file.size, 0))
+const filtered = computed(
+  () => Boolean(search.value) || problemFilter.value !== 'all' || playerFilter.value !== null,
+)
 
 // --------------------------------------------------------------------------- //
 // 看一份代码
@@ -263,12 +261,7 @@ async function exportZip(): Promise<void> {
     // 复核成绩时这份历史比干净的数据重要
     await fileApi.exportZip(contestId, {
       playerId: playerFilter.value ?? undefined,
-      problem:
-        problemFilter.value === 'all' ||
-        problemFilter.value === 'matched' ||
-        problemFilter.value === 'loose'
-          ? undefined
-          : problemFilter.value,
+      problem: pickedProblem.value,
       includeDeleted: true,
     })
     ElMessage.success('已开始导出')
@@ -317,13 +310,11 @@ const scopeLabel = computed(() => {
     </template>
 
     <div class="stat-grid">
-      <StatCard label="台账记录" :value="`${list.total.value} 条`" icon="Document" />
       <StatCard
-        label="本页条数"
-        :value="`${rows.length} 条`"
-        :sub="filtered ? '已筛选' : undefined"
-        icon="List"
-        tone="info"
+        label="台账记录"
+        :value="`${list.total.value} 条`"
+        :sub="filtered ? '符合筛选' : '全场'"
+        icon="Document"
       />
       <StatCard
         label="本页字节"
@@ -333,10 +324,12 @@ const scopeLabel = computed(() => {
         tone="success"
       />
       <StatCard
-        label="本页未归类"
-        :value="`${looseCount} 个`"
+        label="未归类"
+        :value="`${looseTotal} 个`"
+        sub="全场"
         icon="Warning"
-        :tone="looseCount > 0 ? 'warning' : 'info'"
+        :tone="looseTotal ? 'warning' : 'info'"
+        @click="problemFilter = problemFilter === 'loose' ? 'all' : 'loose'"
       />
     </div>
 
@@ -359,8 +352,8 @@ const scopeLabel = computed(() => {
         <el-select v-model="problemFilter" style="width: 130px">
           <el-option label="全部归属" value="all" />
           <el-option label="已归题" value="matched" />
-          <el-option label="未归类" value="loose" :disabled="!problems.loose" />
-          <el-option v-for="ident in problems.matched" :key="ident" :label="ident" :value="ident" />
+          <el-option label="未归类" value="loose" />
+          <el-option v-for="p in problems" :key="p.id" :label="p.title ? `${p.ident} ${p.title}` : p.ident" :value="p.ident" />
         </el-select>
         <el-select v-model="sortMode" style="width: 118px">
           <el-option label="最近更新" value="recent" />
@@ -368,7 +361,7 @@ const scopeLabel = computed(() => {
         </el-select>
         <el-input
           v-model="keyword"
-          placeholder="本页搜索路径 / 考号"
+          placeholder="路径、考号或姓名"
           clearable
           style="width: 190px"
         >
@@ -378,13 +371,12 @@ const scopeLabel = computed(() => {
       </template>
 
       <DataTable
-        :rows="rows"
+        :rows="list.rows.value"
         :row-key="(row: SourceFileOut) => row.id"
         :loading="list.loading.value"
         :total="list.total.value"
         :page="list.page.value"
         :page-size="list.pageSize.value"
-        empty-text="无代码"
         @update:page="list.setPage"
         @update:pageSize="list.setPageSize"
       >
@@ -464,8 +456,8 @@ const scopeLabel = computed(() => {
         </template>
 
         <template #empty>
-          <div>无代码</div>
-          <el-button link type="primary" style="margin-top: 8px" @click="router.push({ name: 'overview' })">
+          <div>{{ filtered ? '无匹配的代码' : '无代码' }}</div>
+          <el-button v-if="!filtered" link type="primary" style="margin-top: 8px" @click="router.push({ name: 'overview' })">
             查看选手状态
           </el-button>
         </template>
@@ -524,6 +516,11 @@ const scopeLabel = computed(() => {
 </template>
 
 <style scoped>
+@media (min-width: 761px) {
+  .stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .time {
   font-size: 12px;
   line-height: 1.5;

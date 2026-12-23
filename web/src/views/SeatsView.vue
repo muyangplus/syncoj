@@ -294,6 +294,16 @@ const picked = computed(() => seats.value.find((s) => s.player_id === pickedId.v
           </template>
         </dl>
       </template>
+      <template #footer>
+        <template v-if="picked">
+          <el-button @click="router.push({ name: 'overview', query: { q: picked.player_no } })">
+            延时、改派等操作
+          </el-button>
+          <el-button type="primary" @click="router.push({ name: 'files', query: { player: picked.player_id } })">
+            看代码
+          </el-button>
+        </template>
+      </template>
     </el-dialog>
   </PageShell>
 </template>

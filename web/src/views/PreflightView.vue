@@ -24,6 +24,11 @@ const ISSUES: Record<Issue, { label: string; type: 'danger' | 'warning' }> = {
 }
 
 const router = useRouter()
+
+/** 直接打开这道题的评测设置：数据包与标程都在那里传。 */
+function openProblem(ident: string): void {
+  void router.push({ name: 'judge', query: { do: 'problem', problem: ident } })
+}
 const contest = useContestStore()
 const { data, loading, error, reload } = useContestData((id) => contestApi.preflight(id))
 
@@ -120,13 +125,15 @@ const passed = computed(
       <el-alert v-if="!report.player_count" type="warning" :closable="false" show-icon>
         <template #title>
           场次没有选手。
-          <el-button link type="primary" @click="router.push({ name: 'rosters' })">去名单库</el-button>
+          <el-button link type="primary" @click="router.push({ name: 'overview' })">添加选手</el-button>
         </template>
       </el-alert>
       <el-alert v-if="!report.problem_count" type="warning" :closable="false" show-icon>
         <template #title>
           场次没有题目。
-          <el-button link type="primary" @click="router.push({ name: 'contests' })">去场次管理</el-button>
+          <el-button link type="primary" @click="router.push({ name: 'contests', query: { do: 'problems' } })">
+            登记题目
+          </el-button>
         </template>
       </el-alert>
 
@@ -211,9 +218,6 @@ const passed = computed(
       </SectionCard>
 
       <SectionCard v-if="problems.length" title="缺数据包的题" :meta="`${problems.length} 题`" flush>
-        <template #extra>
-          <el-button size="small" @click="router.push({ name: 'judge' })">去上传</el-button>
-        </template>
         <DataTable :rows="problems" :row-key="(row: PreflightProblemOut) => row.id">
           <template #columns>
             <el-table-column label="题目" min-width="200">
@@ -227,6 +231,11 @@ const passed = computed(
                 <el-tag size="small" type="danger" effect="light">
                   {{ row.issue === 'lost' ? '数据包文件丢失' : '未上传数据包' }}
                 </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="110">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click="openProblem(row.ident)">上传数据包</el-button>
               </template>
             </el-table-column>
           </template>
@@ -250,6 +259,11 @@ const passed = computed(
                 <el-tag size="small" effect="light" :type="STD_STATES[(row as PreflightStdOut).state].type">
                   {{ STD_STATES[(row as PreflightStdOut).state].label }}
                 </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="110">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click="openProblem(row.ident)">评测设置</el-button>
               </template>
             </el-table-column>
           </template>

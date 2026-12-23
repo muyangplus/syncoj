@@ -24,6 +24,7 @@ import JudgeExportDialog from '@/components/JudgeExportDialog.vue'
 import AccessTokensDialog from '@/components/AccessTokensDialog.vue'
 import JudgeImportDialog from '@/components/JudgeImportDialog.vue'
 import { usePolling } from '@/composables/usePolling'
+import { useRouteAction } from '@/composables/useRouteAction'
 import { useContestStore } from '@/stores/contest'
 import { formatTime } from '@/utils/format'
 import { FLAG_FILTERS, flagParam, flagRowClass } from '@/utils/judgeFlags'
@@ -382,6 +383,24 @@ function openPlayerTimeline(): void {
   if (player) openTimeline(player.id, player.player_no, target.value === '*' ? null : target.value)
 }
 
+// 开考前检查里点某道题过来：题目列表取回后打开它的设置
+useRouteAction(
+  {
+    problem: (query) => {
+      const stop = watch(
+        problems,
+        (rows) => {
+          if (!rows.length) return
+          const row = rows.find((item) => item.ident === query.problem)
+          if (row) openSetting(row)
+          queueMicrotask(() => stop())
+        },
+        { immediate: true },
+      )
+    },
+  },
+  ['problem'],
+)
 </script>
 
 <template>
@@ -525,7 +544,9 @@ function openPlayerTimeline(): void {
       <template #empty>
         <div class="empty-block">
           本场次无题目
-          <el-button link type="primary" @click="router.push({ name: 'contests' })">登记题目</el-button>
+          <el-button link type="primary" @click="router.push({ name: 'contests', query: { do: 'problems' } })">
+            登记题目
+          </el-button>
         </div>
       </template>
     </el-table>

@@ -128,6 +128,13 @@ function runAction(key: string): void {
   if (action) void action.run()
 }
 
+const SYSTEM_ITEMS = [
+  { command: 'update', label: '系统更新', icon: 'Upload' },
+  { command: 'backup', label: '数据备份', icon: 'Coin' },
+  { command: 'notify', label: '异常通知', icon: 'Bell' },
+  { command: 'support', label: '复制诊断信息', icon: 'DocumentCopy' },
+]
+
 async function handleUser(command: string): Promise<void> {
   if (command === 'about') {
     aboutOpen.value = true
@@ -437,7 +444,7 @@ function onScroll(event: Event): void {
       </main>
     </div>
 
-    <CommandPalette ref="palette" />
+    <CommandPalette ref="palette" :system="SYSTEM_ITEMS" @system="handleUser" />
     <AboutDialog v-model="aboutOpen" />
     <BackupDialog v-model="backupOpen" :disks="disks" />
     <NotifyDialog v-model="notifyOpen" />

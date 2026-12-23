@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 
 import { contestApi, rosterApi } from '@/api'
+import { describeError } from '@/api/crud'
 import type { ContestCreate, ContestOut, RosterOut } from '@/api/types'
 import FormDialog from '@/components/FormDialog.vue'
 import { useMutation } from '@/composables/useMutation'
@@ -58,6 +60,8 @@ const form = reactive({
   startsAt: null as Date | null,
   endsAt: null as Date | null,
   defaultRosterId: null as number | null,
+  /** 建好后把名单里的人直接加进场次。 */
+  addPlayers: true,
 })
 
 const rules: FormRules = {
@@ -97,16 +101,37 @@ watch(visible, (open) => {
   form.startsAt = null
   form.endsAt = null
   form.defaultRosterId = null
+  form.addPlayers = true
   slugTouched.value = false
   formRef.value?.clearValidate()
   void loadRosters()
 })
 
+/** 加进来的人数；`null` = 没有加。 */
+const added = ref<number | null>(null)
+
 const createContest = useMutation(
-  (payload: ContestCreate) => contestApi.create(payload),
+  async (payload: ContestCreate) => {
+    added.value = null
+    const contest = await contestApi.create(payload)
+    if (payload.default_roster_id && form.addPlayers) {
+      try {
+        const report = await rosterApi.applyToContest(contest.id, {
+          roster_id: payload.default_roster_id,
+          prune: false,
+        })
+        added.value = report.created
+      } catch (err) {
+        // 场次已经建好了：加人失败单独报，不能让人以为整件事没成、再建一场
+        ElMessage.error(`名单选手没有加入：${describeError(err)}`)
+      }
+    }
+    return contest
+  },
   {
     // 服务端的回执只有实体本身，这里自己说一句更清楚是哪一个
-    success: (contest) => `已创建场次「${contest.name}」`,
+    success: (contest) =>
+      `已创建场次「${contest.name}」` + (added.value === null ? '' : `，加入 ${added.value} 名选手`),
     onDone: (contest) => {
       visible.value = false
       emit('created', contest)
@@ -198,6 +223,9 @@ async function submit(): Promise<void> {
             :value="roster.id"
           />
         </el-select>
+        <el-checkbox v-if="form.defaultRosterId !== null" v-model="form.addPlayers">
+          把名单里的人加为选手
+        </el-checkbox>
       </el-form-item>
 
       <el-form-item label="备注">

@@ -27,7 +27,6 @@ export interface NavItem {
   name: string
   label: string
   icon: string
-  group: string
   /** 二级项：侧栏里可展开；命令面板逐项可搜 */
   children?: NavItem[]
   /** 命令面板额外匹配的词 */
@@ -47,62 +46,64 @@ export function navPages(): NavItem[] {
   )
 }
 
+/** 分组按一场考试的先后排，组内也是：从上往下点一遍就是整场流程。 */
 export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: '总览',
-    items: [{ name: 'dashboard', label: '工作台', icon: 'Odometer', group: '总览' }],
+    items: [{ name: 'dashboard', label: '工作台', icon: 'Odometer' }],
   },
   {
-    title: '考务',
+    title: '考前',
     items: [
       {
         name: 'contests',
         label: '场次管理',
         icon: 'Calendar',
-        group: '考务',
+        keywords: '题目',
         // 已归档只从场次页的二级菜单进入
         match: ['contests-archived'],
       },
-      { name: 'rosters', label: '名单库', icon: 'Notebook', group: '考务' },
-      { name: 'preflight', label: '开考前检查', icon: 'CircleCheck', group: '考务' },
+      { name: 'rosters', label: '名单库', icon: 'Notebook' },
+      { name: 'machines', label: '机器配对', icon: 'Connection' },
+      { name: 'deploys', label: '文件下发', icon: 'UploadFilled', keywords: '题面 公告' },
+      { name: 'preflight', label: '开考前检查', icon: 'CircleCheck' },
+    ],
+  },
+  {
+    title: '考中',
+    items: [
       {
         name: 'overview',
         label: '选手状态',
         icon: 'Monitor',
-        group: '考务',
-        keywords: '座位图',
+        keywords: '座位图 延时',
         // 座位图从选手状态页的二级菜单进入
         match: ['seats'],
       },
-      { name: 'cleanup', label: '考后清理', icon: 'Brush', group: '考务' },
+      { name: 'files', label: '代码台账', icon: 'Document', keywords: '补交' },
     ],
   },
   {
-    title: '机器',
+    title: '考后',
     items: [
-      { name: 'machines', label: '机器配对', icon: 'Connection', group: '机器' },
-      { name: 'releases', label: 'Agent 发布', icon: 'Box', group: '机器' },
-    ],
-  },
-  {
-    title: '代码与评测',
-    items: [
-      { name: 'files', label: '代码台账', icon: 'Document', group: '代码与评测' },
-      { name: 'deploys', label: '文件下发', icon: 'UploadFilled', group: '代码与评测' },
-      { name: 'judge', label: '评测', icon: 'Cpu', group: '代码与评测' },
+      { name: 'judge', label: '评测', icon: 'Cpu', keywords: '数据包 标程' },
       {
         name: 'scores',
         label: '成绩',
         icon: 'Trophy',
-        group: '代码与评测',
+        keywords: '统计 排名 汇总 相似度 公布',
         // 统计与代码相似度只从成绩页的二级菜单进入
         match: ['scores-stats', 'scores-summary', 'scores-similarity'],
       },
+      { name: 'cleanup', label: '考后清理', icon: 'Brush' },
     ],
   },
   {
     title: '系统',
-    items: [{ name: 'events', label: '审计日志', icon: 'Bell', group: '系统' }],
+    items: [
+      { name: 'releases', label: 'Agent 发布', icon: 'Box' },
+      { name: 'events', label: '审计日志', icon: 'Bell' },
+    ],
   },
 ]
 

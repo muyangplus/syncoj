@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 import { agentApi, bootstrapKeyApi, machineApi, settingsApi } from '@/api'
@@ -29,14 +28,13 @@ import BindingSuggestionsDialog from '@/components/BindingSuggestionsDialog.vue'
 import RosterPersonPicker from '@/components/RosterPersonPicker.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
+import { useRouteAction } from '@/composables/useRouteAction'
 import { usePolling } from '@/composables/usePolling'
 import { describeError } from '@/api/crud'
 import { useContestStore } from '@/stores/contest'
 import { formatSince, formatTime } from '@/utils/format'
 
 const contest = useContestStore()
-const route = useRoute()
-const router = useRouter()
 
 // --------------------------------------------------------------------------- //
 // 待配对的机器
@@ -382,15 +380,7 @@ function onMore(command: string): void {
 }
 
 // 快捷操作入口：`?do=bind` 打开按码配对
-watch(
-  () => route.query.do,
-  (action) => {
-    if (action !== 'bind') return
-    byCodeOpen.value = true
-    void router.replace({ query: { ...route.query, do: undefined } })
-  },
-  { immediate: true },
-)
+useRouteAction({ bind: () => (byCodeOpen.value = true) })
 
 // --------------------------------------------------------------------------- //
 // 诊断包（这台机器**最新一份**现场）

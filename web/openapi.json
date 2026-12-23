@@ -15977,7 +15977,7 @@
     },
     "/api/v1/admin/contests/{contest_id}/files": {
       "get": {
-        "description": "这场比赛回收上来的代码台账。\n\n``total`` 是**过滤后**的总条数（含 ``player_id`` 筛选），因为前端要拿它\n显示\"共 N 份\"并且据此分页；拿本页条数充数会让第二页显示\"共 50 份\"。",
+        "description": "这场比赛回收上来的代码台账。\n\n``total`` 是**过滤后**的总条数（含全部筛选），因为前端要拿它\n显示\"共 N 份\"并且据此分页；拿本页条数充数会让第二页显示\"共 50 份\"。",
         "operationId": "list_files_api_v1_admin_contests__contest_id__files_get",
         "parameters": [
           {
@@ -16013,6 +16013,70 @@
               "default": false,
               "title": "Include Deleted",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "路径、考号或姓名里的一段",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "路径、考号或姓名里的一段",
+              "maxLength": 128,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "只看归到这道题的",
+            "in": "query",
+            "name": "problem",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "只看归到这道题的",
+              "title": "Problem"
+            }
+          },
+          {
+            "description": "true 只看已归题，false 只看未归类",
+            "in": "query",
+            "name": "matched",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true 只看已归题，false 只看未归类",
+              "title": "Matched"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "path",
+              "enum": [
+                "path",
+                "recent"
+              ],
+              "title": "Order",
+              "type": "string"
             }
           },
           {
@@ -17821,6 +17885,50 @@
             "schema": {
               "title": "Contest Id",
               "type": "integer"
+            }
+          },
+          {
+            "description": "考号、姓名或座位里的一段",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "考号、姓名或座位里的一段",
+              "maxLength": 64,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "online",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Online"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "no",
+              "enum": [
+                "no",
+                "offline",
+                "behind"
+              ],
+              "title": "Order",
+              "type": "string"
             }
           },
           {

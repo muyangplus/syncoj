@@ -190,7 +190,7 @@ router.beforeEach(async (to) => {
   if (to.name === 'login' && auth.isAuthenticated) {
     // 服务端重启那一刻刷新会先落到登录页；恢复之后回到原来那一页
     const redirect = to.query.redirect
-    return typeof redirect === 'string' ? redirect : { name: 'overview' }
+    return typeof redirect === 'string' ? redirect : homeRoute()
   }
   return true
 })

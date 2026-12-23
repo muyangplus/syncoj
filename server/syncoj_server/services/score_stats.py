@@ -19,7 +19,7 @@ from sqlalchemy import select
 from ..models import JudgeRun, Player, Problem, SourceFile
 from . import matching, problem_rules
 
-__all__ = ["BUCKETS", "Cell", "Column", "Person", "Snapshot", "bucket_of", "compute", "load"]
+__all__ = ["BUCKETS", "Cell", "Column", "Person", "Snapshot", "bucket_of", "compute", "load", "ranks"]
 
 #: 得分率分段：0 分与满分单列，中间按 20% 一段。OI 成绩两头多，混进区间里就看不出来了
 BUCKETS = ("0", "1–19", "20–39", "40–59", "60–79", "80–99", "满分")
@@ -62,15 +62,19 @@ class Snapshot:
 _MISSING = Cell(MISSING)
 
 
-def load(session, contest_id: int, settings) -> Snapshot:
-    """取一场的成绩。列与「交没交」的判断和成绩矩阵一致。只取要用的列，不碰 ``raw_json``。"""
+def load(session, contest_id: int, settings, player_id: Optional[int] = None) -> Snapshot:
+    """取一场的成绩。列与「交没交」的判断和成绩矩阵一致。只取要用的列，不碰 ``raw_json``。
+
+    ``player_id`` 只取这一个人的（考生页用）：没登记的题只有他自己有记录时才成列。
+    """
+    only = () if player_id is None else (Player.id == player_id,)
     problems = problem_rules.problems_of(session, contest_id)
     rules = problem_rules.rules_of(problems, settings)
     people = [
         Person(id=row.id, no=row.player_no, name=row.name, group=(row.group_name or "").strip())
         for row in session.execute(
             select(Player.id, Player.player_no, Player.name, Player.group_name)
-            .where(Player.contest_id == contest_id)
+            .where(Player.contest_id == contest_id, *only)
             .order_by(Player.player_no)
         )
     ]
@@ -79,7 +83,7 @@ def load(session, contest_id: int, settings) -> Snapshot:
     for player_id, rel_path in session.execute(
         select(SourceFile.player_id, SourceFile.rel_path)
         .join(Player, SourceFile.player_id == Player.id)
-        .where(Player.contest_id == contest_id, SourceFile.deleted_at.is_(None))
+        .where(Player.contest_id == contest_id, SourceFile.deleted_at.is_(None), *only)
     ):
         ident = matching.match_problem(rel_path, rules)
         if ident is not None:
@@ -88,7 +92,8 @@ def load(session, contest_id: int, settings) -> Snapshot:
     seen = set()
     for row in session.execute(
         select(JudgeRun.player_id, JudgeRun.problem, JudgeRun.score, JudgeRun.max_score)
-        .where(JudgeRun.contest_id == contest_id)
+        .join(Player, JudgeRun.player_id == Player.id)
+        .where(JudgeRun.contest_id == contest_id, *only)
     ):
         seen.add(row.problem)
         # 有记录但没有分数（看不懂的文件、没写分数的结果）一律算未解析，不猜
@@ -134,15 +139,15 @@ def _summary(values: Sequence[int]) -> Dict[str, Any]:
     }
 
 
-def _ranks(totals: Dict[int, int]) -> Dict[int, int]:
+def ranks(totals: Dict[int, int]) -> Dict[int, int]:
     """同分同名次，后面的名次跳过（1、1、3）。"""
-    ranks: Dict[int, int] = {}
+    out: Dict[int, int] = {}
     previous, rank = None, 0
     for index, (player_id, total) in enumerate(sorted(totals.items(), key=lambda kv: -kv[1]), 1):
         if total != previous:
             previous, rank = total, index
-        ranks[player_id] = rank
-    return ranks
+        out[player_id] = rank
+    return out
 
 
 def compute(snapshot: Snapshot, group: Optional[str] = None) -> Dict[str, Any]:
@@ -180,10 +185,10 @@ def compute(snapshot: Snapshot, group: Optional[str] = None) -> Dict[str, Any]:
     by_group: Dict[str, List[Person]] = defaultdict(list)
     for person in snapshot.people:
         by_group[person.group].append(person)
-    rank = _ranks(totals)
+    rank = ranks(totals)
     group_rank: Dict[int, int] = {}
     for members in by_group.values():
-        group_rank.update(_ranks({p.id: totals[p.id] for p in members if p.id in totals}))
+        group_rank.update(ranks({p.id: totals[p.id] for p in members if p.id in totals}))
 
     people = snapshot.people if group is None else by_group.get(group, [])
     total_values = [totals[p.id] for p in people if p.id in totals]

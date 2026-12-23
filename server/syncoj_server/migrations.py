@@ -915,7 +915,14 @@ def _migration_030_deploy_target_machine(engine: Engine) -> None:
     _add_column(engine, "deploy_target", "machine_key", "VARCHAR(96)")
 
 
-def _migration_031_std_verify(engine: Engine) -> None:
+def _migration_031_scores_published(engine: Engine) -> None:
+    """场次加成绩公布时刻。NULL = 没公布，老场次的考生页行为不变。"""
+    if "contest" not in _tables(engine):
+        return
+    _add_column(engine, "contest", "scores_published_at", "DATETIME")
+
+
+def _migration_032_std_verify(engine: Engine) -> None:
     """标程验题（§12.18）。
 
     1. ``problem`` 加标程三列，NULL = 没有标程；
@@ -1070,8 +1077,13 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     ),
     (
         31,
+        "场次可向考生公布成绩",
+        _migration_031_scores_published,
+    ),
+    (
+        32,
         "题目加标程；评测任务可以没有选手（标程验题）",
-        _migration_031_std_verify,
+        _migration_032_std_verify,
     ),
 ]
 

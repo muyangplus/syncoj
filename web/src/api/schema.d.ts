@@ -1505,6 +1505,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/scores/publication": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Score Publication
+         * @description 成绩有没有公布给考生，以及公布前该看一眼的几个数。
+         */
+        get: operations["score_publication_api_v1_admin_contests__contest_id__scores_publication_get"];
+        /**
+         * Publish Scores
+         * @description 公布成绩：考生登录考生页后能看到自己的得分。已公布时重复调用不改公布时间。
+         *
+         *     还没考完回 409 ``contest_in_progress``（含还有选手在延时），没有强行公布的办法；没设考生页
+         *     密码回 409 ``player_password_required`` —— 考完之后考生只能靠准考证号 + 密码登录。
+         */
+        put: operations["publish_scores_api_v1_admin_contests__contest_id__scores_publication_put"];
+        post?: never;
+        /**
+         * Withdraw Scores
+         * @description 撤回公布：考生页立刻不再显示成绩。没公布过时什么也不做。
+         */
+        delete: operations["withdraw_scores_api_v1_admin_contests__contest_id__scores_publication_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/scores/stats": {
         parameters: {
             query?: never;
@@ -2870,6 +2901,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/rosters/{roster_id}/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Roster Scores
+         * @description 按名单汇总多场的总分、名次和变化。
+         *
+         *     只收用这份名单的场次（或没指定默认名单的）；姓名对不上的不计入。
+         */
+        get: operations["roster_scores_api_v1_admin_rosters__roster_id__scores_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/backup": {
         parameters: {
             query?: never;
@@ -3688,6 +3741,9 @@ export interface paths {
          *     "在考" = 状态是 ``running`` / ``frozen``（不是这两个就不算，以后加的状态也一样），
          *     并且还没到结束时间。**还没开考的也列出来**：考生提前进场时要看到"距开考"
          *     倒计时和全场公告，而那份公告本来就已经下发到了每台机器上。
+         *
+         *     后面再列**已公布成绩**的场次（设了考生页密码的，刚公布的在前）：考完之后机器不再对应
+         *     任何场次，考生只能从这里选场次登录。它们不带公告。
          */
         get: operations["player_preview_api_v1_player_preview_get"];
         put?: never;
@@ -7236,6 +7292,7 @@ export interface components {
             matched_by: string;
             notice?: components["schemas"]["PlayerNoticeOut"] | null;
             player: components["schemas"]["PlayerProfileOut"];
+            scores?: components["schemas"]["PlayerScoresOut"] | null;
             /** Server Time */
             server_time: number;
         };
@@ -7384,6 +7441,11 @@ export interface components {
             /** Name */
             name: string;
             notice?: components["schemas"]["PlayerNoticeOut"] | null;
+            /**
+             * Scores Published
+             * @default false
+             */
+            scores_published: boolean;
             /** Slug */
             slug: string;
             /** Starts At */
@@ -7400,6 +7462,19 @@ export interface components {
             contests?: components["schemas"]["PlayerPreviewContestOut"][];
             /** Server Time */
             server_time: number;
+        };
+        /** PlayerProblemScoreOut */
+        PlayerProblemScoreOut: {
+            /** Max Score */
+            max_score?: number | null;
+            /** Problem */
+            problem: string;
+            /** Score */
+            score?: number | null;
+            /** State */
+            state: string;
+            /** Title */
+            title?: string | null;
         };
         /**
          * PlayerProfileOut
@@ -7451,6 +7526,18 @@ export interface components {
              * @default 0
              */
             total: number;
+        };
+        /**
+         * PlayerScoresOut
+         * @description 考生自己的成绩（§13.3）。不含名次、测试点明细和任何别人的信息。
+         */
+        PlayerScoresOut: {
+            /** Full Score */
+            full_score?: number | null;
+            /** Problems */
+            problems?: components["schemas"]["PlayerProblemScoreOut"][];
+            /** Total */
+            total?: number | null;
         };
         /** PlayerUpsert */
         PlayerUpsert: {
@@ -8286,6 +8373,101 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** RosterScoreCellOut */
+        RosterScoreCellOut: {
+            /** Change */
+            change?: number | null;
+            /** Contest Id */
+            contest_id: number;
+            /**
+             * Incomplete
+             * @default false
+             */
+            incomplete: boolean;
+            /** Other Name */
+            other_name?: string | null;
+            /** Rank */
+            rank?: number | null;
+            /** State */
+            state: string;
+            /** Total */
+            total?: number | null;
+        };
+        /**
+         * RosterScoreContestOut
+         * @description 跨场次汇总里的一场。
+         */
+        RosterScoreContestOut: {
+            /** Full Score */
+            full_score?: number | null;
+            /** Id */
+            id: number;
+            /**
+             * Incomplete
+             * @default 0
+             */
+            incomplete: number;
+            /** Name */
+            name: string;
+            /**
+             * Name Mismatch
+             * @default 0
+             */
+            name_mismatch: number;
+            /**
+             * Outside
+             * @default 0
+             */
+            outside: number;
+            /**
+             * Scored
+             * @default 0
+             */
+            scored: number;
+            /** Slug */
+            slug: string;
+            /** Starts At */
+            starts_at?: string | null;
+        };
+        /** RosterScoreRowOut */
+        RosterScoreRowOut: {
+            /** Cells */
+            cells?: components["schemas"]["RosterScoreCellOut"][];
+            /** Entry Id */
+            entry_id: number;
+            /**
+             * Group
+             * @default
+             */
+            group: string;
+            /** Player Name */
+            player_name?: string | null;
+            /** Player No */
+            player_no: string;
+            /** Rank */
+            rank?: number | null;
+            /**
+             * Scored
+             * @default 0
+             */
+            scored: number;
+            /** Total */
+            total?: number | null;
+        };
+        /**
+         * RosterScoresOut
+         * @description 跨场次成绩汇总（§13.4）。场次按开考时间从早到晚。
+         */
+        RosterScoresOut: {
+            /** Contests */
+            contests?: components["schemas"]["RosterScoreContestOut"][];
+            /** Roster Id */
+            roster_id: number;
+            /** Roster Name */
+            roster_name: string;
+            /** Rows */
+            rows?: components["schemas"]["RosterScoreRowOut"][];
+        };
         /**
          * RuntimeSettingsOut
          * @description 运行参数：心跳节奏与离线判定。
@@ -8423,6 +8605,41 @@ export interface components {
              * @default 0
              */
             unparsed: number;
+        };
+        /**
+         * ScorePublicationOut
+         * @description 成绩有没有公布给考生（§13.3）。
+         */
+        ScorePublicationOut: {
+            /** Contest Id */
+            contest_id: number;
+            /**
+             * Has Player Password
+             * @default false
+             */
+            has_player_password: boolean;
+            /**
+             * Incomplete
+             * @default 0
+             */
+            incomplete: number;
+            /**
+             * Over
+             * @default false
+             */
+            over: boolean;
+            /**
+             * Players
+             * @default 0
+             */
+            players: number;
+            /** Published At */
+            published_at?: string | null;
+            /**
+             * Scored
+             * @default 0
+             */
+            scored: number;
         };
         /** ScoreRowOut */
         ScoreRowOut: {
@@ -11638,6 +11855,99 @@ export interface operations {
             };
         };
     };
+    score_publication_api_v1_admin_contests__contest_id__scores_publication_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScorePublicationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_scores_api_v1_admin_contests__contest_id__scores_publication_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScorePublicationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_scores_api_v1_admin_contests__contest_id__scores_publication_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScorePublicationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     contest_score_stats_api_v1_admin_contests__contest_id__scores_stats_get: {
         parameters: {
             query?: {
@@ -13980,6 +14290,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RosterMatchPreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    roster_scores_api_v1_admin_rosters__roster_id__scores_get: {
+        parameters: {
+            query?: {
+                /** @description 要汇总的场次，可重复；不给 = 默认名单是这一份、已经开过的场次 */
+                contest_id?: number[];
+            };
+            header?: never;
+            path: {
+                roster_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterScoresOut"];
                 };
             };
             /** @description Validation Error */

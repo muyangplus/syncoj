@@ -7577,6 +7577,16 @@
           "player": {
             "$ref": "#/components/schemas/PlayerProfileOut"
           },
+          "scores": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlayerScoresOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "server_time": {
             "title": "Server Time",
             "type": "integer"
@@ -7867,6 +7877,11 @@
               }
             ]
           },
+          "scores_published": {
+            "default": false,
+            "title": "Scores Published",
+            "type": "boolean"
+          },
           "slug": {
             "title": "Slug",
             "type": "string"
@@ -7915,6 +7930,58 @@
           "server_time"
         ],
         "title": "PlayerPreviewOut",
+        "type": "object"
+      },
+      "PlayerProblemScoreOut": {
+        "additionalProperties": false,
+        "properties": {
+          "max_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Score"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "problem",
+          "state"
+        ],
+        "title": "PlayerProblemScoreOut",
         "type": "object"
       },
       "PlayerProfileOut": {
@@ -8003,6 +8070,43 @@
           "player_no"
         ],
         "title": "PlayerProgressOut",
+        "type": "object"
+      },
+      "PlayerScoresOut": {
+        "additionalProperties": false,
+        "description": "考生自己的成绩（§13.3）。不含名次、测试点明细和任何别人的信息。",
+        "properties": {
+          "full_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Score"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerProblemScoreOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "title": "PlayerScoresOut",
         "type": "object"
       },
       "PlayerUpsert": {
@@ -10182,6 +10286,244 @@
         "title": "RosterOut",
         "type": "object"
       },
+      "RosterScoreCellOut": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "contest_id": {
+            "title": "Contest Id",
+            "type": "integer"
+          },
+          "incomplete": {
+            "default": false,
+            "title": "Incomplete",
+            "type": "boolean"
+          },
+          "other_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Name"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "contest_id",
+          "state"
+        ],
+        "title": "RosterScoreCellOut",
+        "type": "object"
+      },
+      "RosterScoreContestOut": {
+        "additionalProperties": false,
+        "description": "跨场次汇总里的一场。",
+        "properties": {
+          "full_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Score"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "incomplete": {
+            "default": 0,
+            "title": "Incomplete",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "name_mismatch": {
+            "default": 0,
+            "title": "Name Mismatch",
+            "type": "integer"
+          },
+          "outside": {
+            "default": 0,
+            "title": "Outside",
+            "type": "integer"
+          },
+          "scored": {
+            "default": 0,
+            "title": "Scored",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name"
+        ],
+        "title": "RosterScoreContestOut",
+        "type": "object"
+      },
+      "RosterScoreRowOut": {
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/RosterScoreCellOut"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "entry_id": {
+            "title": "Entry Id",
+            "type": "integer"
+          },
+          "group": {
+            "default": "",
+            "title": "Group",
+            "type": "string"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "scored": {
+            "default": 0,
+            "title": "Scored",
+            "type": "integer"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "entry_id",
+          "player_no"
+        ],
+        "title": "RosterScoreRowOut",
+        "type": "object"
+      },
+      "RosterScoresOut": {
+        "additionalProperties": false,
+        "description": "跨场次成绩汇总（§13.4）。场次按开考时间从早到晚。",
+        "properties": {
+          "contests": {
+            "items": {
+              "$ref": "#/components/schemas/RosterScoreContestOut"
+            },
+            "title": "Contests",
+            "type": "array"
+          },
+          "roster_id": {
+            "title": "Roster Id",
+            "type": "integer"
+          },
+          "roster_name": {
+            "title": "Roster Name",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RosterScoreRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "roster_id",
+          "roster_name"
+        ],
+        "title": "RosterScoresOut",
+        "type": "object"
+      },
       "RuntimeSettingsOut": {
         "additionalProperties": false,
         "description": "运行参数：心跳节奏与离线判定。\n\n三项都是**整间机房生效**的（服务端按它们决定下发给每台机器什么节奏、\n多久没心跳算离线），所以界面上要说清影响面。\n\n单位统一是秒。``tick_idle_seconds`` **同时是本地扫描周期** —— 这两件事在\nAgent 那边绑在一起（扫描发生在心跳里），界面上必须写成一项，不能拆成两个\n各自可调的旋钮（拆开会让\"心跳快了扫描也快了\"这件事从界面上消失）。",
@@ -10453,6 +10795,57 @@
           "contest_id"
         ],
         "title": "ScoreMatrixOut",
+        "type": "object"
+      },
+      "ScorePublicationOut": {
+        "additionalProperties": false,
+        "description": "成绩有没有公布给考生（§13.3）。",
+        "properties": {
+          "contest_id": {
+            "title": "Contest Id",
+            "type": "integer"
+          },
+          "has_player_password": {
+            "default": false,
+            "title": "Has Player Password",
+            "type": "boolean"
+          },
+          "incomplete": {
+            "default": 0,
+            "title": "Incomplete",
+            "type": "integer"
+          },
+          "over": {
+            "default": false,
+            "title": "Over",
+            "type": "boolean"
+          },
+          "players": {
+            "default": 0,
+            "title": "Players",
+            "type": "integer"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "scored": {
+            "default": 0,
+            "title": "Scored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contest_id"
+        ],
+        "title": "ScorePublicationOut",
         "type": "object"
       },
       "ScoreRowOut": {
@@ -16614,6 +17007,131 @@
         ]
       }
     },
+    "/api/v1/admin/contests/{contest_id}/scores/publication": {
+      "delete": {
+        "description": "撤回公布：考生页立刻不再显示成绩。没公布过时什么也不做。",
+        "operationId": "withdraw_scores_api_v1_admin_contests__contest_id__scores_publication_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScorePublicationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Withdraw Scores",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "description": "成绩有没有公布给考生，以及公布前该看一眼的几个数。",
+        "operationId": "score_publication_api_v1_admin_contests__contest_id__scores_publication_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScorePublicationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Score Publication",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "公布成绩：考生登录考生页后能看到自己的得分。已公布时重复调用不改公布时间。\n\n还没考完回 409 ``contest_in_progress``（含还有选手在延时），没有强行公布的办法；没设考生页\n密码回 409 ``player_password_required`` —— 考完之后考生只能靠准考证号 + 密码登录。",
+        "operationId": "publish_scores_api_v1_admin_contests__contest_id__scores_publication_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScorePublicationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Scores",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/contests/{contest_id}/scores/stats": {
       "get": {
         "description": "平均分、得分分布、分组对比与名次。\n\n没有分数的格子（未交 / 待评测 / 未解析）分别计数，**不当成 0 分**算进均值；一题都没有分数的\n选手没有总分、不排名。",
@@ -20171,6 +20689,65 @@
         ]
       }
     },
+    "/api/v1/admin/rosters/{roster_id}/scores": {
+      "get": {
+        "description": "按名单汇总多场的总分、名次和变化。\n\n只收用这份名单的场次（或没指定默认名单的）；姓名对不上的不计入。",
+        "operationId": "roster_scores_api_v1_admin_rosters__roster_id__scores_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roster_id",
+            "required": true,
+            "schema": {
+              "title": "Roster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "要汇总的场次，可重复；不给 = 默认名单是这一份、已经开过的场次",
+            "in": "query",
+            "name": "contest_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "要汇总的场次，可重复；不给 = 默认名单是这一份、已经开过的场次",
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 30,
+              "title": "Contest Id",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterScoresOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Roster Scores",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/settings/backup": {
       "put": {
         "description": "改备份设置（整份替换），立即生效。",
@@ -21543,7 +22120,7 @@
     },
     "/api/v1/player/preview": {
       "get": {
-        "description": "降级预览：当前在考的场次与面向全场的公告。**谁都能看，所以不含任何个人信息。**\n\n\"在考\" = 状态是 ``running`` / ``frozen``（不是这两个就不算，以后加的状态也一样），\n并且还没到结束时间。**还没开考的也列出来**：考生提前进场时要看到\"距开考\"\n倒计时和全场公告，而那份公告本来就已经下发到了每台机器上。",
+        "description": "降级预览：当前在考的场次与面向全场的公告。**谁都能看，所以不含任何个人信息。**\n\n\"在考\" = 状态是 ``running`` / ``frozen``（不是这两个就不算，以后加的状态也一样），\n并且还没到结束时间。**还没开考的也列出来**：考生提前进场时要看到\"距开考\"\n倒计时和全场公告，而那份公告本来就已经下发到了每台机器上。\n\n后面再列**已公布成绩**的场次（设了考生页密码的，刚公布的在前）：考完之后机器不再对应\n任何场次，考生只能从这里选场次登录。它们不带公告。",
         "operationId": "player_preview_api_v1_player_preview_get",
         "responses": {
           "200": {

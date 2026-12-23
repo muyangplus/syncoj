@@ -203,8 +203,8 @@ def test_改标识后重新验(client, admin_headers, contest, ready) -> None:
     assert {k: v["state"] for k, v in results(client, admin_headers, contest).items()} == {"sum": "queued"}
 
 
-def test_031_评测任务可以没有选手_老任务保留(workdir: Path) -> None:
-    engine = make_engine(workdir / "v30.db")
+def test_032_评测任务可以没有选手_老任务保留(workdir: Path) -> None:
+    engine = make_engine(workdir / "v31.db")
     migrations.migrate(engine)
     with engine.begin() as conn:
         for name in ("std_sha256", "std_name", "std_size"):
@@ -217,7 +217,7 @@ def test_031_评测任务可以没有选手_老任务保留(workdir: Path) -> No
         conn.execute(text("INSERT INTO player (id, contest_id, player_no, created_at) VALUES (5, 1, 'S1', '2026-01-01')"))
         conn.execute(text("INSERT INTO judge_task (id, contest_id, player_id, problem, status, attempt, created_at) "
                           "VALUES (7, 1, 5, 'p1', 'done', 1, '2026-01-01')"))
-        conn.execute(text("PRAGMA user_version = 30"))
+        conn.execute(text("PRAGMA user_version = 31"))
     migrations.migrate(engine)
     columns = {c["name"]: c for c in inspect(engine).get_columns("judge_task")}
     indexes = {i["name"] for i in inspect(engine).get_indexes("judge_task")}

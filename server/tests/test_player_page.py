@@ -509,9 +509,12 @@ def test_响应里没有代码内容与成绩字段(client, contest, admin_heade
         "notice",
         "assets",
         "files",
+        "scores",
         "matched_by",
         "server_time",
     }
+    # 成绩默认不公布（§13.3）：字段在，值必须是 null
+    assert body["scores"] is None
     assert set(body["contest"]) == {"slug", "name", "status", "starts_at", "ends_at", "extra_minutes"}
     assert set(body["player"]) == {"player_no", "name", "seat", "group_name"}
     # 没下发公告时是 null，而不是一个空壳对象
@@ -526,7 +529,7 @@ def test_响应里没有代码内容与成绩字段(client, contest, admin_heade
         "finished_at",
     }
 
-    forbidden = {"source_files", "submissions", "scores", "judge_runs", "results", "code"}
+    forbidden = {"source_files", "submissions", "judge_runs", "results", "code"}
     assert not (set(body) & forbidden)
     assert isinstance(body["server_time"], int)
 

@@ -156,6 +156,8 @@ MIGRATION_ADDED_COLUMNS = {
         "default_roster_id", "auto_judge", "auto_judge_delay", "player_password_hash",
         "smart_stable_seconds", "smart_idle_seconds", "smart_near_end_seconds",
         "smart_cooldown_seconds", "smart_queue_factor", "smart_end_done_at",
+        #: 成绩公布时刻（迁移 031），NULL = 没公布
+        "scores_published_at",
     },
     #: file_patterns；以及自带评测的配置与数据包指纹（迁移 018，§12）
     "problem": {
@@ -166,7 +168,7 @@ MIGRATION_ADDED_COLUMNS = {
         "input_file", "output_file",
         #: 题型与比较方式（迁移 026）
         "problem_type", "compare_mode", "stack_limit_mb",
-        #: 标程（迁移 031）
+        #: 标程（迁移 032）
         "std_sha256", "std_name", "std_size",
     },
     #: 单独延时的分钟数（迁移 028），NULL = 不延时

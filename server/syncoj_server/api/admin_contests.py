@@ -20,11 +20,12 @@ from ..models import (
     Problem,
     Roster,
     SourceFile,
+    utcnow,
 )
 from ..paths import slugify
 from ..schemas import ContestCreate, ContestOut, ContestUpdate, Page, SimpleAck, slice_page
 from ..security import hash_password
-from ..services import contest_time, smart_judge
+from ..services import contest_time, score_publish, smart_judge
 from .admin import (
     AdminIdentity,
     IntegrationCaller,
@@ -165,6 +166,7 @@ def update_contest(
         _require_valid_window(starts_at, ends_at)
         contest.starts_at = starts_at
         contest.ends_at = ends_at
+        score_publish.withdraw_if_reopened(session, contest, utcnow())
 
         # 考生页密码只写不读：清除优先（关掉「准考证号 + 密码」登录、旧令牌一并失效），
         # 否则给了新密码就换掉 —— 令牌里签了密码指纹，换密码同样吊销全部旧令牌。

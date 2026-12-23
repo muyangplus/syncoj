@@ -8475,7 +8475,7 @@ export interface components {
         };
         /**
          * SeatOut
-         * @description 座位图上的一名选手与他的机器（§4.14）。
+         * @description 座位图上的一名选手与他的机器（§4.15）。
          */
         SeatOut: {
             /** Clock Offset */

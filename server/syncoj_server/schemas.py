@@ -1725,7 +1725,7 @@ class PreflightOut(_Base):
 
 
 class SeatOut(_Base):
-    """座位图上的一名选手与他的机器（§4.14）。"""
+    """座位图上的一名选手与他的机器（§4.15）。"""
 
     player_id: int
     player_no: str

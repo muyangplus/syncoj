@@ -318,7 +318,7 @@ raw.execute("PRAGMA foreign_keys=ON")
 
 - 只提示，不拦开考。服务端自身的磁盘不在这里查。
 
-### 4.14 座位图
+### 4.15 座位图
 
 - 接口：`GET /contests/{id}/seats`，只读、现算、不落库；页面是「选手状态」的二级菜单「座位图」，每 8 秒刷新。
 - 没有单独的考场布局：位置从名单里的座位号拆出「考场 / 排 / 座」（`services/seat_map.py`）。拆成什么样以 `test_seat_map.py` 的对照表为准。

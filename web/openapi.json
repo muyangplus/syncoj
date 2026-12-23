@@ -10444,6 +10444,208 @@
         "title": "ScoreSummaryOut",
         "type": "object"
       },
+      "SeatMapOut": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "contest_id": {
+            "title": "Contest Id",
+            "type": "integer"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/SeatOut"
+            },
+            "title": "Seats",
+            "type": "array"
+          }
+        },
+        "required": [
+          "contest_id",
+          "checked_at"
+        ],
+        "title": "SeatMapOut",
+        "type": "object"
+      },
+      "SeatOut": {
+        "additionalProperties": false,
+        "description": "座位图上的一名选手与他的机器（§4.14）。",
+        "properties": {
+          "clock_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clock Offset"
+          },
+          "disk_free": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disk Free"
+          },
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostname"
+          },
+          "issues": {
+            "items": {
+              "enum": [
+                "no_machine",
+                "offline",
+                "error",
+                "low_disk",
+                "scan_missing",
+                "clock"
+              ],
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "last_seen_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen Ip"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "number": {
+            "default": 0,
+            "title": "Number",
+            "type": "integer"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "player_id": {
+            "title": "Player Id",
+            "type": "integer"
+          },
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "problems": {
+            "default": 0,
+            "title": "Problems",
+            "type": "integer"
+          },
+          "room": {
+            "default": "",
+            "title": "Room",
+            "type": "string"
+          },
+          "row": {
+            "default": "",
+            "title": "Row",
+            "type": "string"
+          },
+          "scan_missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scan Missing",
+            "type": "array"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat"
+          },
+          "seat_issue": {
+            "anyOf": [
+              {
+                "enum": [
+                  "empty",
+                  "unreadable",
+                  "duplicate"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat Issue"
+          },
+          "submitted": {
+            "default": 0,
+            "title": "Submitted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player_id",
+          "player_no",
+          "online"
+        ],
+        "title": "SeatOut",
+        "type": "object"
+      },
       "SelfUpdateInstallIn": {
         "additionalProperties": false,
         "properties": {
@@ -16131,6 +16333,49 @@
           }
         },
         "summary": "Contest Score Stats",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/seats": {
+      "get": {
+        "description": "座位图：全场选手的座位（拆成考场 / 排 / 座）与机器状态。只读。",
+        "operationId": "contest_seats_api_v1_admin_contests__contest_id__seats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatMapOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Contest Seats",
         "tags": [
           "admin"
         ]

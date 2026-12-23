@@ -65,7 +65,15 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       },
       { name: 'rosters', label: '名单库', icon: 'Notebook', group: '考务' },
       { name: 'preflight', label: '开考前检查', icon: 'CircleCheck', group: '考务' },
-      { name: 'overview', label: '选手状态', icon: 'Monitor', group: '考务' },
+      {
+        name: 'overview',
+        label: '选手状态',
+        icon: 'Monitor',
+        group: '考务',
+        keywords: '座位图',
+        // 座位图从选手状态页的二级菜单进入
+        match: ['seats'],
+      },
     ],
   },
   {

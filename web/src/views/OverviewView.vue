@@ -16,6 +16,7 @@ import ConfirmByNameDialog from '@/components/ConfirmByNameDialog.vue'
 import DataTable from '@/components/DataTable.vue'
 import DiagnosticsDialog from '@/components/DiagnosticsDialog.vue'
 import FormDialog from '@/components/FormDialog.vue'
+import OverviewTabs from '@/components/OverviewTabs.vue'
 import PageShell from '@/components/PageShell.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import StatCard from '@/components/StatCard.vue'
@@ -589,6 +590,7 @@ function handleCommand(
     @retry="list.reload"
   >
     <template #sub>
+      <OverviewTabs />
       <p v-if="health" class="cell-sub server-line">
         <span class="status-dot" :class="health.ok ? 'online' : 'offline'" />
         服务端{{ health.ok ? '正常' : '异常' }} · 全库机器 {{ health.agents_online }} /

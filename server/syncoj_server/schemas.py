@@ -1724,6 +1724,44 @@ class PreflightOut(_Base):
     problems: List[PreflightProblemOut] = Field(default_factory=list)
 
 
+class SeatOut(_Base):
+    """座位图上的一名选手与他的机器（§4.14）。"""
+
+    player_id: int
+    player_no: str
+    name: Optional[str] = None
+    #: 名单里填的原文
+    seat: Optional[str] = None
+    #: ``empty`` = 没填，``unreadable`` = 拆不出位置（这两种 ``room`` / ``row`` / ``number`` 无意义），
+    #: ``duplicate`` = 与别人同一个座位
+    seat_issue: Optional[Literal["empty", "unreadable", "duplicate"]] = None
+    room: str = ""
+    #: 空 = 座位号只是一个流水号
+    row: str = ""
+    number: int = 0
+    #: 交了几道（含待评测）/ 登记了几道
+    submitted: int = 0
+    problems: int = 0
+    online: bool
+    issues: List[
+        Literal["no_machine", "offline", "error", "low_disk", "scan_missing", "clock"]
+    ] = Field(default_factory=list)
+    hostname: Optional[str] = None
+    last_seen_at: Optional[str] = None
+    last_seen_ip: Optional[str] = None
+    last_error: Optional[str] = None
+    disk_free: Optional[int] = None
+    clock_offset: Optional[int] = None
+    scan_missing: List[str] = Field(default_factory=list)
+
+
+class SeatMapOut(_Base):
+    contest_id: int
+    checked_at: str
+    #: 全场选手，按考号排
+    seats: List[SeatOut] = Field(default_factory=list)
+
+
 class DiagnosticsOut(_Base):
     """一台机器**最新一份**诊断包（管理端 ``GET .../diagnostics``）。
 

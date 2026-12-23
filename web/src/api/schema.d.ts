@@ -1481,6 +1481,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contest Seats
+         * @description 座位图：全场选手的座位（拆成考场 / 排 / 座）与机器状态。只读。
+         */
+        get: operations["contest_seats_api_v1_admin_contests__contest_id__seats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/similarity": {
         parameters: {
             query?: never;
@@ -8341,6 +8361,74 @@ export interface components {
             /** Stdev */
             stdev?: number | null;
         };
+        /** SeatMapOut */
+        SeatMapOut: {
+            /** Checked At */
+            checked_at: string;
+            /** Contest Id */
+            contest_id: number;
+            /** Seats */
+            seats?: components["schemas"]["SeatOut"][];
+        };
+        /**
+         * SeatOut
+         * @description 座位图上的一名选手与他的机器（§4.14）。
+         */
+        SeatOut: {
+            /** Clock Offset */
+            clock_offset?: number | null;
+            /** Disk Free */
+            disk_free?: number | null;
+            /** Hostname */
+            hostname?: string | null;
+            /** Issues */
+            issues?: ("no_machine" | "offline" | "error" | "low_disk" | "scan_missing" | "clock")[];
+            /** Last Error */
+            last_error?: string | null;
+            /** Last Seen At */
+            last_seen_at?: string | null;
+            /** Last Seen Ip */
+            last_seen_ip?: string | null;
+            /** Name */
+            name?: string | null;
+            /**
+             * Number
+             * @default 0
+             */
+            number: number;
+            /** Online */
+            online: boolean;
+            /** Player Id */
+            player_id: number;
+            /** Player No */
+            player_no: string;
+            /**
+             * Problems
+             * @default 0
+             */
+            problems: number;
+            /**
+             * Room
+             * @default
+             */
+            room: string;
+            /**
+             * Row
+             * @default
+             */
+            row: string;
+            /** Scan Missing */
+            scan_missing?: string[];
+            /** Seat */
+            seat?: string | null;
+            /** Seat Issue */
+            seat_issue?: ("empty" | "unreadable" | "duplicate") | null;
+            /**
+             * Submitted
+             * @default 0
+             */
+            submitted: number;
+        };
         /** SelfUpdateInstallIn */
         SelfUpdateInstallIn: {
             /**
@@ -11348,6 +11436,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScoreStatsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    contest_seats_api_v1_admin_contests__contest_id__seats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeatMapOut"];
                 };
             };
             /** @description Validation Error */

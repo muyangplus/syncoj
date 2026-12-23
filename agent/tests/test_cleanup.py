@@ -87,6 +87,15 @@ def test_超过回收上限的代码也要报出来(desk: Desk) -> None:
     assert desk.clean()["state"] == "blocked"
 
 
+@pytest.mark.parametrize("folder", ["build", "dist", "target"])
+def test_平时不回收的目录里有代码也要报出来(desk: Desk, folder: str) -> None:
+    desk.put("S001/%s/a.cpp" % folder, b"never collected")
+    desk.put("S001/cmake-build-debug/id.cpp", b"generated")
+    report = desk.clean()
+    assert [item["path"] for item in report["unsaved"]] == ["%s/a.cpp" % folder]
+    assert (desk.root / folder / "a.cpp").exists()
+
+
 def test_原样的代码模板不算没回收(desk: Desk) -> None:
     desk.put("S001/p1/p1.cpp", b"template")
     assert desk.clean(deployed=[("S001/p1/p1.cpp", b"template")])["state"] == "done"

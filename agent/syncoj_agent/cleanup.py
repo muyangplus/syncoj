@@ -32,6 +32,9 @@ _HEX = frozenset("0123456789abcdef")
 #: 核对时不设大小上限：超过回收上限的代码同样没有回收，必须报出来
 _NO_LIMIT = 1 << 62
 _MAX_FILES = 100000
+#: 核对时只跳过工具自己生成的目录。平时回收还跳过 ``build`` / ``dist`` / ``target`` 这些，
+#: 但选手把代码写在里面时它从来没收上来过，正是要报出来的
+_GENERATED_DIRS = ("__pycache__", "node_modules", "cmake-build-debug", "cmake-build-release")
 #: 报文里最多列多少个未回收的文件（服务端的形状上限）
 MAX_UNSAVED = 200
 
@@ -83,7 +86,10 @@ def _clean(job, roots, deploy_root, protected, policy) -> Dict[str, object]:
     files: List[Path] = []
     seen: Set[Path] = set()
     scan_policy = ScanPolicy.from_mapping(
-        {**policy, "extensions": _strings(job.get("extensions")), "max_file_size": _NO_LIMIT}
+        {
+            **policy, "extensions": _strings(job.get("extensions")), "max_file_size": _NO_LIMIT,
+            "exclude_dirs": _GENERATED_DIRS,
+        }
     )
     if not scan_policy.extensions:
         raise CleanupError("清理作业没有说明哪些文件算代码")

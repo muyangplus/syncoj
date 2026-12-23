@@ -206,6 +206,41 @@ def test_旧版机器没有回音时提示升级(admin: Admin, swap) -> None:
     assert "升级" in admin.rows()[0]["error"]
 
 
+def test_删了一半失败后重新打开也不算选手删除(app, admin: Admin, swap) -> None:
+    machine = swap()
+    machine.submit({"a/a.cpp": V1, "b/b.cpp": V2})
+    player = {"id": admin.rows()[0]["player_id"]}
+    admin.status("closed")
+    admin.start()
+    [job] = machine.tick()["cleanup_jobs"]
+    machine.tick(cleanup_report=[{"id": job["id"], "state": "failed", "removed_files": 1, "reason": "占用"}])
+    assert admin.rows()[0]["state"] == "failed"
+    admin.status("running")
+    reply = machine.tick({"b/b.cpp": V2})
+    assert [item["path"] for item in reply["code_restore"]] == ["a/a.cpp"]
+    assert set(live_files(app, player)) == {"a/a.cpp", "b/b.cpp"}
+
+
+def test_清理后重开同一考号的另一场也会恢复(app, admin: Admin, client, admin_headers, swap) -> None:
+    """两场用的是同一个选手目录，清理后一场时前一场的代码也没了。"""
+    machine = swap()
+    machine.submit({"a/a.cpp": V1})
+    first = {"id": admin.rows()[0]["player_id"]}
+    admin.status("closed")
+    made = client.post(ADMIN + "/contests", json={"slug": "pm", "name": "下午"}, headers=admin_headers).json()
+    client.post("%s/contests/%d/players" % (ADMIN, made["id"]), json=[{"player_no": "S001"}], headers=admin_headers)
+    second = Admin(client, admin_headers, made)
+    second.status("running")
+    machine.submit({"a/a.cpp": V1})
+    second.status("closed")
+    second.start()
+    [job] = machine.tick()["cleanup_jobs"]
+    machine.tick(cleanup_report=[{"id": job["id"], "state": "done", "removed_files": 1}])
+    admin.status("running")
+    assert [item["path"] for item in machine.tick({})["code_restore"]] == ["a/a.cpp"]
+    assert set(live_files(app, first)) == {"a/a.cpp"}
+
+
 def test_真实Agent清理后重新打开场次会恢复(
     app, admin: Admin, workdir: Path, live_server, seeded, client, admin_headers,
 ) -> None:

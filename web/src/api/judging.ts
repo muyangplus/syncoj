@@ -31,6 +31,7 @@ import type {
   ProblemOut,
   SimpleAck,
   SourceVersionOut,
+  StdVerifyOut,
 } from './types'
 
 export const judgingApi = {
@@ -53,6 +54,23 @@ export const judgingApi = {
 
   removeTestdata: (problemId: number) =>
     request<ProblemOut>(paths.problemTestdata(problemId), { method: 'DELETE' }),
+
+  /** 上传标程（C / C++，≤ 1 MB），替换原来的；有数据包且比赛没在进行时服务端马上排一次验题。 */
+  uploadStd: (problemId: number, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<ProblemOut>(paths.problemStd(problemId), { method: 'POST', form })
+  },
+
+  removeStd: (problemId: number) => request<ProblemOut>(paths.problemStd(problemId), { method: 'DELETE' }),
+
+  /** 各题的标程验题结果（§12.18）；明细用 `task(contestId, task_id)` 取。 */
+  verifyResults: (contestId: number) =>
+    listPage<StdVerifyOut>(paths.contestStdVerify(contestId), { limit: 500 }),
+
+  /** 用标程跑一遍数据；`problem` 为 null = 全部能验的题。总是真跑。 */
+  verify: (contestId: number, problem: string | null) =>
+    request<BuiltinJudgeQueuedOut>(paths.contestStdVerify(contestId), { method: 'POST', body: { problem } }),
 
   /**
    * 排评测任务（已有的会被替换 = 重测）。场次还在进行时 409 `contest_in_progress`，

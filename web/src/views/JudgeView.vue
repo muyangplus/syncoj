@@ -10,7 +10,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { JUDGE_EXPORT_FORMATS, judgingApi, playerApi, problemApi } from '@/api'
 import type { JudgeExportFormat } from '@/api'
 import { ApiError } from '@/api/client'
-import type { BuiltinJudgeProgressOut, JudgeTaskOut, PlayerOut, ProblemOut } from '@/api/types'
+import type { BuiltinJudgeProgressOut, JudgeTaskOut, PlayerOut, ProblemOut, StdVerifyOut } from '@/api/types'
 import DataTable from '@/components/DataTable.vue'
 import JudgeFlagTags from '@/components/JudgeFlagTags.vue'
 import JudgeRunDetailDialog from '@/components/JudgeRunDetailDialog.vue'
@@ -29,6 +29,7 @@ import { formatTime } from '@/utils/format'
 import { FLAG_FILTERS, flagParam, flagRowClass } from '@/utils/judgeFlags'
 import { TRIGGER_FILTERS, triggerLabel, triggerParams } from '@/utils/judgeTrigger'
 import { compareModeShort, judgeStatus, problemTypeLabel, taskStatusCode } from '@/utils/judgeStatus'
+import { STD_STATES } from '@/utils/stdVerify'
 import JudgeStatusTag from '@/components/JudgeStatusTag.vue'
 import WorkbenchDialog from '@/components/WorkbenchDialog.vue'
 
@@ -51,6 +52,43 @@ async function loadProblems(): Promise<void> {
     return
   }
   problems.value = (await problemApi.list(contestId)).items
+  await loadVerify()
+}
+
+// ---- 标程验题（§12.18）----
+
+const verifyResults = ref<Map<number, StdVerifyOut>>(new Map())
+const verifying = ref(false)
+const verifyPending = computed(() =>
+  [...verifyResults.value.values()].some((r) => r.state === 'queued' || r.state === 'running'),
+)
+const verifiable = computed(() => ready.value.some((p) => p.std && p.problem_type !== 'answer_only'))
+
+async function loadVerify(): Promise<void> {
+  const contestId = contest.currentId
+  const items = contestId ? (await judgingApi.verifyResults(contestId)).items : []
+  if (contest.currentId === contestId) verifyResults.value = new Map(items.map((r) => [r.problem_id, r]))
+}
+
+async function runVerify(problem: string | null): Promise<void> {
+  const contestId = contest.currentId
+  if (!contestId) return
+  verifying.value = true
+  try {
+    const result = await judgingApi.verify(contestId, problem)
+    ElMessage.success(`已排队验题 ${result.queued} 道`)
+    await loadVerify()
+  } catch (err) {
+    ElMessage.error((err as Error).message)
+  } finally {
+    verifying.value = false
+  }
+}
+
+function openVerify(result: StdVerifyOut): void {
+  if (!result.has_result || !result.task_id) return
+  taskDetailId.value = result.task_id
+  taskDetailOpen.value = true
 }
 
 const players = ref<PlayerOut[]>([])
@@ -95,6 +133,7 @@ usePolling(
     try {
       await loadProgress()
       if (progress.value && (progress.value.queued || progress.value.running)) await tasks.reload()
+      if (verifyPending.value) await loadVerify()
     } catch {
       // 轮询失败不打断页面；下一轮再取
     }
@@ -155,6 +194,7 @@ async function cancelTasks(payload: { problem?: string; player_id?: number; task
 }
 
 const UNSERVABLE_LABEL: Record<string, string> = {
+  traditional: '',
   grader: '函数交互',
   answer_only: '提交答案',
   interactive: '交互',
@@ -357,6 +397,9 @@ function openPlayerTimeline(): void {
 
     <SectionCard title="题目" :meta="`自带评测 ${builtin.length} / ${problems.length} 道`" flush>
       <template #extra>
+        <el-button :loading="verifying" :disabled="!verifiable" @click="runVerify(null)">
+          <el-icon><CircleCheck /></el-icon>标程验题
+        </el-button>
         <el-button :disabled="!contest.currentId" @click="importOpen = true">
           <el-icon><Upload /></el-icon>导入题目配置
         </el-button>
@@ -378,19 +421,19 @@ function openPlayerTimeline(): void {
         <el-button @click="workbenchOpen = true">用 OI 工作台出题</el-button>
       </template>
     <el-table v-loading="loading" :data="problems">
-      <el-table-column label="题目" width="160">
+      <el-table-column label="题目" width="130">
         <template #default="{ row }">
           <div class="mono">{{ row.ident }}</div>
           <div v-if="row.title" class="cell-sub">{{ row.title }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="评测方式" width="110">
+      <el-table-column label="评测方式" width="104">
         <template #default="{ row }">
           <el-tag v-if="row.judge_mode === 'builtin'" size="small" type="primary">自带评测</el-tag>
           <el-tag v-else size="small" type="info" effect="plain">外部评测器</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="题型" width="120">
+      <el-table-column label="题型" width="100">
         <template #default="{ row }">
           <span>{{ problemTypeLabel(row.problem_type) }}</span>
           <span v-if="row.judge_mode === 'builtin' && row.compare_mode && row.compare_mode !== 'both' && !row.testdata?.has_checker" class="cell-sub">
@@ -407,13 +450,13 @@ function openPlayerTimeline(): void {
           <span v-else class="muted">—</span>
         </template>
       </el-table-column>
-      <el-table-column label="输入输出" min-width="150">
+      <el-table-column label="输入输出" min-width="130">
         <template #default="{ row }">
           <span v-if="row.judge_mode === 'builtin'" class="mono">{{ ioLabel(row) }}</span>
           <span v-else class="muted">—</span>
         </template>
       </el-table-column>
-      <el-table-column label="数据包" min-width="200">
+      <el-table-column label="数据包" min-width="180">
         <template #default="{ row }">
           <template v-if="row.judge_mode !== 'builtin'"><span class="muted">—</span></template>
           <template v-else-if="row.testdata">
@@ -424,6 +467,43 @@ function openPlayerTimeline(): void {
             · 满分 {{ row.testdata.total_score }}
           </template>
           <el-tag v-else size="small" type="danger" effect="plain">缺数据包</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="标程" width="190">
+        <template #default="{ row }">
+          <template v-for="result in [verifyResults.get(row.id)]" :key="row.id">
+            <span v-if="!result" class="muted">—</span>
+            <el-button v-else-if="result.state === 'none'" link type="primary" size="small" @click="openSetting(row)">
+              上传标程
+            </el-button>
+            <template v-else>
+              <el-tooltip :disabled="!result.error" :content="result.error ?? ''" placement="top">
+                <el-tag size="small" effect="plain" :type="STD_STATES[result.state].type">
+                  {{ STD_STATES[result.state].label }}
+                </el-tag>
+              </el-tooltip>
+              <el-button
+                v-if="row.testdata && result.state !== 'queued' && result.state !== 'running'"
+                link
+                type="primary"
+                size="small"
+                class="tag"
+                :loading="verifying"
+                @click="runVerify(row.ident)"
+              >
+                验题
+              </el-button>
+              <div v-if="result.unservable" class="error-text cell-note">
+                {{ UNSERVABLE_LABEL[result.unservable] ?? '' }}无评测机
+              </div>
+              <el-button v-else-if="result.has_result" link size="small" class="verify-result" @click="openVerify(result)">
+                <template v-if="result.state === 'failed'">{{ result.outcome }} · </template>{{ result.score }} / {{ result.max_score }}
+                <template v-if="result.max_time_ms !== null && result.max_time_ms !== undefined">
+                  · 最慢 {{ result.max_time_ms }} ms
+                </template>
+              </el-button>
+            </template>
+          </template>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="150" fixed="right">
@@ -748,6 +828,14 @@ function openPlayerTimeline(): void {
 }
 .tag {
   margin-left: 6px;
+}
+.cell-note {
+  font-size: 12px;
+}
+.verify-result {
+  display: flex;
+  margin-left: 0;
+  color: var(--el-text-color-secondary);
 }
 .counts {
   margin: 6px 0 10px;

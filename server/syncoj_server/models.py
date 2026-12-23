@@ -436,6 +436,10 @@ class Problem(Base, TimestampMixin):
     compare_mode = Column(String(16), nullable=True)
     #: 选手程序的栈上限（MB，迁移 029）；NULL = 不单独限制（只受内存限制）
     stack_limit_mb = Column(Integer, nullable=True)
+    #: 标程（迁移 031，§12.18）：考前用它跑一遍数据。内容在 blobs/ 里，只有管理端能看到
+    std_sha256 = Column(String(64), nullable=True)
+    std_name = Column(String(255), nullable=True)
+    std_size = Column(Integer, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("contest_id", "ident", name="uq_problem_contest_ident"),
@@ -640,13 +644,17 @@ class JudgeTask(Base):
     ``manual``（教师排，评最新版）/ ``rejudge``（教师指定某个历史版本重测）。前三种领任务时才选代码，
     结果写进 ``result.json``；
     ``rejudge`` 钉死 ``source_version_id``，结果只进历史，教师「采用」后才写 ``result.json``。
+
+    ``verify``（标程验题，§12.18）**没有选手**：``player_id`` 为 NULL，评的是题目的标程，结果只给
+    验题看，不进评测记录、成绩与进度。按选手统计的查询要么连 ``player`` 表，要么写明排除它。
     """
 
     __tablename__ = "judge_task"
 
     id = Column(Integer, primary_key=True)
     contest_id = Column(Integer, ForeignKey("contest.id", ondelete="CASCADE"), nullable=False)
-    player_id = Column(Integer, ForeignKey("player.id", ondelete="CASCADE"), nullable=False)
+    #: NULL = 标程验题（迁移 031）
+    player_id = Column(Integer, ForeignKey("player.id", ondelete="CASCADE"), nullable=True)
     problem = Column(String(64), nullable=False)
     status = Column(String(16), nullable=False, default="queued")
     attempt = Column(Integer, nullable=False, default=0)
@@ -662,7 +670,7 @@ class JudgeTask(Base):
     finished_at = Column(DateTime, nullable=True)
 
     # ---- 按版本记（§12.9，迁移 020）----
-    #: auto / manual / rejudge（见类说明）；NULL 读作 manual（迁移前的老任务）
+    #: auto / smart / manual / rejudge / verify（见类说明）；NULL 读作 manual（迁移前的老任务）
     trigger = Column(String(16), nullable=True)
     #: 排任务的管理员用户名；自动入队为 NULL
     requested_by = Column(String(64), nullable=True)

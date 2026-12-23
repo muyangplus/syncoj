@@ -37,6 +37,7 @@ from .api import admin_judge as admin_judge_api
 from .api import admin_players as admin_players_api
 from .api import admin_preflight as admin_preflight_api
 from .api import admin_problem_files as admin_problem_files_api
+from .api import admin_problem_copy as admin_problem_copy_api
 from .api import admin_problem_io as admin_problem_io_api
 from .api import admin_problems as admin_problems_api
 from .api import admin_releases as admin_releases_api
@@ -47,6 +48,7 @@ from .api import admin_score_stats as admin_score_stats_api
 from .api import admin_scores as admin_scores_api
 from .api import admin_settings as admin_settings_api
 from .api import admin_similarity as admin_similarity_api
+from .api import admin_std as admin_std_api
 from .api import admin_tokens as admin_tokens_api
 from .api import admin_update as admin_update_api
 from .api import judge as judge_api
@@ -152,11 +154,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_judge_api.router)
     app.include_router(admin_preflight_api.router)
     app.include_router(admin_problem_files_api.router)
+    app.include_router(admin_problem_copy_api.router)
     app.include_router(admin_problem_io_api.router)
     app.include_router(admin_restore_api.router)
     app.include_router(admin_schedule_api.router)
     app.include_router(admin_score_stats_api.router)
     app.include_router(admin_similarity_api.router)
+    app.include_router(admin_std_api.router)
     app.include_router(admin_tokens_api.router)
     app.include_router(admin_update_api.router)
     app.include_router(judge_api.router)

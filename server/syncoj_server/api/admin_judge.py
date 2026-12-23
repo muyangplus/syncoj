@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 import zipfile
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from sqlalchemy import func, select
@@ -58,7 +58,7 @@ from ..schemas import (
 )
 from ..security import hash_token, new_token
 from ..storage import BlobTooLarge
-from ..services import builtin_judge, disk, judge_dist, judge_workers, smart_judge
+from ..services import builtin_judge, disk, judge_dist, judge_workers, smart_judge, std_verify
 from ..services.judge import SCAN_LOCK, scan_contest_results
 from .admin import AdminIdentity, _iso, _reclaim_blobs, require_admin, require_confirm
 from .admin_problems import _problem_out
@@ -153,6 +153,7 @@ def set_problem_judge(
         row.output_file = output_file
         row.compile_flags = None if answer_only else flags
         session.flush()
+        std_verify.refresh(session, row, admin.username)
         return _problem_out(row, ctx.settings)
 
 
@@ -259,6 +260,7 @@ def upload_testdata(
             _reclaim_blobs(ctx, [sha256])
             raise
         session.flush()
+        std_verify.refresh(session, row, admin.username)
         out = _problem_out(row, ctx.settings)
     if old and old != sha256:
         _reclaim_blobs(ctx, [old])
@@ -422,7 +424,11 @@ def _matrix_task_ids(session, contest_id: int, player_ids=None) -> Dict[Tuple[in
 
 
 def _task_out(task: JudgeTask, player_no: str, matrix: Dict[Tuple[int, str], int]) -> JudgeTaskOut:
-    return JudgeTaskOut(
+    return JudgeTaskOut(**_task_fields(task, player_no, matrix))
+
+
+def _task_fields(task: JudgeTask, player_no: str, matrix: Dict[Tuple[int, str], int]) -> Dict[str, Any]:
+    return dict(
         id=task.id,
         player_id=task.player_id,
         player_no=player_no,
@@ -471,7 +477,7 @@ def list_judge_tasks(
     ``flag``（§12.11）：``risk`` 有风险、``warning`` 有疑似违规（不论有没有风险）、``any`` 两者之一。
     ``reason``（§12.12）：智能模式的信号，配 ``trigger=smart`` 用。
     """
-    conditions = [JudgeTask.contest_id == contest_id]
+    conditions = [JudgeTask.contest_id == contest_id, JudgeTask.player_id.isnot(None)]
     if player_id is not None:
         conditions.append(JudgeTask.player_id == player_id)
     if problem:
@@ -503,15 +509,16 @@ def list_judge_tasks(
     return page_of(items, total, page)
 
 
-def _load_task(session, contest_id: int, task_id: int) -> Tuple[JudgeTask, str]:
+def _load_task(session, contest_id: int, task_id: int, allow_verify: bool = False) -> Tuple[JudgeTask, str]:
+    """任务与考号。标程验题（§12.18）没有选手，只有看明细与代码时认（``allow_verify``）。"""
     found = session.execute(
         select(JudgeTask, Player.player_no)
-        .join(Player, JudgeTask.player_id == Player.id)
+        .outerjoin(Player, JudgeTask.player_id == Player.id)
         .where(JudgeTask.id == task_id, JudgeTask.contest_id == contest_id)
     ).first()
-    if found is None:
+    if found is None or (found[0].player_id is None and not allow_verify):
         raise ApiError(404, "not_found", "评测任务不存在")
-    return found[0], found[1]
+    return found[0], found[1] or builtin_judge.STD_LABEL
 
 
 @router.get("/contests/{contest_id}/judge/tasks/{task_id}", response_model=JudgeTaskDetailOut)
@@ -523,9 +530,9 @@ def get_judge_task(
 ) -> JudgeTaskDetailOut:
     """一个评测任务及其结果的测试点明细（历史版本的结果从这里看）。"""
     with ctx.db.session() as session:
-        task, player_no = _load_task(session, contest_id, task_id)
+        task, player_no = _load_task(session, contest_id, task_id, allow_verify=True)
         matrix = _matrix_task_ids(session, contest_id, [task.player_id])
-        base = _task_out(task, player_no, matrix).model_dump()
+        base = _task_fields(task, player_no, matrix)
         details = _result_details(task.result_json)
         for key in ("source_sha256", "judged_source", "task_id"):
             details.pop(key, None)
@@ -549,7 +556,7 @@ def get_judge_task_source(
     超过 1 MB 时 413。
     """
     with ctx.db.session() as session:
-        task, _ = _load_task(session, contest_id, task_id)
+        task, _ = _load_task(session, contest_id, task_id, allow_verify=True)
         sha256, path = task.source_sha256, task.source_path
     if not sha256 or not ctx.blobs.has(sha256):
         raise ApiError(404, "not_found", "这次评测的代码不在了（还没领到，或内容已被清掉）")

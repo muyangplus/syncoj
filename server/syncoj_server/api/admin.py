@@ -300,6 +300,8 @@ _BLOB_REFERENCES = (
     (AgentRelease, AgentRelease.sha256),
     #: 自带评测的数据包（§12）
     (Problem, Problem.testdata_sha256),
+    #: 标程（§12.18）
+    (Problem, Problem.std_sha256),
     #: 题面与附件（ADR-0021）
     (ProblemFile, ProblemFile.sha256),
 )
@@ -316,8 +318,16 @@ def _player_code_hashes(session, player_ids) -> List[str]:
     return sorted(hashes)
 
 
+def _problem_blob_hashes(session, problem_ids) -> List[str]:
+    """一批题目引用的全部内容：数据包、标程、题面与附件。删题目 / 删场次时拿去回收。"""
+    rows = session.execute(
+        select(Problem.testdata_sha256, Problem.std_sha256).where(Problem.id.in_(problem_ids))
+    ).all()
+    return [sha for row in rows for sha in row if sha] + _problem_file_hashes(session, problem_ids)
+
+
 def _problem_file_hashes(session, problem_ids) -> List[str]:
-    """一批题目的题面与附件的内容指纹：删题目 / 删场次 / 覆盖导入时拿去回收。"""
+    """一批题目的题面与附件的内容指纹：覆盖导入时拿去回收。"""
     return list(session.execute(
         select(ProblemFile.sha256).where(ProblemFile.problem_id.in_(problem_ids)).distinct()
     ).scalars())

@@ -1028,6 +1028,14 @@ class ProblemTestdataOut(_Base):
     warnings: List[TestdataWarningOut] = Field(default_factory=list)
 
 
+class ProblemStdOut(_Base):
+    """题目的标程（§12.18）。只在管理端出现。"""
+
+    name: str
+    size: int
+    sha256: str
+
+
 class ProblemOut(_Base):
     id: int
     contest_id: int
@@ -1054,6 +1062,58 @@ class ProblemOut(_Base):
     compare_mode: Literal["strict", "trailing_spaces", "trailing_newlines", "both"] = "both"
     #: 栈空间限制；空 = 不单独限制（只受内存限制）
     stack_limit_mb: Optional[int] = None
+    #: 标程；空 = 没有
+    std: Optional[ProblemStdOut] = None
+
+
+class ProblemCopyItemIn(_Base):
+    problem_id: int
+    #: 在本场次里的标识；不传 = 沿用原题的
+    ident: Optional[str] = Field(default=None, max_length=64)
+
+
+class ProblemCopyIn(_Base):
+    """从其他场次选题（§4.16）。任一道标识冲突就整批不动。"""
+
+    items: List[ProblemCopyItemIn] = Field(min_length=1, max_length=200)
+
+
+class ProblemCopyOut(_Base):
+    problems: List[ProblemOut] = Field(default_factory=list)
+
+
+class StdVerifyIn(_Base):
+    """标程验题。``problem`` 不传 = 全部有标程和数据包的题。"""
+
+    problem: Optional[str] = Field(default=None, max_length=64)
+
+
+class StdVerifyOut(_Base):
+    """一道题的标程验题结果（§12.18）。
+
+    ``state``：``none`` 没有标程 / ``unverified`` 没验过 / ``queued`` / ``running`` / ``passed`` 满分 /
+    ``tight`` 满分但最慢的点超过时限一半 / ``failed`` 没得满分 / ``error`` 没评成 /
+    ``stale`` 验过之后标程、数据包或评测设置改了。``stale`` 时成绩与用时是改之前那次的。
+    """
+
+    problem_id: int
+    ident: str
+    state: Literal["none", "unverified", "queued", "running", "passed", "tight", "failed", "error", "stale"]
+    #: 用它取测试点明细（``judge/tasks/{task_id}``）
+    task_id: Optional[int] = None
+    has_result: bool = False
+    score: Optional[int] = None
+    max_score: Optional[int] = None
+    outcome: Optional[str] = None
+    error: Optional[str] = None
+    #: 最慢的点与内存用得最多的点
+    max_time_ms: Optional[int] = None
+    max_memory_kb: Optional[int] = None
+    time_limit_ms: int
+    memory_limit_mb: int
+    finished_at: Optional[str] = None
+    #: 排着队、但没有在线评测机能评：缺的题型或能力（同进度接口的 ``unservable``）
+    unservable: Optional[str] = None
 
 
 class ProblemJudgeIn(_Base):
@@ -1178,7 +1238,7 @@ class JudgeTaskOut(_Base):
     problem: str
     #: queued / running / done / failed / cancelled
     status: str
-    #: auto / smart / manual / rejudge
+    #: auto / smart / manual / rejudge；标程验题 verify（只出现在单个任务的明细里）
     trigger: str
     #: 在评时的阶段：compiling / judging（旧评测机不报）
     phase: Optional[str] = None
@@ -1214,6 +1274,9 @@ class JudgeTaskOut(_Base):
 
 class JudgeTaskDetailOut(JudgeTaskOut):
     """任务连同结果里的测试点明细（形状同 ``JudgeRunDetailOut`` 的明细部分）。"""
+
+    #: 标程验题（``trigger = verify``）没有选手
+    player_id: Optional[int] = None
 
     judge: Optional[str] = None
     language: Optional[str] = None
@@ -1702,8 +1765,18 @@ class PreflightProblemOut(_Base):
     issue: Literal["missing", "lost"]
 
 
+class PreflightStdOut(_Base):
+    """有标程、但没有验题通过的题。"""
+
+    id: int
+    ident: str
+    title: Optional[str] = None
+    #: 同 ``StdVerifyOut.state``，不含 ``none`` 与 ``passed``
+    state: Literal["unverified", "queued", "running", "tight", "failed", "error", "stale"]
+
+
 class PreflightOut(_Base):
-    """开考前检查（§4.13）。三个列表只含有问题的项；各 ``*_count`` 是台数。"""
+    """开考前检查（§4.13）。各列表只含有问题的项；各 ``*_count`` 是台数。"""
 
     contest_id: int
     checked_at: str
@@ -1722,6 +1795,7 @@ class PreflightOut(_Base):
     machines: List[PreflightMachineOut] = Field(default_factory=list)
     players_without_machine: List[PreflightPlayerOut] = Field(default_factory=list)
     problems: List[PreflightProblemOut] = Field(default_factory=list)
+    stds: List[PreflightStdOut] = Field(default_factory=list)
 
 
 class DiagnosticsOut(_Base):

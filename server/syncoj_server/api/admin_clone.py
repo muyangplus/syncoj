@@ -16,9 +16,10 @@ from sqlalchemy import select
 from ..config import Settings
 from ..context import AppContext
 from ..errors import ApiError
-from ..models import Contest, ContestStatus, EventLog, Player, Problem, ProblemFile, Roster
+from ..models import Contest, ContestStatus, EventLog, Player, Problem, Roster
 from ..paths import slugify
 from ..schemas import ContestCloneIn, ContestOut
+from ..services.problem_copy import copy_problems
 from .admin import AdminIdentity, _parse_iso, require_admin, _require_valid_window
 from .admin_contests import _contest_out
 from .deps import get_ctx
@@ -39,8 +40,6 @@ _CONTEST_FIELDS = (
     "smart_queue_factor",
 )
 _PLAYER_FIELDS = ("player_no", "name", "seat", "group_name")
-#: 题目反过来是**黑名单**：题目的列全是题目设置，新加的列理应一起复制。
-_PROBLEM_SKIP = frozenset(("id", "contest_id", "created_at"))
 
 _SLUG_MAX = 64
 
@@ -101,29 +100,12 @@ def clone_contest(
         session.add(contest)
         session.flush()
 
-        problem_fields = [
-            column.name for column in Problem.__table__.columns if column.name not in _PROBLEM_SKIP
-        ]
         problems = list(
             session.execute(
                 select(Problem).where(Problem.contest_id == source.id).order_by(Problem.id)
             ).scalars()
         )
-        # 数据包按内容寻址：两场的题指向同一份 blob，回收时按引用判断，删掉哪一场都不影响另一场
-        copies = {row.id: Problem(contest_id=contest.id, **_pick(row, problem_fields)) for row in problems}
-        session.add_all(copies.values())
-        session.flush()
-        # 题面与附件（ADR-0021）同样只抄引用
-        session.add_all(
-            ProblemFile(
-                problem_id=copies[item.problem_id].id, kind=item.kind, path=item.path,
-                sha256=item.sha256, size=item.size,
-            )
-            for item in session.execute(
-                select(ProblemFile).join(Problem, ProblemFile.problem_id == Problem.id)
-                .where(Problem.contest_id == source.id)
-            ).scalars()
-        )
+        copy_problems(session, contest.id, [(row, {}) for row in problems])
 
         players = []
         if payload.copy_players:

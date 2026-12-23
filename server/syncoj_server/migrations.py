@@ -915,6 +915,13 @@ def _migration_030_deploy_target_machine(engine: Engine) -> None:
     _add_column(engine, "deploy_target", "machine_key", "VARCHAR(96)")
 
 
+def _migration_031_scores_published(engine: Engine) -> None:
+    """场次加成绩公布时刻。NULL = 没公布，老场次的考生页行为不变。"""
+    if "contest" not in _tables(engine):
+        return
+    _add_column(engine, "contest", "scores_published_at", "DATETIME")
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     (1, "统一密钥注册 + 名单库所需的结构", _migration_001_enrollment),
     (2, "机器永久绑定名单条目；去掉注册码链路", _migration_002_roster_binding),
@@ -1049,6 +1056,11 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
         30,
         "下发目标记下是哪台机器收到的",
         _migration_030_deploy_target_machine,
+    ),
+    (
+        31,
+        "场次可向考生公布成绩",
+        _migration_031_scores_published,
     ),
 ]
 

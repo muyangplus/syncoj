@@ -39,6 +39,13 @@ const routes: RouteRecordRaw[] = [
     meta: { public: true, title: '考生须知' },
   },
   {
+    // 打印页不放进 AppLayout：侧栏和顶栏不能印到纸上。要登录
+    path: '/scores/print',
+    name: 'scores-print',
+    component: () => import('@/views/ScorePrintView.vue'),
+    meta: { title: '打印成绩单' },
+  },
+  {
     path: '/',
     component: () => import('@/components/AppLayout.vue'),
     children: [
@@ -120,6 +127,12 @@ const routes: RouteRecordRaw[] = [
         name: 'scores-stats',
         component: () => import('@/views/ScoreStatsView.vue'),
         meta: { title: '成绩 · 统计与排名' },
+      },
+      {
+        path: 'scores/summary',
+        name: 'scores-summary',
+        component: () => import('@/views/ScoreSummaryView.vue'),
+        meta: { title: '成绩 · 跨场次汇总' },
       },
       {
         path: 'scores/similarity',

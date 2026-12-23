@@ -32,7 +32,7 @@ from ..schemas import (
     SimpleAck,
     page_of,
 )
-from ..services import bindings as agent_bindings, code_restore, contest_time, rosters
+from ..services import bindings as agent_bindings, code_restore, contest_time, rosters, score_publish
 from ..services.player_no import player_no_problem
 from .admin import (
     AdminIdentity,
@@ -276,6 +276,8 @@ def set_player_extension(
 
         previous = int(player.extra_minutes or 0)
         player.extra_minutes = minutes or None
+        session.flush()
+        score_publish.withdraw_if_reopened(session, contest, utcnow())
         if previous != minutes or reopened:
             if minutes:
                 message = "选手 %s 延时 %d 分钟，到 %s 结束" % (

@@ -95,7 +95,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
         icon: 'Trophy',
         group: '代码与评测',
         // 统计与代码相似度只从成绩页的二级菜单进入
-        match: ['scores-stats', 'scores-similarity'],
+        match: ['scores-stats', 'scores-summary', 'scores-similarity'],
       },
     ],
   },

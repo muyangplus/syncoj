@@ -62,6 +62,7 @@ export const paths = {
   contestArchive: (contestId: number) => `${ADMIN}/contests/${contestId}/archive`,
   contestUnarchive: (contestId: number) => `${ADMIN}/contests/${contestId}/unarchive`,
   contestClone: (contestId: number) => `${ADMIN}/contests/${contestId}/clone`,
+  contestSeats: (contestId: number) => `${ADMIN}/contests/${contestId}/seats`,
   contestPreflight: (contestId: number) => `${ADMIN}/contests/${contestId}/preflight`,
 
   // ---- 名单库 ----
@@ -115,6 +116,8 @@ export const paths = {
   runtimeSettings: () => `${ADMIN}/settings/runtime`,
   machineConfig: () => `${ADMIN}/settings/machine`,
   backupSettings: () => `${ADMIN}/settings/backup`,
+  notifySettings: () => `${ADMIN}/settings/notify`,
+  notifyTest: () => `${ADMIN}/settings/notify/test`,
   backups: () => `${ADMIN}/backups`,
   updateSettings: () => `${ADMIN}/settings/update`,
   update: () => `${ADMIN}/update`,

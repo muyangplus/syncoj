@@ -10,6 +10,7 @@ import type {
   ContestOut,
   ContestUpdate,
   PreflightOut,
+  SeatMapOut,
 } from './types'
 
 export const contestApi = {
@@ -38,6 +39,9 @@ export const contestApi = {
 
   /** 开考前检查：只回有问题的机器、选手与题目。 */
   preflight: (contestId: number) => request<PreflightOut>(paths.contestPreflight(contestId)),
+
+  /** 座位图：全场选手的座位与机器状态。 */
+  seats: (contestId: number) => request<SeatMapOut>(paths.contestSeats(contestId)),
 
   /** 硬删除。`confirm` 必须逐字等于场次标识（slug）。 */
   remove: (contestId: number, slug: string) =>

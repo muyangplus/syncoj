@@ -87,6 +87,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '选手状态' },
       },
       {
+        path: 'overview/seats',
+        name: 'seats',
+        component: () => import('@/views/SeatsView.vue'),
+        meta: { title: '选手状态 · 座位图' },
+      },
+      {
         path: 'machines',
         name: 'machines',
         component: () => import('@/views/MachinesView.vue'),

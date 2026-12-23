@@ -27,7 +27,7 @@ from ..schemas import (
     SimpleAck,
     page_of,
 )
-from ..services import matching, problem_rules
+from ..services import matching, problem_rules, submissions
 from .admin import AdminIdentity, _bulk_delete, _count, _iso, require_admin, require_confirm
 from .deps import PageParams, get_ctx
 
@@ -195,64 +195,7 @@ def score_progress(
                 .offset(page.offset)
             ).scalars()
         )
-        declared = list(
-            session.execute(
-                select(Problem)
-                .where(Problem.contest_id == contest_id)
-                .order_by(Problem.order_index, Problem.ident)
-            ).scalars()
-        )
-        idents = [row.ident for row in declared]
-        page_ids = [player.id for player in players]
-
-        judged = set()
-        submitted_pairs = set()
-        if page_ids and idents:
-            judged = set(
-                session.execute(
-                    select(JudgeRun.player_id, JudgeRun.problem).where(
-                        JudgeRun.contest_id == contest_id,
-                        JudgeRun.player_id.in_(page_ids),
-                        JudgeRun.problem.in_(idents),
-                    )
-                ).all()
-            )
-            rules = [
-                matching.ProblemRule(
-                    ident=row.ident,
-                    title=row.title,
-                    patterns=problem_rules.patterns_for(row, ctx.settings),
-                )
-                for row in declared
-            ]
-            # 与成绩矩阵同一口径：只看活着的文件
-            for player_id, rel_path in session.execute(
-                select(SourceFile.player_id, SourceFile.rel_path).where(
-                    SourceFile.player_id.in_(page_ids), SourceFile.deleted_at.is_(None)
-                )
-            ):
-                ident = matching.match_problem(rel_path, rules)
-                if ident is not None:
-                    submitted_pairs.add((player_id, ident))
-
-        items = []
-        for player in players:
-            done = sum(1 for ident in idents if (player.id, ident) in judged)
-            waiting = sum(
-                1
-                for ident in idents
-                if (player.id, ident) not in judged and (player.id, ident) in submitted_pairs
-            )
-            items.append(
-                PlayerProgressOut(
-                    player_id=player.id,
-                    player_no=player.player_no,
-                    submitted=done,
-                    pending=waiting,
-                    missing=len(idents) - done - waiting,
-                    total=len(idents),
-                )
-            )
+        items = submissions.progress(ctx, session, contest_id, players)
         return page_of(items, total_players, page)
 
 

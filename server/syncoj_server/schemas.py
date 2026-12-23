@@ -1748,6 +1748,44 @@ class PreflightOut(_Base):
     problems: List[PreflightProblemOut] = Field(default_factory=list)
 
 
+class SeatOut(_Base):
+    """座位图上的一名选手与他的机器（§4.15）。"""
+
+    player_id: int
+    player_no: str
+    name: Optional[str] = None
+    #: 名单里填的原文
+    seat: Optional[str] = None
+    #: ``empty`` = 没填，``unreadable`` = 拆不出位置（这两种 ``room`` / ``row`` / ``number`` 无意义），
+    #: ``duplicate`` = 与别人同一个座位
+    seat_issue: Optional[Literal["empty", "unreadable", "duplicate"]] = None
+    room: str = ""
+    #: 空 = 座位号只是一个流水号
+    row: str = ""
+    number: int = 0
+    #: 交了几道（含待评测）/ 登记了几道
+    submitted: int = 0
+    problems: int = 0
+    online: bool
+    issues: List[
+        Literal["no_machine", "offline", "error", "low_disk", "scan_missing", "clock"]
+    ] = Field(default_factory=list)
+    hostname: Optional[str] = None
+    last_seen_at: Optional[str] = None
+    last_seen_ip: Optional[str] = None
+    last_error: Optional[str] = None
+    disk_free: Optional[int] = None
+    clock_offset: Optional[int] = None
+    scan_missing: List[str] = Field(default_factory=list)
+
+
+class SeatMapOut(_Base):
+    contest_id: int
+    checked_at: str
+    #: 全场选手，按考号排
+    seats: List[SeatOut] = Field(default_factory=list)
+
+
 class DiagnosticsOut(_Base):
     """一台机器**最新一份**诊断包（管理端 ``GET .../diagnostics``）。
 
@@ -2667,6 +2705,47 @@ class BackupSettings(_Base):
     #: 定时与手动各保留几份
     keep: int = Field(default=7, ge=1, le=90)
     include_keys: bool = True
+
+
+class NotifySettingsUpdate(_Base):
+    """改异常通知设置（§7.9）。没给的项不动；地址给空串 = 清除。"""
+
+    wecom_url: Optional[str] = Field(default=None, max_length=512)
+    dingtalk_url: Optional[str] = Field(default=None, max_length=512)
+    #: 「加签」密钥。换了钉钉地址又没给它时一并清掉
+    dingtalk_secret: Optional[str] = Field(default=None, max_length=256)
+    disk: Optional[bool] = None
+    backup: Optional[bool] = None
+    offline: Optional[bool] = None
+    offline_count: Optional[int] = Field(default=None, ge=1, le=1000)
+
+
+class NotifySettingsOut(_Base):
+    """机器人地址等同密码，只回最后几位。"""
+
+    #: 空 = 没配置
+    wecom: Optional[str] = None
+    dingtalk: Optional[str] = None
+    dingtalk_signed: bool
+    disk: bool
+    backup: bool
+    offline: bool
+    #: 10 分钟内有这么多台掉线才通知
+    offline_count: int
+    #: 服务端这次启动后最近一次发送成功的时刻
+    sent_at: Optional[str] = None
+    #: 最近一次发送失败的原因；之后成功就清空
+    error: Optional[str] = None
+
+
+class NotifyTestItem(_Base):
+    channel: Literal["wecom", "dingtalk"]
+    #: 空 = 发送成功
+    error: Optional[str] = None
+
+
+class NotifyTestOut(_Base):
+    results: List[NotifyTestItem]
 
 
 class BackupItemOut(_Base):

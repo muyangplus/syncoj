@@ -32,6 +32,14 @@ def is_outdated(version: Optional[str], latest: Optional[str]) -> bool:
         return version != latest
 
 
+def is_online(ctx: AppContext, agent: Agent, now: datetime, offline_after: int) -> bool:
+    """按库里的最近心跳判。下载大文件期间没有心跳，但机器在线（见 ``AgentRuntime.busy_until``）。"""
+    runtime = ctx.registry.get(agent.id)
+    contacts = [agent.last_seen_at, runtime.busy_until if runtime else None]
+    last = max((moment for moment in contacts if moment is not None), default=None)
+    return last is not None and (now - last).total_seconds() < offline_after
+
+
 def report(ctx: AppContext, session, contest: Contest, now: Optional[datetime] = None) -> PreflightOut:
     now = now or utcnow()
     offline_after = runtime_settings.load_offline_after_seconds(session)
@@ -39,11 +47,7 @@ def report(ctx: AppContext, session, contest: Contest, now: Optional[datetime] =
     latest = release.version if release is not None else None
 
     def machine(agent: Agent, player: Optional[Player]) -> PreflightMachineOut:
-        # 下载大文件期间没有心跳，但机器在线（见 AgentRuntime.busy_until）
-        runtime = ctx.registry.get(agent.id)
-        contacts = [agent.last_seen_at, runtime.busy_until if runtime else None]
-        last = max((moment for moment in contacts if moment is not None), default=None)
-        online = last is not None and (now - last).total_seconds() < offline_after
+        online = is_online(ctx, agent, now, offline_after)
         disk = ctx.registry.disk_free(agent.id)
         issues: List[str] = []
         if not online:

@@ -1578,6 +1578,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contest Seats
+         * @description 座位图：全场选手的座位（拆成考场 / 排 / 座）与机器状态。只读。
+         */
+        get: operations["contest_seats_api_v1_admin_contests__contest_id__seats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/similarity": {
         parameters: {
             query?: never;
@@ -2956,6 +2976,50 @@ export interface paths {
          */
         put: operations["update_machine_config_api_v1_admin_settings_machine_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Notify Settings
+         * @description 异常通知的设置与最近一次发送的结果。机器人地址只回最后几位。
+         */
+        get: operations["get_notify_settings_api_v1_admin_settings_notify_get"];
+        /**
+         * Save Notify Settings
+         * @description 改异常通知设置，只改给出的项，立即生效。
+         */
+        put: operations["save_notify_settings_api_v1_admin_settings_notify_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/notify/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Notify
+         * @description 往每个已配置的机器人发一条测试消息，当场返回结果。
+         */
+        post: operations["test_notify_api_v1_admin_settings_notify_test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6763,6 +6827,65 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * NotifySettingsOut
+         * @description 机器人地址等同密码，只回最后几位。
+         */
+        NotifySettingsOut: {
+            /** Backup */
+            backup: boolean;
+            /** Dingtalk */
+            dingtalk?: string | null;
+            /** Dingtalk Signed */
+            dingtalk_signed: boolean;
+            /** Disk */
+            disk: boolean;
+            /** Error */
+            error?: string | null;
+            /** Offline */
+            offline: boolean;
+            /** Offline Count */
+            offline_count: number;
+            /** Sent At */
+            sent_at?: string | null;
+            /** Wecom */
+            wecom?: string | null;
+        };
+        /**
+         * NotifySettingsUpdate
+         * @description 改异常通知设置（§7.9）。没给的项不动；地址给空串 = 清除。
+         */
+        NotifySettingsUpdate: {
+            /** Backup */
+            backup?: boolean | null;
+            /** Dingtalk Secret */
+            dingtalk_secret?: string | null;
+            /** Dingtalk Url */
+            dingtalk_url?: string | null;
+            /** Disk */
+            disk?: boolean | null;
+            /** Offline */
+            offline?: boolean | null;
+            /** Offline Count */
+            offline_count?: number | null;
+            /** Wecom Url */
+            wecom_url?: string | null;
+        };
+        /** NotifyTestItem */
+        NotifyTestItem: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "wecom" | "dingtalk";
+            /** Error */
+            error?: string | null;
+        };
+        /** NotifyTestOut */
+        NotifyTestOut: {
+            /** Results */
+            results: components["schemas"]["NotifyTestItem"][];
+        };
         /** Page[AccessTokenOut] */
         Page_AccessTokenOut_: {
             /** Items */
@@ -8703,6 +8826,74 @@ export interface components {
             median?: number | null;
             /** Stdev */
             stdev?: number | null;
+        };
+        /** SeatMapOut */
+        SeatMapOut: {
+            /** Checked At */
+            checked_at: string;
+            /** Contest Id */
+            contest_id: number;
+            /** Seats */
+            seats?: components["schemas"]["SeatOut"][];
+        };
+        /**
+         * SeatOut
+         * @description 座位图上的一名选手与他的机器（§4.15）。
+         */
+        SeatOut: {
+            /** Clock Offset */
+            clock_offset?: number | null;
+            /** Disk Free */
+            disk_free?: number | null;
+            /** Hostname */
+            hostname?: string | null;
+            /** Issues */
+            issues?: ("no_machine" | "offline" | "error" | "low_disk" | "scan_missing" | "clock")[];
+            /** Last Error */
+            last_error?: string | null;
+            /** Last Seen At */
+            last_seen_at?: string | null;
+            /** Last Seen Ip */
+            last_seen_ip?: string | null;
+            /** Name */
+            name?: string | null;
+            /**
+             * Number
+             * @default 0
+             */
+            number: number;
+            /** Online */
+            online: boolean;
+            /** Player Id */
+            player_id: number;
+            /** Player No */
+            player_no: string;
+            /**
+             * Problems
+             * @default 0
+             */
+            problems: number;
+            /**
+             * Room
+             * @default
+             */
+            room: string;
+            /**
+             * Row
+             * @default
+             */
+            row: string;
+            /** Scan Missing */
+            scan_missing?: string[];
+            /** Seat */
+            seat?: string | null;
+            /** Seat Issue */
+            seat_issue?: ("empty" | "unreadable" | "duplicate") | null;
+            /**
+             * Submitted
+             * @default 0
+             */
+            submitted: number;
         };
         /** SelfUpdateInstallIn */
         SelfUpdateInstallIn: {
@@ -11960,6 +12151,37 @@ export interface operations {
             };
         };
     };
+    contest_seats_api_v1_admin_contests__contest_id__seats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeatMapOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     similarity_status_api_v1_admin_contests__contest_id__similarity_get: {
         parameters: {
             query?: never;
@@ -14331,6 +14553,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_notify_settings_api_v1_admin_settings_notify_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifySettingsOut"];
+                };
+            };
+        };
+    };
+    save_notify_settings_api_v1_admin_settings_notify_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotifySettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifySettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_notify_api_v1_admin_settings_notify_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifyTestOut"];
                 };
             };
         };

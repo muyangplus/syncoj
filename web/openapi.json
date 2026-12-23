@@ -6841,6 +6841,221 @@
         "title": "NoticeOut",
         "type": "object"
       },
+      "NotifySettingsOut": {
+        "additionalProperties": false,
+        "description": "机器人地址等同密码，只回最后几位。",
+        "properties": {
+          "backup": {
+            "title": "Backup",
+            "type": "boolean"
+          },
+          "dingtalk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dingtalk"
+          },
+          "dingtalk_signed": {
+            "title": "Dingtalk Signed",
+            "type": "boolean"
+          },
+          "disk": {
+            "title": "Disk",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "offline": {
+            "title": "Offline",
+            "type": "boolean"
+          },
+          "offline_count": {
+            "title": "Offline Count",
+            "type": "integer"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "wecom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wecom"
+          }
+        },
+        "required": [
+          "dingtalk_signed",
+          "disk",
+          "backup",
+          "offline",
+          "offline_count"
+        ],
+        "title": "NotifySettingsOut",
+        "type": "object"
+      },
+      "NotifySettingsUpdate": {
+        "additionalProperties": false,
+        "description": "改异常通知设置（§7.9）。没给的项不动；地址给空串 = 清除。",
+        "properties": {
+          "backup": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup"
+          },
+          "dingtalk_secret": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dingtalk Secret"
+          },
+          "dingtalk_url": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dingtalk Url"
+          },
+          "disk": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disk"
+          },
+          "offline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offline"
+          },
+          "offline_count": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offline Count"
+          },
+          "wecom_url": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wecom Url"
+          }
+        },
+        "title": "NotifySettingsUpdate",
+        "type": "object"
+      },
+      "NotifyTestItem": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "enum": [
+              "wecom",
+              "dingtalk"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "required": [
+          "channel"
+        ],
+        "title": "NotifyTestItem",
+        "type": "object"
+      },
+      "NotifyTestOut": {
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/NotifyTestItem"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "NotifyTestOut",
+        "type": "object"
+      },
       "Page_AccessTokenOut_": {
         "properties": {
           "items": {
@@ -11045,6 +11260,208 @@
           }
         },
         "title": "ScoreSummaryOut",
+        "type": "object"
+      },
+      "SeatMapOut": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "contest_id": {
+            "title": "Contest Id",
+            "type": "integer"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/SeatOut"
+            },
+            "title": "Seats",
+            "type": "array"
+          }
+        },
+        "required": [
+          "contest_id",
+          "checked_at"
+        ],
+        "title": "SeatMapOut",
+        "type": "object"
+      },
+      "SeatOut": {
+        "additionalProperties": false,
+        "description": "座位图上的一名选手与他的机器（§4.15）。",
+        "properties": {
+          "clock_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clock Offset"
+          },
+          "disk_free": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disk Free"
+          },
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostname"
+          },
+          "issues": {
+            "items": {
+              "enum": [
+                "no_machine",
+                "offline",
+                "error",
+                "low_disk",
+                "scan_missing",
+                "clock"
+              ],
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "last_seen_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen Ip"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "number": {
+            "default": 0,
+            "title": "Number",
+            "type": "integer"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "player_id": {
+            "title": "Player Id",
+            "type": "integer"
+          },
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "problems": {
+            "default": 0,
+            "title": "Problems",
+            "type": "integer"
+          },
+          "room": {
+            "default": "",
+            "title": "Room",
+            "type": "string"
+          },
+          "row": {
+            "default": "",
+            "title": "Row",
+            "type": "string"
+          },
+          "scan_missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scan Missing",
+            "type": "array"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat"
+          },
+          "seat_issue": {
+            "anyOf": [
+              {
+                "enum": [
+                  "empty",
+                  "unreadable",
+                  "duplicate"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat Issue"
+          },
+          "submitted": {
+            "default": 0,
+            "title": "Submitted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player_id",
+          "player_no",
+          "online"
+        ],
+        "title": "SeatOut",
         "type": "object"
       },
       "SelfUpdateInstallIn": {
@@ -17094,6 +17511,49 @@
         ]
       }
     },
+    "/api/v1/admin/contests/{contest_id}/seats": {
+      "get": {
+        "description": "座位图：全场选手的座位（拆成考场 / 排 / 座）与机器状态。只读。",
+        "operationId": "contest_seats_api_v1_admin_contests__contest_id__seats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatMapOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Contest Seats",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/contests/{contest_id}/similarity": {
       "get": {
         "description": "比对的进度与概况。结果只在内存里，服务端重启后回到 ``idle``。",
@@ -20653,6 +21113,90 @@
           }
         },
         "summary": "Update Machine Config",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/notify": {
+      "get": {
+        "description": "异常通知的设置与最近一次发送的结果。机器人地址只回最后几位。",
+        "operationId": "get_notify_settings_api_v1_admin_settings_notify_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotifySettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Notify Settings",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "改异常通知设置，只改给出的项，立即生效。",
+        "operationId": "save_notify_settings_api_v1_admin_settings_notify_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotifySettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotifySettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Notify Settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/notify/test": {
+      "post": {
+        "description": "往每个已配置的机器人发一条测试消息，当场返回结果。",
+        "operationId": "test_notify_api_v1_admin_settings_notify_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotifyTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Test Notify",
         "tags": [
           "admin"
         ]

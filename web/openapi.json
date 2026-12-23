@@ -1305,6 +1305,32 @@
         "title": "Body_judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post",
         "type": "object"
       },
+      "Body_submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "path": {
+            "description": "选手目录里的相对路径",
+            "title": "Path",
+            "type": "string"
+          },
+          "player_id": {
+            "title": "Player Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player_id",
+          "path",
+          "file"
+        ],
+        "title": "Body_submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post",
+        "type": "object"
+      },
       "Body_upload_asset_api_v1_admin_contests__contest_id__assets_post": {
         "properties": {
           "file": {
@@ -3024,6 +3050,36 @@
           "received_at"
         ],
         "title": "DiagnosticsUploadOut",
+        "type": "object"
+      },
+      "DiffChangeOut": {
+        "additionalProperties": false,
+        "description": "一处改动：旧版从 ``base_start`` 起的 ``base_count`` 行，换成新版从 ``target_start`` 起的\n``target_count`` 行。起始从 0 数；某一边行数为 0 就是纯新增 / 纯删除。",
+        "properties": {
+          "base_count": {
+            "title": "Base Count",
+            "type": "integer"
+          },
+          "base_start": {
+            "title": "Base Start",
+            "type": "integer"
+          },
+          "target_count": {
+            "title": "Target Count",
+            "type": "integer"
+          },
+          "target_start": {
+            "title": "Target Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "base_start",
+          "base_count",
+          "target_start",
+          "target_count"
+        ],
+        "title": "DiffChangeOut",
         "type": "object"
       },
       "DiskOut": {
@@ -6591,6 +6647,160 @@
           "problem"
         ],
         "title": "ManualScoreIn",
+        "type": "object"
+      },
+      "ManualSubmitOut": {
+        "additionalProperties": false,
+        "properties": {
+          "judge_queued": {
+            "default": false,
+            "title": "Judge Queued",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "unchanged": {
+            "default": false,
+            "title": "Unchanged",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "size",
+          "revision"
+        ],
+        "title": "ManualSubmitOut",
+        "type": "object"
+      },
+      "ManualSubmitPreviewIn": {
+        "additionalProperties": false,
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Names",
+            "type": "array"
+          },
+          "player_id": {
+            "title": "Player Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player_id",
+          "names"
+        ],
+        "title": "ManualSubmitPreviewIn",
+        "type": "object"
+      },
+      "ManualSubmitPreviewItem": {
+        "additionalProperties": false,
+        "properties": {
+          "current_received_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Received At"
+          },
+          "current_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Size"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "title": "ManualSubmitPreviewItem",
+        "type": "object"
+      },
+      "ManualSubmitPreviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ManualSubmitPreviewItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ManualSubmitPreviewOut",
         "type": "object"
       },
       "MetaOut": {
@@ -11885,6 +12095,11 @@
             "title": "Last Seen At",
             "type": "string"
           },
+          "manual": {
+            "default": false,
+            "title": "Manual",
+            "type": "boolean"
+          },
           "player_id": {
             "title": "Player Id",
             "type": "integer"
@@ -11963,6 +12178,11 @@
                 "type": "null"
               }
             ]
+          },
+          "manual": {
+            "default": false,
+            "title": "Manual",
+            "type": "boolean"
           },
           "player_id": {
             "title": "Player Id",
@@ -12528,6 +12748,55 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VersionDiffOut": {
+        "additionalProperties": false,
+        "description": "同一名选手两版代码的逐行对比（§12.17）。",
+        "properties": {
+          "added": {
+            "default": 0,
+            "title": "Added",
+            "type": "integer"
+          },
+          "base_lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Base Lines",
+            "type": "array"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/DiffChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "identical": {
+            "default": false,
+            "title": "Identical",
+            "type": "boolean"
+          },
+          "removed": {
+            "default": 0,
+            "title": "Removed",
+            "type": "integer"
+          },
+          "target_lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Target Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base_lines",
+          "target_lines",
+          "changes"
+        ],
+        "title": "VersionDiffOut",
         "type": "object"
       },
       "VersionJudgeOut": {
@@ -16247,6 +16516,177 @@
           }
         },
         "summary": "List Source Versions",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/judge/versions/diff": {
+      "get": {
+        "description": "两版代码的全文与不同的行。只差换行符的行不算不同。\n\n两版必须是同一名选手的（比两个人的代码用「代码相似度」）。文件过大 413，内容已不在\n服务端 410。",
+        "operationId": "diff_source_versions_api_v1_admin_contests__contest_id__judge_versions_diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "旧版的版本 id",
+            "in": "query",
+            "name": "base",
+            "required": true,
+            "schema": {
+              "description": "旧版的版本 id",
+              "title": "Base",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "新版的版本 id",
+            "in": "query",
+            "name": "target",
+            "required": true,
+            "schema": {
+              "description": "新版的版本 id",
+              "title": "Target",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDiffOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diff Source Versions",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/manual-submit": {
+      "post": {
+        "description": "把一个文件补进这名选手的代码，成为当前版本；被替换的那一版留在版本历史里。\n\n不受考试时间限制。归不到题目的路径 400 ``path_unmatched``，已归档的场次 409\n``contest_archived``。",
+        "operationId": "submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualSubmitOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Manual Code",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/manual-submit/preview": {
+      "post": {
+        "description": "这些文件会放到哪、归哪道题、会不会替换已收到的代码。只读，不收文件内容。",
+        "operationId": "preview_manual_submit_api_v1_admin_contests__contest_id__manual_submit_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualSubmitPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualSubmitPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Manual Submit",
         "tags": [
           "admin"
         ]

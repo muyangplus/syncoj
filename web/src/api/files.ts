@@ -4,7 +4,7 @@ import { download, downloadWithServerName, fetchText, query, request } from './c
 import { listPage, removeArtifact } from './crud'
 import type { ListParams } from './crud'
 import { paths } from './endpoints'
-import type { SimpleAck, SourceFileOut } from './types'
+import type { ManualSubmitOut, ManualSubmitPreviewOut, SimpleAck, SourceFileOut } from './types'
 
 export const fileApi = {
   list: (
@@ -45,6 +45,22 @@ export const fileApi = {
   /** 下载一份代码。服务端会按相对路径的 basename 给文件名。 */
   download: (fileId: number, fallbackName: string) =>
     download(paths.fileContent(fileId), fallbackName),
+
+  /** 补交前看一眼：每个文件放到哪、归哪道题、会不会替换已收到的。 */
+  manualPreview: (contestId: number, playerId: number, names: string[]) =>
+    request<ManualSubmitPreviewOut>(paths.contestManualSubmitPreview(contestId), {
+      method: 'POST',
+      body: { player_id: playerId, names },
+    }),
+
+  /** 替选手补交一个文件，成为当前版本。考试结束后也收。 */
+  manualSubmit: (contestId: number, playerId: number, path: string, file: File) => {
+    const form = new FormData()
+    form.append('player_id', String(playerId))
+    form.append('path', path)
+    form.append('file', file)
+    return request<ManualSubmitOut>(paths.contestManualSubmit(contestId), { method: 'POST', form })
+  },
 
   /** 硬删这一行（无人引用的内容一并删掉）；`include_deleted=true` 也看不到了。 */
   remove: (fileId: number) => removeArtifact(paths.file(fileId)),

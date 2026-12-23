@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, Dict, List, Optional, Sequence
+from typing import TYPE_CHECKING, Any, BinaryIO, Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -216,7 +216,10 @@ def receive(
             )
 
         try:
-            _save_version(ctx, session, identity, row, dest, actual_sha, size, now)
+            save_version(
+                ctx, session, session.get(Contest, identity.contest_id), identity.player_id,
+                row, dest, actual_sha, size, now,
+            )
         except OSError as exc:
             log.exception("物化到 source/ 失败: %s", rel_path)
             raise UploadRejected(500, None, "落盘失败: %s" % exc)
@@ -225,17 +228,20 @@ def receive(
     return StoredFile(path=rel_path, sha256=actual_sha, revision=revision)
 
 
-def _save_version(
+def save_version(
     ctx: AppContext,
     session: Session,
-    identity: "AgentIdentity",
+    contest: Contest,
+    player_id: int,
     row: SourceFile,
     dest: Path,
     sha256: str,
     size: int,
     now: datetime,
-) -> None:
+) -> Tuple[SourceVersion, Optional[str]]:
     """内容已在 ``blobs/`` 里：落到 ``source/``、更新台账、记版本、按需排评测。
+
+    返回新版本与自动排了评测的题目（没排是 ``None``）。
 
     **先物化、后改台账**（提交由调用方做）。反过来的话，台账先记成"已存下"、物化却
     失败（磁盘满、source/ 里同名路径是个目录），下一轮就不会再要求上传 —— source/
@@ -253,12 +259,11 @@ def _save_version(
     session.flush()
 
     # 版本历史（§12.9）：每份新内容记一条；场次开了自动入队就为这道题排一个去抖任务
-    builtin_judge.record_version(
-        session, identity.contest_id, identity.player_id, row.rel_path, sha256, size, now, ctx.settings
+    version = builtin_judge.record_version(
+        session, contest.id, player_id, row.rel_path, sha256, size, now, ctx.settings
     )
-    contest = session.get(Contest, identity.contest_id)
-    if contest is not None:
-        builtin_judge.auto_enqueue(session, contest, identity.player_id, row.rel_path, now, ctx.settings)
+    queued = builtin_judge.auto_enqueue(session, contest, player_id, row.rel_path, now, ctx.settings)
+    return version, queued
 
 
 def reuse_stored(
@@ -289,6 +294,7 @@ def reuse_stored(
         ).all()
     )
     contest_dir = Path(ctx.settings.source_root) / identity.contest_slug / identity.player_no
+    contest = session.get(Contest, identity.contest_id)
     left: List[str] = []
     budget = MAX_REUSE_PER_TICK
     for path in paths:
@@ -304,7 +310,7 @@ def reuse_stored(
                 left.append(path)
                 continue
             dest = safe_join(contest_dir, path, max_length=ctx.settings.max_relpath_length)
-            _save_version(ctx, session, identity, row, dest, sha256, sizes[sha256], now)
+            save_version(ctx, session, contest, identity.player_id, row, dest, sha256, sizes[sha256], now)
         except (OSError, PathValidationError):
             # 落不了盘不能拖垮这一轮心跳；走上传那条路，它会把原因报出来
             log.warning("直接使用存档失败，改为要求上传: %s", path, exc_info=True)

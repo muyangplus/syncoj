@@ -16,7 +16,8 @@ from ..context import AppContext
 from ..errors import ApiError
 from ..models import Contest, ContestStatus, EventLog, JudgeTask, Player, Roster, utcnow
 from ..schemas import ContestOut
-from .admin import AdminIdentity, _contest_out, require_admin
+from .admin import AdminIdentity, require_admin
+from .admin_contests import _contest_out
 from .deps import get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])

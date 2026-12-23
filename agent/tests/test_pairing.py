@@ -931,10 +931,10 @@ def test_unreadable_bootstrap_key_explains_root_only(
     agent = make_agent(agent_config)
 
     # 模拟"文件在但读不到"：read_bootstrap_key 返回空串
-    import syncoj_agent.main as main_module
+    import syncoj_agent.identity as identity_module
 
-    original = main_module.read_bootstrap_key
-    main_module.read_bootstrap_key = lambda path: ""  # type: ignore[assignment]
+    original = identity_module.read_bootstrap_key
+    identity_module.read_bootstrap_key = lambda path: ""  # type: ignore[assignment]
     try:
         from syncoj_agent.config import ConfigError
 
@@ -942,7 +942,7 @@ def test_unreadable_bootstrap_key_explains_root_only(
             agent.ensure_credential(allow_enroll=True)
         assert "root" in str(excinfo.value)
     finally:
-        main_module.read_bootstrap_key = original  # type: ignore[assignment]
+        identity_module.read_bootstrap_key = original  # type: ignore[assignment]
 
 
 def test_credential_from_another_server_is_not_reused(
@@ -1015,15 +1015,15 @@ def test_install_root_not_writable_reports_health_through_the_handoff(
     """真机上安装根属 root：回滚状态由 root 清，Agent 只递一份"平稳运行"的请求。"""
     import json
 
-    from syncoj_agent import main as agent_main
+    from syncoj_agent import selfupdate as selfupdate_module
     from syncoj_agent.upgrade import UpgradeState, save_state
 
     agent_config.install_root = agent_config.state_dir.parent / "opt"
     agent_config.install_root.mkdir()
     save_state(agent_config.install_root, UpgradeState(version="2.0.0", previous="1.0.0"))
     agent = make_agent(agent_config)
-    monkeypatch.setattr(agent_main, "_writable", lambda root: False)
-    monkeypatch.setattr(agent_main, "current_release", lambda root: "2.0.0")
+    monkeypatch.setattr(selfupdate_module, "_writable", lambda root: False)
+    monkeypatch.setattr(selfupdate_module, "current_release", lambda root: "2.0.0")
 
     request = agent_config.state_dir / "handoff" / "request.json"
     request.parent.mkdir(parents=True)
@@ -1056,7 +1056,7 @@ def test_rounds_failing_on_the_network_still_count_as_healthy(agent_config: Agen
     """服务端没开时的那几轮也算"这一版跑得起来"：只数成功心跳的话，两次没有服务端的
     开机就会让启动守卫把好好的新版本回滚掉、并永久记进 rolled-back.json。"""
     from syncoj_agent.client import NetworkError
-    from syncoj_agent.main import HEALTHY_CYCLES_BEFORE_TRUST
+    from syncoj_agent.constants import HEALTHY_CYCLES_BEFORE_TRUST
 
     server = FakeServer()
     provision(agent_config, server)

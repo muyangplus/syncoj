@@ -256,7 +256,7 @@ def build_agent_bundle(
     的产物 —— 台账与升级清单用的是同一个 helper，三处因此不会各自漂。
 
     明文只经过这个函数的局部变量和那个临时 tar 成员：不落库、不进日志、
-    不进任何响应，见 ``api/admin.py`` 的 ``build_release``。
+    不进任何响应，见 ``api/admin_releases.py`` 的 ``build_release``。
 
     sha256 是**我们自己**对产物算的，不用构建脚本打印的那个 —— 它打印的值要经过
     一次 stdout 往返（还有编码），而签名正是签在这个值上：宁可信文件本身。

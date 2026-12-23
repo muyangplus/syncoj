@@ -888,7 +888,7 @@
       },
       "AssetZipPasswordIn": {
         "additionalProperties": false,
-        "description": "给 zip 打密码 / 改密码。\n\n* ``password``：新密码。不给就让服务端生成一个（``generate=true``）。\n* ``generate``：让服务端用 ``secrets`` 生成一个不含易混字符的随机密码。\n* ``old_password``：**已经在加密状态时必填**。资产是按内容寻址的（``sha256``\n  决定内容），服务端手上只有加密后的字节，没有旧密码就读不出来、也就改不了。\n  密码**不会被服务端单独保存**：它只活在 ``password.txt`` 这份文本资产里\n  （见 ``api/admin.py`` 的 ``set_asset_zip_password``）。",
+        "description": "给 zip 打密码 / 改密码。\n\n* ``password``：新密码。不给就让服务端生成一个（``generate=true``）。\n* ``generate``：让服务端用 ``secrets`` 生成一个不含易混字符的随机密码。\n* ``old_password``：**已经在加密状态时必填**。资产是按内容寻址的（``sha256``\n  决定内容），服务端手上只有加密后的字节，没有旧密码就读不出来、也就改不了。\n  密码**不会被服务端单独保存**：它只活在 ``password.txt`` 这份文本资产里\n  （见 ``api/admin_assets.py`` 的 ``set_asset_zip_password``）。",
         "properties": {
           "generate": {
             "default": false,
@@ -2381,7 +2381,7 @@
       },
       "ContestUpdate": {
         "additionalProperties": false,
-        "description": "场次的可改字段。全部可选 —— 只改传了的。\n\n时间窗这里的\"传了 ``null``\"和\"没传\"是两件事，靠 pydantic 的\n``model_fields_set`` 区分（见 ``api/admin.py``）：前者是\"清掉这个限制\"，\n后者是\"这次别动它\"。只按 ``is not None`` 判断的话，教师永远清不掉一个\n填错的时间，而界面上看起来是保存成功了。",
+        "description": "场次的可改字段。全部可选 —— 只改传了的。\n\n时间窗这里的\"传了 ``null``\"和\"没传\"是两件事，靠 pydantic 的\n``model_fields_set`` 区分（见 ``api/admin_contests.py``）：前者是\"清掉这个限制\"，\n后者是\"这次别动它\"。只按 ``is not None`` 判断的话，教师永远清不掉一个\n填错的时间，而界面上看起来是保存成功了。",
         "properties": {
           "clear_default_roster": {
             "default": false,

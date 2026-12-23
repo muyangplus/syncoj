@@ -101,4 +101,4 @@
 
 * 小项：选手删掉的文件在 `source/` 里仍留着、照样被评测（要不要清待定）。
 
-**推迟（本轮不做）**：`api/admin.py` 与 `agent/main.py` 的整体拆分；TLS + pinning；全局 person 表。
+**推迟（本轮不做）**：TLS + pinning；全局 person 表。

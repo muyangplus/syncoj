@@ -433,7 +433,7 @@ function zipActionLabel(name: string): string {
   return name.toLowerCase().endsWith('.zip') ? '密码' : '打包成 zip'
 }
 
-/** 服务端生成的密码文件（`api/admin.py` 里的 `PASSWORD_FILENAME`）。 */
+/** 服务端生成的密码文件（`api/admin_assets.py` 里的 `PASSWORD_FILENAME`）。 */
 const PASSWORD_FILENAME = 'password.txt'
 
 /**

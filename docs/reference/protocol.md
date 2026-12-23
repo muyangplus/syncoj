@@ -5,7 +5,7 @@
 - `server/syncoj_server/schemas.py`（pydantic 模型，OpenAPI 来源）
 - `server/syncoj_server/errors.py`（错误码清单）
 - `server/syncoj_server/protocol.py` 与 `agent/syncoj_agent/client.py` 的协议版本号
-- `agent/syncoj_agent/client.py`、`main.py`（报文构造与状态机）
+- `agent/syncoj_agent/client.py`、`payload.py`（报文构造）、`main.py`（状态机）
 - `server/tests/test_agent_contract.py`（契约测试）
 - `docs/reference/api-conventions.md`（管理端同类约定）
 

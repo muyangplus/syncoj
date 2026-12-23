@@ -86,7 +86,7 @@ _NONCE_DOMAIN = b"syncoj.agent_uninstall.nonce.v1"
 #: 它**刻意定义在这里而不是 ``api/agent.py``**（那个文件才是路由所在）：发不出
 #: 卸载授权的错误提示里要带一条能照着做的替代命令，而主动去 import 一整个
 #: 路由模块只为拿一个字符串常量、还顺带制造循环依赖，不值。
-#: ``api/agent.py`` 与 ``api/admin.py`` 两边都从这里取，路径因此只有一处真相。
+#: ``api/agent.py`` 与 ``api/admin_agents.py`` 两边都从这里取，路径因此只有一处真相。
 INSTALL_BOOTSTRAP_PATH = "/api/v1/agent/install/bootstrap.sh"
 
 

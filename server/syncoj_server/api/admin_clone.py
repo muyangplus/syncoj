@@ -19,7 +19,8 @@ from ..errors import ApiError
 from ..models import Contest, ContestStatus, EventLog, Player, Problem, ProblemFile, Roster
 from ..paths import slugify
 from ..schemas import ContestCloneIn, ContestOut
-from .admin import AdminIdentity, _contest_out, _parse_iso, _require_valid_window, require_admin
+from .admin import AdminIdentity, _parse_iso, require_admin, _require_valid_window
+from .admin_contests import _contest_out
 from .deps import get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])

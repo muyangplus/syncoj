@@ -583,7 +583,7 @@ def _pending_uninstall_token(ctx: AppContext, agent: Agent, now) -> Optional[str
     两个条件同时成立才签：**教师点过卸载**（内存里的登记表里有这台机器）且
     **最近一次心跳报过公钥**。第二个条件是"宁可不下发"的那一半：没有信任锚的
     机器验不了签名，发过去只会让它拒收，而教师那边显示的是操作成功 ——
-    那条路必须在点按钮的时候就挡住（见 ``api/admin.py`` 的 uninstall_agent），
+    那条路必须在点按钮的时候就挡住（见 ``api/admin_agents.py`` 的 uninstall_agent），
     这里再判一次是因为机器可能在这两次心跳之间把公钥弄丢了。
 
     同一枚令牌在多轮心跳里原样重发：机器可能一次没收到、也可能写盘失败重来。

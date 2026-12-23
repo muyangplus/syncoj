@@ -380,7 +380,7 @@ def pack_member(
     ``题面.pdf`` 这种名字，zip 默认的 cp437 装不下它。
 
     ``password`` 为空时写出一个**明文** zip —— "打包"与"加密码"本来就是两件事，
-    调用方要哪一件由它自己决定（接口层永远不会给出空密码，见 ``api/admin.py``）。
+    调用方要哪一件由它自己决定（接口层永远不会给出空密码，见 ``api/admin_assets.py``）。
     """
     name = member_name.encode("utf-8")
     when = tuple(date_time) if date_time else time.localtime()[:6]

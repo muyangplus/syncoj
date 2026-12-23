@@ -8,9 +8,11 @@ import { fileApi, playerApi } from '@/api'
 import type { PlayerOut, SourceFileOut } from '@/api/types'
 import ConfirmByNameDialog from '@/components/ConfirmByNameDialog.vue'
 import DataTable from '@/components/DataTable.vue'
+import ManualSubmitDialog from '@/components/ManualSubmitDialog.vue'
 import PageShell from '@/components/PageShell.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import StatCard from '@/components/StatCard.vue'
+import VersionDiffDialog from '@/components/VersionDiffDialog.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
 import { useContestStore } from '@/stores/contest'
@@ -191,6 +193,18 @@ const downloadFile = useMutation(async (row: SourceFileOut) => {
   return { detail: `已下载 ${name}` }
 }, {})
 
+// ---- 补交与版本对比 ----
+
+const submitOpen = ref(false)
+
+const diffOpen = ref(false)
+const diffRow = ref<SourceFileOut | null>(null)
+
+function openDiff(row: SourceFileOut): void {
+  diffRow.value = row
+  diffOpen.value = true
+}
+
 // --------------------------------------------------------------------------- //
 // 删除与清空
 // --------------------------------------------------------------------------- //
@@ -285,6 +299,9 @@ const scopeLabel = computed(() => {
       <el-button type="primary" :loading="exporting" :disabled="!list.total.value" @click="exportZip">
         <el-icon><Download /></el-icon>导出 zip
       </el-button>
+      <el-button :disabled="!players.length" @click="submitOpen = true">
+        <el-icon><Upload /></el-icon>补交代码
+      </el-button>
       <el-dropdown trigger="click">
         <el-button>
           更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
@@ -377,6 +394,7 @@ const scopeLabel = computed(() => {
           <el-table-column label="路径" min-width="220">
             <template #default="{ row }">
               <span class="mono" :class="{ deleted: row.deleted_at }">{{ row.rel_path }}</span>
+              <el-tag v-if="row.manual" size="small" type="warning" effect="plain" class="manual-tag">补交</el-tag>
             </template>
           </el-table-column>
 
@@ -425,9 +443,12 @@ const scopeLabel = computed(() => {
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="146" fixed="right">
+          <el-table-column label="操作" width="188" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click="view(row)">查看</el-button>
+              <el-button link type="primary" size="small" :disabled="!row.revision" @click="openDiff(row)">
+                对比
+              </el-button>
               <el-button
                 link
                 type="primary"
@@ -462,6 +483,22 @@ const scopeLabel = computed(() => {
       </template>
     </el-dialog>
 
+    <ManualSubmitDialog
+      v-model="submitOpen"
+      :contest-id="contest.currentId"
+      :players="players"
+      :player-id="playerFilter"
+      @done="list.reload"
+    />
+    <VersionDiffDialog
+      v-model="diffOpen"
+      :contest-id="contest.currentId"
+      :player-id="diffRow?.player_id ?? null"
+      :player-no="diffRow?.player_no ?? ''"
+      :rel-path="diffRow?.rel_path ?? null"
+      :version-id="null"
+    />
+
     <!-- 清理台账：服务端硬删；confirm 为场次标识 -->
     <ConfirmByNameDialog
       v-model="clearOpen"
@@ -495,6 +532,10 @@ const scopeLabel = computed(() => {
 .mono.deleted {
   color: var(--sj-text-3);
   text-decoration: line-through;
+}
+
+.manual-tag {
+  margin-left: 6px;
 }
 
 .danger-item {

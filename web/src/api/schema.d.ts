@@ -1229,6 +1229,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/judge/versions/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Diff Source Versions
+         * @description 两版代码的全文与不同的行。只差换行符的行不算不同。
+         *
+         *     两版必须是同一名选手的（比两个人的代码用「代码相似度」）。文件过大 413，内容已不在
+         *     服务端 410。
+         */
+        get: operations["diff_source_versions_api_v1_admin_contests__contest_id__judge_versions_diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/manual-submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Manual Code
+         * @description 把一个文件补进这名选手的代码，成为当前版本；被替换的那一版留在版本历史里。
+         *
+         *     不受考试时间限制。归不到题目的路径 400 ``path_unmatched``，已归档的场次 409
+         *     ``contest_archived``。
+         */
+        post: operations["submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/manual-submit/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Manual Submit
+         * @description 这些文件会放到哪、归哪道题、会不会替换已收到的代码。只读，不收文件内容。
+         */
+        post: operations["preview_manual_submit_api_v1_admin_contests__contest_id__manual_submit_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/players": {
         parameters: {
             query?: never;
@@ -4309,6 +4375,21 @@ export interface components {
              */
             file: string;
         };
+        /** Body_submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post */
+        Body_submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Path
+             * @description 选手目录里的相对路径
+             */
+            path: string;
+            /** Player Id */
+            player_id: number;
+        };
         /** Body_upload_asset_api_v1_admin_contests__contest_id__assets_post */
         Body_upload_asset_api_v1_admin_contests__contest_id__assets_post: {
             /**
@@ -5113,6 +5194,21 @@ export interface components {
             bytes: number;
             /** Received At */
             received_at: string;
+        };
+        /**
+         * DiffChangeOut
+         * @description 一处改动：旧版从 ``base_start`` 起的 ``base_count`` 行，换成新版从 ``target_start`` 起的
+         *     ``target_count`` 行。起始从 0 数；某一边行数为 0 就是纯新增 / 纯删除。
+         */
+        DiffChangeOut: {
+            /** Base Count */
+            base_count: number;
+            /** Base Start */
+            base_start: number;
+            /** Target Count */
+            target_count: number;
+            /** Target Start */
+            target_start: number;
         };
         /** DiskOut */
         DiskOut: {
@@ -6527,6 +6623,56 @@ export interface components {
             score?: number | null;
             /** Status */
             status?: string | null;
+        };
+        /** ManualSubmitOut */
+        ManualSubmitOut: {
+            /**
+             * Judge Queued
+             * @default false
+             */
+            judge_queued: boolean;
+            /** Path */
+            path: string;
+            /** Problem */
+            problem?: string | null;
+            /** Revision */
+            revision: number;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+            /**
+             * Unchanged
+             * @default false
+             */
+            unchanged: boolean;
+        };
+        /** ManualSubmitPreviewIn */
+        ManualSubmitPreviewIn: {
+            /** Names */
+            names: string[];
+            /** Player Id */
+            player_id: number;
+        };
+        /** ManualSubmitPreviewItem */
+        ManualSubmitPreviewItem: {
+            /** Current Received At */
+            current_received_at?: string | null;
+            /** Current Size */
+            current_size?: number | null;
+            /** Error */
+            error?: string | null;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Problem */
+            problem?: string | null;
+        };
+        /** ManualSubmitPreviewOut */
+        ManualSubmitPreviewOut: {
+            /** Items */
+            items: components["schemas"]["ManualSubmitPreviewItem"][];
         };
         /**
          * MetaOut
@@ -8606,6 +8752,11 @@ export interface components {
             id: number;
             /** Last Seen At */
             last_seen_at: string;
+            /**
+             * Manual
+             * @default false
+             */
+            manual: boolean;
             /** Player Id */
             player_id: number;
             /** Player No */
@@ -8639,6 +8790,11 @@ export interface components {
              */
             in_matrix: boolean;
             judge?: components["schemas"]["VersionJudgeOut"] | null;
+            /**
+             * Manual
+             * @default false
+             */
+            manual: boolean;
             /** Player Id */
             player_id: number;
             /** Problem */
@@ -8829,6 +8985,33 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * VersionDiffOut
+         * @description 同一名选手两版代码的逐行对比（§12.17）。
+         */
+        VersionDiffOut: {
+            /**
+             * Added
+             * @default 0
+             */
+            added: number;
+            /** Base Lines */
+            base_lines: string[];
+            /** Changes */
+            changes: components["schemas"]["DiffChangeOut"][];
+            /**
+             * Identical
+             * @default false
+             */
+            identical: boolean;
+            /**
+             * Removed
+             * @default 0
+             */
+            removed: number;
+            /** Target Lines */
+            target_lines: string[];
         };
         /**
          * VersionJudgeOut
@@ -10932,6 +11115,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_SourceVersionOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    diff_source_versions_api_v1_admin_contests__contest_id__judge_versions_diff_get: {
+        parameters: {
+            query: {
+                /** @description 旧版的版本 id */
+                base: number;
+                /** @description 新版的版本 id */
+                target: number;
+            };
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDiffOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualSubmitOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_manual_submit_api_v1_admin_contests__contest_id__manual_submit_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualSubmitPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualSubmitPreviewOut"];
                 };
             };
             /** @description Validation Error */

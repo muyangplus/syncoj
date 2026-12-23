@@ -13,6 +13,7 @@ import { ApiError } from '@/api/client'
 import type { SourceVersionOut } from '@/api/types'
 import JudgeRunDetailDialog from '@/components/JudgeRunDetailDialog.vue'
 import ScoreTimelineChart from '@/components/ScoreTimelineChart.vue'
+import VersionDiffDialog from '@/components/VersionDiffDialog.vue'
 import { usePolling } from '@/composables/usePolling'
 import { formatBytes, formatTime } from '@/utils/format'
 import { triggerLabel } from '@/utils/judgeTrigger'
@@ -46,14 +47,7 @@ const selectedId = ref<number | null>(null)
 
 async function load(): Promise<void> {
   if (!props.contestId || !props.playerId) return
-  const all: SourceVersionOut[] = []
-  for (let offset = 0; ; ) {
-    const page = await judgingApi.versions(props.contestId, { player_id: props.playerId, offset })
-    all.push(...page.items)
-    offset += page.items.length
-    if (!page.items.length || offset >= page.total) break
-  }
-  versions.value = all
+  versions.value = await judgingApi.versions(props.contestId, props.playerId)
 }
 
 async function reload(): Promise<void> {
@@ -139,6 +133,14 @@ function openDetail(version: SourceVersionOut): void {
   if (!version.judge) return
   detailTaskId.value = version.judge.task_id
   detailOpen.value = true
+}
+
+const diffOpen = ref(false)
+const diffVersion = ref<SourceVersionOut | null>(null)
+
+function openDiff(version: SourceVersionOut): void {
+  diffVersion.value = version
+  diffOpen.value = true
 }
 
 const acting = ref<number | null>(null)
@@ -254,6 +256,7 @@ const selected = computed(() => focused.value.find((v) => v.id === selectedId.va
             <template #default="{ row }">
               <span class="mono">{{ row.sha256.slice(0, 8) }}</span>
               <el-tag v-if="row.current" size="small" effect="plain" class="tag">当前</el-tag>
+              <el-tag v-if="row.manual" size="small" type="warning" effect="plain" class="tag">补交</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="大小" width="90" align="right">
@@ -280,8 +283,9 @@ const selected = computed(() => focused.value.find((v) => v.id === selectedId.va
               <span v-else class="muted">—</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="200" fixed="right">
+          <el-table-column label="操作" width="240" fixed="right">
             <template #default="{ row }">
+              <el-button link type="primary" size="small" @click.stop="openDiff(row)">对比</el-button>
               <el-button link type="primary" size="small" :disabled="!row.judge" @click.stop="openDetail(row)">明细</el-button>
               <el-button link type="primary" size="small" :loading="acting === row.id" @click.stop="rejudge(row)">
                 重测
@@ -309,6 +313,14 @@ const selected = computed(() => focused.value.find((v) => v.id === selectedId.va
       :task-id="detailTaskId"
       append-to-body
       @adopt="(task) => adoptTask(task.id, task.score, task.max_score)"
+    />
+    <VersionDiffDialog
+      v-model="diffOpen"
+      :contest-id="contestId"
+      :player-id="playerId"
+      :player-no="playerNo"
+      :rel-path="diffVersion?.rel_path ?? null"
+      :version-id="diffVersion?.id ?? null"
     />
   </el-dialog>
 </template>

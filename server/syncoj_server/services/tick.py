@@ -19,7 +19,7 @@ from ..context import AppContext
 from ..models import Agent, AgentRelease, Contest, EventLog, Player, Problem, utcnow
 from ..policy import build_policy
 from ..schemas import DeployJob, RestoreFile, TickRequest, UpgradeInfo
-from . import code_restore, enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
+from . import code_restore, enrollment, machine_config, manual_submit, problem_rules, runtime_settings, scan_missing, uninstall, upload
 from .collect import CollectResult, reconcile_scan, record_events
 from .contest_time import player_ends_at
 from .deploy import apply_deploy_reports, collect_deploy_jobs, machine_key, reissue_after_swap
@@ -147,6 +147,8 @@ def run(
                 session, identity, payload.scan, payload.restore_report, now,
                 oversize=payload.stats.scan_oversize,
             )
+            # 教师补交的代码不被机器上的旧内容或空目录抹掉（§4.14）
+            manual = manual_submit.observe(session, identity.player_id, payload.scan, now)
             rules = problem_rules.rules_of(problems, ctx.settings)
             collect = reconcile_scan(
                 session,
@@ -155,10 +157,11 @@ def run(
                 ctx.settings,
                 scan_complete=payload.scan_complete,
                 rules=rules,
-                held=restore.held,
+                held=restore.held | manual.held,
                 oversize=payload.stats.scan_oversize,
             )
             collect.need_upload = upload.reuse_stored(ctx, session, identity, collect.need_upload, now)
+            collect.events.extend(manual.events)
         runtime = ctx.registry.get(identity.agent_id)
         events, edge_state = _edge_triggered(runtime, collect.events)
         record_events(

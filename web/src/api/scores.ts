@@ -9,7 +9,9 @@ import type {
   JudgeScanOut,
   ManualScoreIn,
   PlayerProgressOut,
+  RosterScoresOut,
   ScoreMatrixOut,
+  ScorePublicationOut,
   ScoreStatsOut,
   SimpleAck,
 } from './types'
@@ -23,6 +25,21 @@ export const scoreApi = {
       paths.contestScoreStats(contestId) +
         (group === undefined ? '' : `?group=${encodeURIComponent(group)}`),
     ),
+
+  publication: (contestId: number) =>
+    request<ScorePublicationOut>(paths.contestScorePublication(contestId)),
+
+  publish: (contestId: number) =>
+    request<ScorePublicationOut>(paths.contestScorePublication(contestId), { method: 'PUT' }),
+
+  withdraw: (contestId: number) =>
+    request<ScorePublicationOut>(paths.contestScorePublication(contestId), { method: 'DELETE' }),
+
+  /** 跨场次汇总。`contestIds` 为空 = 默认名单是这一份、已经开过的场次。 */
+  rosterSummary: (rosterId: number, contestIds: number[] = []) => {
+    const picked = contestIds.map((id) => `contest_id=${id}`).join('&')
+    return request<RosterScoresOut>(paths.rosterScores(rosterId) + (picked ? `?${picked}` : ''))
+  },
 
   /** 交题进度：只有几个计数，概览页轮询用它，不拉整张矩阵。 */
   progress: (contestId: number, params: ListParams = {}, signal?: AbortSignal) =>

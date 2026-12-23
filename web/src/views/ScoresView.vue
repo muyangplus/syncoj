@@ -14,6 +14,7 @@ import DataTable from '@/components/DataTable.vue'
 import JudgeFlagTags from '@/components/JudgeFlagTags.vue'
 import FormDialog from '@/components/FormDialog.vue'
 import PageShell from '@/components/PageShell.vue'
+import ScorePublishDialog from '@/components/ScorePublishDialog.vue'
 import ScoreTabs from '@/components/ScoreTabs.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import { useList } from '@/composables/useList'
@@ -91,6 +92,8 @@ const runs = useList<JudgeRunOut>({
   // 筛选变化要回到第一页 —— `watches` 负责这件事，页面不再自己 watch
   watches: [() => contest.currentId, () => parseFilter.value, () => flagFilter.value],
 })
+
+const publishOpen = ref(false)
 
 const scanReport = ref<JudgeScanOut | null>(null)
 const scanErrors = computed(() => scanReport.value?.errors ?? [])
@@ -481,6 +484,12 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
       <el-button :disabled="!view?.rows.length" @click="exportCsv">
         <el-icon><Download /></el-icon>导出 CSV
       </el-button>
+      <el-button :disabled="!view?.rows.length" @click="router.push({ name: 'scores-print' })">
+        <el-icon><Printer /></el-icon>打印
+      </el-button>
+      <el-button :disabled="!contest.currentId" @click="publishOpen = true">
+        <el-icon><Promotion /></el-icon>公布成绩
+      </el-button>
       <el-button @click="router.push({ name: 'judge' })">
         <el-icon><Cpu /></el-icon>自带评测
       </el-button>
@@ -762,6 +771,8 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
         title="手工录入的分数将一并删除，重扫无法恢复。"
       />
     </ConfirmByNameDialog>
+
+    <ScorePublishDialog v-model="publishOpen" :contest-id="contest.currentId" />
 
     <JudgeRunDetailDialog
       v-model="detailOpen"

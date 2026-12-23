@@ -139,6 +139,8 @@ ERROR_CODES = {
     "validation_error": "请求内容不合法",
     "rate_limited": "操作太频繁，请稍后再试",
     "contest_in_progress": "场次还在进行",
+    #: 公布成绩（§13.3）：考完之后考生只能靠准考证号 + 密码登录
+    "player_password_required": "场次还没有设考生页密码",
     #: 代码相似度比对（§13.2）：整个服务端同时只算一场
     "similarity_running": "另一次比对还没算完",
     #: 归档（§4.9）：进行中 / 封榜的场次要先结束；已归档的场次不再排评测、不再指定给机器

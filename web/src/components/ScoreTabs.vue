@@ -1,10 +1,11 @@
 <script setup lang="ts">
-/** 成绩页的二级菜单。统计与代码相似度不在侧栏，只从这里进。 */
+/** 成绩页的二级菜单。统计、跨场次汇总与代码相似度不在侧栏，只从这里进。 */
 import { useRoute, useRouter } from 'vue-router'
 
 const TABS = [
   { name: 'scores', label: '成绩' },
   { name: 'scores-stats', label: '统计与排名' },
+  { name: 'scores-summary', label: '跨场次汇总' },
   { name: 'scores-similarity', label: '代码相似度' },
 ]
 

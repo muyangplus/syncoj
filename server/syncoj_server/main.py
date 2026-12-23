@@ -45,6 +45,7 @@ from .api import admin_restore as admin_restore_api
 from .api import admin_versions as admin_versions_api
 from .api import admin_rosters as admin_rosters_api
 from .api import admin_schedule as admin_schedule_api
+from .api import admin_score_publish as admin_score_publish_api
 from .api import admin_score_stats as admin_score_stats_api
 from .api import admin_scores as admin_scores_api
 from .api import admin_settings as admin_settings_api
@@ -159,6 +160,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_restore_api.router)
     app.include_router(admin_versions_api.router)
     app.include_router(admin_schedule_api.router)
+    app.include_router(admin_score_publish_api.router)
     app.include_router(admin_score_stats_api.router)
     app.include_router(admin_similarity_api.router)
     app.include_router(admin_tokens_api.router)

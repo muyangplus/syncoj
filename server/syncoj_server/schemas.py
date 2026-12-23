@@ -2173,6 +2173,78 @@ class ScoreStatsOut(_Base):
     ranking: List[RankingRowOut] = Field(default_factory=list)
 
 
+class ScorePublicationOut(_Base):
+    """成绩有没有公布给考生（§13.3）。"""
+
+    contest_id: int
+    #: 公布时刻；没公布为 None
+    published_at: Optional[str] = None
+    #: 全场都考完了（含延时的选手）。没考完不能公布
+    over: bool = False
+    #: 没设考生页密码的场次，考完之后考生登录不进来
+    has_player_password: bool = False
+    players: int = 0
+    #: 至少有一题出了分的人数
+    scored: int = 0
+    #: 还有题没出分（待评测 / 未解析）的人数
+    incomplete: int = 0
+
+
+class RosterScoreContestOut(_Base):
+    """跨场次汇总里的一场。"""
+
+    id: int
+    slug: str
+    name: str
+    starts_at: Optional[str] = None
+    full_score: Optional[int] = None
+    #: 名单里在这一场有成绩的人数
+    scored: int = 0
+    #: 名单里在这一场还有题没出分的人数
+    incomplete: int = 0
+    #: 考号对得上、姓名对不上的人数：他们的成绩没有计入
+    name_mismatch: int = 0
+    #: 这一场里不在名单上的选手数
+    outside: int = 0
+
+
+class RosterScoreCellOut(_Base):
+    contest_id: int
+    #: scored / unscored（参加了、一题都没出分）/ absent（不在这一场）/ name_mismatch
+    state: str
+    total: Optional[int] = None
+    #: 名单内名次
+    rank: Optional[int] = None
+    #: 比上一次有名次的那场进了几名；负数是退步，第一次有名次时为 None
+    change: Optional[int] = None
+    incomplete: bool = False
+    #: ``name_mismatch`` 时那一场里的姓名
+    other_name: Optional[str] = None
+
+
+class RosterScoreRowOut(_Base):
+    entry_id: int
+    player_no: str
+    player_name: Optional[str] = None
+    group: str = ""
+    #: 一场成绩都没有时 ``total`` / ``rank`` 都是 None，不当成 0 分
+    total: Optional[int] = None
+    rank: Optional[int] = None
+    #: 有成绩的场数
+    scored: int = 0
+    #: 与 ``RosterScoresOut.contests`` 一一对应
+    cells: List[RosterScoreCellOut] = Field(default_factory=list)
+
+
+class RosterScoresOut(_Base):
+    """跨场次成绩汇总（§13.4）。场次按开考时间从早到晚。"""
+
+    roster_id: int
+    roster_name: str
+    contests: List[RosterScoreContestOut] = Field(default_factory=list)
+    rows: List[RosterScoreRowOut] = Field(default_factory=list)
+
+
 class SimilarityIn(_Base):
     #: 有场次正在进行时也比（会占用服务器 CPU，优先级最低）
     force: bool = False
@@ -2814,6 +2886,25 @@ class PlayerNoticeOut(_Base):
     content: str
 
 
+class PlayerProblemScoreOut(_Base):
+    problem: str
+    title: Optional[str] = None
+    #: scored / pending（交了还没出分）/ missing（没交）
+    state: str
+    score: Optional[int] = None
+    max_score: Optional[int] = None
+
+
+class PlayerScoresOut(_Base):
+    """考生自己的成绩（§13.3）。不含名次、测试点明细和任何别人的信息。"""
+
+    #: 一题都没出分时为 None，不当成 0 分
+    total: Optional[int] = None
+    #: 有题目不知道满分时为 None
+    full_score: Optional[int] = None
+    problems: List[PlayerProblemScoreOut] = Field(default_factory=list)
+
+
 class PlayerContextOut(_Base):
     """选手页一次要拿到的全部内容。
 
@@ -2841,6 +2932,8 @@ class PlayerContextOut(_Base):
     assets: List[PlayerAssetOut] = Field(default_factory=list)
     #: 服务端已收到的**本人**的代码，按路径排序
     files: List[PlayerFileOut] = Field(default_factory=list)
+    #: 本人成绩。教师没公布（默认）或还没考完时是 null
+    scores: Optional[PlayerScoresOut] = None
     #: ``machine`` / ``token``，见类说明
     matched_by: str
     #: 服务端的 Unix 秒。时钟不一致时页面上还能显示"服务端现在几点"，
@@ -2864,6 +2957,8 @@ class PlayerPreviewContestOut(_Base):
     notice: Optional[PlayerNoticeOut] = None
     #: 本场设了考生页密码 = 可以用「准考证号 + 密码」登录
     login_enabled: bool = False
+    #: 已考完并公布了成绩：登录后能看到自己的得分
+    scores_published: bool = False
 
 
 class PlayerPreviewOut(_Base):

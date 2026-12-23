@@ -75,6 +75,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '开考前检查' },
       },
       {
+        path: 'cleanup',
+        name: 'cleanup',
+        component: () => import('@/views/CleanupView.vue'),
+        meta: { title: '考后清理' },
+      },
+      {
         path: 'rosters',
         name: 'rosters',
         component: () => import('@/views/RostersView.vue'),

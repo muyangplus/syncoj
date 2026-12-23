@@ -25,6 +25,7 @@ __all__ = [
     "machine_key",
     "reissue_after_swap",
     "create_task",
+    "deploy_dest",
     "describe_targets",
     "resolve_target_players",
     "expand_dest_template",
@@ -214,8 +215,7 @@ def collect_deploy_jobs(
 
     jobs: List[DeployJob] = []
     for target, task, asset in rows:
-        dest_dir = expand_dest_template(task.dest_dir, player_no)
-        dest = _join_dest(dest_dir, asset.filename)
+        dest = deploy_dest(task, asset, player_no)
 
         # 展开之后再校验一次：模板本身在建任务时验过，但展开后的具体路径
         # 才是真正会落到客户端磁盘上的东西。多一道检查很便宜。
@@ -380,7 +380,7 @@ def reissue_after_swap(
         target.machine_key = key
         if not known:
             continue
-        dest = _join_dest(expand_dest_template(task.dest_dir, player.player_no), asset.filename)
+        dest = deploy_dest(task, asset, player.player_no)
         if _is_code_path(dest, code):
             skipped.append(dest)
             continue
@@ -414,6 +414,11 @@ def _is_code_path(dest: str, code: Set[str]) -> bool:
     """下发路径相对桌面、代码路径相对选手目录：逐级去掉前面的目录再比。"""
     parts = dest.split("/")
     return any("/".join(parts[i:]) in code for i in range(len(parts)))
+
+
+def deploy_dest(task: DeployTask, asset: Asset, player_no: str) -> str:
+    """这条下发在某名选手机器上的落点，相对下发根。"""
+    return _join_dest(expand_dest_template(task.dest_dir, player_no), asset.filename)
 
 
 def _join_dest(dest_dir: str, filename: str) -> str:

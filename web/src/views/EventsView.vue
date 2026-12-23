@@ -78,6 +78,7 @@ const CATEGORIES = [
   // 下发
   'deploy_created',
   'deploy_reissued',
+  'machine_cleanup',
   'deploy_cancelled',
   'deploy_scheduled',
   'deploy_schedule_cancelled',

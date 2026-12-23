@@ -63,6 +63,9 @@ export const paths = {
   contestUnarchive: (contestId: number) => `${ADMIN}/contests/${contestId}/unarchive`,
   contestClone: (contestId: number) => `${ADMIN}/contests/${contestId}/clone`,
   contestPreflight: (contestId: number) => `${ADMIN}/contests/${contestId}/preflight`,
+  contestCleanup: (contestId: number) => `${ADMIN}/contests/${contestId}/cleanup`,
+  contestCleanupCancel: (contestId: number) => `${ADMIN}/contests/${contestId}/cleanup/cancel`,
+  cleanupAllow: (cleanupId: number) => `${ADMIN}/cleanups/${cleanupId}/allow`,
 
   // ---- 名单库 ----
   rosters: () => `${ADMIN}/rosters`,

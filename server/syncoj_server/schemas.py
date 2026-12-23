@@ -203,6 +203,31 @@ class RestoreReport(_Base):
     reason: str = Field(default="", max_length=300)
 
 
+class CleanupUnsaved(_Base):
+    """清理前发现的、服务端没有的一份内容（§4.17）。"""
+
+    #: ``code`` 用 ``scan[].path`` 的口径；``deploy`` 是相对下发根的路径
+    path: str = Field(max_length=1024)
+    sha256: str = Field(pattern=SHA256_PATTERN)
+    size: int = Field(default=0, ge=0)
+    #: code = 选手目录里的代码；deploy = 下发过、之后被改过的文件
+    kind: Literal["code", "deploy"]
+
+
+class CleanupReport(_Base):
+    """一个清理作业（§4.17）的结果。只在服务端派过清理作业之后才会上报。"""
+
+    id: int
+    #: done = 已删；blocked = 有服务端没有的内容，**一个文件都没删**；failed = 没查成或没删完
+    state: Literal["done", "blocked", "failed"]
+    removed_files: int = Field(default=0, ge=0)
+    removed_bytes: int = Field(default=0, ge=0)
+    unsaved: List[CleanupUnsaved] = Field(default_factory=list, max_length=200)
+    #: 总数，可能比 ``unsaved`` 列出来的多
+    unsaved_total: int = Field(default=0, ge=0)
+    reason: str = Field(default="", max_length=300)
+
+
 class TickStats(_Base):
     disk_free: Optional[int] = Field(default=None, ge=0)
     last_error: Optional[str] = Field(default=None, max_length=1024)
@@ -265,6 +290,8 @@ class TickRequest(_Base):
     #: 恢复代码的回执（§4.11）。Agent 只在有回执时才带这个字段：不认识它的旧服务端
     #: 会把多出来的字段判成 422，而旧服务端也不会派恢复作业。
     restore_report: List[RestoreReport] = Field(default_factory=list, max_length=1000)
+    #: 考后清理的回执（§4.17）。同样只在有回执时才带
+    cleanup_report: List[CleanupReport] = Field(default_factory=list, max_length=100)
     #: 这台机器上**有没有可用的发布公钥**（``/etc/syncoj/release-key.pub.json``，
     #: 也就是升级信任锚）。
     #:
@@ -308,6 +335,27 @@ class RestoreFile(_Base):
     replaces: Optional[str] = None
 
 
+class CleanupDeployed(_Base):
+    dest: str
+    sha256: str
+
+
+class CleanupJob(_Base):
+    """考后清理一名选手留在这台机器上的文件（§4.17）。只派给此刻没有场次的机器。
+
+    机器先核对再删：``extensions`` 范围内的代码，内容不在 ``saved`` 里就整台不动、如实报回。
+    """
+
+    id: int
+    #: 展开扫描目录用。机器此刻没有身份，得由作业自己带上
+    player_no: str
+    contest_slug: str
+    extensions: List[str]
+    #: 可以放心删的内容：服务端存着的，加上教师同意丢弃的
+    saved: List[str] = Field(default_factory=list)
+    deployed: List[CleanupDeployed] = Field(default_factory=list)
+
+
 class UpgradeInfo(_Base):
     version: str
     url: str
@@ -328,6 +376,8 @@ class TickResponse(_Base):
     deploy_jobs: List[DeployJob] = Field(default_factory=list)
     #: 换机后要写回本机的代码（§4.11）。旧 Agent 忽略
     code_restore: List[RestoreFile] = Field(default_factory=list)
+    #: 考后清理（§4.17）。旧 Agent 忽略
+    cleanup_jobs: List[CleanupJob] = Field(default_factory=list)
     upgrade: Optional[UpgradeInfo] = None
     #: 教师请求过卸载、且这台机器报过有发布公钥时，这里是一次性卸载授权令牌；
     #: 其余时候是 ``null``。Agent 拿它去验签，验过才执行删除。
@@ -1690,6 +1740,62 @@ class AgentRuntimeOut(_Base):
     scan_skipped: int = Field(default=0, ge=0)
     #: 这台机器在各份名单里的全部绑定（一机可绑多份名单，§4.6）
     bindings: List[AgentBindingOut] = Field(default_factory=list)
+
+
+class CleanupStartIn(_Base):
+    #: 原样输入场次名称
+    confirm: str = Field(max_length=200)
+    #: 不符合题目预设的代码、改过的下发文件也删，不再逐台确认
+    discard_extras: bool = False
+    #: 只清理这几台；不给 = 全场。已清理的只有点名才会再清一次
+    agent_ids: Optional[List[int]] = Field(default=None, max_length=5000)
+
+
+class CleanupAllowIn(_Base):
+    #: 原样输入考号
+    confirm: str = Field(max_length=64)
+
+
+class CleanupUnsavedOut(_Base):
+    path: str
+    size: int
+    kind: Literal["code", "deploy"]
+    #: 不符合任何题目预设、或只是改过的下发文件：本来就不回收
+    extra: bool
+
+
+class CleanupMachineOut(_Base):
+    """一台机器上一名选手的清理情况（§4.17）。"""
+
+    #: 清理记录的 id；空 = 还没有记录
+    id: Optional[int] = None
+    agent_id: int
+    machine_id: str
+    hostname: Optional[str] = None
+    player_id: int
+    player_no: str
+    player_name: Optional[str] = None
+    seat: Optional[str] = None
+    online: bool
+    last_seen_at: Optional[str] = None
+    #: 服务端存着这名选手的几个代码文件
+    stored_files: int = 0
+    #: 扫描到过、但内容没收上来的代码文件
+    missing_files: int = 0
+    state: Literal["none", "pending", "blocked", "done", "failed", "cancelled"]
+    unsaved: List[CleanupUnsavedOut] = Field(default_factory=list)
+    unsaved_total: int = 0
+    removed_files: int = 0
+    removed_bytes: int = 0
+    error: Optional[str] = None
+    finished_at: Optional[str] = None
+
+
+class CleanupOut(_Base):
+    contest_id: int
+    #: 场次已结束或已归档才能清理
+    can_start: bool
+    machines: List[CleanupMachineOut] = Field(default_factory=list)
 
 
 class PreflightMachineOut(_Base):

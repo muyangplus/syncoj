@@ -85,6 +85,7 @@ def build_tick_payload(
     release_public_key: bool = False,
     scanned_for: Optional[Dict[str, str]] = None,
     restore_report: Optional[List[dict]] = None,
+    cleanup_report: Optional[List[dict]] = None,
 ):
     """构造 tick 请求体。
 
@@ -163,6 +164,8 @@ def build_tick_payload(
     if restore_report:
         # 只在有回执时才带：旧服务端不认识这个字段会回 422，而它也不会派恢复作业
         payload["restore_report"] = list(restore_report)
+    if cleanup_report:
+        payload["cleanup_report"] = list(cleanup_report)
     return payload, oversize, errors
 
 

@@ -134,6 +134,8 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
         self._deploy_failed: Dict[int, str] = {}
         #: 换机恢复代码的回执，同样由下一轮 tick 带走
         self._restore_report: List[dict] = []
+        #: 考后清理的回执，同上
+        self._cleanup_report: List[dict] = []
         #: 上一轮服务端派下来的作业：进度就按它们去分片目录里看，不再遍历整个桌面
         self._deploy_jobs: List[dict] = []
         #: 每个目标最近一次失败的原因：只在原因变化时发审计事件（否则每轮一条）
@@ -396,6 +398,7 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
                 for target_id, reason in self._deploy_failed.items()
             ],
             restore_report=self._restore_report[:1000],
+            cleanup_report=self._cleanup_report[:100],
             scan_complete=scan_complete,
             # 服务端据此决定"能不能发远程卸载授权"：没有信任锚的机器一定验不了签
             release_public_key=self._has_release_public_key(),
@@ -448,6 +451,7 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
             # 否则日志里出现的码在服务端代码里 grep 不到。
             self._mark_unbound(exc.code or "pairing_required")
             return STATE_UNCLAIMED, self._clamp_wait(None)
+        del self._cleanup_report[:]
 
         remote_config = tick.get("config")
         if isinstance(remote_config, dict):
@@ -478,6 +482,13 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
         self._flush_events()
 
         credential = self._adopt_identity(tick)
+        cleanup_jobs = tick.get("cleanup_jobs")
+        if (
+            isinstance(cleanup_jobs, list) and cleanup_jobs
+            and credential.state != STATE_READY and not self._restart_requested
+        ):
+            # 只在没有场次的这条路上清理：能干活的机器，选手目录里是正在写的代码
+            self._clean_up(cleanup_jobs)
         wait = self._clamp_wait(tick.get("next_tick_seconds"))
         return credential.state, wait
 
@@ -579,6 +590,7 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
         del self._deploy_done[:]
         self._deploy_failed.clear()
         del self._restore_report[:]
+        del self._cleanup_report[:]
 
         # 诊断包需要的几个计数：tick 成功一轮、服务端给的下一轮间隔、最近一次错误
         self._diag_tick_count += 1

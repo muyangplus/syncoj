@@ -868,6 +868,42 @@ class CodeRestore(Base):
     __table_args__ = (Index("ix_code_restore_agent", "agent_id"),)
 
 
+class MachineCleanup(Base):
+    """考后清理（§4.17）：一台机器上一名选手的文件，每对（选手, 机器）一行。
+
+    ``state`` 为空 = 只登记过"这名选手在这台机器上交过代码"，还没人要求清理：换过机器的
+    选手，旧机器上也留着他的代码，靠这一行找回来。
+    """
+
+    __tablename__ = "machine_cleanup"
+
+    id = Column(Integer, primary_key=True)
+    player_id = Column(Integer, ForeignKey("player.id", ondelete="CASCADE"), nullable=False)
+    agent_id = Column(Integer, ForeignKey("agent.id", ondelete="CASCADE"), nullable=False)
+    #: NULL / pending / blocked / done / failed / cancelled
+    state = Column(String(16), nullable=True)
+    #: 教师要求时勾了「其他文件一并删除」：不符合题目预设的代码、改过的下发文件不再拦
+    discard_extras = Column(Boolean, nullable=False, default=False)
+    #: 教师逐台看过、同意删掉的未回收内容，JSON ``[sha256]``。只认内容，不是整台放行
+    allowed_json = Column(Text, nullable=True)
+    #: 机器报回的未回收文件，JSON ``[{path, sha256, size, kind}]``
+    unsaved_json = Column(Text, nullable=True)
+    unsaved_total = Column(Integer, nullable=False, default=0)
+    removed_files = Column(Integer, nullable=False, default=0)
+    removed_bytes = Column(BigInteger, nullable=False, default=0)
+    #: 派发过几轮还没有回音（旧 Agent 不认识这个作业）
+    dispatches = Column(Integer, nullable=False, default=0)
+    last_error = Column(Text, nullable=True)
+    requested_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("player_id", "agent_id", name="uq_machine_cleanup"),
+        # 每次心跳都按机器查一遍有没有待清理的
+        Index("ix_machine_cleanup_agent", "agent_id", "state"),
+    )
+
+
 class ProblemFile(Base):
     """题目的题面与附件（ADR-0021）：随原生题目包导入，只存档、供教师下载。
 

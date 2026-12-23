@@ -245,6 +245,8 @@ def apply_reports(
             row.removed_files = report.removed_files
             row.removed_bytes = report.removed_bytes
             row.finished_at = now
+            if report.removed_files:
+                _forget_machine(session, player, agent)
             _event(session, "warning", "清理 %s 上 %s 的文件失败：%s"
                    % (_label(agent), player.player_no, row.last_error),
                    contest_id=player.contest_id, player_id=player.id, agent_id=agent.id)
@@ -292,10 +294,20 @@ def _finish(
     _event(session, "info", "已清理 %s 上 %s 的 %d 个文件"
            % (_label(agent), player.player_no, report.removed_files),
            contest_id=player.contest_id, player_id=player.id, agent_id=agent.id)
-    # 场次要是重新打开，这台机器上已经没有代码和题面了：按换过机器处理，心跳时自动恢复与
-    # 补发（§4.11），否则空目录会让全部代码变成"选手删除"
-    restore = session.get(CodeRestore, player.id)
-    if restore is not None and restore.agent_id == agent.id:
+    _forget_machine(session, player, agent)
+
+
+def _forget_machine(session: Session, player: Player, agent: Agent) -> None:
+    """场次要是重新打开，这台机器上已经没有（或不全有）代码和题面了：按换过机器处理，心跳时
+    自动恢复与补发（§4.11），否则少掉的代码会变成"选手删除"。删了一半失败的也算。
+
+    选手目录默认只按考号命名，同一考号在别的场次里的代码也在里面，一并处理。
+    """
+    for restore in session.execute(
+        select(CodeRestore)
+        .join(Player, CodeRestore.player_id == Player.id)
+        .where(CodeRestore.agent_id == agent.id, Player.player_no == player.player_no)
+    ).scalars():
         restore.machine_uuid = None
     key = machine_key(agent)
     for target in session.execute(

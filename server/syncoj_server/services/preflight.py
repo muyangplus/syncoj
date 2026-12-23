@@ -1,4 +1,4 @@
-"""开考前检查（§4.13）：离线、未配对、磁盘不足、版本落后的机器，以及缺数据包的题。
+"""开考前检查（§4.13）：离线、未配对、磁盘不足、版本落后的机器，以及缺数据包、标程没通过的题。
 
 只读、现算，不落库。在线按库里的 ``agent.last_seen_at`` 判，不看内存注册表：开考前场次
 多半还是草稿，机器解析不出场次，心跳走 ``tick.run_pending``，注册表里没有它们。
@@ -14,8 +14,8 @@ from sqlalchemy import select
 
 from ..context import AppContext
 from ..models import Agent, Contest, Player, Problem, iso_utc, utcnow
-from ..schemas import PreflightMachineOut, PreflightOut, PreflightPlayerOut, PreflightProblemOut
-from . import bindings, builtin_judge, runtime_settings, signing
+from ..schemas import PreflightMachineOut, PreflightOut, PreflightPlayerOut, PreflightProblemOut, PreflightStdOut
+from . import bindings, builtin_judge, runtime_settings, signing, std_verify
 from .tick import rolled_out_release
 
 #: 考试机状态目录所在分区低于它就算磁盘不足
@@ -32,6 +32,14 @@ def is_outdated(version: Optional[str], latest: Optional[str]) -> bool:
         return version != latest
 
 
+def is_online(ctx: AppContext, agent: Agent, now: datetime, offline_after: int) -> bool:
+    """按库里的最近心跳判。下载大文件期间没有心跳，但机器在线（见 ``AgentRuntime.busy_until``）。"""
+    runtime = ctx.registry.get(agent.id)
+    contacts = [agent.last_seen_at, runtime.busy_until if runtime else None]
+    last = max((moment for moment in contacts if moment is not None), default=None)
+    return last is not None and (now - last).total_seconds() < offline_after
+
+
 def report(ctx: AppContext, session, contest: Contest, now: Optional[datetime] = None) -> PreflightOut:
     now = now or utcnow()
     offline_after = runtime_settings.load_offline_after_seconds(session)
@@ -39,11 +47,7 @@ def report(ctx: AppContext, session, contest: Contest, now: Optional[datetime] =
     latest = release.version if release is not None else None
 
     def machine(agent: Agent, player: Optional[Player]) -> PreflightMachineOut:
-        # 下载大文件期间没有心跳，但机器在线（见 AgentRuntime.busy_until）
-        runtime = ctx.registry.get(agent.id)
-        contacts = [agent.last_seen_at, runtime.busy_until if runtime else None]
-        last = max((moment for moment in contacts if moment is not None), default=None)
-        online = last is not None and (now - last).total_seconds() < offline_after
+        online = is_online(ctx, agent, now, offline_after)
         disk = ctx.registry.disk_free(agent.id)
         issues: List[str] = []
         if not online:
@@ -137,4 +141,10 @@ def report(ctx: AppContext, session, contest: Contest, now: Optional[datetime] =
             if row.id not in covered
         ],
         problems=lacking,
+        stds=[
+            PreflightStdOut(id=row.id, ident=row.ident, title=row.title, state=result.state)
+            for row, result in std_verify.results(session, contest.id, problems, now)
+            # 没有标程不提醒：验题是可选的；缺数据包的已经列在上面
+            if row.testdata_sha256 and result.state not in ("none", "passed")
+        ],
     )

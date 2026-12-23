@@ -62,7 +62,11 @@ export const paths = {
   contestArchive: (contestId: number) => `${ADMIN}/contests/${contestId}/archive`,
   contestUnarchive: (contestId: number) => `${ADMIN}/contests/${contestId}/unarchive`,
   contestClone: (contestId: number) => `${ADMIN}/contests/${contestId}/clone`,
+  contestSeats: (contestId: number) => `${ADMIN}/contests/${contestId}/seats`,
   contestPreflight: (contestId: number) => `${ADMIN}/contests/${contestId}/preflight`,
+  contestCleanup: (contestId: number) => `${ADMIN}/contests/${contestId}/cleanup`,
+  contestCleanupCancel: (contestId: number) => `${ADMIN}/contests/${contestId}/cleanup/cancel`,
+  cleanupAllow: (cleanupId: number) => `${ADMIN}/cleanups/${cleanupId}/allow`,
 
   // ---- 名单库 ----
   rosters: () => `${ADMIN}/rosters`,
@@ -115,6 +119,8 @@ export const paths = {
   runtimeSettings: () => `${ADMIN}/settings/runtime`,
   machineConfig: () => `${ADMIN}/settings/machine`,
   backupSettings: () => `${ADMIN}/settings/backup`,
+  notifySettings: () => `${ADMIN}/settings/notify`,
+  notifyTest: () => `${ADMIN}/settings/notify/test`,
   backups: () => `${ADMIN}/backups`,
   updateSettings: () => `${ADMIN}/settings/update`,
   update: () => `${ADMIN}/update`,
@@ -188,6 +194,8 @@ export const paths = {
   contestProblemsMatch: (contestId: number) => `${ADMIN}/contests/${contestId}/problems/match`,
   /** 清题目。体里带场次 `slug`，可选 `idents` 缩小范围。 */
   contestProblemsClear: (contestId: number) => `${ADMIN}/contests/${contestId}/problems/clear`,
+  /** 从其他场次选题（§4.16）。 */
+  contestProblemsCopy: (contestId: number) => `${ADMIN}/contests/${contestId}/problems/copy`,
   problem: (problemId: number) => `${ADMIN}/problems/${problemId}`,
   // ---- 自带评测（§12）----
   problemJudge: (problemId: number) => `${ADMIN}/problems/${problemId}/judge`,
@@ -195,6 +203,9 @@ export const paths = {
   problemFiles: (problemId: number) => `${ADMIN}/problems/${problemId}/files`,
   problemFile: (problemId: number, fileId: number) => `${ADMIN}/problems/${problemId}/files/${fileId}`,
   problemTestdata: (problemId: number) => `${ADMIN}/problems/${problemId}/testdata`,
+  /** 标程与验题（§12.18）。 */
+  problemStd: (problemId: number) => `${ADMIN}/problems/${problemId}/std`,
+  contestStdVerify: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/verify`,
   contestBuiltinJudge: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/builtin`,
   contestBuiltinJudgeCancel: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/builtin/cancel`,
   judgeWorkers: () => `${ADMIN}/judge-workers`,

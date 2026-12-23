@@ -57,13 +57,22 @@ web/src/api/schema.d.ts                ← 生成物，不要手改
 | `composables/useList.ts` | 分页、筛选、加载/错误、刷新、批量选择、可中断请求 |
 | `composables/useMutation.ts` | 写操作、提示、刷新列表、按钮 pending 态 |
 | `components/` | `PageShell` / `DataTable` / `ConfirmByNameDialog` / `FormDialog` |
+| `utils/prefetch.ts` | 首屏之后趁空闲把其余页面的分块取回来，点菜单不用等下载 |
 
 - 新增资源 = 一个资源模块 + 一个页面（+ `index.ts` 一行转出），不重复 loading/error/分页/轮询。
 - 按资源拆模块。否决全部堆进 `index.ts`：几十个方法挤在一个文件里，漏接入口难以发现。
 - 颜色、圆角、阴影只在 `web/src/styles.css` 定义。主色分两档：`--sj-primary` 用于填充、图标与描边，`--sj-primary-text` 用于浅色底上的文字与链接（对比度 ≥ 4.5）；次要文字与状态色同样按 4.5 取值。
 - 明暗主题三档：浅色 / 深色 / 跟随系统（默认），选择存 `localStorage` 的 `syncoj.theme`。`web/index.html` 的首屏脚本在样式加载前先定好明暗，规则与 `composables/useTheme.ts` 一致。切换入口在顶栏与登录、装机、选手页。
+- 动效的时长与曲线也只在 `styles.css` 定义（`--sj-fast` / `--sj-normal` / `--sj-slow` / `--sj-ease`），只动 `opacity` 与 `transform`；系统开了「减弱动态效果」时全部关掉。选手页要在考场的旧浏览器上能用：`:has()`、View Transitions 这类新特性只能当锦上添花，缺了不影响使用。
+- **后台轮询不亮加载遮罩、内容没变不重绘**：`useList` / `useContestData` 的轮询走 `silent`，并比对返回内容的指纹。页面自己写的轮询用 `useList` 给的 `poll()`，不要用 `reload()`。
+- **组件库按需打包**：`web/scripts/element-plugin.mjs` 把模板里的 `<el-xxx>` 与 `v-loading` 换成逐个 import，图标只注册源码里出现过名字的；不要再 `app.use(ElementPlus)`。组件样式仍是整份引入：拆开之后加载顺序会变，盖不住的样式很难查。
+- **产物预压缩**：构建时给 `dist/assets` 下的文本产物各写一份 `.gz`（`web/scripts/gzip-plugin.mjs`），服务端按 `Accept-Encoding` 直接发，运行时不压缩。
 - 列表列宽按 1440 宽屏放得下来排；窄于 760 时右侧固定操作列改为随表格滚动。
-- 侧栏分组：总览（工作台）/ 考务（场次管理、名单库、开考前检查、选手状态）/ 机器（机器配对、Agent 发布）/ 代码与评测（代码台账、文件下发、评测、成绩）/ 系统（审计日志）。顶栏「快捷操作」菜单、Ctrl/⌘+K 命令面板与工作台共用同一份动作清单（`composables/useQuickActions.ts`）。
+- 侧栏按一场考试的先后分组：总览（工作台）/ 考前（场次管理、名单库、机器配对、文件下发、开考前检查）/ 考中（选手状态、代码台账）/ 考后（评测、成绩、考后清理）/ 系统（Agent 发布、审计日志）。否决按对象分（考务 / 机器 / 代码与评测）：一场考试要在三组之间来回跳。
+- 工作台的「考试流程」：八步的状态由 `utils/contestFlow.ts` 从现有接口的数字算出，不另存进度。下发、公布、清理可以不做，所以不会被标成「现在该做的」。
+- **跳转直达要办的事**：带 `?do=<动作>` 跳过去，目标页用 `composables/useRouteAction.ts` 打开对应弹窗；「去某某页」而要人自己再找入口的链接不要写。`/overview?q=<考号>`、`/files?player=<选手 id>` 直接定位到人。
+- **筛选与排序在服务端做**：选手列表收 `q`、`online`、`order=no|offline|behind`，代码台账收 `q`、`problem`、`matched`、`order=path|recent`。否决在页面里过滤当前页：第二页上掉线的人筛不出来，也排不到前面。
+- 顶栏「快捷操作」菜单、Ctrl/⌘+K 命令面板与工作台共用同一份动作清单（`composables/useQuickActions.ts`）。
 
 #### 界面文案：只留动作、后果与实时数据
 

@@ -44,7 +44,7 @@ from ..schemas import (
     JudgeImportPreviewOut,
     NoticeOut,
 )
-from ..services import problem_io
+from ..services import problem_io, std_verify
 from ..services.builtin_judge import needs_subtask_rules
 from ..services.problem_io.build import BuildBudget, try_build, try_summarize
 from ..services.problem_io.bundle import BundleFile, ExportFile, ExportProblem, Notice, ProblemBundle
@@ -514,6 +514,7 @@ def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext, actor:
                 session.flush()
                 if bundle.files is not None:
                     replaced.extend(_replace_files(session, row.id, bundle.files))
+                std_verify.refresh(session, row, actor)
                 result.problems.append(_problem_out(row, ctx.settings))
             session.add(EventLog(
                 level="info", category="judge_import", contest_id=contest_id,

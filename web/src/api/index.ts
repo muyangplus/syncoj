@@ -35,6 +35,7 @@ export { installApi, absolute, bootstrapCommand, uninstallCommand } from './inst
 export { metaApi } from './meta'
 export { settingsApi } from './settings'
 export { backupApi } from './backup'
+export { notifyApi } from './notify'
 export { updateApi } from './update'
 export { playerPageApi } from './playerPage'
 export type {

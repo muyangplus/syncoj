@@ -422,7 +422,7 @@ const caseSubtask = computed(() => {
         <el-button @click="emit('manual', run)">手工录分</el-button>
       </template>
       <el-button
-        v-if="task"
+        v-if="task && task.trigger !== 'verify'"
         :disabled="!task.has_result || task.in_matrix || task.status !== 'done'"
         @click="emit('adopt', task)"
       >

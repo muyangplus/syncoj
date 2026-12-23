@@ -35,20 +35,27 @@ const releases = computed<ReleaseOut[]>(() => status.value?.releases ?? [])
 const rolledOutCount = computed(() => releases.value.filter((r) => r.rolled_out).length)
 const yankedCount = computed(() => releases.value.filter((r) => r.yanked).length)
 
-async function refresh(): Promise<void> {
-  loading.value = true
+async function load(): Promise<void> {
   try {
     status.value = await releaseApi.status()
     error.value = null
   } catch (err) {
     error.value = (err as Error).message
+  }
+}
+
+async function refresh(): Promise<void> {
+  loading.value = true
+  try {
+    await load()
   } finally {
     loading.value = false
   }
 }
 
-// 发布状态变化很慢，30 秒足够
-usePolling(refresh, { interval: 30000 })
+void refresh()
+// 发布状态变化很慢，30 秒足够；轮询不亮遮罩
+usePolling(load, { interval: 30000, immediate: false })
 
 /**
  * 能否签发升级包。

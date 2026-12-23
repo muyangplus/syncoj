@@ -439,6 +439,10 @@ class Problem(Base, TimestampMixin):
     compare_mode = Column(String(16), nullable=True)
     #: 选手程序的栈上限（MB，迁移 029）；NULL = 不单独限制（只受内存限制）
     stack_limit_mb = Column(Integer, nullable=True)
+    #: 标程（迁移 032，§12.18）：考前用它跑一遍数据。内容在 blobs/ 里，只有管理端能看到
+    std_sha256 = Column(String(64), nullable=True)
+    std_name = Column(String(255), nullable=True)
+    std_size = Column(Integer, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("contest_id", "ident", name="uq_problem_contest_ident"),
@@ -643,13 +647,17 @@ class JudgeTask(Base):
     ``manual``（教师排，评最新版）/ ``rejudge``（教师指定某个历史版本重测）。前三种领任务时才选代码，
     结果写进 ``result.json``；
     ``rejudge`` 钉死 ``source_version_id``，结果只进历史，教师「采用」后才写 ``result.json``。
+
+    ``verify``（标程验题，§12.18）**没有选手**：``player_id`` 为 NULL，评的是题目的标程，结果只给
+    验题看，不进评测记录、成绩与进度。按选手统计的查询要么连 ``player`` 表，要么写明排除它。
     """
 
     __tablename__ = "judge_task"
 
     id = Column(Integer, primary_key=True)
     contest_id = Column(Integer, ForeignKey("contest.id", ondelete="CASCADE"), nullable=False)
-    player_id = Column(Integer, ForeignKey("player.id", ondelete="CASCADE"), nullable=False)
+    #: NULL = 标程验题（迁移 032）
+    player_id = Column(Integer, ForeignKey("player.id", ondelete="CASCADE"), nullable=True)
     problem = Column(String(64), nullable=False)
     status = Column(String(16), nullable=False, default="queued")
     attempt = Column(Integer, nullable=False, default=0)
@@ -665,7 +673,7 @@ class JudgeTask(Base):
     finished_at = Column(DateTime, nullable=True)
 
     # ---- 按版本记（§12.9，迁移 020）----
-    #: auto / manual / rejudge（见类说明）；NULL 读作 manual（迁移前的老任务）
+    #: auto / smart / manual / rejudge / verify（见类说明）；NULL 读作 manual（迁移前的老任务）
     trigger = Column(String(16), nullable=True)
     #: 排任务的管理员用户名；自动入队为 NULL
     requested_by = Column(String(64), nullable=True)
@@ -866,6 +874,42 @@ class CodeRestore(Base):
     finished_at = Column(DateTime, nullable=True)
 
     __table_args__ = (Index("ix_code_restore_agent", "agent_id"),)
+
+
+class MachineCleanup(Base):
+    """考后清理（§4.17）：一台机器上一名选手的文件，每对（选手, 机器）一行。
+
+    ``state`` 为空 = 只登记过"这名选手在这台机器上交过代码"，还没人要求清理：换过机器的
+    选手，旧机器上也留着他的代码，靠这一行找回来。
+    """
+
+    __tablename__ = "machine_cleanup"
+
+    id = Column(Integer, primary_key=True)
+    player_id = Column(Integer, ForeignKey("player.id", ondelete="CASCADE"), nullable=False)
+    agent_id = Column(Integer, ForeignKey("agent.id", ondelete="CASCADE"), nullable=False)
+    #: NULL / pending / blocked / done / failed / cancelled
+    state = Column(String(16), nullable=True)
+    #: 教师要求时勾了「其他文件一并删除」：不符合题目预设的代码、改过的下发文件不再拦
+    discard_extras = Column(Boolean, nullable=False, default=False)
+    #: 教师逐台看过、同意删掉的未回收内容，JSON ``[sha256]``。只认内容，不是整台放行
+    allowed_json = Column(Text, nullable=True)
+    #: 机器报回的未回收文件，JSON ``[{path, sha256, size, kind}]``
+    unsaved_json = Column(Text, nullable=True)
+    unsaved_total = Column(Integer, nullable=False, default=0)
+    removed_files = Column(Integer, nullable=False, default=0)
+    removed_bytes = Column(BigInteger, nullable=False, default=0)
+    #: 派发过几轮还没有回音（旧 Agent 不认识这个作业）
+    dispatches = Column(Integer, nullable=False, default=0)
+    last_error = Column(Text, nullable=True)
+    requested_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("player_id", "agent_id", name="uq_machine_cleanup"),
+        # 每次心跳都按机器查一遍有没有待清理的
+        Index("ix_machine_cleanup_agent", "agent_id", "state"),
+    )
 
 
 class ProblemFile(Base):

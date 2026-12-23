@@ -4,7 +4,7 @@ import { request } from './client'
 import { clearCollection, listPage, removeItem } from './crud'
 import type { ListParams } from './crud'
 import { paths } from './endpoints'
-import type { ProblemImportOut, ProblemMatchOut, ProblemOut, ProblemUpsert } from './types'
+import type { ProblemCopyIn, ProblemCopyOut, ProblemImportOut, ProblemMatchOut, ProblemOut, ProblemUpsert } from './types'
 
 export const problemApi = {
   list: (contestId: number, params: ListParams = {}, signal?: AbortSignal) =>
@@ -16,6 +16,10 @@ export const problemApi = {
       method: 'POST',
       body: problems,
     }),
+
+  /** 从其他场次选题：连同评测设置、数据包、标程、题面与附件。标识冲突 409 `ident_conflict`，整批不动。 */
+  copy: (contestId: number, payload: ProblemCopyIn) =>
+    request<ProblemCopyOut>(paths.contestProblemsCopy(contestId), { method: 'POST', body: payload }),
 
   update: (problemId: number, payload: ProblemUpsert) =>
     request<ProblemOut>(paths.problem(problemId), { method: 'PATCH', body: payload }),

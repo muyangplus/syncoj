@@ -19,15 +19,16 @@ from ..schemas import (
     ProblemMatchIn,
     ProblemMatchOut,
     ProblemOut,
+    ProblemStdOut,
     ProblemTestdataOut,
     ProblemUpsert,
     SimpleAck,
     slice_page,
 )
-from ..services import matching, problem_rules
+from ..services import matching, problem_rules, std_verify
 from .admin import (
     AdminIdentity,
-    _problem_file_hashes,
+    _problem_blob_hashes,
     _reclaim_blobs,
     require_admin,
     require_confirm,
@@ -218,7 +219,10 @@ def update_problem(
             ).scalar_one_or_none()
             if clash is not None:
                 raise HTTPException(status_code=409, detail="题目标识 %s 已被占用" % ident)
+            # 验题记录按标识对题，标识又是评测配置的一部分：旧的作废、重新验
+            std_verify.forget(session, row.contest_id, [row.ident])
             row.ident = ident
+            std_verify.refresh(session, row, admin.username)
 
         row.title = payload.title
         row.note = payload.note
@@ -254,7 +258,8 @@ def delete_problem(
             return SimpleAck(ok=True, detail="没有该题目")
         require_confirm(row.ident, confirm, "题目标识")
         ident = row.ident
-        hashes = [row.testdata_sha256] + _problem_file_hashes(session, [row.id])
+        hashes = _problem_blob_hashes(session, [row.id])
+        std_verify.forget(session, row.contest_id, [ident])
         session.delete(row)
     _reclaim_blobs(ctx, hashes)
     return SimpleAck(ok=True, detail="已删除题目 %s（已有成绩记录保留）" % ident)
@@ -292,7 +297,8 @@ def clear_problems(
 
         rows = list(session.execute(stmt).scalars())
         removed = [row.ident for row in rows]
-        hashes = [row.testdata_sha256 for row in rows] + _problem_file_hashes(session, [row.id for row in rows])
+        hashes = _problem_blob_hashes(session, [row.id for row in rows])
+        std_verify.forget(session, contest_id, removed)
         for row in rows:
             session.delete(row)
 
@@ -336,6 +342,8 @@ def _problem_out(row: Problem, settings: Settings) -> ProblemOut:
         testdata=_testdata_out(row),
         problem_type=row.problem_type or "traditional",
         compare_mode=row.compare_mode or "both",
+        std=ProblemStdOut(name=row.std_name or "", size=int(row.std_size or 0), sha256=row.std_sha256)
+        if row.std_sha256 else None,
     )
 
 

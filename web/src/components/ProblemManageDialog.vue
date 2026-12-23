@@ -8,6 +8,7 @@ import ConfirmByNameDialog from '@/components/ConfirmByNameDialog.vue'
 import DataTable from '@/components/DataTable.vue'
 import FormDialog from '@/components/FormDialog.vue'
 import ProblemJudgeDialog from '@/components/ProblemJudgeDialog.vue'
+import ProblemPickDialog from '@/components/ProblemPickDialog.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
@@ -319,6 +320,14 @@ const clearProblems = useMutation(
   },
 )
 
+// 从其他场次选题（§4.16）
+const pickOpen = ref(false)
+
+async function onPicked(): Promise<void> {
+  await problems.reload()
+  emit('changed')
+}
+
 // 评测设置（§12）
 const judgeOpen = ref(false)
 const judgeTarget = ref<ProblemOut | null>(null)
@@ -335,6 +344,9 @@ function openJudge(row: ProblemOut): void {
       <template #extra>
         <el-button :loading="problems.loading.value" @click="problems.reload">
           <el-icon><Refresh /></el-icon>刷新
+        </el-button>
+        <el-button :disabled="!contestId" @click="pickOpen = true">
+          <el-icon><CopyDocument /></el-icon>从其他场次选题
         </el-button>
         <el-dropdown trigger="click" @command="clearOpen = true">
           <el-button :disabled="!problemCount || !contestSlug">
@@ -520,6 +532,7 @@ function openJudge(row: ProblemOut): void {
       :detail="`将删除本场次全部 ${problemCount ?? 0} 道题目，不可恢复；已有成绩保留。`"
       @confirm="clearProblems.run(undefined)"
     />
+    <ProblemPickDialog v-model="pickOpen" :contest-id="contestId" @picked="onPicked" />
     <ProblemJudgeDialog v-model="judgeOpen" :problem="judgeTarget" @saved="problems.reload" />
   </el-dialog>
 </template>

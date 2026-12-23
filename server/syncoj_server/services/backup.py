@@ -801,6 +801,7 @@ class BackupRunner:
                     "；" + "；".join(problems) if problems else "",
                 ), by,
             )
+            ctx.notifier.backup(ctx, None)
         except Exception as exc:
             if self._stop.is_set():
                 return
@@ -810,6 +811,7 @@ class BackupRunner:
             # 每小时重试一次，同一个原因只记一条审计
             if self.error != before:
                 self._record(ctx, "error", self.error, by)
+            ctx.notifier.backup(ctx, self.error)
         finally:
             self.running = False
 

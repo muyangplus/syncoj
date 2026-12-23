@@ -12,6 +12,8 @@ import asyncio
 import contextlib
 import json
 import logging
+import mimetypes
+import os
 from typing import Any, Optional
 
 from pathlib import Path
@@ -19,6 +21,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import __version__, errors
@@ -28,6 +31,7 @@ from .api import admin_archive as admin_archive_api
 from .api import admin_assets as admin_assets_api
 from .api import admin_backup as admin_backup_api
 from .api import admin_bindings as admin_bindings_api
+from .api import admin_cleanup as admin_cleanup_api
 from .api import admin_clone as admin_clone_api
 from .api import admin_contests as admin_contests_api
 from .api import admin_deploys as admin_deploys_api
@@ -35,8 +39,10 @@ from .api import admin_events as admin_events_api
 from .api import admin_files as admin_files_api
 from .api import admin_judge as admin_judge_api
 from .api import admin_players as admin_players_api
+from .api import admin_notify as admin_notify_api
 from .api import admin_preflight as admin_preflight_api
 from .api import admin_problem_files as admin_problem_files_api
+from .api import admin_problem_copy as admin_problem_copy_api
 from .api import admin_problem_io as admin_problem_io_api
 from .api import admin_problems as admin_problems_api
 from .api import admin_releases as admin_releases_api
@@ -50,6 +56,7 @@ from .api import admin_score_stats as admin_score_stats_api
 from .api import admin_scores as admin_scores_api
 from .api import admin_settings as admin_settings_api
 from .api import admin_similarity as admin_similarity_api
+from .api import admin_std as admin_std_api
 from .api import admin_tokens as admin_tokens_api
 from .api import admin_update as admin_update_api
 from .api import judge as judge_api
@@ -108,6 +115,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             await asyncio.get_running_loop().run_in_executor(None, ctx.backup.stop)
             # 本机评测机（§12.10）随服务端一起停
             await asyncio.get_running_loop().run_in_executor(None, ctx.local_judge.shutdown)
+            await asyncio.get_running_loop().run_in_executor(None, ctx.notifier.stop)
             ctx.similarity.shutdown()
             ctx.tick_executor.shutdown()
             ctx.upload_executor.shutdown()
@@ -153,8 +161,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_bindings_api.router)
     app.include_router(admin_clone_api.router)
     app.include_router(admin_judge_api.router)
+    app.include_router(admin_notify_api.router)
     app.include_router(admin_preflight_api.router)
+    app.include_router(admin_cleanup_api.router)
     app.include_router(admin_problem_files_api.router)
+    app.include_router(admin_problem_copy_api.router)
     app.include_router(admin_problem_io_api.router)
     app.include_router(admin_manual_submit_api.router)
     app.include_router(admin_restore_api.router)
@@ -163,6 +174,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_score_publish_api.router)
     app.include_router(admin_score_stats_api.router)
     app.include_router(admin_similarity_api.router)
+    app.include_router(admin_std_api.router)
     app.include_router(admin_tokens_api.router)
     app.include_router(admin_update_api.router)
     app.include_router(judge_api.router)
@@ -452,12 +464,42 @@ class _HashedAssets(StaticFiles):
     """构建产物目录：文件名带内容哈希，内容变了名字就变，浏览器可以一直用缓存。
 
     不带这个头时，每次打开页面都要为每个 JS / CSS 各回源问一次 304。
+
+    构建时已经给较大的文本产物各压好一份 ``.gz``（``web/scripts/gzip-plugin.mjs``），
+    浏览器收 gzip 就发它：体积约为原来的三分之一，运行时不花 CPU 去压。
     """
 
-    def file_response(self, *args: Any, **kwargs: Any) -> Response:
-        response = super().file_response(*args, **kwargs)
+    def file_response(self, full_path: Any, stat_result: Any, scope: Any,
+                      status_code: int = 200) -> Response:
+        headers = Headers(scope=scope)
+        packed = str(full_path) + ".gz"
+        # 断点续传的区间是按原文件算的，不能拿压缩后的字节去切
+        use_gzip = (
+            _accepts_gzip(headers.get("accept-encoding", ""))
+            and "range" not in headers
+            and os.path.isfile(packed)
+        )
+        if use_gzip:
+            response = super().file_response(packed, os.stat(packed), scope, status_code)
+            response.headers["Content-Encoding"] = "gzip"
+            media_type = mimetypes.guess_type(str(full_path))[0] or "application/octet-stream"
+            if media_type.startswith("text/"):
+                media_type += "; charset=utf-8"
+            response.headers["Content-Type"] = media_type
+        else:
+            response = super().file_response(full_path, stat_result, scope, status_code)
+        response.headers["Vary"] = "Accept-Encoding"
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
+
+
+def _accepts_gzip(header: str) -> bool:
+    """``Accept-Encoding`` 里有没有 gzip（``gzip;q=0`` 是明确不要）。"""
+    for item in header.lower().split(","):
+        name, _, params = item.partition(";")
+        if name.strip() == "gzip":
+            return params.replace(" ", "") not in ("q=0", "q=0.0", "q=0.00", "q=0.000")
+    return False
 
 
 def _frontend_enabled(settings: Settings) -> bool:

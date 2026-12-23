@@ -5,11 +5,15 @@ import { listPage, removeItem } from './crud'
 import type { ListParams } from './crud'
 import { paths } from './endpoints'
 import type {
+  CleanupOut,
+  CleanupStartIn,
   ContestCloneIn,
   ContestCreate,
   ContestOut,
   ContestUpdate,
   PreflightOut,
+  SeatMapOut,
+  SimpleAck,
 } from './types'
 
 export const contestApi = {
@@ -38,6 +42,24 @@ export const contestApi = {
 
   /** 开考前检查：只回有问题的机器、选手与题目。 */
   preflight: (contestId: number) => request<PreflightOut>(paths.contestPreflight(contestId)),
+
+  /** 座位图：全场选手的座位与机器状态。 */
+  seats: (contestId: number) => request<SeatMapOut>(paths.contestSeats(contestId)),
+
+  /** 考后清理：这一场用过的机器与清理进度。 */
+  cleanup: (contestId: number) => request<CleanupOut>(paths.contestCleanup(contestId)),
+
+  /** 删掉考试机上的选手代码与下发文件，不可撤销。`confirm` 必须逐字等于场次名称。 */
+  startCleanup: (contestId: number, payload: CleanupStartIn) =>
+    request<SimpleAck>(paths.contestCleanup(contestId), { method: 'POST', body: payload }),
+
+  /** 撤下还没执行的清理。 */
+  cancelCleanup: (contestId: number) =>
+    request<SimpleAck>(paths.contestCleanupCancel(contestId), { method: 'POST' }),
+
+  /** 同意丢弃一台机器上没有回收的文件。`confirm` 必须逐字等于考号。 */
+  allowCleanup: (cleanupId: number, playerNo: string) =>
+    request<SimpleAck>(paths.cleanupAllow(cleanupId), { method: 'POST', body: { confirm: playerNo } }),
 
   /** 硬删除。`confirm` 必须逐字等于场次标识（slug）。 */
   remove: (contestId: number, slug: string) =>

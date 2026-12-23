@@ -13,6 +13,7 @@ const auth = useAuthStore()
 
 const formRef = ref<FormInstance>()
 const loading = ref(false)
+const rejected = ref(false)
 const form = reactive({ username: 'admin', password: '' })
 
 const rules: FormRules = {
@@ -26,6 +27,7 @@ async function submit(): Promise<void> {
   if (!valid) return
 
   loading.value = true
+  rejected.value = false
   try {
     await auth.login(form.username.trim(), form.password)
     ElMessage.success('登录成功')
@@ -36,6 +38,7 @@ async function submit(): Promise<void> {
     // 所以这里原样展示服务端的提示，不要自己加工
     ElMessage.error((error as Error).message)
     form.password = ''
+    rejected.value = true
   } finally {
     loading.value = false
   }
@@ -49,7 +52,7 @@ onMounted(() => {
 <template>
   <div class="login-page">
     <ThemeSwitch class="theme" />
-    <div class="login-card">
+    <div class="login-card" :class="{ rejected }" @animationend="rejected = false">
       <div class="brand">
         <span class="brand-mark">S</span>
         <div class="brand-title">SyncOJ</div>
@@ -96,7 +99,8 @@ onMounted(() => {
   justify-content: center;
   padding: 24px 16px;
   background:
-    radial-gradient(60% 50% at 50% 0%, var(--sj-primary-soft) 0%, transparent 70%),
+    radial-gradient(42% 46% at 18% 12%, rgba(90, 162, 255, 0.2) 0%, transparent 100%),
+    radial-gradient(38% 44% at 84% 82%, rgba(124, 182, 255, 0.18) 0%, transparent 100%),
     var(--sj-bg);
 }
 
@@ -112,8 +116,12 @@ onMounted(() => {
   padding: 32px 32px 28px;
   background: var(--sj-surface);
   border: 1px solid var(--sj-border);
-  border-radius: 16px;
+  border-radius: 20px;
   box-shadow: var(--sj-shadow-lg);
+  animation: sj-rise var(--sj-slow) var(--sj-ease);
+}
+.login-card.rejected {
+  animation: sj-shake 0.36s ease-in-out;
 }
 
 .brand {
@@ -136,7 +144,7 @@ onMounted(() => {
   color: var(--el-color-white);
   font-weight: 700;
   font-size: 22px;
-  box-shadow: var(--sj-shadow-lg);
+  box-shadow: var(--sj-shadow-primary);
 }
 
 .brand-title {

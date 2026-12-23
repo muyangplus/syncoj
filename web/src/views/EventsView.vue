@@ -57,6 +57,8 @@ const CATEGORIES = [
   'self_update_settings',
   'backup',
   'backup_settings',
+  'notify',
+  'notify_settings',
   'disk_space',
   // 回收与代码
   'file_deleted',
@@ -78,6 +80,7 @@ const CATEGORIES = [
   // 下发
   'deploy_created',
   'deploy_reissued',
+  'machine_cleanup',
   'deploy_cancelled',
   'deploy_scheduled',
   'deploy_schedule_cancelled',
@@ -86,6 +89,8 @@ const CATEGORIES = [
   'deploy_delete',
   // 题目与成绩
   'problem_import',
+  'problem_copy',
+  'judge_verify',
   'judge_import',
   'access_token',
   'problem_clear',

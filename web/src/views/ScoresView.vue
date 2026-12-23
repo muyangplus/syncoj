@@ -20,6 +20,7 @@ import SectionCard from '@/components/SectionCard.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
 import { useContestData } from '@/composables/useContestData'
+import { useRouteAction } from '@/composables/useRouteAction'
 import { useRoute, useRouter } from 'vue-router'
 
 import { useContestStore } from '@/stores/contest'
@@ -375,6 +376,8 @@ async function exportCsv(): Promise<void> {
   URL.revokeObjectURL(url)
 }
 
+useRouteAction({ publish: () => (publishOpen.value = true) }, ['publish'])
+
 /** 快捷操作 `?do=export`：矩阵就绪后导出一次，然后清掉 query。 */
 watch(
   () => [route.query.do, view.value, error.value] as const,
@@ -612,7 +615,7 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
 
       <div v-else v-loading="loading" class="empty-block">
         <p>无成绩数据</p>
-        <el-button type="primary" plain @click="router.push({ name: 'contests' })">登记题目</el-button>
+        <el-button type="primary" plain @click="router.push({ name: 'contests', query: { do: 'problems' } })">登记题目</el-button>
       </div>
     </SectionCard>
 

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import List, Optional
+from typing import List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import case, func, or_, select
 
 from ..context import AppContext
 from ..errors import ApiError
@@ -32,7 +32,14 @@ from ..schemas import (
     SimpleAck,
     page_of,
 )
-from ..services import bindings as agent_bindings, code_restore, contest_time, rosters, score_publish
+from ..services import (
+    bindings as agent_bindings,
+    code_restore,
+    contest_time,
+    rosters,
+    score_publish,
+    submissions,
+)
 from ..services.player_no import player_no_problem
 from .admin import (
     AdminIdentity,
@@ -118,26 +125,67 @@ def import_players(
         )
 
 
+#: 选手列表的 ``order``：``no`` 按考号；``offline`` 离线的在前；``behind`` 没交的题多的在前
+PlayerOrder = Literal["no", "offline", "behind"]
+
+
+def _pick_players(
+    ctx: AppContext,
+    session,
+    contest_id: int,
+    page: PageParams,
+    q: str,
+    online: Optional[bool],
+    order: PlayerOrder,
+) -> Tuple[int, List[Player]]:
+    """筛选、排序、分页，回 ``(筛选后的总数, 这一页)``。
+
+    三件事都在服务端做：放在前端就只能作用于当前这一页，第二页上掉线的人
+    既筛不出来、也排不到前面。
+    """
+    # 在线状态只在内存注册表里，换成选手 id 带进查询
+    online_ids = [a.player_id for a in ctx.registry.all(contest_id) if a.online]
+    filters = [Player.contest_id == contest_id]
+    if q.strip():
+        needle = q.strip()
+        filters.append(
+            or_(*(
+                column.icontains(needle, autoescape=True)
+                for column in (Player.player_no, Player.name, Player.seat)
+            ))
+        )
+    if online is not None:
+        filters.append(Player.id.in_(online_ids) if online else Player.id.not_in(online_ids))
+
+    total = session.execute(select(func.count(Player.id)).where(*filters)).scalar_one()
+    stmt = select(Player).where(*filters)
+    if order == "behind":
+        # 没交几道是按归题规则现算的，排不进 SQL：全部算完再切这一页
+        everyone = list(session.execute(stmt.order_by(Player.player_no)).scalars())
+        missing = {
+            row.player_id: row.missing
+            for row in submissions.progress(ctx, session, contest_id, everyone)
+        }
+        everyone.sort(key=lambda player: -missing[player.id])
+        return total, everyone[page.offset:page.offset + page.limit]
+    if order == "offline":
+        stmt = stmt.order_by(case((Player.id.in_(online_ids), 1), else_=0))
+    stmt = stmt.order_by(Player.player_no).limit(page.limit).offset(page.offset)
+    return total, list(session.execute(stmt).scalars())
+
+
 @router.get("/contests/{contest_id}/players", response_model=Page[PlayerOut])
 def list_players(
     contest_id: int,
     page: PageParams = Depends(),
+    q: str = Query("", max_length=64, description="考号、姓名或座位里的一段"),
+    online: Optional[bool] = None,
+    order: PlayerOrder = "no",
     ctx: AppContext = Depends(get_ctx),
     admin: AdminIdentity = Depends(require_admin),
 ) -> Page[PlayerOut]:
     with ctx.db.session() as session:
-        total = session.execute(
-            select(func.count(Player.id)).where(Player.contest_id == contest_id)
-        ).scalar_one()
-        players = list(
-            session.execute(
-                select(Player)
-                .where(Player.contest_id == contest_id)
-                .order_by(Player.player_no)
-                .limit(page.limit)
-                .offset(page.offset)
-            ).scalars()
-        )
+        total, players = _pick_players(ctx, session, contest_id, page, q, online, order)
         # 两项统计都只算**这一页**的选手：曾经按全库分组再取用，
         # 机器、代码文件一多，翻一页选手列表就要扫一遍整张表。
         page_ids = [player.id for player in players]

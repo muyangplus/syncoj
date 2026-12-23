@@ -168,6 +168,8 @@ MIGRATION_ADDED_COLUMNS = {
         "input_file", "output_file",
         #: 题型与比较方式（迁移 026）
         "problem_type", "compare_mode", "stack_limit_mb",
+        #: 标程（迁移 032）
+        "std_sha256", "std_name", "std_size",
     },
     #: 单独延时的分钟数（迁移 028），NULL = 不延时
     "player": {"extra_minutes"},

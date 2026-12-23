@@ -34,7 +34,7 @@ from .admin import (
     _iso,
     _parse_iso,
     _player_code_hashes,
-    _problem_file_hashes,
+    _problem_blob_hashes,
     _reclaim_blobs,
     require_admin,
     require_confirm,
@@ -284,9 +284,7 @@ def delete_contest(
             session, select(Player.id).where(Player.contest_id == contest_id)
         ) + list(session.execute(
             select(Asset.sha256).where(Asset.contest_id == contest_id)
-        ).scalars()) + [sha for sha in session.execute(
-            select(Problem.testdata_sha256).where(Problem.contest_id == contest_id)
-        ).scalars() if sha] + _problem_file_hashes(
+        ).scalars()) + _problem_blob_hashes(
             session, select(Problem.id).where(Problem.contest_id == contest_id)
         )
         session.delete(contest)

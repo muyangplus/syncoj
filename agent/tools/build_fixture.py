@@ -89,6 +89,12 @@ def build_fixture() -> Dict[str, Any]:
         restore_report=[
             {"path": "main.cpp", "sha256": "a" * 64, "ok": False, "reason": "写盘失败: 磁盘已满"}
         ],
+        cleanup_report=[
+            {"id": 3, "state": "blocked", "unsaved_total": 1, "unsaved": [
+                {"path": "main.cpp", "sha256": "a" * 64, "size": 12, "kind": "code"}
+            ]},
+            {"id": 4, "state": "done", "removed_files": 5, "removed_bytes": 2048},
+        ],
     )
 
     return {

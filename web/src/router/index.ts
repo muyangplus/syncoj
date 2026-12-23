@@ -75,6 +75,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '开考前检查' },
       },
       {
+        path: 'cleanup',
+        name: 'cleanup',
+        component: () => import('@/views/CleanupView.vue'),
+        meta: { title: '考后清理' },
+      },
+      {
         path: 'rosters',
         name: 'rosters',
         component: () => import('@/views/RostersView.vue'),
@@ -85,6 +91,12 @@ const routes: RouteRecordRaw[] = [
         name: 'overview',
         component: () => import('@/views/OverviewView.vue'),
         meta: { title: '选手状态' },
+      },
+      {
+        path: 'overview/seats',
+        name: 'seats',
+        component: () => import('@/views/SeatsView.vue'),
+        meta: { title: '选手状态 · 座位图' },
       },
       {
         path: 'machines',
@@ -178,7 +190,7 @@ router.beforeEach(async (to) => {
   if (to.name === 'login' && auth.isAuthenticated) {
     // 服务端重启那一刻刷新会先落到登录页；恢复之后回到原来那一页
     const redirect = to.query.redirect
-    return typeof redirect === 'string' ? redirect : { name: 'overview' }
+    return typeof redirect === 'string' ? redirect : homeRoute()
   }
   return true
 })

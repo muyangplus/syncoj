@@ -408,6 +408,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cleanups/{cleanup_id}/allow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow Cleanup
+         * @description 同意丢弃这台机器报回的未回收文件，不可撤销；要原样输入考号。
+         *
+         *     只放行清单上那几份内容：机器重新核对时又出现别的，仍然不删。
+         */
+        post: operations["allow_cleanup_api_v1_admin_cleanups__cleanup_id__allow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests": {
         parameters: {
             query?: never;
@@ -668,6 +690,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contest Cleanup
+         * @description 这一场用过的机器：代码收齐没有、清理到哪一步。只读。
+         */
+        get: operations["contest_cleanup_api_v1_admin_contests__contest_id__cleanup_get"];
+        put?: never;
+        /**
+         * Start Cleanup
+         * @description 删掉考试机上的选手目录和下发文件，不可撤销；场次结束后才能用，要原样输入场次名称。
+         *
+         *     机器动手前自己核对：有服务端没存下的代码就一个文件都不删，报回来等确认。
+         */
+        post: operations["start_cleanup_api_v1_admin_contests__contest_id__cleanup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/cleanup/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Cleanup
+         * @description 撤下还没执行的清理；已经删掉的找不回来。
+         */
+        post: operations["cancel_cleanup_api_v1_admin_contests__contest_id__cleanup_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/clone": {
         parameters: {
             query?: never;
@@ -764,7 +832,7 @@ export interface paths {
          * List Files
          * @description 这场比赛回收上来的代码台账。
          *
-         *     ``total`` 是**过滤后**的总条数（含 ``player_id`` 筛选），因为前端要拿它
+         *     ``total`` 是**过滤后**的总条数（含全部筛选），因为前端要拿它
          *     显示"共 N 份"并且据此分页；拿本页条数充数会让第二页显示"共 50 份"。
          */
         get: operations["list_files_api_v1_admin_contests__contest_id__files_get"];
@@ -1206,6 +1274,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/judge/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Std Verify
+         * @description 各题的验题结果。只含自带评测的题，提交答案题除外。
+         */
+        get: operations["list_std_verify_api_v1_admin_contests__contest_id__judge_verify_get"];
+        put?: never;
+        /**
+         * Queue Std Verify
+         * @description 用标程跑一遍数据：指定的题，或全部有标程和数据包的题。总是真跑，不复用旧结果。
+         */
+        post: operations["queue_std_verify_api_v1_admin_contests__contest_id__judge_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/judge/versions": {
         parameters: {
             query?: never;
@@ -1446,6 +1538,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/problems/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Problems From
+         * @description 把别的场次的题抄进本场次：题目设置、评测设置、数据包、标程、题面与附件。
+         *
+         *     排在本场次已有题目之后。标识已被占用或互相重复时 409 ``ident_conflict``（``details.idents``），
+         *     整批不动。
+         */
+        post: operations["copy_problems_from_api_v1_admin_contests__contest_id__problems_copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/problems/match": {
         parameters: {
             query?: never;
@@ -1570,6 +1685,26 @@ export interface paths {
          *     选手没有总分、不排名。
          */
         get: operations["contest_score_stats_api_v1_admin_contests__contest_id__scores_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contest Seats
+         * @description 座位图：全场选手的座位（拆成考场 / 排 / 座）与机器状态。只读。
+         */
+        get: operations["contest_seats_api_v1_admin_contests__contest_id__seats_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2536,6 +2671,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/problems/{problem_id}/std": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Std
+         * @description 上传标程（C / C++ 源文件，≤ 1 MB），替换原来的。题目有数据包、比赛没在进行时马上排一次验题。
+         */
+        post: operations["upload_std_api_v1_admin_problems__problem_id__std_post"];
+        /**
+         * Delete Std
+         * @description 删除标程，连同它的验题结果。
+         */
+        delete: operations["delete_std_api_v1_admin_problems__problem_id__std_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/problems/{problem_id}/testdata": {
         parameters: {
             query?: never;
@@ -2956,6 +3115,50 @@ export interface paths {
          */
         put: operations["update_machine_config_api_v1_admin_settings_machine_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Notify Settings
+         * @description 异常通知的设置与最近一次发送的结果。机器人地址只回最后几位。
+         */
+        get: operations["get_notify_settings_api_v1_admin_settings_notify_get"];
+        /**
+         * Save Notify Settings
+         * @description 改异常通知设置，只改给出的项，立即生效。
+         */
+        put: operations["save_notify_settings_api_v1_admin_settings_notify_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/notify/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Notify
+         * @description 往每个已配置的机器人发一条测试消息，当场返回结果。
+         */
+        post: operations["test_notify_api_v1_admin_settings_notify_test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4504,6 +4707,14 @@ export interface components {
              */
             version: string;
         };
+        /** Body_upload_std_api_v1_admin_problems__problem_id__std_post */
+        Body_upload_std_api_v1_admin_problems__problem_id__std_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_upload_testdata_api_v1_admin_problems__problem_id__testdata_post */
         Body_upload_testdata_api_v1_admin_problems__problem_id__testdata_post: {
             /**
@@ -4742,6 +4953,190 @@ export interface components {
         ChangelogOut: {
             /** Entries */
             entries: components["schemas"]["ChangelogEntryOut"][];
+        };
+        /** CleanupAllowIn */
+        CleanupAllowIn: {
+            /** Confirm */
+            confirm: string;
+        };
+        /** CleanupDeployed */
+        CleanupDeployed: {
+            /** Dest */
+            dest: string;
+            /** Sha256 */
+            sha256: string;
+        };
+        /**
+         * CleanupJob
+         * @description 考后清理一名选手留在这台机器上的文件（§4.17）。只派给此刻没有场次的机器。
+         *
+         *     机器先核对再删：``extensions`` 范围内的代码，内容不在 ``saved`` 里就整台不动、如实报回。
+         */
+        CleanupJob: {
+            /** Contest Slug */
+            contest_slug: string;
+            /** Deployed */
+            deployed?: components["schemas"]["CleanupDeployed"][];
+            /** Extensions */
+            extensions: string[];
+            /** Id */
+            id: number;
+            /** Player No */
+            player_no: string;
+            /** Saved */
+            saved?: string[];
+        };
+        /**
+         * CleanupMachineOut
+         * @description 一台机器上一名选手的清理情况（§4.17）。
+         */
+        CleanupMachineOut: {
+            /** Agent Id */
+            agent_id: number;
+            /** Error */
+            error?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Hostname */
+            hostname?: string | null;
+            /** Id */
+            id?: number | null;
+            /** Last Seen At */
+            last_seen_at?: string | null;
+            /** Machine Id */
+            machine_id: string;
+            /**
+             * Missing Files
+             * @default 0
+             */
+            missing_files: number;
+            /** Online */
+            online: boolean;
+            /** Player Id */
+            player_id: number;
+            /** Player Name */
+            player_name?: string | null;
+            /** Player No */
+            player_no: string;
+            /**
+             * Removed Bytes
+             * @default 0
+             */
+            removed_bytes: number;
+            /**
+             * Removed Files
+             * @default 0
+             */
+            removed_files: number;
+            /** Seat */
+            seat?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "pending" | "blocked" | "done" | "failed" | "cancelled";
+            /**
+             * Stored Files
+             * @default 0
+             */
+            stored_files: number;
+            /** Unsaved */
+            unsaved?: components["schemas"]["CleanupUnsavedOut"][];
+            /**
+             * Unsaved Total
+             * @default 0
+             */
+            unsaved_total: number;
+        };
+        /** CleanupOut */
+        CleanupOut: {
+            /** Can Start */
+            can_start: boolean;
+            /** Contest Id */
+            contest_id: number;
+            /** Machines */
+            machines?: components["schemas"]["CleanupMachineOut"][];
+        };
+        /**
+         * CleanupReport
+         * @description 一个清理作业（§4.17）的结果。只在服务端派过清理作业之后才会上报。
+         */
+        CleanupReport: {
+            /** Id */
+            id: number;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Removed Bytes
+             * @default 0
+             */
+            removed_bytes: number;
+            /**
+             * Removed Files
+             * @default 0
+             */
+            removed_files: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "done" | "blocked" | "failed";
+            /** Unsaved */
+            unsaved?: components["schemas"]["CleanupUnsaved"][];
+            /**
+             * Unsaved Total
+             * @default 0
+             */
+            unsaved_total: number;
+        };
+        /** CleanupStartIn */
+        CleanupStartIn: {
+            /** Agent Ids */
+            agent_ids?: number[] | null;
+            /** Confirm */
+            confirm: string;
+            /**
+             * Discard Extras
+             * @default false
+             */
+            discard_extras: boolean;
+        };
+        /**
+         * CleanupUnsaved
+         * @description 清理前发现的、服务端没有的一份内容（§4.17）。
+         */
+        CleanupUnsaved: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "code" | "deploy";
+            /** Path */
+            path: string;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Size
+             * @default 0
+             */
+            size: number;
+        };
+        /** CleanupUnsavedOut */
+        CleanupUnsavedOut: {
+            /** Extra */
+            extra: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "code" | "deploy";
+            /** Path */
+            path: string;
+            /** Size */
+            size: number;
         };
         /**
          * CloneAlertOut
@@ -6287,7 +6682,7 @@ export interface components {
             /** Phase */
             phase?: string | null;
             /** Player Id */
-            player_id: number;
+            player_id?: number | null;
             /** Player No */
             player_no: string;
             /** Precheck Warnings */
@@ -6763,6 +7158,65 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * NotifySettingsOut
+         * @description 机器人地址等同密码，只回最后几位。
+         */
+        NotifySettingsOut: {
+            /** Backup */
+            backup: boolean;
+            /** Dingtalk */
+            dingtalk?: string | null;
+            /** Dingtalk Signed */
+            dingtalk_signed: boolean;
+            /** Disk */
+            disk: boolean;
+            /** Error */
+            error?: string | null;
+            /** Offline */
+            offline: boolean;
+            /** Offline Count */
+            offline_count: number;
+            /** Sent At */
+            sent_at?: string | null;
+            /** Wecom */
+            wecom?: string | null;
+        };
+        /**
+         * NotifySettingsUpdate
+         * @description 改异常通知设置（§7.9）。没给的项不动；地址给空串 = 清除。
+         */
+        NotifySettingsUpdate: {
+            /** Backup */
+            backup?: boolean | null;
+            /** Dingtalk Secret */
+            dingtalk_secret?: string | null;
+            /** Dingtalk Url */
+            dingtalk_url?: string | null;
+            /** Disk */
+            disk?: boolean | null;
+            /** Offline */
+            offline?: boolean | null;
+            /** Offline Count */
+            offline_count?: number | null;
+            /** Wecom Url */
+            wecom_url?: string | null;
+        };
+        /** NotifyTestItem */
+        NotifyTestItem: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "wecom" | "dingtalk";
+            /** Error */
+            error?: string | null;
+        };
+        /** NotifyTestOut */
+        NotifyTestOut: {
+            /** Results */
+            results: components["schemas"]["NotifyTestItem"][];
+        };
         /** Page[AccessTokenOut] */
         Page_AccessTokenOut_: {
             /** Items */
@@ -7203,6 +7657,26 @@ export interface components {
              */
             total: number;
         };
+        /** Page[StdVerifyOut] */
+        Page_StdVerifyOut_: {
+            /** Items */
+            items?: components["schemas"]["StdVerifyOut"][];
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
         /**
          * PendingMachineOut
          * @description 一台注册上来、还没配对到人的机器。
@@ -7627,7 +8101,7 @@ export interface components {
         };
         /**
          * PreflightOut
-         * @description 开考前检查（§4.13）。三个列表只含有问题的项；各 ``*_count`` 是台数。
+         * @description 开考前检查（§4.13）。各列表只含有问题的项；各 ``*_count`` 是台数。
          */
         PreflightOut: {
             /** Checked At */
@@ -7656,6 +8130,8 @@ export interface components {
             problem_count: number;
             /** Problems */
             problems?: components["schemas"]["PreflightProblemOut"][];
+            /** Stds */
+            stds?: components["schemas"]["PreflightStdOut"][];
             /** Unpaired Count */
             unpaired_count: number;
         };
@@ -7688,6 +8164,23 @@ export interface components {
             title?: string | null;
         };
         /**
+         * PreflightStdOut
+         * @description 有标程、但没有验题通过的题。
+         */
+        PreflightStdOut: {
+            /** Id */
+            id: number;
+            /** Ident */
+            ident: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "unverified" | "queued" | "running" | "tight" | "failed" | "error" | "stale";
+            /** Title */
+            title?: string | null;
+        };
+        /**
          * ProblemColumnOut
          * @description 成绩矩阵的一列。
          *
@@ -7704,6 +8197,26 @@ export interface components {
             ident: string;
             /** Title */
             title?: string | null;
+        };
+        /**
+         * ProblemCopyIn
+         * @description 从其他场次选题（§4.16）。任一道标识冲突就整批不动。
+         */
+        ProblemCopyIn: {
+            /** Items */
+            items: components["schemas"]["ProblemCopyItemIn"][];
+        };
+        /** ProblemCopyItemIn */
+        ProblemCopyItemIn: {
+            /** Ident */
+            ident?: string | null;
+            /** Problem Id */
+            problem_id: number;
+        };
+        /** ProblemCopyOut */
+        ProblemCopyOut: {
+            /** Problems */
+            problems?: components["schemas"]["ProblemOut"][];
         };
         /** ProblemFileListOut */
         ProblemFileListOut: {
@@ -7858,6 +8371,7 @@ export interface components {
             problem_type: "traditional" | "grader" | "answer_only" | "interactive";
             /** Stack Limit Mb */
             stack_limit_mb?: number | null;
+            std?: components["schemas"]["ProblemStdOut"] | null;
             testdata?: components["schemas"]["ProblemTestdataOut"] | null;
             /** Time Limit Ms */
             time_limit_ms?: number | null;
@@ -7909,6 +8423,18 @@ export interface components {
              * @default 0
              */
             unparsed: number;
+        };
+        /**
+         * ProblemStdOut
+         * @description 题目的标程（§12.18）。只在管理端出现。
+         */
+        ProblemStdOut: {
+            /** Name */
+            name: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
         };
         /**
          * ProblemTestdataOut
@@ -8704,6 +9230,74 @@ export interface components {
             /** Stdev */
             stdev?: number | null;
         };
+        /** SeatMapOut */
+        SeatMapOut: {
+            /** Checked At */
+            checked_at: string;
+            /** Contest Id */
+            contest_id: number;
+            /** Seats */
+            seats?: components["schemas"]["SeatOut"][];
+        };
+        /**
+         * SeatOut
+         * @description 座位图上的一名选手与他的机器（§4.15）。
+         */
+        SeatOut: {
+            /** Clock Offset */
+            clock_offset?: number | null;
+            /** Disk Free */
+            disk_free?: number | null;
+            /** Hostname */
+            hostname?: string | null;
+            /** Issues */
+            issues?: ("no_machine" | "offline" | "error" | "low_disk" | "scan_missing" | "clock")[];
+            /** Last Error */
+            last_error?: string | null;
+            /** Last Seen At */
+            last_seen_at?: string | null;
+            /** Last Seen Ip */
+            last_seen_ip?: string | null;
+            /** Name */
+            name?: string | null;
+            /**
+             * Number
+             * @default 0
+             */
+            number: number;
+            /** Online */
+            online: boolean;
+            /** Player Id */
+            player_id: number;
+            /** Player No */
+            player_no: string;
+            /**
+             * Problems
+             * @default 0
+             */
+            problems: number;
+            /**
+             * Room
+             * @default
+             */
+            room: string;
+            /**
+             * Row
+             * @default
+             */
+            row: string;
+            /** Scan Missing */
+            scan_missing?: string[];
+            /** Seat */
+            seat?: string | null;
+            /** Seat Issue */
+            seat_issue?: ("empty" | "unreadable" | "duplicate") | null;
+            /**
+             * Submitted
+             * @default 0
+             */
+            submitted: number;
+        };
         /** SelfUpdateInstallIn */
         SelfUpdateInstallIn: {
             /**
@@ -9033,6 +9627,60 @@ export interface components {
              */
             tasks: number;
         };
+        /**
+         * StdVerifyIn
+         * @description 标程验题。``problem`` 不传 = 全部有标程和数据包的题。
+         */
+        StdVerifyIn: {
+            /** Problem */
+            problem?: string | null;
+        };
+        /**
+         * StdVerifyOut
+         * @description 一道题的标程验题结果（§12.18）。
+         *
+         *     ``state``：``none`` 没有标程 / ``unverified`` 没验过 / ``queued`` / ``running`` / ``passed`` 满分 /
+         *     ``tight`` 满分但最慢的点超过时限一半 / ``failed`` 没得满分 / ``error`` 没评成 /
+         *     ``stale`` 验过之后标程、数据包或评测设置改了。``stale`` 时成绩与用时是改之前那次的。
+         */
+        StdVerifyOut: {
+            /** Error */
+            error?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /**
+             * Has Result
+             * @default false
+             */
+            has_result: boolean;
+            /** Ident */
+            ident: string;
+            /** Max Memory Kb */
+            max_memory_kb?: number | null;
+            /** Max Score */
+            max_score?: number | null;
+            /** Max Time Ms */
+            max_time_ms?: number | null;
+            /** Memory Limit Mb */
+            memory_limit_mb: number;
+            /** Outcome */
+            outcome?: string | null;
+            /** Problem Id */
+            problem_id: number;
+            /** Score */
+            score?: number | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "unverified" | "queued" | "running" | "passed" | "tight" | "failed" | "error" | "stale";
+            /** Task Id */
+            task_id?: number | null;
+            /** Time Limit Ms */
+            time_limit_ms: number;
+            /** Unservable */
+            unservable?: string | null;
+        };
         /** SupportInfoOut */
         SupportInfoOut: {
             /** Text */
@@ -9052,6 +9700,8 @@ export interface components {
         TickRequest: {
             /** Agent Version */
             agent_version?: string | null;
+            /** Cleanup Report */
+            cleanup_report?: components["schemas"]["CleanupReport"][];
             /** Deploy Done */
             deploy_done?: components["schemas"]["DeployDone"][];
             /** Deploy Failed */
@@ -9097,6 +9747,8 @@ export interface components {
              * @default true
              */
             claimed: boolean;
+            /** Cleanup Jobs */
+            cleanup_jobs?: components["schemas"]["CleanupJob"][];
             /** Code Restore */
             code_restore?: components["schemas"]["RestoreFile"][];
             /** Config */
@@ -9909,6 +10561,41 @@ export interface operations {
             };
         };
     };
+    allow_cleanup_api_v1_admin_cleanups__cleanup_id__allow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cleanup_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanupAllowIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_contests_api_v1_admin_contests_get: {
         parameters: {
             query?: {
@@ -10356,6 +11043,103 @@ export interface operations {
             };
         };
     };
+    contest_cleanup_api_v1_admin_contests__contest_id__cleanup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_cleanup_api_v1_admin_contests__contest_id__cleanup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanupStartIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_cleanup_api_v1_admin_contests__contest_id__cleanup_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     clone_contest_api_v1_admin_contests__contest_id__clone_post: {
         parameters: {
             query?: never;
@@ -10576,6 +11360,13 @@ export interface operations {
             query?: {
                 player_id?: number | null;
                 include_deleted?: boolean;
+                /** @description 路径、考号或姓名里的一段 */
+                q?: string;
+                /** @description 只看归到这道题的 */
+                problem?: string | null;
+                /** @description true 只看已归题，false 只看未归类 */
+                matched?: boolean | null;
+                order?: "path" | "recent";
                 /** @description 每页条数 */
                 limit?: number;
                 /** @description 起始位置 */
@@ -11305,6 +12096,77 @@ export interface operations {
             };
         };
     };
+    list_std_verify_api_v1_admin_contests__contest_id__judge_verify_get: {
+        parameters: {
+            query?: {
+                /** @description 每页条数 */
+                limit?: number;
+                /** @description 起始位置 */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_StdVerifyOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    queue_std_verify_api_v1_admin_contests__contest_id__judge_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StdVerifyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuiltinJudgeQueuedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_source_versions_api_v1_admin_contests__contest_id__judge_versions_get: {
         parameters: {
             query: {
@@ -11454,6 +12316,10 @@ export interface operations {
     list_players_api_v1_admin_contests__contest_id__players_get: {
         parameters: {
             query?: {
+                /** @description 考号、姓名或座位里的一段 */
+                q?: string;
+                online?: boolean | null;
+                order?: "no" | "offline" | "behind";
                 /** @description 每页条数 */
                 limit?: number;
                 /** @description 起始位置 */
@@ -11731,6 +12597,41 @@ export interface operations {
             };
         };
     };
+    copy_problems_from_api_v1_admin_contests__contest_id__problems_copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProblemCopyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemCopyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     match_problem_path_api_v1_admin_contests__contest_id__problems_match_post: {
         parameters: {
             query?: never;
@@ -11947,6 +12848,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScoreStatsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    contest_seats_api_v1_admin_contests__contest_id__seats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeatMapOut"];
                 };
             };
             /** @description Validation Error */
@@ -13509,6 +14441,72 @@ export interface operations {
             };
         };
     };
+    upload_std_api_v1_admin_problems__problem_id__std_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                problem_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_std_api_v1_admin_problems__problem_id__std_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_std_api_v1_admin_problems__problem_id__std_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                problem_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     upload_testdata_api_v1_admin_problems__problem_id__testdata_post: {
         parameters: {
             query?: {
@@ -14331,6 +15329,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_notify_settings_api_v1_admin_settings_notify_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifySettingsOut"];
+                };
+            };
+        };
+    };
+    save_notify_settings_api_v1_admin_settings_notify_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotifySettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifySettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_notify_api_v1_admin_settings_notify_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifyTestOut"];
                 };
             };
         };

@@ -104,11 +104,12 @@ class DiskWatch:
     def _check(self, ctx, label: str, current: DiskUsage) -> None:
         before = self._levels.get(label, "ok")
         self._levels[label] = current.level
-        if current.level == before:
-            return
         message = "%s所在磁盘空间%s：剩余 %s / %s" % (
             label, LEVEL_TEXT[current.level], format_bytes(current.free), format_bytes(current.total)
         )
+        ctx.notifier.disk(ctx, label, current.level, message)
+        if current.level == before:
+            return
         level = {"ok": "info", "warning": "warning", "critical": "error"}[current.level]
         log.log(logging.INFO if level == "info" else logging.WARNING, "%s", message)
         with ctx.db.session() as session:

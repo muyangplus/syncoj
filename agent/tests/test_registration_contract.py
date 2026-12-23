@@ -195,12 +195,12 @@ def test_service_never_touches_the_bootstrap_key(
     → 异常 → 退出 1 → systemd 反复重启。这里把它变成一个"只要被调用就失败"
     的探针 —— 服务必须一次都不碰。
     """
-    import syncoj_agent.main as main_module
+    import syncoj_agent.identity as identity_module
 
     def forbidden(path):
         raise AssertionError("服务本体去读注册密钥了：%s" % path)
 
-    monkeypatch.setattr(main_module, "read_bootstrap_key", forbidden)
+    monkeypatch.setattr(identity_module, "read_bootstrap_key", forbidden)
 
     client = RecordingClient()
     agent = make_agent(agent_config, client)

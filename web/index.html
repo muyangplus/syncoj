@@ -25,10 +25,38 @@
         background: #0f1218;
         color-scheme: dark;
       }
+      /* 启动画面：代码还没到时显示，Vue 挂载时整个替换掉。晚 0.2 秒出现，快的时候看不到它 */
+      .boot {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .boot span {
+        width: 48px;
+        height: 48px;
+        border-radius: 13px;
+        background: linear-gradient(135deg, #7cb6ff, #3d8bf2);
+        color: #fff;
+        font: 700 22px/48px sans-serif;
+        text-align: center;
+        opacity: 0;
+        animation: boot 0.9s 0.2s ease-in-out infinite alternate;
+      }
+      @keyframes boot {
+        from {
+          opacity: 0.35;
+          transform: scale(0.94);
+        }
+        to {
+          opacity: 1;
+        }
+      }
     </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><div class="boot"><span>S</span></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

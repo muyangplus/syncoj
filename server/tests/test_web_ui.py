@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 from pathlib import Path
 
@@ -98,6 +99,38 @@ def test_带哈希的产物长期缓存_而_index_每次回源(workdir: Path, fa
     with make_client(workdir, fake_dist) as client:
         assert "immutable" in client.get("/assets/app.js").headers["cache-control"]
         assert client.get("/").headers["cache-control"] == "no-cache"
+
+
+def test_构建时压好的产物按浏览器能力发(workdir: Path, fake_dist: Path) -> None:
+    source = fake_dist / "assets" / "app.js"
+    packed = gzip.compress(source.read_bytes())
+    (fake_dist / "assets" / "app.js.gz").write_bytes(packed)
+    with make_client(workdir, fake_dist) as client:
+        plain = client.get("/assets/app.js", headers={"Accept-Encoding": "identity"})
+        assert "content-encoding" not in plain.headers
+        assert plain.headers["vary"] == "Accept-Encoding"
+
+        small = client.get("/assets/app.js", headers={"Accept-Encoding": "gzip, deflate"})
+        assert small.headers["content-encoding"] == "gzip"
+        assert small.headers["content-length"] == str(len(packed))
+        assert small.headers["content-type"] == plain.headers["content-type"]
+        assert "immutable" in small.headers["cache-control"]
+        assert small.text == plain.text
+
+        refused = client.get("/assets/app.js", headers={"Accept-Encoding": "gzip;q=0"})
+        assert "content-encoding" not in refused.headers
+        # 区间按原文件算
+        part = client.get(
+            "/assets/app.js", headers={"Accept-Encoding": "gzip", "Range": "bytes=0-6"}
+        )
+        assert part.status_code == 206 and part.text == "console"
+
+
+def test_没有压好的产物时照发原文件(workdir: Path, fake_dist: Path) -> None:
+    with make_client(workdir, fake_dist) as client:
+        response = client.get("/assets/app.js", headers={"Accept-Encoding": "gzip"})
+        assert "content-encoding" not in response.headers
+        assert "console.log" in response.text
 
 
 def test_api_routes_are_not_shadowed(workdir: Path, fake_dist: Path) -> None:

@@ -16,6 +16,7 @@ from .db import Database
 from .registry import AgentRegistry
 from .services.disk import DiskWatch
 from .services.diagnostics import DiagnosticsRateLimiter
+from .services.notify import Notifier
 from .services.paircodes import PairCodeCache
 from .services.ratelimit import RateLimiter
 from .services.self_update import Updater
@@ -100,6 +101,8 @@ class AppContext:
     #: 整站备份（§7.7）与磁盘余量提醒（§7.8）的运行状态
     backup: Any = field(default_factory=lambda: _new_backup_runner())
     disk_watch: DiskWatch = field(default_factory=DiskWatch)
+    #: 异常通知（§7.9）：发送队列，以及哪些异常已经通知过
+    notifier: Notifier = field(default_factory=Notifier)
     #: 代码相似度比对（§13.2）：正在算的子进程与各场的结果，只在内存里
     similarity: SimilarityJobs = field(default_factory=SimilarityJobs)
     #: 自带评测刚交回结果的场次 id。后台成绩扫描平时跳过已结束（closed）的场次，

@@ -915,6 +915,31 @@ def _migration_030_deploy_target_machine(engine: Engine) -> None:
     _add_column(engine, "deploy_target", "machine_key", "VARCHAR(96)")
 
 
+def _migration_031_scores_published(engine: Engine) -> None:
+    """场次加成绩公布时刻。NULL = 没公布，老场次的考生页行为不变。"""
+    if "contest" not in _tables(engine):
+        return
+    _add_column(engine, "contest", "scores_published_at", "DATETIME")
+
+
+def _migration_032_std_verify(engine: Engine) -> None:
+    """标程验题（§12.18）。
+
+    1. ``problem`` 加标程三列，NULL = 没有标程；
+    2. ``judge_task.player_id`` 改成可空：验题任务没有选手。SQLite 改不了可空性，只能重建表。
+    """
+    tables = _tables(engine)
+    if "problem" in tables:
+        _add_column(engine, "problem", "std_sha256", "VARCHAR(64)")
+        _add_column(engine, "problem", "std_name", "VARCHAR(255)")
+        _add_column(engine, "problem", "std_size", "INTEGER")
+    if "judge_task" in tables:
+        with engine.connect() as conn:
+            info = conn.execute(text("PRAGMA table_info(judge_task)")).fetchall()
+        if any(row[1] == "player_id" and row[3] for row in info):
+            _rebuild_table(engine, "judge_task")
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     (1, "统一密钥注册 + 名单库所需的结构", _migration_001_enrollment),
     (2, "机器永久绑定名单条目；去掉注册码链路", _migration_002_roster_binding),
@@ -1049,6 +1074,16 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
         30,
         "下发目标记下是哪台机器收到的",
         _migration_030_deploy_target_machine,
+    ),
+    (
+        31,
+        "场次可向考生公布成绩",
+        _migration_031_scores_published,
+    ),
+    (
+        32,
+        "题目加标程；评测任务可以没有选手（标程验题）",
+        _migration_032_std_verify,
     ),
 ]
 

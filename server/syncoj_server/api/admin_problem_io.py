@@ -44,7 +44,7 @@ from ..schemas import (
     JudgeImportPreviewOut,
     NoticeOut,
 )
-from ..services import problem_io
+from ..services import problem_io, std_verify
 from ..services.builtin_judge import needs_subtask_rules
 from ..services.problem_io.build import BuildBudget, try_build, try_summarize
 from ..services.problem_io.bundle import BundleFile, ExportFile, ExportProblem, Notice, ProblemBundle
@@ -54,16 +54,13 @@ from ..storage import BlobTooLarge, HashMismatch
 from .admin import (
     AdminIdentity,
     IntegrationCaller,
-    _attachment_header,
-    _blob_response,
-    _problem_file_hashes,
-    _problem_out,
-    _reclaim_blobs,
-    _spool_chunks,
-    _validate_problem_ident,
     integration_access,
+    _problem_file_hashes,
+    _reclaim_blobs,
     require_admin,
 )
+from .admin_files import _attachment_header, _blob_response, _spool_chunks
+from .admin_problems import _problem_out, _validate_problem_ident
 from .deps import get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -517,6 +514,7 @@ def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext, actor:
                 session.flush()
                 if bundle.files is not None:
                     replaced.extend(_replace_files(session, row.id, bundle.files))
+                std_verify.refresh(session, row, actor)
                 result.problems.append(_problem_out(row, ctx.settings))
             session.add(EventLog(
                 level="info", category="judge_import", contest_id=contest_id,

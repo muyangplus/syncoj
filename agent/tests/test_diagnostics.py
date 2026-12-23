@@ -29,7 +29,6 @@ AGENT_ROOT = REPO_ROOT / "agent"
 if str(AGENT_ROOT) not in sys.path:
     sys.path.insert(0, str(AGENT_ROOT))
 
-import syncoj_agent.main as main_module  # noqa: E402
 from syncoj_agent.client import NetworkError, RateLimited  # noqa: E402
 from syncoj_agent.config import AgentConfig  # noqa: E402
 from syncoj_agent.diagnostics import (  # noqa: E402
@@ -42,11 +41,11 @@ from syncoj_agent.diagnostics import (  # noqa: E402
     encode_bundle,
     read_log_tail,
 )
-from syncoj_agent.main import (  # noqa: E402
+from syncoj_agent.constants import (  # noqa: E402
     DIAGNOSTICS_MIN_INTERVAL_SECONDS,
     DIAGNOSTICS_PERIOD_SECONDS,
-    Agent,
 )
+from syncoj_agent.main import Agent  # noqa: E402
 from syncoj_agent.state import STATE_READY, STATE_UNCLAIMED  # noqa: E402
 
 #: 这些值会以"真实参与构造"的方式放进环境里，然后在包里搜它们 —— 搜到就是泄漏

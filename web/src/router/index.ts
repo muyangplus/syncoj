@@ -39,6 +39,13 @@ const routes: RouteRecordRaw[] = [
     meta: { public: true, title: '考生须知' },
   },
   {
+    // 打印页不放进 AppLayout：侧栏和顶栏不能印到纸上。要登录
+    path: '/scores/print',
+    name: 'scores-print',
+    component: () => import('@/views/ScorePrintView.vue'),
+    meta: { title: '打印成绩单' },
+  },
+  {
     path: '/',
     component: () => import('@/components/AppLayout.vue'),
     children: [
@@ -68,6 +75,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '开考前检查' },
       },
       {
+        path: 'cleanup',
+        name: 'cleanup',
+        component: () => import('@/views/CleanupView.vue'),
+        meta: { title: '考后清理' },
+      },
+      {
         path: 'rosters',
         name: 'rosters',
         component: () => import('@/views/RostersView.vue'),
@@ -78,6 +91,12 @@ const routes: RouteRecordRaw[] = [
         name: 'overview',
         component: () => import('@/views/OverviewView.vue'),
         meta: { title: '选手状态' },
+      },
+      {
+        path: 'overview/seats',
+        name: 'seats',
+        component: () => import('@/views/SeatsView.vue'),
+        meta: { title: '选手状态 · 座位图' },
       },
       {
         path: 'machines',
@@ -114,6 +133,12 @@ const routes: RouteRecordRaw[] = [
         name: 'scores-stats',
         component: () => import('@/views/ScoreStatsView.vue'),
         meta: { title: '成绩 · 统计与排名' },
+      },
+      {
+        path: 'scores/summary',
+        name: 'scores-summary',
+        component: () => import('@/views/ScoreSummaryView.vue'),
+        meta: { title: '成绩 · 跨场次汇总' },
       },
       {
         path: 'scores/similarity',
@@ -165,7 +190,7 @@ router.beforeEach(async (to) => {
   if (to.name === 'login' && auth.isAuthenticated) {
     // 服务端重启那一刻刷新会先落到登录页；恢复之后回到原来那一页
     const redirect = to.query.redirect
-    return typeof redirect === 'string' ? redirect : { name: 'overview' }
+    return typeof redirect === 'string' ? redirect : homeRoute()
   }
   return true
 })

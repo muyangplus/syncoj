@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 import { assetApi, deployApi, playerApi } from '@/api'
@@ -13,12 +12,11 @@ import PageShell from '@/components/PageShell.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
+import { useRouteAction } from '@/composables/useRouteAction'
 import { useContestStore } from '@/stores/contest'
 import { formatBytes, formatTime, formatUntil, percent } from '@/utils/format'
 
 const contest = useContestStore()
-const route = useRoute()
-const router = useRouter()
 
 // --------------------------------------------------------------------------- //
 // 两份列表
@@ -433,7 +431,7 @@ function zipActionLabel(name: string): string {
   return name.toLowerCase().endsWith('.zip') ? '密码' : '打包成 zip'
 }
 
-/** 服务端生成的密码文件（`api/admin.py` 里的 `PASSWORD_FILENAME`）。 */
+/** 服务端生成的密码文件（`api/admin_assets.py` 里的 `PASSWORD_FILENAME`）。 */
 const PASSWORD_FILENAME = 'password.txt'
 
 /**
@@ -821,15 +819,7 @@ function targetKindLabel(kind: string): string {
 // 快捷操作入口：?do=new 打开新建下发
 // --------------------------------------------------------------------------- //
 
-watch(
-  () => route.query.do,
-  (action) => {
-    if (action !== 'new') return
-    openCreate()
-    void router.replace({ query: { ...route.query, do: undefined } })
-  },
-  { immediate: true },
-)
+useRouteAction({ new: () => openCreate() })
 </script>
 
 <template>

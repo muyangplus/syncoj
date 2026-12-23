@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
+import { useRoute, useRouter } from 'vue-router'
 
 import { agentApi, authApi, machineApi, playerApi, rosterApi, scoreApi } from '@/api'
 import type { AdminHealth } from '@/api'
@@ -16,6 +17,7 @@ import ConfirmByNameDialog from '@/components/ConfirmByNameDialog.vue'
 import DataTable from '@/components/DataTable.vue'
 import DiagnosticsDialog from '@/components/DiagnosticsDialog.vue'
 import FormDialog from '@/components/FormDialog.vue'
+import OverviewTabs from '@/components/OverviewTabs.vue'
 import PageShell from '@/components/PageShell.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import StatCard from '@/components/StatCard.vue'
@@ -23,10 +25,37 @@ import PlayerImportDialog from '@/components/PlayerImportDialog.vue'
 import RosterPersonPicker from '@/components/RosterPersonPicker.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
+import { useRouteAction } from '@/composables/useRouteAction'
 import { useContestStore } from '@/stores/contest'
 import { clockOffsetLabel, formatBytes, formatSince, formatTime } from '@/utils/format'
 
 const contest = useContestStore()
+const route = useRoute()
+const router = useRouter()
+
+// 筛选与排序都由服务端做，结果覆盖全场；别的页面可以带 `?q=<考号>` 直接定位到人
+const keyword = ref('')
+/** 停手 300 毫秒才发请求，不逐字查 */
+const search = ref('')
+const onlyOffline = ref(false)
+/** 默认离线优先：教师转一圈要找的是「谁的机器掉了」。 */
+const sortMode = ref<'offline' | 'behind' | 'no'>('offline')
+
+let typing = 0
+watch(keyword, (value) => {
+  window.clearTimeout(typing)
+  typing = window.setTimeout(() => (search.value = value.trim()), 300)
+})
+watch(
+  () => route.query.q,
+  (value) => {
+    if (typeof value !== 'string') return
+    keyword.value = search.value = value
+    onlyOffline.value = false
+  },
+  { immediate: true },
+)
+const filtering = computed(() => Boolean(search.value) || onlyOffline.value)
 
 /**
  * 机器与成绩矩阵**跟着选手列表一起取**。
@@ -38,6 +67,8 @@ const contest = useContestStore()
  */
 const agents = ref<AgentRuntimeOut[]>([])
 const progress = ref<PlayerProgressOut[]>([])
+/** 全场人数，不受筛选影响。 */
+const playerTotal = ref(0)
 const health = ref<AdminHealth | null>(null)
 
 const list = useList<PlayerOut>({
@@ -47,30 +78,39 @@ const list = useList<PlayerOut>({
     // 还没选场次：列表空着但不报错 —— "没选场次"不是错误
     if (!contestId) return null
     const [players, agentRows, progressPage, serverHealth] = await Promise.all([
-      playerApi.list(contestId, { limit, offset }, signal),
+      playerApi.list(
+        contestId,
+        {
+          limit,
+          offset,
+          q: search.value || undefined,
+          online: onlyOffline.value ? false : undefined,
+          order: sortMode.value,
+        },
+        signal,
+      ),
       // 机器列表也走信封；一个场次的机器数量天然有界，一次取满
       agentApi.list(contestId, { limit: 500 }, signal),
-      // 交题进度与选手列表同序同页：只取这一页人的几个计数，整张成绩矩阵只在成绩页拉
-      scoreApi.progress(contestId, { limit, offset }, signal),
+      // 交题进度只有几个计数，一次取全场：「已交齐」才数得对。整张成绩矩阵只在成绩页拉
+      scoreApi.progress(contestId, { limit: 500 }, signal),
       // 服务端级的总览：它跨所有场次，与这一页的统计口径不同，所以要分开说
       authApi.health().catch(() => null),
     ])
     agents.value = agentRows.items
     progress.value = progressPage.items
+    playerTotal.value = progressPage.total
     health.value = serverHealth
     return players
   },
   // 5 秒一轮：教师盯着看"谁掉线了"，这是最需要新鲜度的一页
   interval: 5000,
-  watches: [() => contest.currentId],
+  watches: [
+    () => contest.currentId,
+    () => search.value,
+    () => onlyOffline.value,
+    () => sortMode.value,
+  ],
 })
-
-// --------------------------------------------------------------------------- //
-// 关键词是本页内的过滤（服务端选手列表没有关键词参数）
-// --------------------------------------------------------------------------- //
-
-const keyword = ref('')
-const onlyOffline = ref(false)
 
 const agentByPlayer = computed(() => {
   const map = new Map<number, AgentRuntimeOut>()
@@ -104,41 +144,13 @@ const progressByPlayer = computed(() => {
   return map
 })
 
-/**
- * 巡场时的排序方式。默认离线优先 —— 教师转一圈要找的是「谁的机器掉了」，
- * 而按考号平铺时掉线的人散落在整张表里。
- */
-const sortMode = ref<'offline' | 'behind' | 'no'>('offline')
-
-const rows = computed(() => {
-  const needle = keyword.value.trim().toLowerCase()
-  return list.rows.value
-    .filter((player) => {
-      if (onlyOffline.value && player.online) return false
-      if (!needle) return true
-      return (
-        player.player_no.toLowerCase().includes(needle) ||
-        (player.name ?? '').toLowerCase().includes(needle)
-      )
-    })
-    .map((player) => ({
-      player,
-      agent: agentByPlayer.value.get(player.id) ?? null,
-      progress: progressByPlayer.value.get(player.id) ?? null,
-    }))
-    // 排序只作用在**本页**：列表接口不收排序参数，跨页排序要服务端配合。
-    // 所以页面说明里写的是「本页内」，而不是「整个场次最落后的那个在最上面」。
-    .sort((a, b) => {
-      if (sortMode.value === 'offline' && a.player.online !== b.player.online) {
-        return a.player.online ? 1 : -1
-      }
-      if (sortMode.value !== 'no') {
-        const behind = (b.progress?.missing ?? 0) - (a.progress?.missing ?? 0)
-        if (behind !== 0) return behind
-      }
-      return a.player.player_no.localeCompare(b.player.player_no)
-    })
-})
+const rows = computed(() =>
+  list.rows.value.map((player) => ({
+    player,
+    agent: agentByPlayer.value.get(player.id) ?? null,
+    progress: progressByPlayer.value.get(player.id) ?? null,
+  })),
+)
 
 /**
  * 清空选手的影响面。
@@ -147,7 +159,7 @@ const rows = computed(() => {
  * 那一行必须在按下之前就变成红字含义的句子，而不是按完才从结果里看出来。
  */
 const clearPlayersImpact = computed(() => [
-  `将删除本场次 ${list.total.value} 名选手，不可恢复`,
+  `将删除本场次 ${playerTotal.value} 名选手，不可恢复`,
   clearKeepWithSubmissions.value
     ? '有代码或成绩的选手保留'
     : '有代码或成绩的选手一并删除',
@@ -168,11 +180,10 @@ const deletePlayerImpact = computed(() => {
 })
 
 const summary = computed(() => {
-  const total = list.total.value
+  const total = playerTotal.value
   const online = agents.value.filter((agent) => agent.online).length
-  const withFiles = list.rows.value.filter((player) => player.file_count > 0).length
   const complete = progress.value.filter((row) => row.total > 0 && row.missing === 0).length
-  return { total, online, offline: Math.max(0, total - online), withFiles, complete }
+  return { total, online, offline: Math.max(0, total - online), complete }
 })
 
 /**
@@ -189,6 +200,12 @@ const tableRowKey = (row: { player: PlayerOut }) => row.player.id
 // --------------------------------------------------------------------------- //
 
 const importVisible = ref(false)
+
+/** 人数变了：顶栏与场次页里的人数跟着更新。 */
+async function refreshPlayers(): Promise<void> {
+  await list.reload()
+  await contest.load().catch(() => undefined)
+}
 
 /** 最近一次「按默认名单补人」的回执。 */
 const rosterReceipt = ref('')
@@ -217,7 +234,7 @@ const fillFromDefaultRoster = useMutation(
       rosterReceipt.value = bits.length ? `已补人：${bits.join('、')}` : '无改动'
       return rosterReceipt.value
     },
-    onDone: () => list.reload(),
+    onDone: refreshPlayers,
   },
 )
 
@@ -562,13 +579,15 @@ const uninstallAgent = useMutation(() => {
   },
 })
 
-/** 单行操作走一个下拉：五个动作都放在表格里会把这一行挤到看不清数据。 */
+/** 单行操作走一个下拉：都放在表格里会把这一行挤到看不清数据，删除也不该挨着常用的按钮。 */
 function handleCommand(
   command: string,
   row: { player: PlayerOut; agent: AgentRuntimeOut | null },
 ): void {
+  if (command === 'edit') return askEdit(row.player)
+  if (command === 'delete') return askDelete(row.player)
   const agent = row.agent
-  // 下拉本身只在这一列有值时出现，但模板里 narrowing 不过去，这里再挡一次
+  // 其余都是对机器的操作，没有机器时菜单里不列
   if (!agent) return
   if (command === 'unbind') void askUnbind(agent)
   else if (command === 'unbind-roster') void askUnbind(agent, true)
@@ -579,6 +598,8 @@ function handleCommand(
   else if (command === 'diagnostics') askDiagnostics(agent)
   else if (command === 'restore') askRestore(row.player)
 }
+
+useRouteAction({ import: () => (importVisible.value = true) }, ['import'])
 </script>
 
 <template>
@@ -589,6 +610,7 @@ function handleCommand(
     @retry="list.reload"
   >
     <template #sub>
+      <OverviewTabs />
       <p v-if="health" class="cell-sub server-line">
         <span class="status-dot" :class="health.ok ? 'online' : 'offline'" />
         服务端{{ health.ok ? '正常' : '异常' }} · 全库机器 {{ health.agents_online }} /
@@ -609,7 +631,7 @@ function handleCommand(
         </el-button>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item command="clear" class="danger-item" :disabled="!list.total.value">
+            <el-dropdown-item command="clear" class="danger-item" :disabled="!playerTotal">
               清空选手
             </el-dropdown-item>
           </el-dropdown-menu>
@@ -638,7 +660,7 @@ function handleCommand(
       <StatCard
         label="已交齐"
         :value="summary.complete"
-        :sub="`本页 · 已回收代码 ${summary.withFiles} 人`"
+        :sub="`共 ${summary.total} 人`"
         icon="CircleCheck"
         tone="primary"
         @click="sortMode = 'behind'"
@@ -656,7 +678,7 @@ function handleCommand(
       <template #extra>
         <el-input
           v-model="keyword"
-          placeholder="考号或姓名（本页）"
+          placeholder="考号、姓名或座位"
           clearable
           style="width: 190px"
         >
@@ -802,7 +824,7 @@ function handleCommand(
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="204" fixed="right">
+          <el-table-column label="操作" width="170" fixed="right">
             <template #default="{ row }">
               <el-button
                 link
@@ -813,35 +835,44 @@ function handleCommand(
               >
                 延时
               </el-button>
-              <el-button link type="primary" size="small" @click="askEdit(row.player)">编辑</el-button>
-              <el-button link type="danger" size="small" @click="askDelete(row.player)">删除</el-button>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                :disabled="!row.player.file_count"
+                @click="router.push({ name: 'files', query: { player: row.player.id } })"
+              >
+                代码
+              </el-button>
               <el-dropdown
-                v-if="row.agent"
                 trigger="click"
                 @command="(command: string) => handleCommand(command, row)"
               >
                 <el-button link type="primary" size="small">
-                  机器<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
                 </el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item command="diagnostics">诊断</el-dropdown-item>
-                    <el-dropdown-item command="restore">恢复代码</el-dropdown-item>
-                    <el-dropdown-item command="rebind">改派</el-dropdown-item>
                     <!-- 命令名必须与 handleCommand 里的分支一致 -->
-                    <el-dropdown-item command="contest">指定场次</el-dropdown-item>
-                    <el-dropdown-item
-                      v-if="contestBinding(row.agent) && (row.agent.bindings ?? []).length > 1"
-                      command="unbind-roster"
-                      divided
-                    >
-                      解除本场名单的绑定
+                    <el-dropdown-item command="edit">编辑选手</el-dropdown-item>
+                    <template v-if="row.agent">
+                      <el-dropdown-item command="diagnostics" divided>诊断机器</el-dropdown-item>
+                      <el-dropdown-item command="restore">恢复代码</el-dropdown-item>
+                      <el-dropdown-item command="rebind">改派机器</el-dropdown-item>
+                      <el-dropdown-item command="contest">指定场次</el-dropdown-item>
+                      <el-dropdown-item
+                        v-if="contestBinding(row.agent) && (row.agent.bindings ?? []).length > 1"
+                        command="unbind-roster"
+                      >
+                        解除本场名单的绑定
+                      </el-dropdown-item>
+                      <el-dropdown-item command="unbind">解除全部绑定</el-dropdown-item>
+                      <el-dropdown-item command="revoke" divided class="danger-item">作废机器</el-dropdown-item>
+                      <el-dropdown-item command="uninstall" class="danger-item">卸载 Agent</el-dropdown-item>
+                    </template>
+                    <el-dropdown-item command="delete" :divided="!row.agent" class="danger-item">
+                      删除选手
                     </el-dropdown-item>
-                    <el-dropdown-item command="unbind" :divided="!contestBinding(row.agent)">
-                      解除全部绑定
-                    </el-dropdown-item>
-                    <el-dropdown-item command="revoke" class="danger-item">作废机器</el-dropdown-item>
-                    <el-dropdown-item command="uninstall" class="danger-item">卸载 Agent</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
@@ -850,7 +881,7 @@ function handleCommand(
         </template>
 
         <template #empty>
-          <template v-if="!list.rows.value.length">
+          <template v-if="!filtering">
             <el-empty description="本场次无选手" :image-size="64">
               <div class="empty-actions">
                 <el-button
@@ -865,7 +896,7 @@ function handleCommand(
               </div>
             </el-empty>
           </template>
-          <template v-else>本页无匹配选手</template>
+          <template v-else>无匹配选手</template>
         </template>
       </DataTable>
     </SectionCard>
@@ -873,7 +904,7 @@ function handleCommand(
     <PlayerImportDialog
       v-model="importVisible"
       :contest-id="contest.currentId"
-      @imported="() => list.reload()"
+      @imported="refreshPlayers"
     />
 
     <FormDialog

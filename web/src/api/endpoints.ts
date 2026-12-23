@@ -62,7 +62,11 @@ export const paths = {
   contestArchive: (contestId: number) => `${ADMIN}/contests/${contestId}/archive`,
   contestUnarchive: (contestId: number) => `${ADMIN}/contests/${contestId}/unarchive`,
   contestClone: (contestId: number) => `${ADMIN}/contests/${contestId}/clone`,
+  contestSeats: (contestId: number) => `${ADMIN}/contests/${contestId}/seats`,
   contestPreflight: (contestId: number) => `${ADMIN}/contests/${contestId}/preflight`,
+  contestCleanup: (contestId: number) => `${ADMIN}/contests/${contestId}/cleanup`,
+  contestCleanupCancel: (contestId: number) => `${ADMIN}/contests/${contestId}/cleanup/cancel`,
+  cleanupAllow: (cleanupId: number) => `${ADMIN}/cleanups/${cleanupId}/allow`,
 
   // ---- 名单库 ----
   rosters: () => `${ADMIN}/rosters`,
@@ -115,6 +119,8 @@ export const paths = {
   runtimeSettings: () => `${ADMIN}/settings/runtime`,
   machineConfig: () => `${ADMIN}/settings/machine`,
   backupSettings: () => `${ADMIN}/settings/backup`,
+  notifySettings: () => `${ADMIN}/settings/notify`,
+  notifyTest: () => `${ADMIN}/settings/notify/test`,
   backups: () => `${ADMIN}/backups`,
   updateSettings: () => `${ADMIN}/settings/update`,
   update: () => `${ADMIN}/update`,
@@ -135,6 +141,10 @@ export const paths = {
   /** 清代码台账。体里带场次 `slug` 与 `purge`。 */
   contestFilesClear: (contestId: number) => `${ADMIN}/contests/${contestId}/files/clear`,
   file: (fileId: number) => `${ADMIN}/files/${fileId}`,
+  /** 手工补交代码：先看放到哪、归哪题，再逐个上传。 */
+  contestManualSubmit: (contestId: number) => `${ADMIN}/contests/${contestId}/manual-submit`,
+  contestManualSubmitPreview: (contestId: number) =>
+    `${ADMIN}/contests/${contestId}/manual-submit/preview`,
   fileContent: (fileId: number) => `${ADMIN}/files/${fileId}/content`,
 
   // ---- 审计日志 ----
@@ -184,6 +194,8 @@ export const paths = {
   contestProblemsMatch: (contestId: number) => `${ADMIN}/contests/${contestId}/problems/match`,
   /** 清题目。体里带场次 `slug`，可选 `idents` 缩小范围。 */
   contestProblemsClear: (contestId: number) => `${ADMIN}/contests/${contestId}/problems/clear`,
+  /** 从其他场次选题（§4.16）。 */
+  contestProblemsCopy: (contestId: number) => `${ADMIN}/contests/${contestId}/problems/copy`,
   problem: (problemId: number) => `${ADMIN}/problems/${problemId}`,
   // ---- 自带评测（§12）----
   problemJudge: (problemId: number) => `${ADMIN}/problems/${problemId}/judge`,
@@ -191,6 +203,9 @@ export const paths = {
   problemFiles: (problemId: number) => `${ADMIN}/problems/${problemId}/files`,
   problemFile: (problemId: number, fileId: number) => `${ADMIN}/problems/${problemId}/files/${fileId}`,
   problemTestdata: (problemId: number) => `${ADMIN}/problems/${problemId}/testdata`,
+  /** 标程与验题（§12.18）。 */
+  problemStd: (problemId: number) => `${ADMIN}/problems/${problemId}/std`,
+  contestStdVerify: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/verify`,
   contestBuiltinJudge: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/builtin`,
   contestBuiltinJudgeCancel: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/builtin/cancel`,
   judgeWorkers: () => `${ADMIN}/judge-workers`,
@@ -210,6 +225,9 @@ export const paths = {
     `${ADMIN}/contests/${contestId}/judge/tasks/${taskId}/adopt`,
   /** 一位选手的代码版本历史与每版评测结果（分数 timeline）。 */
   contestJudgeVersions: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/versions`,
+  /** 同一名选手两版代码的逐行对比。 */
+  contestJudgeVersionsDiff: (contestId: number) =>
+    `${ADMIN}/contests/${contestId}/judge/versions/diff`,
   // ---- 题目评测配置导入 / 导出 ----
   contestJudgeImportPreview: (contestId: number) =>
     `${ADMIN}/contests/${contestId}/judge-import/preview`,
@@ -238,6 +256,10 @@ export const paths = {
   contestScores: (contestId: number) => `${ADMIN}/contests/${contestId}/scores`,
   /** 平均分、得分分布、分组对比与名次。 */
   contestScoreStats: (contestId: number) => `${ADMIN}/contests/${contestId}/scores/stats`,
+  /** 公布给考生：GET 看状态，PUT 公布，DELETE 撤回。 */
+  contestScorePublication: (contestId: number) => `${ADMIN}/contests/${contestId}/scores/publication`,
+  /** 按名单汇总多场成绩。 */
+  rosterScores: (rosterId: number) => `${ADMIN}/rosters/${rosterId}/scores`,
   /** 代码相似度比对：GET 看进度，POST 开始。 */
   contestSimilarity: (contestId: number) => `${ADMIN}/contests/${contestId}/similarity`,
   contestSimilarityPairs: (contestId: number) => `${ADMIN}/contests/${contestId}/similarity/pairs`,

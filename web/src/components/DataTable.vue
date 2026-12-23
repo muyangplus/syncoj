@@ -83,14 +83,23 @@ function rowClassName(data: { row: T }): string {
       :data="rows"
       :row-key="rowKey"
       :row-class-name="rowClassName"
-      v-loading="loading"
+      v-loading="loading && rows.length > 0"
       @selection-change="(picked: T[]) => emit('selection-change', picked)"
     >
       <el-table-column v-if="selectable" type="selection" reserve-selection width="44" />
       <slot name="columns" />
 
       <template #empty>
-        <div class="empty-block">
+        <!-- 第一次加载：骨架行，不先闪一下「无数据」 -->
+        <div v-if="loading" class="skeleton" aria-busy="true">
+          <div v-for="line in 6" :key="line" class="skeleton-row">
+            <span class="sj-skeleton" />
+            <span class="sj-skeleton" />
+            <span class="sj-skeleton" />
+            <span class="sj-skeleton" />
+          </div>
+        </div>
+        <div v-else class="empty-block">
           <slot name="empty">
             <p class="empty-text">
               {{ (filtered && emptyFilteredText) || emptyText || '无数据' }}
@@ -140,6 +149,22 @@ function rowClassName(data: { row: T }): string {
   .pager :deep(.el-pagination__jump) {
     display: none;
   }
+}
+
+.skeleton {
+  line-height: normal;
+}
+.skeleton-row {
+  display: grid;
+  grid-template-columns: 1.2fr 2fr 1.4fr 0.8fr;
+  gap: 32px;
+  padding: 18px 12px;
+}
+.skeleton-row + .skeleton-row {
+  border-top: 1px solid var(--sj-border);
+}
+.skeleton-row:nth-child(even) .sj-skeleton {
+  width: 72%;
 }
 
 .empty-block {

@@ -111,6 +111,9 @@ ERROR_CODES = {
     #: 或者已经存好了。上传端点只收 tick 要过的东西 —— 选手账号读得到 token，
     #: 不能让它绕过对账往 source/ 里写任意路径。
     "player_no_machine": "这名选手还没有配对机器",
+    "contest_not_finished": "场次还没有结束",
+    "nothing_to_clean": "没有需要清理的考试机",
+    "cleanup_not_blocked": "这台机器没有等待确认的文件",
     "nothing_to_restore": "没有可恢复的代码",
     "upload_not_requested": "这个文件当前不在待上传列表里",
     "roster_entry_taken": "这个人已经有一台机器了",
@@ -139,6 +142,8 @@ ERROR_CODES = {
     "validation_error": "请求内容不合法",
     "rate_limited": "操作太频繁，请稍后再试",
     "contest_in_progress": "场次还在进行",
+    #: 公布成绩（§13.3）：考完之后考生只能靠准考证号 + 密码登录
+    "player_password_required": "场次还没有设考生页密码",
     #: 代码相似度比对（§13.2）：整个服务端同时只算一场
     "similarity_running": "另一次比对还没算完",
     #: 归档（§4.9）：进行中 / 封榜的场次要先结束；已归档的场次不再排评测、不再指定给机器

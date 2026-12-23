@@ -31,6 +31,8 @@ import type {
   ProblemOut,
   SimpleAck,
   SourceVersionOut,
+  StdVerifyOut,
+  VersionDiffOut,
 } from './types'
 
 export const judgingApi = {
@@ -53,6 +55,23 @@ export const judgingApi = {
 
   removeTestdata: (problemId: number) =>
     request<ProblemOut>(paths.problemTestdata(problemId), { method: 'DELETE' }),
+
+  /** 上传标程（C / C++，≤ 1 MB），替换原来的；有数据包且比赛没在进行时服务端马上排一次验题。 */
+  uploadStd: (problemId: number, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<ProblemOut>(paths.problemStd(problemId), { method: 'POST', form })
+  },
+
+  removeStd: (problemId: number) => request<ProblemOut>(paths.problemStd(problemId), { method: 'DELETE' }),
+
+  /** 各题的标程验题结果（§12.18）；明细用 `task(contestId, task_id)` 取。 */
+  verifyResults: (contestId: number) =>
+    listPage<StdVerifyOut>(paths.contestStdVerify(contestId), { limit: 500 }),
+
+  /** 用标程跑一遍数据；`problem` 为 null = 全部能验的题。总是真跑。 */
+  verify: (contestId: number, problem: string | null) =>
+    request<BuiltinJudgeQueuedOut>(paths.contestStdVerify(contestId), { method: 'POST', body: { problem } }),
 
   /**
    * 排评测任务（已有的会被替换 = 重测）。场次还在进行时 409 `contest_in_progress`，
@@ -90,9 +109,23 @@ export const judgingApi = {
   adopt: (contestId: number, taskId: number) =>
     request<JudgeTaskOut>(paths.contestJudgeTaskAdopt(contestId, taskId), { method: 'POST' }),
 
-  /** 一位选手的代码版本（旧的在前），每版带最近一次评测结果。`problem` 只看归到这道题的。 */
-  versions: (contestId: number, params: ListParams = {}, signal?: AbortSignal) =>
-    listPage<SourceVersionOut>(paths.contestJudgeVersions(contestId), { limit: 500, ...params }, signal),
+  /** 一位选手的全部代码版本（旧的在前，逐页取完），每版带最近一次评测结果。 */
+  versions: async (contestId: number, playerId: number): Promise<SourceVersionOut[]> => {
+    const all: SourceVersionOut[] = []
+    for (;;) {
+      const page = await listPage<SourceVersionOut>(paths.contestJudgeVersions(contestId), {
+        limit: 500,
+        player_id: playerId,
+        offset: all.length,
+      })
+      all.push(...page.items)
+      if (!page.items.length || all.length >= page.total) return all
+    }
+  },
+
+  /** 对比同一名选手的两版代码。文件太大 413，内容已不在 410。 */
+  diffVersions: (contestId: number, base: number, target: number) =>
+    request<VersionDiffOut>(`${paths.contestJudgeVersionsDiff(contestId)}${query({ base, target })}`),
 
   /** 一条评测记录与测试点明细。 */
   run: (contestId: number, runId: number) =>

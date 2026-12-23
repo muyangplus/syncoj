@@ -18,8 +18,19 @@ from sqlalchemy.orm import Session
 from ..context import AppContext
 from ..models import Agent, AgentRelease, Contest, EventLog, Player, Problem, utcnow
 from ..policy import build_policy
-from ..schemas import DeployJob, RestoreFile, TickRequest, UpgradeInfo
-from . import code_restore, enrollment, machine_config, problem_rules, runtime_settings, scan_missing, uninstall, upload
+from ..schemas import CleanupJob, DeployJob, RestoreFile, TickRequest, UpgradeInfo
+from . import (
+    cleanup,
+    code_restore,
+    enrollment,
+    machine_config,
+    manual_submit,
+    problem_rules,
+    runtime_settings,
+    scan_missing,
+    uninstall,
+    upload,
+)
 from .collect import CollectResult, reconcile_scan, record_events
 from .contest_time import player_ends_at
 from .deploy import apply_deploy_reports, collect_deploy_jobs, machine_key, reissue_after_swap
@@ -58,6 +69,7 @@ class TickOutcome:
     need_upload: List[str] = field(default_factory=list)
     deploy_jobs: List[DeployJob] = field(default_factory=list)
     code_restore: List[RestoreFile] = field(default_factory=list)
+    cleanup_jobs: List[CleanupJob] = field(default_factory=list)
     upgrade: Optional[UpgradeInfo] = None
     uninstall_token: Optional[str] = None
     diagnostics_request: bool = False
@@ -147,6 +159,8 @@ def run(
                 session, identity, payload.scan, payload.restore_report, now,
                 oversize=payload.stats.scan_oversize,
             )
+            # 教师补交的代码不被机器上的旧内容或空目录抹掉（§4.14）
+            manual = manual_submit.observe(session, identity.player_id, payload.scan, now)
             rules = problem_rules.rules_of(problems, ctx.settings)
             collect = reconcile_scan(
                 session,
@@ -155,10 +169,11 @@ def run(
                 ctx.settings,
                 scan_complete=payload.scan_complete,
                 rules=rules,
-                held=restore.held,
+                held=restore.held | manual.held,
                 oversize=payload.stats.scan_oversize,
             )
             collect.need_upload = upload.reuse_stored(ctx, session, identity, collect.need_upload, now)
+            collect.events.extend(manual.events)
         runtime = ctx.registry.get(identity.agent_id)
         events, edge_state = _edge_triggered(runtime, collect.events)
         record_events(
@@ -170,6 +185,10 @@ def run(
         )
 
         agent = session.get(Agent, identity.agent_id)
+        if agent is not None:
+            # 考后清理（§4.17）：先收上一轮的回执，再作废没执行的 —— 选手目录又有人用了
+            cleanup.apply_reports(ctx, session, agent, payload.cleanup_report, now)
+            cleanup.void_pending(session, agent.id, identity.contest_name)
         # 先收回执、再派作业：本轮刚报完成的不该再出现在作业里。
         # 任务状态不用跟着改：它是管理端读的时候从目标聚合出来的，库里不存。
         apply_deploy_reports(
@@ -305,6 +324,8 @@ def run_pending(
     #: 机器同样可能被教师点「诊断」—— 它的现场恰恰最有用。
     diagnostics_request = False
     upgrade: Optional[UpgradeInfo] = None
+    cleanup_jobs: List[CleanupJob] = []
+    cleaning = False
     with ctx.db.session() as session:
         live = runtime_settings.load(session)  # 这一轮只读一次（同正常路径）
         config = agent_config(ctx, live, session=session)
@@ -334,6 +355,10 @@ def run_pending(
             )
             uninstall_token = _pending_uninstall_token(ctx, agent, now)
             diagnostics_request = _take_diagnostics_request(agent)
+            # 考后清理只在这条路上派：机器此刻没有场次，选手目录没人在用（§4.17）
+            cleanup.apply_reports(ctx, session, agent, payload.cleanup_report, now)
+            session.flush()
+            cleanup_jobs, cleaning = cleanup.jobs_for(ctx, session, agent)
 
             if not identity.paired:
                 # **有效性以库里的哈希与过期时刻为准**，缓存只负责提供明文。
@@ -369,8 +394,9 @@ def run_pending(
 
     return TickOutcome(
         now=now,
-        # 它本来就没事可做，用空闲周期（运行参数，现读）
-        next_tick_seconds=live.tick_idle_seconds,
+        # 除了清理，它本来就没事可做，用空闲周期（运行参数，现读）
+        next_tick_seconds=live.tick_active_seconds if cleaning else live.tick_idle_seconds,
+        cleanup_jobs=cleanup_jobs,
         claimed=identity.paired,
         pair_code=pair_code,
         bound=False,
@@ -583,7 +609,7 @@ def _pending_uninstall_token(ctx: AppContext, agent: Agent, now) -> Optional[str
     两个条件同时成立才签：**教师点过卸载**（内存里的登记表里有这台机器）且
     **最近一次心跳报过公钥**。第二个条件是"宁可不下发"的那一半：没有信任锚的
     机器验不了签名，发过去只会让它拒收，而教师那边显示的是操作成功 ——
-    那条路必须在点按钮的时候就挡住（见 ``api/admin.py`` 的 uninstall_agent），
+    那条路必须在点按钮的时候就挡住（见 ``api/admin_agents.py`` 的 uninstall_agent），
     这里再判一次是因为机器可能在这两次心跳之间把公钥弄丢了。
 
     同一枚令牌在多轮心跳里原样重发：机器可能一次没收到、也可能写盘失败重来。

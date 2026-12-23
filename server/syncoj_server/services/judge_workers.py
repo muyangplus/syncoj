@@ -27,7 +27,7 @@ from sqlalchemy import select
 
 from ..models import EventLog, JudgeTask, JudgeWorker, Player, RuntimeSetting, iso_utc, utcnow
 from ..schemas import JudgePollIn, JudgeServiceOut, JudgeWorkerOut, JudgeWorkerTaskOut
-from .builtin_judge import worker_types
+from .builtin_judge import STD_LABEL, worker_types
 
 DEFAULT_POLL_SECONDS = 5
 #: 在线判定的下限：轮询间隔很短时也给网络抖动留余地
@@ -166,14 +166,15 @@ def running_tasks(session, worker_ids: List[int]) -> Dict[int, List[JudgeWorkerT
         return {}
     rows = session.execute(
         select(JudgeTask.id, JudgeTask.worker_id, JudgeTask.contest_id, JudgeTask.problem, Player.player_no)
-        .join(Player, Player.id == JudgeTask.player_id)
+        # 标程验题没有选手
+        .outerjoin(Player, Player.id == JudgeTask.player_id)
         .where(JudgeTask.status == "running", JudgeTask.worker_id.in_(worker_ids))
         .order_by(JudgeTask.id)
     ).all()
     out: Dict[int, List[JudgeWorkerTaskOut]] = {}
     for task_id, worker_id, contest_id, problem, player_no in rows:
         out.setdefault(worker_id, []).append(
-            JudgeWorkerTaskOut(id=task_id, contest_id=contest_id, player_no=player_no, problem=problem)
+            JudgeWorkerTaskOut(id=task_id, contest_id=contest_id, player_no=player_no or STD_LABEL, problem=problem)
         )
     return out
 

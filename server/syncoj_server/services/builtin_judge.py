@@ -63,6 +63,10 @@ STACK_LIMIT = "stack_limit"
 #: 触发方式：收到新版本自动排 / 智能模式判断"可能写完了"才排（§12.12）/ 教师排（评最新版）/
 #: 教师指定历史版本重测
 AUTO, SMART, MANUAL, REJUDGE = "auto", "smart", "manual", "rejudge"
+#: 标程验题（§12.18，``services/std_verify.py``）：没有选手，不进评测记录与成绩
+VERIFY = "verify"
+#: 验题任务报给评测机、显示在界面上的"考号"
+STD_LABEL = "标程"
 TRIGGERS = (AUTO, SMART, MANUAL, REJUDGE)
 
 #: 领任务的优先级（大的先领，§12.12）。智能模式各信号的优先级在 ``smart_judge.PRIORITY``，
@@ -165,6 +169,10 @@ def is_builtin(row: Problem) -> bool:
 
 def trigger_of(task: JudgeTask) -> str:
     return task.trigger or MANUAL
+
+
+def is_verify(task: JudgeTask) -> bool:
+    return task.trigger == VERIFY
 
 
 def is_pinned(task: JudgeTask) -> bool:
@@ -418,20 +426,27 @@ def pick_source(
 class Lease:
     task: JudgeTask
     contest: Contest
-    player: Player
+    #: 标程验题没有选手
+    player: Optional[Player]
     problem: Problem
 
     def to_payload(self) -> Dict[str, Any]:
         return {
             "id": self.task.id,
             "contest_slug": self.contest.slug,
-            "player_no": self.player.player_no,
+            "player_no": self.player.player_no if self.player is not None else STD_LABEL,
             "problem": problem_config(self.problem),
-            "source": {"path": self.task.source_path, "sha256": self.task.source_sha256},
+            "source": {"path": self._source_name(), "sha256": self.task.source_sha256},
             "testdata": {"sha256": self.problem.testdata_sha256, "name": self.problem.testdata_name},
             "attempt": self.task.attempt,
             "sources": task_sources(self.task),
         }
+
+    def _source_name(self) -> Optional[str]:
+        """标程换成选手代码的文件名：教师起的名字可能带空格，也可能和 grader 的文件重名。"""
+        if not is_verify(self.task):
+            return self.task.source_path
+        return self.problem.ident + PurePosixPath(self.task.source_path).suffix.lower()
 
 
 #: 领任务串行化：几台评测机同时来领时，"先查后改"会在 SQLite 上撞旧快照（database is
@@ -499,6 +514,7 @@ def _reusable(session, task: JudgeTask) -> Optional[JudgeTask]:
             JudgeTask.judge_key == task.judge_key,
             JudgeTask.status == DONE,
             JudgeTask.result_json.isnot(None),
+            JudgeTask.player_id.isnot(None),
             JudgeTask.id != task.id,
             JudgeTask.outcome.notin_(_NOT_REUSABLE),
         )
@@ -540,11 +556,12 @@ def _lease_next(ctx, worker_id: int, now: datetime, types: Tuple[str, ...] = (TR
                 session.flush()
                 continue
             contest = session.get(Contest, task.contest_id)
-            player = session.get(Player, task.player_id)
+            verify = is_verify(task)
+            player = None if verify else session.get(Player, task.player_id)
             problem = session.execute(
                 select(Problem).where(Problem.contest_id == task.contest_id, Problem.ident == task.problem)
             ).scalar_one_or_none()
-            if contest is None or player is None or problem is None or not is_builtin(problem):
+            if contest is None or (player is None and not verify) or problem is None or not is_builtin(problem):
                 _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="题目已删除或不再使用自带评测")
                 session.flush()
                 continue
@@ -553,11 +570,22 @@ def _lease_next(ctx, worker_id: int, now: datetime, types: Tuple[str, ...] = (TR
                 session.flush()
                 continue
             task.phase = None
-            if is_pinned(task) and problem_type_of(problem) == "answer_only":
+            if verify:
+                if problem_type_of(problem) == "answer_only":
+                    _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="提交答案题没有标程可跑")
+                    session.flush()
+                    continue
+                if not problem.std_sha256 or not ctx.blobs.has(problem.std_sha256):
+                    _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="标程不在了，重新上传")
+                    session.flush()
+                    continue
+                task.source_path = problem.std_name
+                task.source_sha256 = problem.std_sha256
+            elif is_pinned(task) and problem_type_of(problem) == "answer_only":
                 _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="提交答案题不能单独重测一个文件的历史版本")
                 session.flush()
                 continue
-            if problem_type_of(problem) == "answer_only":
+            elif problem_type_of(problem) == "answer_only":
                 rules = problem_rules.rules_for(session, task.contest_id, ctx.settings)
                 manifest, error = pick_answers(session, task.player_id, task.problem, rules, answer_names(problem))
                 if error:
@@ -716,9 +744,9 @@ def _should_apply(session, task: JudgeTask) -> bool:
     """评最新版的任务交回结果时，写不写 ``result.json``。
 
     已写进去的结果来自**更新的**版本时不写（乱序：旧版本的任务比新版本的晚交回），这份结果
-    只进历史。同一版本重评照写（数据包改了、教师要求重跑）。
+    只进历史。同一版本重评照写（数据包改了、教师要求重跑）。标程验题没有选手，从不写。
     """
-    if is_pinned(task):
+    if is_pinned(task) or is_verify(task):
         return False
     newest = session.execute(
         select(func.max(JudgeTask.source_version_id)).where(
@@ -752,7 +780,7 @@ def _int_or_none(value: Any) -> Optional[int]:
     return int(value)
 
 
-def _store_result(ctx, session, task: JudgeTask, contest: Contest, player: Player,
+def _store_result(ctx, session, task: JudgeTask, contest: Contest, player: Optional[Player],
                   document: Dict[str, Any], now: datetime, *, judged_at: Optional[str] = None) -> None:
     """记下任务的结果（连同明细）；评最新版且没被更新的版本抢先时写 ``result.json``。"""
     document = dict(document)
@@ -778,7 +806,7 @@ def complete(ctx, task_id: int, worker_id: int, document: Dict[str, Any], now: O
         if task is None:
             return False
         contest = session.get(Contest, task.contest_id)
-        player = session.get(Player, task.player_id)
+        player = session.get(Player, task.player_id) if task.player_id is not None else None
         _store_result(ctx, session, task, contest, player, document, now)
     return True
 
@@ -821,9 +849,10 @@ def set_phase(ctx, task_id: int, worker_id: int, phase: str) -> bool:
 def cancel(session, contest_id: int, problem: Optional[str] = None, player_id: Optional[int] = None,
            task_id: Optional[int] = None, now: Optional[datetime] = None) -> int:
     """取消排队中 / 在评的任务（状态 CA）：不写 result.json，在评的评测机交结果时被丢掉（404）。
-    返回取消的条数。被取消的任务不算"评过"：智能模式照样会为同一版本再排。"""
+    返回取消的条数。被取消的任务不算"评过"：智能模式照样会为同一版本再排。标程验题不在内。"""
     now = now or utcnow()
-    query = select(JudgeTask).where(JudgeTask.contest_id == contest_id, JudgeTask.status.in_((QUEUED, RUNNING)))
+    query = select(JudgeTask).where(JudgeTask.contest_id == contest_id, JudgeTask.player_id.isnot(None),
+                                    JudgeTask.status.in_((QUEUED, RUNNING)))
     if problem:
         query = query.where(JudgeTask.problem == problem)
     if player_id is not None:
@@ -842,16 +871,17 @@ def cancel(session, contest_id: int, problem: Optional[str] = None, player_id: O
 
 def progress(session, contest_id: int, now: Optional[datetime] = None) -> Dict[str, Any]:
     """排队 / 在评的全数；完成 / 失败只数每 (选手, 题目) **最新的那条**（任务即历史，
-    旧的完成任务不该让进度条越涨越长）。``delayed`` 是排队里还在去抖、没到点的。"""
+    旧的完成任务不该让进度条越涨越长），标程验题不算。``delayed`` 是排队里还在去抖、没到点的。"""
     now = now or utcnow()
     # 任务只增不减，这个接口又是 3 秒一轮询：分组交给库做，只取"还没完"与"失败"的明细
     active = session.execute(
         select(JudgeTask.problem, JudgeTask.status, JudgeTask.not_before, JudgeTask.phase)
-        .where(JudgeTask.contest_id == contest_id, JudgeTask.status.in_((QUEUED, RUNNING)))
+        .where(JudgeTask.contest_id == contest_id, JudgeTask.player_id.isnot(None),
+               JudgeTask.status.in_((QUEUED, RUNNING)))
     ).all()
     latest = (
         select(func.max(JudgeTask.id))
-        .where(JudgeTask.contest_id == contest_id)
+        .where(JudgeTask.contest_id == contest_id, JudgeTask.player_id.isnot(None))
         .group_by(JudgeTask.player_id, JudgeTask.problem)
     )
     finished = session.execute(
@@ -866,7 +896,7 @@ def progress(session, contest_id: int, now: Optional[datetime] = None) -> Dict[s
     ).all()
     problems = session.execute(select(Problem).where(Problem.contest_id == contest_id)).scalars()
     abilities = online_abilities(session, now)
-    lacking = {row.ident: _lacking(row, abilities) for row in problems}
+    lacking_of = {row.ident: lacking(row, abilities) for row in problems}
     counts = {QUEUED: 0, RUNNING: 0, DONE: 0, FAILED: 0, CANCELLED: 0}
     phases = {"compiling": 0, "judging": 0}
     delayed = 0
@@ -877,7 +907,7 @@ def progress(session, contest_id: int, now: Optional[datetime] = None) -> Dict[s
             delayed += 1
         if row.status == RUNNING and row.phase in phases:
             phases[row.phase] += 1
-        kind = lacking.get(row.problem)
+        kind = lacking_of.get(row.problem)
         if row.status == QUEUED and kind:
             unservable[kind] = unservable.get(kind, 0) + 1
     for status, count in finished:
@@ -910,7 +940,7 @@ def online_abilities(session, now: datetime) -> List[Tuple[Tuple[str, ...], Froz
     return abilities
 
 
-def _lacking(problem: Problem, abilities: Sequence[Tuple[Tuple[str, ...], FrozenSet[str]]]) -> Optional[str]:
+def lacking(problem: Problem, abilities: Sequence[Tuple[Tuple[str, ...], FrozenSet[str]]]) -> Optional[str]:
     """没有在线评测机能评这道题时，缺的是什么：题型，或 ``needed_features`` 里的一项。能评为 None。
 
     要**同一台**评测机样样都行：两台各会一半，谁也领不走这道题。"""

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-/** 开考前检查：离线、未配对、磁盘不足、版本落后的机器，没有机器的选手，缺数据包的题。 */
+/** 开考前检查：离线、未配对、磁盘不足、版本落后的机器，没有机器的选手，缺数据包的题，标程没验过的题。 */
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { contestApi } from '@/api'
-import type { PreflightMachineOut, PreflightPlayerOut, PreflightProblemOut } from '@/api/types'
+import type { PreflightMachineOut, PreflightPlayerOut, PreflightProblemOut, PreflightStdOut } from '@/api/types'
 import DataTable from '@/components/DataTable.vue'
 import PageShell from '@/components/PageShell.vue'
 import SectionCard from '@/components/SectionCard.vue'
@@ -12,6 +12,7 @@ import StatCard from '@/components/StatCard.vue'
 import { useContestData } from '@/composables/useContestData'
 import { useContestStore } from '@/stores/contest'
 import { formatBytes, formatTime } from '@/utils/format'
+import { STD_STATES } from '@/utils/stdVerify'
 
 type Issue = NonNullable<PreflightMachineOut['issues']>[number]
 
@@ -23,6 +24,11 @@ const ISSUES: Record<Issue, { label: string; type: 'danger' | 'warning' }> = {
 }
 
 const router = useRouter()
+
+/** 直接打开这道题的评测设置：数据包与标程都在那里传。 */
+function openProblem(ident: string): void {
+  void router.push({ name: 'judge', query: { do: 'problem', problem: ident } })
+}
 const contest = useContestStore()
 const { data, loading, error, reload } = useContestData((id) => contestApi.preflight(id))
 
@@ -44,6 +50,7 @@ const machines = computed(() => {
 })
 const players = computed(() => report.value?.players_without_machine ?? [])
 const problems = computed(() => report.value?.problems ?? [])
+const stds = computed(() => report.value?.stds ?? [])
 
 const cards = computed(() => {
   const r = report.value
@@ -68,7 +75,8 @@ const passed = computed(
     report.value.problem_count > 0 &&
     !report.value.machines?.length &&
     !players.value.length &&
-    !problems.value.length,
+    !problems.value.length &&
+    !stds.value.length,
 )
 </script>
 
@@ -117,13 +125,15 @@ const passed = computed(
       <el-alert v-if="!report.player_count" type="warning" :closable="false" show-icon>
         <template #title>
           场次没有选手。
-          <el-button link type="primary" @click="router.push({ name: 'rosters' })">去名单库</el-button>
+          <el-button link type="primary" @click="router.push({ name: 'overview' })">添加选手</el-button>
         </template>
       </el-alert>
       <el-alert v-if="!report.problem_count" type="warning" :closable="false" show-icon>
         <template #title>
           场次没有题目。
-          <el-button link type="primary" @click="router.push({ name: 'contests' })">去场次管理</el-button>
+          <el-button link type="primary" @click="router.push({ name: 'contests', query: { do: 'problems' } })">
+            登记题目
+          </el-button>
         </template>
       </el-alert>
 
@@ -208,9 +218,6 @@ const passed = computed(
       </SectionCard>
 
       <SectionCard v-if="problems.length" title="缺数据包的题" :meta="`${problems.length} 题`" flush>
-        <template #extra>
-          <el-button size="small" @click="router.push({ name: 'judge' })">去上传</el-button>
-        </template>
         <DataTable :rows="problems" :row-key="(row: PreflightProblemOut) => row.id">
           <template #columns>
             <el-table-column label="题目" min-width="200">
@@ -224,6 +231,39 @@ const passed = computed(
                 <el-tag size="small" type="danger" effect="light">
                   {{ row.issue === 'lost' ? '数据包文件丢失' : '未上传数据包' }}
                 </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="110">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click="openProblem(row.ident)">上传数据包</el-button>
+              </template>
+            </el-table-column>
+          </template>
+        </DataTable>
+      </SectionCard>
+
+      <SectionCard v-if="stds.length" title="标程未通过的题" :meta="`${stds.length} 题`" flush>
+        <template #extra>
+          <el-button size="small" @click="router.push({ name: 'judge' })">去验题</el-button>
+        </template>
+        <DataTable :rows="stds" :row-key="(row: PreflightStdOut) => row.id">
+          <template #columns>
+            <el-table-column label="题目" min-width="200">
+              <template #default="{ row }">
+                <div>{{ row.title || row.ident }}</div>
+                <div v-if="row.title" class="cell-sub mono">{{ row.ident }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="验题" min-width="160">
+              <template #default="{ row }">
+                <el-tag size="small" effect="light" :type="STD_STATES[(row as PreflightStdOut).state].type">
+                  {{ STD_STATES[(row as PreflightStdOut).state].label }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="110">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click="openProblem(row.ident)">评测设置</el-button>
               </template>
             </el-table-column>
           </template>

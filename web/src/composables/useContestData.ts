@@ -37,22 +37,30 @@ export function useContestData<T>(
   // 过期响应守卫：快速切换场次时，先发出的慢请求可能后到达并覆盖新数据。
   // 用一个自增序号标记"这一轮"，回来时对不上就丢弃。
   let generation = 0
+  /** 上一份数据的指纹：轮询拿回同样的内容时不替换，免得整页白重绘一遍 */
+  let fingerprint = ''
 
-  async function load(): Promise<void> {
+  /** `silent`：后台轮询用，不改 `loading`（同 useList）。 */
+  async function load(silent = false): Promise<void> {
     const id = currentId.value
     if (!id) {
       data.value = null
+      fingerprint = ''
       error.value = null
       loading.value = false
       return
     }
 
     const mine = ++generation
-    loading.value = true
+    if (!silent) loading.value = true
     try {
       const result = await loader(id)
       if (mine !== generation) return
-      data.value = result
+      const next = JSON.stringify(result) ?? ''
+      if (next !== fingerprint || data.value === null) {
+        fingerprint = next
+        data.value = result
+      }
       error.value = null
     } catch (err) {
       if (mine !== generation) return
@@ -74,7 +82,7 @@ export function useContestData<T>(
   )
 
   // 定时刷新作为兜底；标签页隐藏时暂停、不并发重入
-  usePolling(load, { interval: options.interval ?? 8000, immediate: false })
+  usePolling(() => load(true), { interval: options.interval ?? 8000, immediate: false })
 
-  return { data, loading, error, reload: load }
+  return { data, loading, error, reload: () => load() }
 }

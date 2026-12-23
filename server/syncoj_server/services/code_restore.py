@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Agent, CodeRestore, EventLog, SourceFile, SourceVersion
 from ..schemas import CodeRestoreOut, RestoreFile
+from . import cleanup
 
 if TYPE_CHECKING:  # pragma: no cover - 只给类型标注用，services 不在运行时依赖 api
     from ..api.deps import AgentIdentity
@@ -138,6 +139,9 @@ def _adopt(session: Session, row: CodeRestore, identity: "AgentIdentity", agent:
     """认下现在这台机器；与上次记的不是同一台就开始恢复。"""
     if row.agent_id == agent.id and row.machine_uuid == agent.machine_uuid:
         return
+    # 换下来的旧机器上也留着这名选手的代码，考后清理要找得到它（§4.17）
+    cleanup.remember(session, row.player_id, agent.id)
+    same_machine = row.agent_id == agent.id
     first_time = row.agent_id is None and row.machine_uuid is None and row.hostname is None
     previous = row.hostname or "原机器"
     row.agent_id = agent.id
@@ -149,7 +153,9 @@ def _adopt(session: Session, row: CodeRestore, identity: "AgentIdentity", agent:
     if count:
         _event(
             session, identity, "warning",
-            "换机：%s → %s，开始恢复 %d 个代码文件" % (previous, row.hostname, count),
+            "%s 的本地代码没了（重装或考后清理过），开始恢复 %d 个代码文件" % (row.hostname, count)
+            if same_machine
+            else "换机：%s → %s，开始恢复 %d 个代码文件" % (previous, row.hostname, count),
         )
 
 

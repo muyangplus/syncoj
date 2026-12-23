@@ -49,6 +49,8 @@ class AgentRuntime:
 
     online: bool = False
     last_tick_at: Optional[datetime] = None
+    #: 什么时候判的离线；在线时为空
+    offline_at: Optional[datetime] = None
     #: 正在从这里下载：到这个时刻之前不判离线。Agent 下载一轮最长 5 分钟、期间没有心跳，
     #: 但它明明在线。下载完成时改成当时的时刻，等于那一刻有过一次联系
     busy_until: Optional[datetime] = None
@@ -184,6 +186,7 @@ class AgentRegistry:
                 return None
             was_offline = not runtime.online
             runtime.online = True
+            runtime.offline_at = None
             runtime.last_tick_at = now
             runtime.tick_count += 1
             if ip:
@@ -234,6 +237,7 @@ class AgentRegistry:
             if runtime is None or not runtime.online:
                 return None
             runtime.online = False
+            runtime.offline_at = utcnow()
             log.info("agent %s (%s) 判定离线：%s", agent_id, runtime.player_no, reason)
             return runtime
 
@@ -294,6 +298,7 @@ class AgentRegistry:
                 )
                 if last is None or last < deadline:
                     runtime.online = False
+                    runtime.offline_at = now
                     flipped.append(runtime)
         for runtime in flipped:
             log.info("agent %s (%s) 判定离线（超过 %ds 无 tick）",

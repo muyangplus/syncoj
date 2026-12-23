@@ -5,7 +5,7 @@
 - `server/syncoj_server/schemas.py`（pydantic 模型，OpenAPI 来源）
 - `server/syncoj_server/errors.py`（错误码清单）
 - `server/syncoj_server/protocol.py` 与 `agent/syncoj_agent/client.py` 的协议版本号
-- `agent/syncoj_agent/client.py`、`main.py`（报文构造与状态机）
+- `agent/syncoj_agent/client.py`、`payload.py`（报文构造）、`main.py`（状态机）
 - `server/tests/test_agent_contract.py`（契约测试）
 - `docs/reference/api-conventions.md`（管理端同类约定）
 
@@ -283,6 +283,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `deploy_done` | array | 否 | ≤1000；`{target_id, sha256(64)}`：已落地目标及落地内容的 sha256 |
 | `deploy_failed` | array | 否 | ≤1000；`{target_id, reason(≤300)}`：本轮未下成的目标与原因 |
 | `restore_report` | array | 否 | ≤1000；`{path, sha256, ok, reason(≤300)}`：恢复代码的回执（5.1）。**没有回执时整个字段省略** |
+| `cleanup_report` | array | 否 | ≤100；清理考试机的回执（5.2）。**没有回执时整个字段省略** |
 | `release_public_key` | bool | 否 | 本机有无发布公钥（升级信任锚）；缺省 `false` |
 | `scanned_for` | object | 否 | 本轮扫描根按哪个身份展开：`player_no`（≤64）、`contest_slug`（≤128）；缺省按"一致" |
 | `stats.disk_free` | int | 否 | 字节 |
@@ -345,6 +346,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `need_upload` | string[] | 待上传路径，最多 500 条 |
 | `deploy_jobs` | array | 下发作业，字段见下表 |
 | `code_restore` | array | 换机后要写回本机的代码（5.1），通常为空 |
+| `cleanup_jobs` | array | 考后清理作业（5.2），只给此刻没有场次的机器，通常为空 |
 | `upgrade` | object \| null | 已铺开且未撤回的版本；服务端无签名私钥时为 `null` |
 | `uninstall_token` | string \| null | 一次性卸载授权令牌；仅当教师请求过卸载且本机报过 `release_public_key=true` |
 | `diagnostics_request` | bool | 教师请求过诊断包 |
@@ -385,8 +387,8 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 响应形状相同，此时：
 
 - 请求里的 `scan` 一律丢弃；Agent 发空 `scan` 且 `scan_complete=false`。
-- `need_upload`、`deploy_jobs` 为空；`next_tick_seconds` = `tick_idle_seconds`。
-- `upgrade`、`uninstall_token`、`diagnostics_request` 照常给。
+- `need_upload`、`deploy_jobs` 为空；`next_tick_seconds` = `tick_idle_seconds`（有清理作业时为 `tick_active_seconds`）。
+- `upgrade`、`uninstall_token`、`diagnostics_request` 照常给；`cleanup_jobs` 只在这里给。
 - `claimed=false` 时每次都带 `pair_code`：有效期内为同一个码；过期、缓存丢失或被解绑后发新码。明文只存于服务端内存（`services/paircodes.py`），不落库、不落盘。
 - 配对完成后下一次 tick 带 `claimed=true` 与身份；Agent 直接转入正常扫描，不再 enroll。
 - 调用 `/files`、`/assets` 返回 `403`，`code` 为 `pairing_required` / `no_active_contest` / `ambiguous_contest` / `contest_missing` / `contest_player_missing` 之一，`details` = `{agent_id, paired}`。
@@ -465,6 +467,35 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 - `GET /code/{sha256}`：`200` 完整内容（不支持 Range）；`403` 不在本机此刻的恢复清单里；`410` 内容缺失。
 - 双向兼容，协议版本不变：旧 Agent 忽略 `code_restore`；新 Agent 只在服务端派过作业后才带 `restore_report`。
 
+## 5.2 考后清理：`cleanup_jobs` 与 `cleanup_report`
+
+教师在场次结束后要求清理时，服务端给**此刻没有场次**的机器派作业，直到收到回执。规则见 [`../design/04-server.md`](../design/04-server.md) §4.17。
+
+`cleanup_jobs[]`：
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `id` | int | 作业编号，回执按它报 |
+| `player_no` / `contest_slug` | string | 展开扫描目录用（机器此刻没有身份） |
+| `extensions` | string[] | 哪些后缀算代码 |
+| `saved` | string[] | 可以删的内容的 sha256：服务端存着的，加上教师同意丢弃的 |
+| `deployed` | array | 下发过的文件：`{dest, sha256}`，`dest` 相对 `deploy_root` |
+
+`cleanup_report[]`：
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `id` | int | 作业编号 |
+| `state` | string | `done` 已删；`blocked` 有服务端没有的内容，一个文件都没删；`failed` 没查成或没删完 |
+| `removed_files` / `removed_bytes` | int | 实际删掉的 |
+| `unsaved` | array | ≤200；`{path, sha256, size, kind}`，`kind` = `code`（与 `scan[].path` 同一口径）/ `deploy`（相对 `deploy_root`） |
+| `unsaved_total` | int | 总数 |
+| `reason` | string | ≤300；失败原因 |
+
+- 机器先核对全部要删的内容，再动手。目录没扫全、选手目录是符号链接、作业里的路径不合法 → `failed`，不删。
+- 目录本来就不存在算 `done`，所以回执丢了重做一遍没有副作用。
+- 双向兼容，协议版本不变：旧 Agent 忽略 `cleanup_jobs`；新 Agent 只在服务端派过作业后才带 `cleanup_report`。
+
 ---
 
 ## 6. `POST /api/v1/agent/events`
@@ -505,6 +536,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `scan_identity_mismatch` | 服务端 | `scanned_for` 与当前身份不符 |
 | `file_deleted` | 服务端 | 完整扫描中发现文件消失 |
 | `code_restore` | 服务端 | 换机开始恢复代码 / 恢复结束 / 教师手动恢复 |
+| `machine_cleanup` | 服务端 | 考后清理的下达、放行、取消与每台机器的结果 |
 | `deploy_reissued` | 服务端 | 换机后给新机器补发下发过的文件 |
 | `bulk_rewrite` | 服务端 | 单轮 ≥20 个文件内容变化 |
 | `offline` | 服务端 | 超时未 tick |

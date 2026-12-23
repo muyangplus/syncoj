@@ -1,6 +1,6 @@
 """后台任务。
 
-只做三件事，都是"必须有，但不该挂在请求路径上"的：
+只做四件事，都是"必须有，但不该挂在请求路径上"的：
 
 1. **离线判定**。""不再 tick"" 这件事本身不产生任何事件，所以只能靠定时扫描。
    （曾经还有第三件"把内存注册表批量刷进 ``agent_status``"——那张表从来没人读，
@@ -10,6 +10,7 @@
    因为循环是周期跑的，"到点那一刻"不能靠等它）—— 它管的是**状态**：界面该显示
    "已结束"，机器也不该再被解析成一个还在跑的场次。
 3. **定时下发**（§5.8）。排在"到点结束"之后：同一轮里刚结束的场次不再往外发。
+4. **大量掉线的通知**（§7.9）。同样排在"到点结束"之后：考完关机不算掉线。
 """
 
 from __future__ import annotations
@@ -123,6 +124,7 @@ def flush_once(ctx: AppContext) -> int:
 
     close_finished_contests(ctx)
     deploy_schedule.run_due(ctx)
+    ctx.notifier.check_offline(ctx)
 
     return len(flipped)
 

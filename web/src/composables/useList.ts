@@ -94,6 +94,8 @@ export function useList<T>(options: UseListOptions<T>) {
   const hasSelection = computed(() => selectionMap.value.size > 0)
 
   let inflight: AbortController | null = null
+  /** 当前这一页内容的指纹，见 load() */
+  let fingerprint = ''
   let timer: number | null = null
 
   const page = computed(() => Math.floor(offset.value / currentPageSize()) + 1)
@@ -103,13 +105,17 @@ export function useList<T>(options: UseListOptions<T>) {
   /** 表格里的序号从 1 开始，跨页连续。 */
   const rowIndex = (index: number) => offset.value + index + 1
 
-  async function load(): Promise<void> {
+  /**
+   * `silent`：后台轮询用。不改 `loading`，否则表格每隔几秒就闪一次遮罩、
+   * 刷新按钮也跟着转一下，而用户什么都没做。
+   */
+  async function load(silent = false): Promise<void> {
     // 取消上一轮：进度条不会因为一个慢请求卡住，也不会出现"旧响应覆盖新筛选"
     inflight?.abort()
     const controller = new AbortController()
     inflight = controller
 
-    loading.value = true
+    if (!silent) loading.value = true
     try {
       const result = await options.loader({
         limit: currentPageSize(),
@@ -118,12 +124,18 @@ export function useList<T>(options: UseListOptions<T>) {
       })
       if (controller.signal.aborted) return
       if (result === null) {
+        fingerprint = ''
         rows.value = []
         total.value = 0
         error.value = null
         return
       }
-      rows.value = result.items
+      // 内容没变就不换数组：换了的话整张表要重新渲染一遍，空闲时每一轮都白做
+      const next = JSON.stringify(result.items)
+      if (next !== fingerprint) {
+        fingerprint = next
+        rows.value = result.items
+      }
       total.value = result.total
       // 服务端可能夹回一个不同的 limit/offset；以它为准，分页器才不会错位
       offset.value = result.offset
@@ -140,7 +152,7 @@ export function useList<T>(options: UseListOptions<T>) {
   }
 
   /** 刷新当前页。 */
-  const refresh = load
+  const refresh = (): Promise<void> => load()
 
   /** 回到第一页再加载。筛选条件变化时用它。 */
   async function reset(): Promise<void> {
@@ -195,7 +207,7 @@ export function useList<T>(options: UseListOptions<T>) {
       if (hasSelection.value) return
       // 上一轮还没回来就跳过：慢接口会越堆越多
       if (inflight) return
-      void load()
+      void load(true)
     }, options.interval)
   }
 
@@ -209,7 +221,7 @@ export function useList<T>(options: UseListOptions<T>) {
   function onVisibility(): void {
     // 回到标签页补一次，但同样避开"有勾选"的时刻：勾选是用户打断不了的状态，
     // 而后台刷新是 —— 宁可他手动点一次刷新，也不要让勾选在他没看的时候消失
-    if (!document.hidden && !hasSelection.value) void load()
+    if (!document.hidden && !hasSelection.value && !inflight) void load(true)
   }
 
   onMounted(() => {
@@ -234,6 +246,8 @@ export function useList<T>(options: UseListOptions<T>) {
     loading,
     error,
     reload: refresh,
+    /** 页面自己的轮询用它：不亮遮罩 */
+    poll: (): Promise<void> => load(true),
     reset,
     setPage,
     setPageSize,

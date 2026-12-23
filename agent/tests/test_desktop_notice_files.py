@@ -25,7 +25,7 @@ AGENT_ROOT = REPO_ROOT / "agent"
 if str(AGENT_ROOT) not in sys.path:
     sys.path.insert(0, str(AGENT_ROOT))
 
-import syncoj_agent.main as main_module  # noqa: E402
+import syncoj_agent.identity as identity_module  # noqa: E402
 from syncoj_agent.config import AgentConfig  # noqa: E402
 from syncoj_agent.main import Agent  # noqa: E402
 from syncoj_agent.state import STATE_READY, STATE_UNCLAIMED, STATE_WAITING  # noqa: E402
@@ -46,14 +46,14 @@ def agent(workdir: Path) -> Agent:
 @pytest.fixture()
 def writes(monkeypatch) -> List[str]:
     """数一数**真正写盘**了几次（放行真实写入：第二次比较要读到第一次的内容）。"""
-    real = main_module.atomic_write_text
+    real = identity_module.atomic_write_text
     calls: List[str] = []
 
     def spy(path, text, mode=0o600):
         calls.append(str(path))
         return real(path, text, mode=mode)
 
-    monkeypatch.setattr(main_module, "atomic_write_text", spy)
+    monkeypatch.setattr(identity_module, "atomic_write_text", spy)
     return calls
 
 

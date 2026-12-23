@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 
 import { contestApi, playerApi } from '@/api'
 import type { ContestOut } from '@/api/types'
@@ -16,12 +16,12 @@ import SectionCard from '@/components/SectionCard.vue'
 import ProblemManageDialog from '@/components/ProblemManageDialog.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
+import { useRouteAction } from '@/composables/useRouteAction'
 import { useContestStore } from '@/stores/contest'
 import { contestStatusLabel, contestStatusType, formatTime } from '@/utils/format'
 
 const contest = useContestStore()
 const router = useRouter()
-const route = useRoute()
 
 /**
  * 本页表格自己取数，不动 store 里那份。
@@ -71,16 +71,11 @@ const settingsTarget = ref<ContestOut | null>(null)
 const problemVisible = ref(false)
 const problemContestId = ref<number | null>(null)
 
-// 快捷操作入口：`?do=new` 打开新建场次弹窗
-watch(
-  () => route.query.do,
-  (action) => {
-    if (action !== 'new') return
-    createVisible.value = true
-    void router.replace({ query: { ...route.query, do: undefined } })
-  },
-  { immediate: true },
-)
+/** 建好就切过去，落到工作台：下一步要做什么那里列着。 */
+async function enterNew(created: ContestOut): Promise<void> {
+  await contest.load().catch(() => undefined)
+  enter(created.id)
+}
 
 function openSettings(row: ContestOut): void {
   settingsTarget.value = row
@@ -122,8 +117,9 @@ function openProblems(id: number): void {
   problemVisible.value = true
 }
 
-function openPlayers(): void {
-  void router.push({ name: 'overview' })
+function enter(id: number): void {
+  contest.select(id)
+  void router.push({ name: 'dashboard' })
 }
 
 // --------------------------------------------------------------------------- //
@@ -215,6 +211,14 @@ function clearDetail(count: number): string {
   }
   return `将删除全部 ${count} 名选手及其代码台账与成绩，不可恢复。`
 }
+
+useRouteAction(
+  {
+    new: () => (createVisible.value = true),
+    problems: () => contest.currentId && openProblems(contest.currentId),
+  },
+  ['problems'],
+)
 </script>
 
 <template>
@@ -316,14 +320,7 @@ function clearDetail(count: number): string {
               <el-button link type="primary" size="small" @click="openSettings(row)">
                 设置
               </el-button>
-              <el-button
-                link
-                type="primary"
-                size="small"
-                @click="useContest(row.id); openPlayers()"
-              >
-                进入
-              </el-button>
+              <el-button link type="primary" size="small" @click="enter(row.id)">进入</el-button>
               <el-dropdown
                 trigger="click"
                 @command="(command: string) => onRowCommand(command, row)"
@@ -359,8 +356,8 @@ function clearDetail(count: number): string {
       </DataTable>
     </SectionCard>
 
-    <ContestCreateDialog v-model="createVisible" @created="refreshAll" />
-    <ContestCloneDialog v-model="cloneVisible" :source="cloneSource" @cloned="refreshAll" />
+    <ContestCreateDialog v-model="createVisible" @created="enterNew" />
+    <ContestCloneDialog v-model="cloneVisible" :source="cloneSource" @cloned="enterNew" />
     <ContestSettingsDialog
       v-model="settingsVisible"
       :contest="settingsTarget"

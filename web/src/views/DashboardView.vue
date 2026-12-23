@@ -1,21 +1,28 @@
 <script setup lang="ts">
-/** 工作台：当前场次的关键数字、快捷操作、召集状态、最近事件。 */
+/** 工作台：考试流程走到哪一步、快捷操作、召集状态、最近事件。 */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
 
-import { authApi, eventApi, judgingApi, machineApi, scoreApi } from '@/api'
+import { contestApi, deployApi, eventApi, judgingApi, machineApi, scoreApi } from '@/api'
 import type {
   AnnounceStatusOut,
   BuiltinJudgeProgressOut,
+  CleanupOut,
   EventOut,
+  PreflightOut,
   ScoreMatrixOut,
+  ScorePublicationOut,
 } from '@/api/types'
+import ContestFlow from '@/components/ContestFlow.vue'
+import ContestSettingsDialog from '@/components/ContestSettingsDialog.vue'
 import PageShell from '@/components/PageShell.vue'
 import SectionCard from '@/components/SectionCard.vue'
-import StatCard from '@/components/StatCard.vue'
+import { useMutation } from '@/composables/useMutation'
 import { usePolling } from '@/composables/usePolling'
 import { useQuickActions } from '@/composables/useQuickActions'
 import { useContestStore } from '@/stores/contest'
+import { contestFlow, flowPhase } from '@/utils/contestFlow'
 import {
   contestStatusLabel,
   contestStatusType,
@@ -28,39 +35,76 @@ const router = useRouter()
 const contest = useContestStore()
 const { actions } = useQuickActions()
 
-const health = ref<{ online: number; total: number } | null>(null)
 const pending = ref<number | null>(null)
 const matrix = ref<ScoreMatrixOut | null>(null)
 const judge = ref<BuiltinJudgeProgressOut | null>(null)
+const preflight = ref<PreflightOut | null>(null)
+const deploys = ref<number | null>(null)
+const publication = ref<ScorePublicationOut | null>(null)
+const cleanup = ref<CleanupOut | null>(null)
 const events = ref<EventOut[]>([])
 const announce = ref<AnnounceStatusOut | null>(null)
 const error = ref<string | null>(null)
 const now = ref(Date.now())
 
+/** 切换场次时先清空：上一场的数字不能顶着新场次的名字留在页面上。 */
+function clearContestData(): void {
+  matrix.value = null
+  judge.value = null
+  preflight.value = null
+  deploys.value = null
+  publication.value = null
+  cleanup.value = null
+  events.value = []
+}
+
 async function load(): Promise<void> {
   const contestId = contest.currentId
+  /** 回来得晚、场次已经换掉的结果丢弃。 */
+  const keep =
+    <T,>(apply: (value: T) => void) =>
+    (value: T): void => {
+      if (contest.currentId === contestId) apply(value)
+    }
   const tasks: Promise<unknown>[] = [
-    authApi.health().then((h) => (health.value = { online: h.agents_online, total: h.agents_total })),
     machineApi.pending({ limit: 1 }).then((page) => (pending.value = page.total)),
     machineApi.announceStatus().then((status) => (announce.value = status)),
   ]
   if (contestId) {
     tasks.push(
-      scoreApi.matrix(contestId).then((value) => (matrix.value = value)),
-      judgingApi.progress(contestId).then((value) => (judge.value = value)),
-      eventApi.list(contestId, { limit: 8 }).then((page) => (events.value = page.items)),
+      // 场次到点会自动结束，人数也会变：不重取的话这里一直显示「进行中」
+      contest.load(),
+      scoreApi.matrix(contestId).then(keep((value) => (matrix.value = value))),
+      judgingApi.progress(contestId).then(keep((value) => (judge.value = value))),
+      contestApi.preflight(contestId).then(keep((value) => (preflight.value = value))),
+      deployApi.list(contestId, { limit: 1 }).then(keep((page) => (deploys.value = page.total))),
+      eventApi.list(contestId, { limit: 8 }).then(keep((page) => (events.value = page.items))),
     )
-  } else {
-    matrix.value = null
-    judge.value = null
-    events.value = []
+    if (phase.value === 'after') {
+      tasks.push(
+        scoreApi.publication(contestId).then(keep((value) => (publication.value = value))),
+        contestApi.cleanup(contestId).then(keep((value) => (cleanup.value = value))),
+      )
+    }
   }
   const results = await Promise.allSettled(tasks)
   const failed = results.find((item) => item.status === 'rejected') as PromiseRejectedResult | undefined
   error.value = failed ? (failed.reason as Error).message : null
 }
 
-watch(() => contest.currentId, () => void load())
+const phase = computed(() => (contest.current ? flowPhase(contest.current, now.value) : null))
+
+watch(
+  () => contest.currentId,
+  () => {
+    clearContestData()
+    void load()
+  },
+)
+// 刚结束：公布与清理两步要立刻有数据，不等下一轮
+watch(phase, (value) => {
+  if (value === 'after') void load()
+})
 const polling = usePolling(load, { interval: 10000 })
 
 const ticker = window.setInterval(() => (now.value = Date.now()), 1000)
@@ -82,17 +126,24 @@ const cells = computed(() => {
       if (cell.parse_status === 'ok' || cell.parse_status === 'manual') scored += 1
     }
   }
-  return { total, submitted, scored, players: rows.length, problems: declared.size }
+  return { total, submitted, scored, unparsed: matrix.value?.unparsed ?? 0 }
 })
 
-function pct(part: number, whole: number): number | null {
-  return whole ? Math.round((part / whole) * 100) : null
-}
-
-const judgePct = computed(() => {
-  const p = judge.value
-  return p && p.total ? pct(p.done + p.failed, p.total) : null
-})
+const steps = computed(() =>
+  contest.current
+    ? contestFlow({
+        contest: contest.current,
+        now: now.value,
+        preflight: preflight.value,
+        pending: pending.value,
+        deploys: deploys.value,
+        cells: matrix.value ? cells.value : null,
+        judge: judge.value,
+        publication: publication.value,
+        cleanup: cleanup.value,
+      })
+    : [],
+)
 
 // ---- 场次时间 ----
 
@@ -116,12 +167,102 @@ function span(ms: number): string {
 const clock = computed(() => {
   const w = window_.value
   if (!w) return null
+  // 提前结束的场次，结束时间还没到
+  if (phase.value === 'after' && (!w.last || now.value < w.last)) return null
   if (w.start && now.value < w.start) return { label: '距开考', value: span(w.start - now.value) }
   if (w.end && now.value < w.end) return { label: '距结束', value: span(w.end - now.value) }
   if (w.last && now.value < w.last) return { label: '延时选手距结束', value: span(w.last - now.value) }
   if (w.end) return { label: '已结束', value: formatTime(new Date(w.end).toISOString()) }
   return null
 })
+
+// ---- 开始 / 结束场次 ----
+
+const settingsOpen = ref(false)
+
+const setStatus = useMutation(
+  (status: 'running' | 'closed') => {
+    const id = contest.currentId
+    if (!id) throw new Error('未选择场次')
+    return contestApi.update(id, {
+      status,
+      clear_default_roster: false,
+      clear_player_password: false,
+    })
+  },
+  {
+    success: (saved) => `「${saved.name}」${contestStatusLabel(saved.status)}`,
+    onDone: () => polling.refresh(),
+  },
+)
+
+/** 动手前要看一眼的实时数字；没有就不列。 */
+function openIssues(): string[] {
+  const report = preflight.value
+  if (!report) return []
+  const lonely = report.players_without_machine?.length ?? 0
+  return [
+    !report.problem_count && '没有题目',
+    !report.player_count && '没有选手',
+    report.problems?.length && `${report.problems.length} 题缺数据包`,
+    lonely && `${lonely} 名选手没有机器`,
+    report.offline_count && `${report.offline_count} 台机器离线`,
+  ].filter((line): line is string => Boolean(line))
+}
+
+/** 同一份名单的场次同时进行时，机器认不出该进哪一场。 */
+function rivals(): string[] {
+  const mine = contest.current
+  if (!mine?.default_roster_id) return []
+  return contest.contests
+    .filter(
+      (item) =>
+        item.id !== mine.id &&
+        item.default_roster_id === mine.default_roster_id &&
+        (item.status === 'running' || item.status === 'frozen'),
+    )
+    .map((item) => `「${item.name}」用同一份名单且没有结束，机器要逐台指定场次`)
+}
+
+async function askStart(): Promise<void> {
+  const starts = contest.current?.starts_at
+  const early = starts && new Date(starts).getTime() > Date.now()
+  const issues = [...rivals(), ...openIssues()]
+  const effect = early
+    ? `考试机进入本场，${formatTime(starts).slice(5, 16)} 开始收代码。`
+    : '考试机进入本场并开始收代码。'
+  try {
+    await ElMessageBox.confirm(
+      issues.length ? `${effect}待处理：${issues.join('、')}。` : effect,
+      '开始场次？',
+      {
+        type: issues.length ? 'warning' : 'info',
+        confirmButtonText: '开始场次',
+        cancelButtonText: '取消',
+      },
+    )
+  } catch {
+    return
+  }
+  await setStatus.run('running')
+}
+
+async function askFinish(): Promise<void> {
+  const lines = ['考试机不再收代码和文件，没传完的代码收不上来。']
+  if (clock.value && phase.value === 'during') lines.push(`${clock.value.label} ${clock.value.value}。`)
+  const offline = preflight.value?.offline_count
+  if (offline) lines.push(`${offline} 台机器离线。`)
+  try {
+    await ElMessageBox.confirm(lines.join(''), '结束场次？', {
+      type: 'warning',
+      confirmButtonText: '结束场次',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  await setStatus.run('closed')
+}
 
 async function announceNow(): Promise<void> {
   await actions[0].run()
@@ -167,58 +308,31 @@ function eventDot(level: string): string {
         <span class="clock-label">{{ clock.label }}</span>
         <span class="clock-value">{{ clock.value }}</span>
       </div>
+      <template v-if="contest.current">
+        <el-button @click="settingsOpen = true">
+          <el-icon><Setting /></el-icon>场次设置
+        </el-button>
+        <el-button
+          v-if="contest.current.status === 'draft'"
+          type="primary"
+          :loading="setStatus.pending.value"
+          @click="askStart"
+        >
+          <el-icon><VideoPlay /></el-icon>开始场次
+        </el-button>
+        <el-button
+          v-else-if="contest.current.status === 'running' || contest.current.status === 'frozen'"
+          type="danger"
+          plain
+          :loading="setStatus.pending.value"
+          @click="askFinish"
+        >
+          <el-icon><SwitchButton /></el-icon>结束场次
+        </el-button>
+      </template>
     </template>
 
-    <div class="stats">
-      <StatCard
-        label="在线机器"
-        :value="health ? `${health.online} / ${health.total}` : '—'"
-        sub="在线 / 已注册"
-        icon="Monitor"
-        tone="success"
-        :progress="health ? pct(health.online, health.total) : null"
-        @click="router.push({ name: 'overview' })"
-      />
-      <StatCard
-        label="待配对机器"
-        :value="pending ?? '—'"
-        :sub="pending ? '点击配对' : '无待配对'"
-        icon="Connection"
-        :tone="pending ? 'warning' : 'info'"
-        @click="router.push({ name: 'machines' })"
-      />
-      <StatCard
-        label="已交代码"
-        :value="contest.currentId ? `${cells.submitted} / ${cells.total}` : '—'"
-        :sub="contest.currentId ? `${cells.players} 名选手 × ${cells.problems} 道题` : '未选场次'"
-        icon="Document"
-        tone="primary"
-        :progress="pct(cells.submitted, cells.total)"
-        @click="router.push({ name: 'files' })"
-      />
-      <StatCard
-        label="已出成绩"
-        :value="contest.currentId ? `${cells.scored} / ${cells.submitted}` : '—'"
-        :sub="matrix?.unparsed ? `${matrix.unparsed} 格未解析` : '已出 / 已交'"
-        icon="Trophy"
-        :tone="matrix?.unparsed ? 'danger' : 'success'"
-        :progress="pct(cells.scored, cells.submitted)"
-        @click="router.push({ name: 'scores' })"
-      />
-      <StatCard
-        label="自带评测"
-        :value="judge && judge.total ? `${judge.done} / ${judge.total}` : '—'"
-        :sub="
-          judge && judge.total
-            ? `排队 ${judge.queued} · 评测中 ${judge.running} · 失败 ${judge.failed}`
-            : '无评测任务'
-        "
-        icon="Cpu"
-        :tone="judge?.failed ? 'danger' : 'primary'"
-        :progress="judgePct"
-        @click="router.push({ name: 'judge' })"
-      />
-    </div>
+    <ContestFlow v-if="steps.length" :steps="steps" />
 
     <div class="grid">
       <SectionCard title="快捷操作">
@@ -268,7 +382,7 @@ function eventDot(level: string): string {
         <template #extra>
           <el-button link type="primary" @click="router.push({ name: 'events' })">全部事件</el-button>
         </template>
-        <ul v-if="events.length" class="events">
+        <TransitionGroup v-if="events.length" tag="ul" name="event" class="events">
           <li v-for="item in events" :key="item.id">
             <span class="status-dot" :class="eventDot(item.level)" />
             <el-tag size="small" :type="eventTone(item.level)" effect="plain">
@@ -278,10 +392,17 @@ function eventDot(level: string): string {
             <span class="event-msg">{{ item.message }}</span>
             <span class="event-time">{{ formatTime(item.ts) }}</span>
           </li>
-        </ul>
+        </TransitionGroup>
         <div v-else class="empty-block">{{ contest.currentId ? '无事件' : '未选场次' }}</div>
       </SectionCard>
     </div>
+
+    <ContestSettingsDialog
+      v-model="settingsOpen"
+      :contest="contest.current"
+      @saved="polling.refresh"
+      @changed="polling.refresh"
+    />
   </PageShell>
 </template>
 
@@ -304,6 +425,7 @@ function eventDot(level: string): string {
   border-radius: var(--sj-radius);
   background: var(--sj-surface);
   border: 1px solid var(--sj-border);
+  box-shadow: var(--sj-shadow);
 }
 .clock-label {
   font-size: 13px;
@@ -313,28 +435,6 @@ function eventDot(level: string): string {
   font-family: var(--sj-mono);
   font-size: 22px;
   font-weight: 600;
-}
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 16px;
-}
-@media (max-width: 1240px) {
-  .stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (max-width: 760px) {
-  .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 520px) {
-  .stats {
-    gap: 10px;
-  }
 }
 
 .grid {
@@ -369,11 +469,20 @@ function eventDot(level: string): string {
   border: 1px solid var(--sj-border);
   border-radius: var(--sj-radius-sm);
   cursor: pointer;
-  transition: border-color 0.12s, background 0.12s;
+  transition:
+    border-color var(--sj-fast),
+    background-color var(--sj-fast),
+    transform var(--sj-normal) var(--sj-ease);
 }
 .action:hover:not(:disabled) {
   border-color: var(--sj-primary);
   background: var(--sj-primary-soft);
+}
+.action:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.action:hover:not(:disabled) .action-icon {
+  transform: scale(1.08);
 }
 .action:disabled {
   opacity: 0.45;
@@ -388,9 +497,10 @@ function eventDot(level: string): string {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: 9px;
   font-size: 16px;
   flex-shrink: 0;
+  transition: transform var(--sj-normal) var(--sj-ease);
 }
 .primary .action-icon { background: var(--sj-primary-soft); color: var(--sj-primary); }
 .success .action-icon { background: var(--sj-success-soft); color: var(--sj-success); }
@@ -430,6 +540,20 @@ function eventDot(level: string): string {
 }
 .events li:last-child {
   border-bottom: none;
+}
+/* 新事件从上方滑入，其余的平滑让位 */
+.event-enter-active,
+.event-move {
+  transition:
+    opacity var(--sj-slow) var(--sj-ease),
+    transform var(--sj-slow) var(--sj-ease);
+}
+.event-enter-from {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+.event-leave-active {
+  display: none;
 }
 .event-msg {
   flex: 1;

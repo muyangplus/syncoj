@@ -203,6 +203,31 @@ class RestoreReport(_Base):
     reason: str = Field(default="", max_length=300)
 
 
+class CleanupUnsaved(_Base):
+    """清理前发现的、服务端没有的一份内容（§4.17）。"""
+
+    #: ``code`` 用 ``scan[].path`` 的口径；``deploy`` 是相对下发根的路径
+    path: str = Field(max_length=1024)
+    sha256: str = Field(pattern=SHA256_PATTERN)
+    size: int = Field(default=0, ge=0)
+    #: code = 选手目录里的代码；deploy = 下发过、之后被改过的文件
+    kind: Literal["code", "deploy"]
+
+
+class CleanupReport(_Base):
+    """一个清理作业（§4.17）的结果。只在服务端派过清理作业之后才会上报。"""
+
+    id: int
+    #: done = 已删；blocked = 有服务端没有的内容，**一个文件都没删**；failed = 没查成或没删完
+    state: Literal["done", "blocked", "failed"]
+    removed_files: int = Field(default=0, ge=0)
+    removed_bytes: int = Field(default=0, ge=0)
+    unsaved: List[CleanupUnsaved] = Field(default_factory=list, max_length=200)
+    #: 总数，可能比 ``unsaved`` 列出来的多
+    unsaved_total: int = Field(default=0, ge=0)
+    reason: str = Field(default="", max_length=300)
+
+
 class TickStats(_Base):
     disk_free: Optional[int] = Field(default=None, ge=0)
     last_error: Optional[str] = Field(default=None, max_length=1024)
@@ -265,6 +290,8 @@ class TickRequest(_Base):
     #: 恢复代码的回执（§4.11）。Agent 只在有回执时才带这个字段：不认识它的旧服务端
     #: 会把多出来的字段判成 422，而旧服务端也不会派恢复作业。
     restore_report: List[RestoreReport] = Field(default_factory=list, max_length=1000)
+    #: 考后清理的回执（§4.17）。同样只在有回执时才带
+    cleanup_report: List[CleanupReport] = Field(default_factory=list, max_length=100)
     #: 这台机器上**有没有可用的发布公钥**（``/etc/syncoj/release-key.pub.json``，
     #: 也就是升级信任锚）。
     #:
@@ -308,6 +335,27 @@ class RestoreFile(_Base):
     replaces: Optional[str] = None
 
 
+class CleanupDeployed(_Base):
+    dest: str
+    sha256: str
+
+
+class CleanupJob(_Base):
+    """考后清理一名选手留在这台机器上的文件（§4.17）。只派给此刻没有场次的机器。
+
+    机器先核对再删：``extensions`` 范围内的代码，内容不在 ``saved`` 里就整台不动、如实报回。
+    """
+
+    id: int
+    #: 展开扫描目录用。机器此刻没有身份，得由作业自己带上
+    player_no: str
+    contest_slug: str
+    extensions: List[str]
+    #: 可以放心删的内容：服务端存着的，加上教师同意丢弃的
+    saved: List[str] = Field(default_factory=list)
+    deployed: List[CleanupDeployed] = Field(default_factory=list)
+
+
 class UpgradeInfo(_Base):
     version: str
     url: str
@@ -328,6 +376,8 @@ class TickResponse(_Base):
     deploy_jobs: List[DeployJob] = Field(default_factory=list)
     #: 换机后要写回本机的代码（§4.11）。旧 Agent 忽略
     code_restore: List[RestoreFile] = Field(default_factory=list)
+    #: 考后清理（§4.17）。旧 Agent 忽略
+    cleanup_jobs: List[CleanupJob] = Field(default_factory=list)
     upgrade: Optional[UpgradeInfo] = None
     #: 教师请求过卸载、且这台机器报过有发布公钥时，这里是一次性卸载授权令牌；
     #: 其余时候是 ``null``。Agent 拿它去验签，验过才执行删除。
@@ -556,7 +606,7 @@ class ContestUpdate(_Base):
     """场次的可改字段。全部可选 —— 只改传了的。
 
     时间窗这里的"传了 ``null``"和"没传"是两件事，靠 pydantic 的
-    ``model_fields_set`` 区分（见 ``api/admin.py``）：前者是"清掉这个限制"，
+    ``model_fields_set`` 区分（见 ``api/admin_contests.py``）：前者是"清掉这个限制"，
     后者是"这次别动它"。只按 ``is not None`` 判断的话，教师永远清不掉一个
     填错的时间，而界面上看起来是保存成功了。
     """
@@ -1028,6 +1078,14 @@ class ProblemTestdataOut(_Base):
     warnings: List[TestdataWarningOut] = Field(default_factory=list)
 
 
+class ProblemStdOut(_Base):
+    """题目的标程（§12.18）。只在管理端出现。"""
+
+    name: str
+    size: int
+    sha256: str
+
+
 class ProblemOut(_Base):
     id: int
     contest_id: int
@@ -1054,6 +1112,58 @@ class ProblemOut(_Base):
     compare_mode: Literal["strict", "trailing_spaces", "trailing_newlines", "both"] = "both"
     #: 栈空间限制；空 = 不单独限制（只受内存限制）
     stack_limit_mb: Optional[int] = None
+    #: 标程；空 = 没有
+    std: Optional[ProblemStdOut] = None
+
+
+class ProblemCopyItemIn(_Base):
+    problem_id: int
+    #: 在本场次里的标识；不传 = 沿用原题的
+    ident: Optional[str] = Field(default=None, max_length=64)
+
+
+class ProblemCopyIn(_Base):
+    """从其他场次选题（§4.16）。任一道标识冲突就整批不动。"""
+
+    items: List[ProblemCopyItemIn] = Field(min_length=1, max_length=200)
+
+
+class ProblemCopyOut(_Base):
+    problems: List[ProblemOut] = Field(default_factory=list)
+
+
+class StdVerifyIn(_Base):
+    """标程验题。``problem`` 不传 = 全部有标程和数据包的题。"""
+
+    problem: Optional[str] = Field(default=None, max_length=64)
+
+
+class StdVerifyOut(_Base):
+    """一道题的标程验题结果（§12.18）。
+
+    ``state``：``none`` 没有标程 / ``unverified`` 没验过 / ``queued`` / ``running`` / ``passed`` 满分 /
+    ``tight`` 满分但最慢的点超过时限一半 / ``failed`` 没得满分 / ``error`` 没评成 /
+    ``stale`` 验过之后标程、数据包或评测设置改了。``stale`` 时成绩与用时是改之前那次的。
+    """
+
+    problem_id: int
+    ident: str
+    state: Literal["none", "unverified", "queued", "running", "passed", "tight", "failed", "error", "stale"]
+    #: 用它取测试点明细（``judge/tasks/{task_id}``）
+    task_id: Optional[int] = None
+    has_result: bool = False
+    score: Optional[int] = None
+    max_score: Optional[int] = None
+    outcome: Optional[str] = None
+    error: Optional[str] = None
+    #: 最慢的点与内存用得最多的点
+    max_time_ms: Optional[int] = None
+    max_memory_kb: Optional[int] = None
+    time_limit_ms: int
+    memory_limit_mb: int
+    finished_at: Optional[str] = None
+    #: 排着队、但没有在线评测机能评：缺的题型或能力（同进度接口的 ``unservable``）
+    unservable: Optional[str] = None
 
 
 class ProblemJudgeIn(_Base):
@@ -1178,7 +1288,7 @@ class JudgeTaskOut(_Base):
     problem: str
     #: queued / running / done / failed / cancelled
     status: str
-    #: auto / smart / manual / rejudge
+    #: auto / smart / manual / rejudge；标程验题 verify（只出现在单个任务的明细里）
     trigger: str
     #: 在评时的阶段：compiling / judging（旧评测机不报）
     phase: Optional[str] = None
@@ -1214,6 +1324,9 @@ class JudgeTaskOut(_Base):
 
 class JudgeTaskDetailOut(JudgeTaskOut):
     """任务连同结果里的测试点明细（形状同 ``JudgeRunDetailOut`` 的明细部分）。"""
+
+    #: 标程验题（``trigger = verify``）没有选手
+    player_id: Optional[int] = None
 
     judge: Optional[str] = None
     language: Optional[str] = None
@@ -1288,6 +1401,30 @@ class SourceVersionOut(_Base):
     judge: Optional[VersionJudgeOut] = None
     #: 成绩矩阵当前这一格用的是这一版的结果
     in_matrix: bool = False
+    #: 教师手工补交的（§4.14）
+    manual: bool = False
+
+
+class DiffChangeOut(_Base):
+    """一处改动：旧版从 ``base_start`` 起的 ``base_count`` 行，换成新版从 ``target_start`` 起的
+    ``target_count`` 行。起始从 0 数；某一边行数为 0 就是纯新增 / 纯删除。"""
+
+    base_start: int
+    base_count: int
+    target_start: int
+    target_count: int
+
+
+class VersionDiffOut(_Base):
+    """同一名选手两版代码的逐行对比（§12.17）。"""
+
+    base_lines: List[str]
+    target_lines: List[str]
+    changes: List[DiffChangeOut]
+    added: int = 0
+    removed: int = 0
+    #: 两版逐字节相同。为假而 ``changes`` 为空 = 只差换行符
+    identical: bool = False
 
 
 class JudgeWorkerIn(_Base):
@@ -1668,6 +1805,62 @@ class AgentRuntimeOut(_Base):
     bindings: List[AgentBindingOut] = Field(default_factory=list)
 
 
+class CleanupStartIn(_Base):
+    #: 原样输入场次名称
+    confirm: str = Field(max_length=200)
+    #: 不符合题目预设的代码、改过的下发文件也删，不再逐台确认
+    discard_extras: bool = False
+    #: 只清理这几台；不给 = 全场。已清理的只有点名才会再清一次
+    agent_ids: Optional[List[int]] = Field(default=None, max_length=5000)
+
+
+class CleanupAllowIn(_Base):
+    #: 原样输入考号
+    confirm: str = Field(max_length=64)
+
+
+class CleanupUnsavedOut(_Base):
+    path: str
+    size: int
+    kind: Literal["code", "deploy"]
+    #: 不符合任何题目预设、或只是改过的下发文件：本来就不回收
+    extra: bool
+
+
+class CleanupMachineOut(_Base):
+    """一台机器上一名选手的清理情况（§4.17）。"""
+
+    #: 清理记录的 id；空 = 还没有记录
+    id: Optional[int] = None
+    agent_id: int
+    machine_id: str
+    hostname: Optional[str] = None
+    player_id: int
+    player_no: str
+    player_name: Optional[str] = None
+    seat: Optional[str] = None
+    online: bool
+    last_seen_at: Optional[str] = None
+    #: 服务端存着这名选手的几个代码文件
+    stored_files: int = 0
+    #: 扫描到过、但内容没收上来的代码文件
+    missing_files: int = 0
+    state: Literal["none", "pending", "blocked", "done", "failed", "cancelled"]
+    unsaved: List[CleanupUnsavedOut] = Field(default_factory=list)
+    unsaved_total: int = 0
+    removed_files: int = 0
+    removed_bytes: int = 0
+    error: Optional[str] = None
+    finished_at: Optional[str] = None
+
+
+class CleanupOut(_Base):
+    contest_id: int
+    #: 场次已结束或已归档才能清理
+    can_start: bool
+    machines: List[CleanupMachineOut] = Field(default_factory=list)
+
+
 class PreflightMachineOut(_Base):
     """开考前检查里的一台机器。``issues``：offline / unpaired / low_disk / outdated。"""
 
@@ -1702,8 +1895,18 @@ class PreflightProblemOut(_Base):
     issue: Literal["missing", "lost"]
 
 
+class PreflightStdOut(_Base):
+    """有标程、但没有验题通过的题。"""
+
+    id: int
+    ident: str
+    title: Optional[str] = None
+    #: 同 ``StdVerifyOut.state``，不含 ``none`` 与 ``passed``
+    state: Literal["unverified", "queued", "running", "tight", "failed", "error", "stale"]
+
+
 class PreflightOut(_Base):
-    """开考前检查（§4.13）。三个列表只含有问题的项；各 ``*_count`` 是台数。"""
+    """开考前检查（§4.13）。各列表只含有问题的项；各 ``*_count`` 是台数。"""
 
     contest_id: int
     checked_at: str
@@ -1722,6 +1925,45 @@ class PreflightOut(_Base):
     machines: List[PreflightMachineOut] = Field(default_factory=list)
     players_without_machine: List[PreflightPlayerOut] = Field(default_factory=list)
     problems: List[PreflightProblemOut] = Field(default_factory=list)
+    stds: List[PreflightStdOut] = Field(default_factory=list)
+
+
+class SeatOut(_Base):
+    """座位图上的一名选手与他的机器（§4.15）。"""
+
+    player_id: int
+    player_no: str
+    name: Optional[str] = None
+    #: 名单里填的原文
+    seat: Optional[str] = None
+    #: ``empty`` = 没填，``unreadable`` = 拆不出位置（这两种 ``room`` / ``row`` / ``number`` 无意义），
+    #: ``duplicate`` = 与别人同一个座位
+    seat_issue: Optional[Literal["empty", "unreadable", "duplicate"]] = None
+    room: str = ""
+    #: 空 = 座位号只是一个流水号
+    row: str = ""
+    number: int = 0
+    #: 交了几道（含待评测）/ 登记了几道
+    submitted: int = 0
+    problems: int = 0
+    online: bool
+    issues: List[
+        Literal["no_machine", "offline", "error", "low_disk", "scan_missing", "clock"]
+    ] = Field(default_factory=list)
+    hostname: Optional[str] = None
+    last_seen_at: Optional[str] = None
+    last_seen_ip: Optional[str] = None
+    last_error: Optional[str] = None
+    disk_free: Optional[int] = None
+    clock_offset: Optional[int] = None
+    scan_missing: List[str] = Field(default_factory=list)
+
+
+class SeatMapOut(_Base):
+    contest_id: int
+    checked_at: str
+    #: 全场选手，按考号排
+    seats: List[SeatOut] = Field(default_factory=list)
 
 
 class DiagnosticsOut(_Base):
@@ -1764,6 +2006,42 @@ class SourceFileOut(_Base):
     #: 归属的题目 ``ident``；``None`` 表示按当前模式没能归类。
     #: 只是**提示**，不影响文件的收发与存储 —— 教师改完模式不需要重收文件。
     problem: Optional[str] = None
+    #: 当前这一版是教师手工补交的（§4.14）
+    manual: bool = False
+
+
+class ManualSubmitPreviewIn(_Base):
+    player_id: int
+    #: 文件名或带目录的相对路径
+    names: List[str] = Field(min_length=1, max_length=200)
+
+
+class ManualSubmitPreviewItem(_Base):
+    name: str
+    #: 建议放进选手目录的位置
+    path: str
+    problem: Optional[str] = None
+    #: 不能补交的原因
+    error: Optional[str] = None
+    #: 这个位置已收到的那一版；没收到过为 null
+    current_size: Optional[int] = None
+    current_received_at: Optional[str] = None
+
+
+class ManualSubmitPreviewOut(_Base):
+    items: List[ManualSubmitPreviewItem]
+
+
+class ManualSubmitOut(_Base):
+    path: str
+    sha256: str
+    size: int
+    revision: int
+    problem: Optional[str] = None
+    #: 与已收到的当前版本相同，没有新增版本
+    unchanged: bool = False
+    #: 自动评测已为这道题排上
+    judge_queued: bool = False
 
 
 # --------------------------------------------------------------------------- #
@@ -1789,7 +2067,7 @@ class AssetOut(_Base):
     #:
     #: 列表页要逐行算这个字段，所以它**只看元数据、不打开 blob** —— 一屏资产
     #: 逐个读盘去验编码，会把一次列表请求变成几十次磁盘读。真正的编码/大小
-    #: 校验在 ``GET|PUT .../text`` 里做（见 ``api/admin.py``）。
+    #: 校验在 ``GET|PUT .../text`` 里做（见 ``api/admin_assets.py``）。
     editable: bool = False
 
 
@@ -1872,7 +2150,7 @@ class AssetZipPasswordIn(_Base):
     * ``old_password``：**已经在加密状态时必填**。资产是按内容寻址的（``sha256``
       决定内容），服务端手上只有加密后的字节，没有旧密码就读不出来、也就改不了。
       密码**不会被服务端单独保存**：它只活在 ``password.txt`` 这份文本资产里
-      （见 ``api/admin.py`` 的 ``set_asset_zip_password``）。
+      （见 ``api/admin_assets.py`` 的 ``set_asset_zip_password``）。
     """
 
     password: Optional[str] = Field(default=None, max_length=128)
@@ -2111,6 +2389,78 @@ class ScoreStatsOut(_Base):
     #: 全部分组，不受 ``group`` 参数影响
     groups: List[GroupStatsOut] = Field(default_factory=list)
     ranking: List[RankingRowOut] = Field(default_factory=list)
+
+
+class ScorePublicationOut(_Base):
+    """成绩有没有公布给考生（§13.3）。"""
+
+    contest_id: int
+    #: 公布时刻；没公布为 None
+    published_at: Optional[str] = None
+    #: 全场都考完了（含延时的选手）。没考完不能公布
+    over: bool = False
+    #: 没设考生页密码的场次，考完之后考生登录不进来
+    has_player_password: bool = False
+    players: int = 0
+    #: 至少有一题出了分的人数
+    scored: int = 0
+    #: 还有题没出分（待评测 / 未解析）的人数
+    incomplete: int = 0
+
+
+class RosterScoreContestOut(_Base):
+    """跨场次汇总里的一场。"""
+
+    id: int
+    slug: str
+    name: str
+    starts_at: Optional[str] = None
+    full_score: Optional[int] = None
+    #: 名单里在这一场有成绩的人数
+    scored: int = 0
+    #: 名单里在这一场还有题没出分的人数
+    incomplete: int = 0
+    #: 考号对得上、姓名对不上的人数：他们的成绩没有计入
+    name_mismatch: int = 0
+    #: 这一场里不在名单上的选手数
+    outside: int = 0
+
+
+class RosterScoreCellOut(_Base):
+    contest_id: int
+    #: scored / unscored（参加了、一题都没出分）/ absent（不在这一场）/ name_mismatch
+    state: str
+    total: Optional[int] = None
+    #: 名单内名次
+    rank: Optional[int] = None
+    #: 比上一次有名次的那场进了几名；负数是退步，第一次有名次时为 None
+    change: Optional[int] = None
+    incomplete: bool = False
+    #: ``name_mismatch`` 时那一场里的姓名
+    other_name: Optional[str] = None
+
+
+class RosterScoreRowOut(_Base):
+    entry_id: int
+    player_no: str
+    player_name: Optional[str] = None
+    group: str = ""
+    #: 一场成绩都没有时 ``total`` / ``rank`` 都是 None，不当成 0 分
+    total: Optional[int] = None
+    rank: Optional[int] = None
+    #: 有成绩的场数
+    scored: int = 0
+    #: 与 ``RosterScoresOut.contests`` 一一对应
+    cells: List[RosterScoreCellOut] = Field(default_factory=list)
+
+
+class RosterScoresOut(_Base):
+    """跨场次成绩汇总（§13.4）。场次按开考时间从早到晚。"""
+
+    roster_id: int
+    roster_name: str
+    contests: List[RosterScoreContestOut] = Field(default_factory=list)
+    rows: List[RosterScoreRowOut] = Field(default_factory=list)
 
 
 class SimilarityIn(_Base):
@@ -2537,6 +2887,47 @@ class BackupSettings(_Base):
     include_keys: bool = True
 
 
+class NotifySettingsUpdate(_Base):
+    """改异常通知设置（§7.9）。没给的项不动；地址给空串 = 清除。"""
+
+    wecom_url: Optional[str] = Field(default=None, max_length=512)
+    dingtalk_url: Optional[str] = Field(default=None, max_length=512)
+    #: 「加签」密钥。换了钉钉地址又没给它时一并清掉
+    dingtalk_secret: Optional[str] = Field(default=None, max_length=256)
+    disk: Optional[bool] = None
+    backup: Optional[bool] = None
+    offline: Optional[bool] = None
+    offline_count: Optional[int] = Field(default=None, ge=1, le=1000)
+
+
+class NotifySettingsOut(_Base):
+    """机器人地址等同密码，只回最后几位。"""
+
+    #: 空 = 没配置
+    wecom: Optional[str] = None
+    dingtalk: Optional[str] = None
+    dingtalk_signed: bool
+    disk: bool
+    backup: bool
+    offline: bool
+    #: 10 分钟内有这么多台掉线才通知
+    offline_count: int
+    #: 服务端这次启动后最近一次发送成功的时刻
+    sent_at: Optional[str] = None
+    #: 最近一次发送失败的原因；之后成功就清空
+    error: Optional[str] = None
+
+
+class NotifyTestItem(_Base):
+    channel: Literal["wecom", "dingtalk"]
+    #: 空 = 发送成功
+    error: Optional[str] = None
+
+
+class NotifyTestOut(_Base):
+    results: List[NotifyTestItem]
+
+
 class BackupItemOut(_Base):
     name: str
     created_at: str
@@ -2754,6 +3145,25 @@ class PlayerNoticeOut(_Base):
     content: str
 
 
+class PlayerProblemScoreOut(_Base):
+    problem: str
+    title: Optional[str] = None
+    #: scored / pending（交了还没出分）/ missing（没交）
+    state: str
+    score: Optional[int] = None
+    max_score: Optional[int] = None
+
+
+class PlayerScoresOut(_Base):
+    """考生自己的成绩（§13.3）。不含名次、测试点明细和任何别人的信息。"""
+
+    #: 一题都没出分时为 None，不当成 0 分
+    total: Optional[int] = None
+    #: 有题目不知道满分时为 None
+    full_score: Optional[int] = None
+    problems: List[PlayerProblemScoreOut] = Field(default_factory=list)
+
+
 class PlayerContextOut(_Base):
     """选手页一次要拿到的全部内容。
 
@@ -2781,6 +3191,8 @@ class PlayerContextOut(_Base):
     assets: List[PlayerAssetOut] = Field(default_factory=list)
     #: 服务端已收到的**本人**的代码，按路径排序
     files: List[PlayerFileOut] = Field(default_factory=list)
+    #: 本人成绩。教师没公布（默认）或还没考完时是 null
+    scores: Optional[PlayerScoresOut] = None
     #: ``machine`` / ``token``，见类说明
     matched_by: str
     #: 服务端的 Unix 秒。时钟不一致时页面上还能显示"服务端现在几点"，
@@ -2804,6 +3216,8 @@ class PlayerPreviewContestOut(_Base):
     notice: Optional[PlayerNoticeOut] = None
     #: 本场设了考生页密码 = 可以用「准考证号 + 密码」登录
     login_enabled: bool = False
+    #: 已考完并公布了成绩：登录后能看到自己的得分
+    scores_published: bool = False
 
 
 class PlayerPreviewOut(_Base):

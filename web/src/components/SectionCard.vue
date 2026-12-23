@@ -44,8 +44,8 @@ defineProps<{
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  min-height: 56px;
-  padding: 11px 20px;
+  min-height: 58px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--sj-border);
 }
 .section-heading {

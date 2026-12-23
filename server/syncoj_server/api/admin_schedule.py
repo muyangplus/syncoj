@@ -21,14 +21,8 @@ from ..models import (
 from ..schemas import DeployScheduleCreate, DeployScheduleOut, Page, SimpleAck, slice_page
 from ..services import deploy_schedule
 from ..timeutil import to_display
-from .admin import (
-    AdminIdentity,
-    _deploy_dest_dir,
-    _parse_iso,
-    _resolve_target_players,
-    require_admin,
-    require_confirm,
-)
+from .admin import AdminIdentity, _parse_iso, require_admin, require_confirm
+from .admin_deploys import _deploy_dest_dir, _resolve_target_players
 from .deps import PageParams, get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])

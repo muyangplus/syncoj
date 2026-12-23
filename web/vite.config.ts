@@ -4,6 +4,8 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 import { buildInfo } from './scripts/build-info-plugin.mjs'
+import { elementOnDemand } from './scripts/element-plugin.mjs'
+import { gzipAssets } from './scripts/gzip-plugin.mjs'
 import { thirdPartyLicenses } from './scripts/license-plugin.mjs'
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
@@ -14,7 +16,15 @@ export default defineConfig({
   },
   // thirdPartyLicenses：把打进产物的第三方包许可证全文写到 dist/assets/third-party-licenses.txt
   // buildInfo：写 dist/build-info.json（版本 + 源码指纹），服务端启动时据此判断前端是否需要重新构建
-  plugins: [vue(), thirdPartyLicenses(), buildInfo({ root: fileURLToPath(new URL('.', import.meta.url)) })],
+  // elementOnDemand：组件库与图标按需打包，必须排在 vue() 后面（改的是编译后的模板）
+  // gzipAssets：给产物预先压好 .gz
+  plugins: [
+    vue(),
+    elementOnDemand({ srcDir: fileURLToPath(new URL('./src', import.meta.url)) }),
+    thirdPartyLicenses(),
+    buildInfo({ root: fileURLToPath(new URL('.', import.meta.url)) }),
+    gzipAssets(),
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

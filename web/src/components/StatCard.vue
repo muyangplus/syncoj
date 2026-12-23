@@ -30,10 +30,11 @@ const clickable = computed(() => Boolean(instance?.vnode.props?.onClick))
       <span class="stat-label">{{ label }}</span>
       <span v-if="icon" class="stat-icon"><el-icon><component :is="icon" /></el-icon></span>
     </div>
-    <div class="stat-value">{{ value }}</div>
+    <!-- 换 key 让数字变化时重新走一次入场动画：余光里能看出是哪一张变了 -->
+    <div class="stat-value"><span :key="value" class="stat-num">{{ value }}</span></div>
     <div v-if="sub" class="stat-sub">{{ sub }}</div>
     <div v-if="progress !== undefined && progress !== null" class="stat-bar">
-      <span :style="{ width: `${Math.max(0, Math.min(100, progress))}%` }" />
+      <span :style="{ transform: `scaleX(${Math.max(0, Math.min(100, progress)) / 100})` }" />
     </div>
   </component>
 </template>
@@ -50,7 +51,10 @@ const clickable = computed(() => Boolean(instance?.vnode.props?.onClick))
   border: 1px solid var(--sj-border);
   border-radius: var(--sj-radius);
   box-shadow: var(--sj-shadow);
-  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+  transition:
+    border-color var(--sj-fast),
+    box-shadow var(--sj-normal) var(--sj-ease),
+    transform var(--sj-normal) var(--sj-ease);
   min-width: 0;
 }
 .stat.clickable {
@@ -59,7 +63,13 @@ const clickable = computed(() => Boolean(instance?.vnode.props?.onClick))
 .stat.clickable:hover {
   border-color: var(--sj-border-strong);
   box-shadow: var(--sj-shadow-lg);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
+}
+.stat.clickable:active {
+  transform: translateY(0) scale(0.99);
+}
+.stat.clickable:hover .stat-icon {
+  transform: scale(1.08);
 }
 .stat:focus-visible {
   outline: 2px solid var(--sj-primary);
@@ -78,14 +88,15 @@ const clickable = computed(() => Boolean(instance?.vnode.props?.onClick))
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  font-size: 16px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  font-size: 17px;
+  transition: transform var(--sj-normal) var(--sj-ease);
 }
 .stat-value {
-  font-size: 26px;
-  font-weight: 650;
+  font-size: 27px;
+  font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
@@ -98,6 +109,10 @@ const clickable = computed(() => Boolean(instance?.vnode.props?.onClick))
     font-size: 21px;
   }
 }
+.stat-num {
+  display: inline-block;
+  animation: sj-rise var(--sj-slow) var(--sj-ease);
+}
 .stat-sub {
   font-size: 12px;
   color: var(--sj-text-3);
@@ -107,7 +122,7 @@ const clickable = computed(() => Boolean(instance?.vnode.props?.onClick))
 }
 .stat-bar {
   margin-top: 8px;
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
   background: var(--sj-info-soft);
   overflow: hidden;
@@ -117,6 +132,8 @@ const clickable = computed(() => Boolean(instance?.vnode.props?.onClick))
   height: 100%;
   border-radius: inherit;
   background: currentColor;
+  transform-origin: left;
+  transition: transform var(--sj-slow) var(--sj-ease);
 }
 .primary .stat-icon { background: var(--sj-primary-soft); color: var(--sj-primary); }
 .success .stat-icon { background: var(--sj-success-soft); color: var(--sj-success); }

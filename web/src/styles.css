@@ -11,10 +11,10 @@
   --sj-mono: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono',
     monospace;
 
-  --sj-bg: #f6f7fb;
+  --sj-bg: #f5f7fb;
   --sj-surface: #ffffff;
-  --sj-surface-2: #f9fafc;
-  --sj-border: #e6e8ef;
+  --sj-surface-2: #f8f9fc;
+  --sj-border: #e8ebf2;
   --sj-border-strong: #d5d9e3;
   --sj-text: #1d2433;
   --sj-text-2: #5b6478;
@@ -37,11 +37,23 @@
   --sj-danger-line: #ef4444;
   --sj-danger-mark: rgba(239, 68, 68, 0.16);
   --sj-info-soft: #f1f3f8;
+  /* 分段选择的轨道：页面底色与卡片上都要看得出来 */
+  --sj-track: #e8ecf4;
 
-  --sj-radius: 10px;
-  --sj-radius-sm: 6px;
-  --sj-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
-  --sj-shadow-lg: 0 8px 24px rgba(16, 24, 40, 0.08);
+  --sj-radius: 14px;
+  --sj-radius-sm: 8px;
+  --sj-shadow: 0 1px 2px rgba(23, 37, 84, 0.04), 0 2px 8px rgba(23, 37, 84, 0.03);
+  --sj-shadow-lg: 0 2px 6px rgba(23, 37, 84, 0.05), 0 12px 32px rgba(23, 37, 84, 0.1);
+  /* 主按钮下的一层同色投影 */
+  --sj-shadow-primary: 0 1px 2px rgba(29, 107, 208, 0.2), 0 4px 12px rgba(61, 139, 242, 0.24);
+  /* 键盘 / 输入焦点的柔光 */
+  --sj-ring: 0 0 0 3px rgba(90, 162, 255, 0.22);
+
+  /* 动效：时长与曲线只在这里定；减弱动态效果由文件末尾的媒体查询统一关掉 */
+  --sj-fast: 0.14s;
+  --sj-normal: 0.24s;
+  --sj-slow: 0.42s;
+  --sj-ease: cubic-bezier(0.22, 0.8, 0.28, 1);
 
   --sj-brand-gradient: linear-gradient(135deg, #7cb6ff, #3d8bf2);
 
@@ -85,8 +97,9 @@
   --el-color-error-light-8: #f8d4d4;
   --el-color-error-light-9: #fce9e9;
   --el-color-error-dark-2: #b01e1e;
-  --el-border-radius-base: 6px;
-  --el-border-radius-small: 4px;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-box-shadow-light: var(--sj-shadow-lg);
   --el-font-family: var(--sj-font);
   --el-border-color: var(--sj-border-strong);
   --el-border-color-light: var(--sj-border);
@@ -123,8 +136,11 @@ html.dark {
   --sj-danger-line: #f87171;
   --sj-danger-mark: rgba(248, 113, 113, 0.22);
   --sj-info-soft: rgba(148, 163, 184, 0.12);
+  --sj-track: #232936;
   --sj-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --sj-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --sj-shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.45);
+  --sj-shadow-primary: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 14px rgba(61, 139, 242, 0.22);
+  --sj-ring: 0 0 0 3px rgba(90, 162, 255, 0.28);
 
   --el-color-primary: #5aa2ff;
   --el-color-primary-light-3: #467aba;
@@ -173,6 +189,7 @@ html.dark {
   --el-fill-color-light: var(--sj-surface-2);
   --el-bg-color: var(--sj-surface);
   --el-bg-color-overlay: var(--sj-surface);
+  --el-box-shadow-light: var(--sj-shadow-lg);
   --el-fill-color-blank: var(--sj-surface);
 }
 
@@ -232,10 +249,10 @@ body {
 
 .page-title {
   margin: 0;
-  font-size: 22px;
-  font-weight: 650;
-  line-height: 32px;
-  letter-spacing: -0.01em;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 34px;
+  letter-spacing: -0.02em;
 }
 
 .page-hint {
@@ -321,6 +338,19 @@ body {
   box-shadow: 0 0 0 3px var(--sj-success-soft);
 }
 
+/* 向外扩散的一圈。只给「此刻活着」的单个状态用（顶栏），列表里不要用 */
+.status-dot.pulse {
+  position: relative;
+}
+.status-dot.pulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: sj-pulse 2.4s ease-out infinite;
+}
+
 .status-dot.offline {
   background: var(--sj-text-3);
 }
@@ -358,6 +388,10 @@ body {
   font-size: 13px;
 }
 
+.el-table .el-table__body tr > td.el-table__cell {
+  transition: background-color var(--sj-fast);
+}
+
 .el-table th.el-table__cell {
   font-weight: 600;
   font-size: 12.5px;
@@ -388,6 +422,18 @@ body {
 
 .el-button {
   font-weight: 500;
+  transition:
+    color var(--sj-fast),
+    background-color var(--sj-fast),
+    border-color var(--sj-fast),
+    box-shadow var(--sj-fast),
+    transform var(--sj-fast);
+}
+.el-button:not(.is-link, .is-text, .is-disabled, .is-loading):active {
+  transform: scale(0.97);
+}
+.el-button--primary:not(.is-link, .is-text, .is-plain, .is-disabled) {
+  box-shadow: var(--sj-shadow-primary);
 }
 
 /* 主色文字（链接按钮、朴素按钮、标签）用深一档，保证浅色底上读得清 */
@@ -409,16 +455,157 @@ body {
 }
 
 .el-dialog {
-  --el-dialog-border-radius: 14px;
-  border-radius: 14px;
+  --el-dialog-border-radius: 18px;
+  --el-dialog-padding-primary: 22px;
+  --el-dialog-box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08), 0 24px 64px rgba(15, 23, 42, 0.22);
+  border-radius: 18px;
+}
+html.dark .el-dialog {
+  border: 1px solid var(--sj-border);
 }
 
 .el-dialog__title {
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.el-overlay {
+  --el-overlay-color-lighter: rgba(15, 23, 42, 0.42);
+}
+
+/* 弹窗：遮罩淡入，窗体从略小处弹开。盖过 Element Plus 自带的「从上滑下」 */
+.dialog-fade-enter-active .el-overlay-dialog {
+  animation: sj-dialog-in var(--sj-normal) var(--sj-ease);
+}
+.dialog-fade-leave-active .el-overlay-dialog {
+  animation: sj-dialog-out var(--sj-fast) ease-in both;
+}
+
+/* 确认框与弹窗同一副样子 */
+.el-message-box {
+  --el-messagebox-border-radius: 16px;
+  --el-messagebox-padding-primary: 18px;
+  --el-messagebox-box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08), 0 24px 64px rgba(15, 23, 42, 0.22);
+  animation: sj-dialog-in var(--sj-normal) var(--sj-ease);
+}
+.el-message-box__title {
+  font-weight: 650;
+}
+html.dark .el-message-box {
+  border-color: var(--sj-border);
+}
+
+/* 分段选择：一条浅底轨道，选中的一段浮起来。
+   轨道由每一段自己的底色拼成：`:has()` 在考场的旧 Firefox 上不可用，
+   而直接给 .el-radio-group 上色会连累普通单选 */
+.el-radio-group > .el-radio-button {
+  padding: 3px 1px;
+  background: var(--sj-track);
+}
+.el-radio-group > .el-radio-button:first-child {
+  padding-left: 3px;
+  border-radius: 10px 0 0 10px;
+}
+.el-radio-group > .el-radio-button:last-child {
+  padding-right: 3px;
+  border-radius: 0 10px 10px 0;
+}
+.el-radio-group > .el-radio-button:only-child {
+  border-radius: 10px;
+}
+.el-radio-group > .el-radio-button .el-radio-button__inner,
+.el-radio-group > .el-radio-button:first-child .el-radio-button__inner,
+.el-radio-group > .el-radio-button:last-child .el-radio-button__inner {
+  border: none;
+  outline: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sj-text-2);
+  font-weight: 500;
+  transition:
+    color var(--sj-fast),
+    background-color var(--sj-normal) var(--sj-ease),
+    box-shadow var(--sj-normal) var(--sj-ease);
+}
+.el-radio-group > .el-radio-button:not(.is-disabled) .el-radio-button__inner:hover {
+  color: var(--sj-text);
+}
+.el-radio-group > .el-radio-button.is-active .el-radio-button__original-radio:not(:disabled) + .el-radio-button__inner {
+  background: var(--sj-surface);
+  color: var(--sj-primary-text);
+  /* Element Plus 给第一段写死了 box-shadow: none !important */
+  box-shadow: 0 1px 3px rgba(23, 37, 84, 0.16) !important;
+}
+.el-radio-group > .el-radio-button .el-radio-button__original-radio:focus-visible + .el-radio-button__inner {
+  outline: 2px solid var(--sj-primary);
+}
+html.dark .el-radio-group > .el-radio-button.is-active .el-radio-button__original-radio:not(:disabled) + .el-radio-button__inner {
+  background: var(--sj-border-strong);
+}
+.el-radio-group > .el-radio-button.is-disabled .el-radio-button__inner {
+  color: var(--el-text-color-placeholder);
+}
+
+/* 输入框与下拉：焦点是一圈柔光 */
+.el-input__wrapper,
+.el-textarea__inner,
+.el-select__wrapper {
+  transition: box-shadow var(--sj-fast);
+}
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus,
+.el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1px var(--sj-primary) inset, var(--sj-ring);
+}
+/* 校验没过的仍是红框 */
+.el-form-item.is-error .el-input__wrapper.is-focus,
+.el-form-item.is-error .el-textarea__inner:focus,
+.el-form-item.is-error .el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1px var(--el-color-danger) inset;
+}
+
+.el-popper.el-popper {
+  border-radius: 10px;
+}
+.el-dropdown-menu {
+  padding: 6px;
+  border-radius: 10px;
+}
+.el-dropdown-menu__item,
+.el-select-dropdown__item {
+  border-radius: 6px;
+}
+.el-select-dropdown__list {
+  padding: 6px;
+}
+
+.el-message {
+  border-radius: 10px;
+  box-shadow: var(--sj-shadow-lg);
+}
+
+/* 加载遮罩晚一点才显形：多数请求几十毫秒就回来，立刻盖上去只会闪一下 */
+.el-loading-mask {
+  background-color: rgba(255, 255, 255, 0.6);
+  border-radius: inherit;
+  animation: sj-fade-in var(--sj-normal) 0.15s both;
+}
+html.dark .el-loading-mask {
+  background-color: rgba(23, 27, 35, 0.6);
 }
 
 .el-tag {
   border-radius: 999px;
+}
+/* 表格里的标签不逐个缩放入场：一屏几十上百个，又慢又晃眼 */
+.el-table .el-tag {
+  transition: none;
+}
+
+/* 小圆角变量调大后，14px 的勾选框会变成圆的，看着像单选 */
+.el-checkbox__inner {
+  border-radius: 4px;
 }
 
 .el-alert {
@@ -475,7 +662,81 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 键盘焦点与动效 ---- */
+/* ---- 骨架屏 ---- */
+
+.sj-skeleton {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--sj-info-soft);
+  animation: sj-breathe 1.4s ease-in-out infinite alternate;
+}
+
+/* ---- 动效 ---- */
+
+/* 只动 opacity 与 transform：由合成线程完成，不触发重排，考场的旧机器也跟得上 */
+@keyframes sj-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sj-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes sj-breathe {
+  to {
+    opacity: 0.45;
+  }
+}
+@keyframes sj-pulse {
+  from {
+    opacity: 0.55;
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+@keyframes sj-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+@keyframes sj-dialog-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes sj-shake {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+/* 切页面：新页面淡入并上移一点。没有离场动画，点菜单不用等 */
+.page-enter {
+  animation: sj-rise var(--sj-normal) var(--sj-ease);
+}
+
+/* 切换明暗：新主题从按钮处向外铺开（composables/useTheme.ts 触发） */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* ---- 键盘焦点 ---- */
 
 :where(a, button, [tabindex]):focus-visible {
   outline: 2px solid var(--sj-primary);
@@ -488,6 +749,8 @@ body {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
   }
 }
 

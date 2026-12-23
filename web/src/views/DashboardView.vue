@@ -268,7 +268,7 @@ function eventDot(level: string): string {
         <template #extra>
           <el-button link type="primary" @click="router.push({ name: 'events' })">全部事件</el-button>
         </template>
-        <ul v-if="events.length" class="events">
+        <TransitionGroup v-if="events.length" tag="ul" name="event" class="events">
           <li v-for="item in events" :key="item.id">
             <span class="status-dot" :class="eventDot(item.level)" />
             <el-tag size="small" :type="eventTone(item.level)" effect="plain">
@@ -278,7 +278,7 @@ function eventDot(level: string): string {
             <span class="event-msg">{{ item.message }}</span>
             <span class="event-time">{{ formatTime(item.ts) }}</span>
           </li>
-        </ul>
+        </TransitionGroup>
         <div v-else class="empty-block">{{ contest.currentId ? '无事件' : '未选场次' }}</div>
       </SectionCard>
     </div>
@@ -304,6 +304,7 @@ function eventDot(level: string): string {
   border-radius: var(--sj-radius);
   background: var(--sj-surface);
   border: 1px solid var(--sj-border);
+  box-shadow: var(--sj-shadow);
 }
 .clock-label {
   font-size: 13px;
@@ -369,11 +370,20 @@ function eventDot(level: string): string {
   border: 1px solid var(--sj-border);
   border-radius: var(--sj-radius-sm);
   cursor: pointer;
-  transition: border-color 0.12s, background 0.12s;
+  transition:
+    border-color var(--sj-fast),
+    background-color var(--sj-fast),
+    transform var(--sj-normal) var(--sj-ease);
 }
 .action:hover:not(:disabled) {
   border-color: var(--sj-primary);
   background: var(--sj-primary-soft);
+}
+.action:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.action:hover:not(:disabled) .action-icon {
+  transform: scale(1.08);
 }
 .action:disabled {
   opacity: 0.45;
@@ -388,9 +398,10 @@ function eventDot(level: string): string {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: 9px;
   font-size: 16px;
   flex-shrink: 0;
+  transition: transform var(--sj-normal) var(--sj-ease);
 }
 .primary .action-icon { background: var(--sj-primary-soft); color: var(--sj-primary); }
 .success .action-icon { background: var(--sj-success-soft); color: var(--sj-success); }
@@ -430,6 +441,20 @@ function eventDot(level: string): string {
 }
 .events li:last-child {
   border-bottom: none;
+}
+/* 新事件从上方滑入，其余的平滑让位 */
+.event-enter-active,
+.event-move {
+  transition:
+    opacity var(--sj-slow) var(--sj-ease),
+    transform var(--sj-slow) var(--sj-ease);
+}
+.event-enter-from {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+.event-leave-active {
+  display: none;
 }
 .event-msg {
   flex: 1;

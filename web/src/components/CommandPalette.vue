@@ -176,6 +176,7 @@ kbd {
   border-radius: 8px;
   cursor: pointer;
   color: var(--sj-text);
+  transition: background-color var(--sj-fast);
 }
 .palette-list li.active {
   background: var(--sj-primary-soft);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
@@ -16,6 +16,7 @@ import { NAV_GROUPS, useQuickActions } from '@/composables/useQuickActions'
 import type { NavItem } from '@/composables/useQuickActions'
 import { useAuthStore } from '@/stores/auth'
 import { useContestStore } from '@/stores/contest'
+import { prefetchPages } from '@/utils/prefetch'
 import { contestStatusLabel, contestStatusType, formatBytes } from '@/utils/format'
 
 const route = useRoute()
@@ -154,6 +155,19 @@ const health = usePolling(refreshHealth, { interval: 10000, immediate: false })
 onMounted(async () => {
   await Promise.all([health.refresh(), contests.load().catch(() => undefined)])
 })
+
+// 首屏忙完之后，趁空闲把其余页面的代码先取回来：之后点菜单不用等下载
+const stopPrefetch = prefetchPages(
+  router,
+  NAV_GROUPS.flatMap((group) => group.items.map((item) => item.name)),
+)
+onBeforeUnmount(stopPrefetch)
+
+/** 正文滚动后顶栏才显出分隔线与投影 */
+const scrolled = ref(false)
+function onScroll(event: Event): void {
+  scrolled.value = (event.target as HTMLElement).scrollTop > 4
+}
 </script>
 
 <template>
@@ -253,7 +267,7 @@ onMounted(async () => {
     </aside>
 
     <div class="main">
-      <header class="topbar">
+      <header class="topbar" :class="{ scrolled }">
         <div class="crumbs">
           <span v-if="currentGroup" class="crumb-group">{{ currentGroup }}</span>
           <el-icon v-if="currentGroup" class="crumb-sep"><ArrowRight /></el-icon>
@@ -319,7 +333,7 @@ onMounted(async () => {
 
           <el-tooltip :content="serverOk === false ? '服务端无响应' : '在线机器 / 已注册机器'">
             <button type="button" class="pill" :class="{ down: serverOk === false }" @click="router.push({ name: 'overview' })">
-              <span class="status-dot" :class="serverOk === false ? 'offline' : 'online'" />
+              <span class="status-dot" :class="serverOk === false ? 'offline' : 'online pulse'" />
               {{ onlineCount }} / {{ totalCount }}
             </button>
           </el-tooltip>
@@ -379,7 +393,7 @@ onMounted(async () => {
         </div>
       </header>
 
-      <main class="content">
+      <main class="content" @scroll.passive="onScroll">
         <el-alert
           v-for="disk in lowDisks"
           :key="disk.label"
@@ -408,7 +422,9 @@ onMounted(async () => {
             </el-button>
           </template>
         </el-alert>
-        <RouterView />
+        <div :key="String(route.name)" class="page-enter">
+          <RouterView />
+        </div>
       </main>
     </div>
 
@@ -435,7 +451,7 @@ onMounted(async () => {
   flex-direction: column;
   background: var(--sj-surface);
   border-right: 1px solid var(--sj-border);
-  transition: width 0.18s ease;
+  transition: width var(--sj-normal) var(--sj-ease);
 }
 .collapsed .sidebar {
   width: 68px;
@@ -449,7 +465,6 @@ onMounted(async () => {
   padding: 0 18px;
   color: inherit;
   text-decoration: none;
-  border-bottom: 1px solid var(--sj-border);
 }
 .brand-mark {
   display: inline-flex;
@@ -463,11 +478,18 @@ onMounted(async () => {
   color: #fff;
   font-weight: 700;
   font-size: 16px;
+  box-shadow: var(--sj-shadow-primary);
+  transition: transform var(--sj-normal) var(--sj-ease);
+}
+.brand:hover .brand-mark {
+  transform: rotate(-6deg) scale(1.05);
 }
 .brand-text {
   display: flex;
   flex-direction: column;
   line-height: 1.2;
+  white-space: nowrap;
+  animation: sj-fade-in var(--sj-normal) both;
 }
 .brand-name {
   font-weight: 700;
@@ -495,6 +517,7 @@ onMounted(async () => {
   color: var(--sj-text-3);
 }
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -504,7 +527,9 @@ onMounted(async () => {
   color: var(--sj-text-2);
   text-decoration: none;
   font-size: 14px;
-  transition: background 0.12s, color 0.12s;
+  transition:
+    background-color var(--sj-fast),
+    color var(--sj-fast);
 }
 .collapsed .nav-item {
   justify-content: center;
@@ -519,8 +544,32 @@ onMounted(async () => {
   color: var(--sj-primary-text);
   font-weight: 600;
 }
+/* 当前页左侧的指示条，切换时从中间长出来 */
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--sj-primary);
+  animation: nav-grow var(--sj-normal) var(--sj-ease);
+}
+@keyframes nav-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
 .nav-icon {
   font-size: 17px;
+  transition: transform var(--sj-normal) var(--sj-ease);
+}
+.nav-item:hover .nav-icon {
+  transform: scale(1.1);
+}
+.nav-label {
+  white-space: nowrap;
 }
 .nav-parent {
   all: unset;
@@ -601,9 +650,19 @@ onMounted(async () => {
   gap: 16px;
   height: var(--sj-topbar-h);
   padding: 0 24px;
-  background: var(--sj-surface);
-  border-bottom: 1px solid var(--sj-border);
+  background: var(--sj-bg);
+  border-bottom: 1px solid transparent;
   flex-shrink: 0;
+  z-index: 1;
+  transition:
+    background-color var(--sj-normal),
+    border-color var(--sj-normal),
+    box-shadow var(--sj-normal);
+}
+.topbar.scrolled {
+  background: var(--sj-surface);
+  border-bottom-color: var(--sj-border);
+  box-shadow: var(--sj-shadow);
 }
 .crumbs {
   display: flex;
@@ -634,16 +693,20 @@ onMounted(async () => {
   padding: 0 10px;
   border: 1px solid var(--sj-border);
   border-radius: 8px;
-  background: var(--sj-surface-2);
+  background: var(--sj-surface);
   color: var(--sj-text-3);
   font-size: 13px;
   cursor: pointer;
+  transition:
+    border-color var(--sj-fast),
+    box-shadow var(--sj-fast);
 }
 .search span {
   flex: 1;
 }
 .search:hover {
-  border-color: var(--sj-border-strong);
+  border-color: var(--sj-primary);
+  box-shadow: var(--sj-ring);
 }
 .search kbd {
   font-family: var(--sj-mono);
@@ -678,8 +741,10 @@ onMounted(async () => {
   border-radius: 999px;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  background: var(--sj-surface);
   color: var(--sj-text-2);
   cursor: pointer;
+  transition: border-color var(--sj-fast);
 }
 .pill:hover {
   border-color: var(--sj-border-strong);
@@ -693,9 +758,15 @@ onMounted(async () => {
   height: 32px;
   border-radius: 50%;
   background: var(--sj-primary-soft);
+  box-shadow: 0 0 0 1px var(--sj-border-strong);
   color: var(--sj-primary-text);
   font-weight: 600;
   cursor: pointer;
+  transition: box-shadow var(--sj-fast);
+}
+
+.avatar:hover {
+  box-shadow: 0 0 0 1px var(--sj-primary), var(--sj-ring);
 }
 
 /* all: unset 会连同全局的焦点环一起清掉，这里补回来 */
@@ -716,7 +787,7 @@ onMounted(async () => {
 .content {
   flex: 1;
   overflow: auto;
-  padding: 24px 28px 40px;
+  padding: 16px 28px 40px;
 }
 .no-contest {
   margin-bottom: 16px;

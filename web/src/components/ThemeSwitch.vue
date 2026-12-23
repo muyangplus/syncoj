@@ -1,9 +1,12 @@
 <script setup lang="ts">
 /** 明暗切换：浅色 / 深色 / 跟随系统。管理端顶栏与三个免登录页共用。 */
+import { ref } from 'vue'
+
 import { useTheme } from '@/composables/useTheme'
 import type { ThemeMode } from '@/composables/useTheme'
 
 const { mode, theme, setMode } = useTheme()
+const button = ref<HTMLElement | null>(null)
 
 const OPTIONS: { value: ThemeMode; label: string; icon: string }[] = [
   { value: 'light', label: '浅色', icon: 'Sunny' },
@@ -13,9 +16,9 @@ const OPTIONS: { value: ThemeMode; label: string; icon: string }[] = [
 </script>
 
 <template>
-  <el-dropdown trigger="click" @command="setMode">
-    <button type="button" class="theme-btn" title="外观" aria-label="外观">
-      <el-icon><component :is="theme === 'dark' ? 'Moon' : 'Sunny'" /></el-icon>
+  <el-dropdown trigger="click" @command="(value: ThemeMode) => setMode(value, button)">
+    <button ref="button" type="button" class="theme-btn" title="外观" aria-label="外观">
+      <el-icon :key="theme" class="theme-icon"><component :is="theme === 'dark' ? 'Moon' : 'Sunny'" /></el-icon>
     </button>
     <template #dropdown>
       <el-dropdown-menu>
@@ -45,9 +48,19 @@ const OPTIONS: { value: ThemeMode; label: string; icon: string }[] = [
   color: var(--sj-text-2);
   cursor: pointer;
   font-size: 17px;
+  transition: background-color var(--sj-fast);
+}
+.theme-icon {
+  animation: theme-turn var(--sj-slow) var(--sj-ease);
+}
+@keyframes theme-turn {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.6);
+  }
 }
 .theme-btn:hover {
-  background: var(--sj-surface-2);
+  background: var(--sj-info-soft);
 }
 .theme-btn:focus-visible {
   outline: 2px solid var(--sj-primary);

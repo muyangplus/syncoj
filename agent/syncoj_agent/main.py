@@ -1023,7 +1023,8 @@ def _run_provision(args, config: AgentConfig, agent: "Agent") -> int:
             # 配置没问题，别把人引去查 agent.ini
             print(
                 "下一步：原机重装的话等它离线（默认 90 秒）会自动重试；这台是克隆机的话，"
-                "删掉 /etc/syncoj/machine_uuid 与 %s 后重跑安装器。" % (config.state_dir / "machine_uuid"),
+                "删掉 %s 与 %s 后重跑安装器。"
+                % (config.machine_uuid_file, config.state_dir / "machine_uuid"),
                 file=sys.stderr,
             )
         else:

@@ -42,7 +42,6 @@ from .handoff import (
     MAX_BOOT_ATTEMPTS, UPGRADE_STATE_FILE, _clear_upgrade_state, _load_upgrade_state,
 )
 from .installer import Installer
-from .pack import running_archive
 from .report import InstallError
 from .system import _is_root, _write_binary_file, run, winplat
 
@@ -392,13 +391,20 @@ class WindowsInstaller(Installer):
 
         ``state`` 不在里面：该删的话前面已经删了，``--keep-state`` 时它要留下。
         """
-        return (
-            ["rmdir /s /q %s" % quote(path)
-             for path in (Path(self._python).parent, self.log_dir, self.admin_dir)
-             if self.root in path.parents]
-            + ["del /q %s" % quote(self.root / REMOVE_MARKER), "rmdir %s" % quote(self.root),
-               "schtasks /delete /tn %s /f" % quote(ADMIN_TASK)]
-        )
+        python = Path(self._python).parent
+        last = [
+            "del /q %s" % quote(self.root / REMOVE_MARKER),
+            "rmdir %s" % quote(self.root),
+            # 上一级只在空了时删得掉（同一台机器上可能还装着别的 SyncOJ 组件）
+            "rmdir %s" % quote(self.root.parent),
+            "schtasks /delete /tn %s /f" % quote(ADMIN_TASK),
+        ]
+        # Python 还没退出、没删干净时留着标记与任务，下一分钟再来
+        return [
+            "rmdir /s /q %s" % quote(path)
+            for path in (python, self.log_dir, self.admin_dir)
+            if self.root in path.parents
+        ] + ["if not exist %s (%s)" % (quote(python), " & ".join(last))]
 
     @staticmethod
     def _cmd(script: str) -> "Tuple[str, str]":
@@ -582,8 +588,7 @@ class WindowsInstaller(Installer):
         code = super().uninstall()
         if self.report.dry_run or code != EXIT_OK or not self.root.is_dir():
             return code
-        archive = running_archive()
-        if archive is None or self.root not in Path(self._python).parents:
+        if self.root not in Path(self._python).parents:
             return code  # 不是用自带的 Python 跑的：没有要收尾的
         try:
             (self.root / REMOVE_MARKER).touch()

@@ -244,7 +244,7 @@ def smoke(work: Path) -> None:
         expect(current() == next_version or current() == broken_version, "又装上了（%s）" % current())
         bootstrap(script, "-Uninstall", "-Yes")
         wait_for("安装目录删干净", lambda: not ROOT.exists(), timeout=90)
-        expect(not any(task_exists(name) for name in TASKS), "计划任务都删了")
+        wait_for("计划任务都删了", lambda: not any(task_exists(name) for name in TASKS), timeout=30)
         bootstrap(script, "-Uninstall", "-Yes")
         expect(True, "没装过的机器上卸载也成功")
         log("冒烟全部通过")

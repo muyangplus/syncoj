@@ -94,7 +94,18 @@ def test_引号与百分号不接受(value) -> None:
 def test_收尾不删状态目录(installer) -> None:
     joined = " ".join(installer.cleanup_commands())
     assert "state" not in joined
-    assert "/s /q" not in installer.cleanup_commands()[-2], "安装目录本身只在空了的时候删"
+    last = installer.cleanup_commands()[-1]
+    assert "/s" not in last, "安装目录本身只在空了的时候删"
+    assert last.startswith("if not exist %s (" % windows.quote(Path(installer._python).parent)), \
+        "Python 没删干净就留着任务，下一分钟再来"
+    assert "schtasks /delete" in last
+
+
+def test_卸载留下收尾标记(installer, commands, monkeypatch) -> None:
+    """卸载会先删掉安装器自己：收尾标记不能以它还在为前提（CI 的 Windows 上漏过）。"""
+    monkeypatch.setattr(windows.Installer, "uninstall", lambda self: windows.EXIT_OK)
+    assert installer.uninstall() == windows.EXIT_OK
+    assert (installer.root / windows.REMOVE_MARKER).exists()
 
 
 def _upgrade_state(installer):

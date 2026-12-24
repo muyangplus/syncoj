@@ -358,9 +358,9 @@ class Installer(
             "状态目录里已经有身份文件：\n"
             + "\n".join("    %s" % name for name in found)
             + "\n  如果这是**在母机上建镜像**，请务必在克隆之前删掉它们，"
-            "否则每一台克隆机都会带着同一个身份开机、互相覆盖。\n"
-            "  命令：rm -f %s/credential.json %s/machine_uuid"
-            % (_posix(self.state_dir), _posix(self.state_dir))
+            "否则每一台克隆机都会带着同一个身份开机、互相覆盖。"
+            + ("" if os.name == "nt" else "\n  命令：rm -f %s/credential.json %s/machine_uuid"
+               % (_posix(self.state_dir), _posix(self.state_dir)))
         )
 
     # ---------------------------------------------------------------- #

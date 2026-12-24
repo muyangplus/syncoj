@@ -1,28 +1,34 @@
 # SyncOJ 文档地图
 
-| 读者 | 任务 | 文档 |
+| 我是 | 想做的 | 看这里 |
 |---|---|---|
-| 教师 | 建场次、导名单、配对机器、发文件、收成绩 | [`quickstart.md`](quickstart.md) |
-| 装机人员 | 装 Agent、排障、卸载 | [`install-agent.md`](install-agent.md) |
-| 教师 / 运维 | 自带评测、评测机、导入导出题目包 | [`judge.md`](judge.md) |
-| 运维 | 部署服务端、发版、排障 | [`operate.md`](operate.md) |
-| 开发者 | 协议字段、API 形状、配置项、成绩格式 | [`reference/`](reference/) |
-| 改设计 | 架构现状、已否决方案 | [`design/`](design/)、[`decisions/`](decisions/) |
+| 教师 | 第一次用：建场次、导名单、配对机器、下发、开考 | [`quickstart.md`](quickstart.md) |
+| 教师 | 考前准备、考中出状况、考后收尾 | [`exam-day.md`](exam-day.md) |
+| 教师 | 用自带评测出成绩、导入题目包 | [`judge.md`](judge.md) |
+| 装机人员 | 给考试机装 Agent、做镜像、卸载、排障 | [`install-agent.md`](install-agent.md) |
+| 运维 | 部署服务端、更新、备份、排障 | [`operate.md`](operate.md) |
+| 对接程序的人 | 稳定接口、成绩文件格式、题目包格式 | [`reference/`](reference/) |
 | 参与开发 | 起开发环境、跑检查、硬规则、提交约定 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) |
+| 改设计 | 现状与已否决的方案 | [`design/`](design/)、[`decisions/`](decisions/) |
+| 维护者 | 发布新版本 | [`release.md`](release.md) |
+| 写文档 | 放哪、怎么写、用什么词 | [`style.md`](style.md) |
 
 ## 全量文件清单
 
 `docs/**` 下每个文件都须列在此处，且此处每个文件都须存在（`server/tests/test_docs.py` 检查）。
 
-### 上手与运维
+### 操作手册
 
 | 文件 | 内容 |
 |---|---|
 | [`README.md`](README.md) | 文档地图与全量清单 |
-| [`quickstart.md`](quickstart.md) | 教师开考流程、配对、两个端口、目录约定 |
-| [`install-agent.md`](install-agent.md) | 安装入口与参数、注册单元、运行身份、目录与下发、卸载、排障 |
-| [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、服务端发现与主动通告、Agent 发版、GitHub Release、系统更新、备份与恢复、磁盘预警、systemd 245 冒烟、命令行等价流程、心跳排障 |
-| [`judge.md`](judge.md) | 自带评测：第一次评测、自动评测与版本、评测机管理、风险筛选、题型与数据包、导入导出题目配置 |
+| [`quickstart.md`](quickstart.md) | 教师第一次用：管理端导航、开考流程、配对与多份名单、两个端口、目录约定、考生页 |
+| [`exam-day.md`](exam-day.md) | 考前（复制场次、题面加密、开考前检查）、考中（延时、换机器、补交代码、座位图）、考后（公布成绩、打印、统计、清理考试机、归档） |
+| [`judge.md`](judge.md) | 自带评测：第一次评测、标程验题、自动评测与版本、评测机管理、风险筛选、题型与数据包、评测状态、导入导出、OI 工作台 |
+| [`install-agent.md`](install-agent.md) | 安装入口与参数、注册单元、运行身份、目录与下发、打包、卸载、排障 |
+| [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、对外地址与通告、发 Agent 版本、系统更新、备份与恢复、磁盘、异常通知、命令行、心跳排障 |
+| [`release.md`](release.md) | 发布 SyncOJ 到 GitHub Release、更新的签名密钥、systemd 245 冒烟 |
+| [`style.md`](style.md) | 文档规范：放哪、结构、用词、标点、自动检查 |
 
 ### 参考
 
@@ -44,13 +50,13 @@
 | [`design/01-architecture.md`](design/01-architecture.md) | 架构总览（原 §1） |
 | [`design/02-tick-protocol.md`](design/02-tick-protocol.md) | `tick` 协议取舍（原 §2） |
 | [`design/03-agent.md`](design/03-agent.md) | Agent：主循环、扫描、注册、systemd unit、py38 清单（原 §3） |
-| [`design/04-server.md`](design/04-server.md) | 服务端：数据模型、写入、成绩回写、代码归题、注册配对（多名单绑定、同名匹配）、名单、迁移、场次归档（原 §4） |
-| [`design/05-api-and-frontend.md`](design/05-api-and-frontend.md) | 接口与前端：契约测试、信封、文案口径、删除语义、公开端口（原 §5） |
+| [`design/04-server.md`](design/04-server.md) | 服务端：数据模型、写入、成绩回写、代码归题、注册配对、名单、迁移、归档；延时、换机恢复、复制场次、开考前检查、补交、座位图、选题、考后清理、删掉的代码（原 §4） |
+| [`design/05-api-and-frontend.md`](design/05-api-and-frontend.md) | 接口与前端：契约测试、信封、文案口径、删除语义、公开端口、定时下发（原 §5） |
 | [`design/06-security.md`](design/06-security.md) | 安全面、签名算法、信任边界（原 §6） |
-| [`design/07-ops-and-install.md`](design/07-ops-and-install.md) | 运维与装机：`.key/`、发布、安装策略、服务端发现、远程卸载（原 §7） |
-| [`design/08-milestones-and-open.md`](design/08-milestones-and-open.md) | 里程碑、待补信息、待办、否决的想法（原 §8 / §9 / §10） |
+| [`design/07-ops-and-install.md`](design/07-ops-and-install.md) | 运维与装机：`.key/`、发布、安装策略、服务端发现、远程卸载、服务端自更新、整站备份、磁盘余量、异常通知（原 §7） |
+| [`design/08-milestones-and-open.md`](design/08-milestones-and-open.md) | 里程碑、待补信息、已知限制、否决的想法、推迟的事（原 §8 / §9 / §10） |
 | [`design/09-server-announce.md`](design/09-server-announce.md) | 服务端主动通告与挑战应答（§11） |
-| [`design/10-builtin-judge.md`](design/10-builtin-judge.md) | 自带沙箱评测、题目配置导入导出（§12） |
+| [`design/10-builtin-judge.md`](design/10-builtin-judge.md) | 自带沙箱评测、题目配置导入导出、自动评测、题型、代码版本对比、标程验题（§12） |
 | [`design/11-score-analysis.md`](design/11-score-analysis.md) | 成绩分析：统计与排名、代码相似度比对、考生查成绩、跨场次汇总、打印（§13） |
 
 ### 决策记录（ADR）
@@ -64,7 +70,7 @@
 | [`decisions/ADR-0002-communication-and-identity.md`](decisions/ADR-0002-communication-and-identity.md) | 通信与身份：轮询、机器识别、配对绑人 |
 | [`decisions/ADR-0003-delete-semantics.md`](decisions/ADR-0003-delete-semantics.md) | 删除语义：硬删 + 名称确认；代码 / 资产硬删 |
 | [`decisions/ADR-0004-ui-copy-and-notice.md`](decisions/ADR-0004-ui-copy-and-notice.md) | 界面文案口径、`NOTICE.md` 公告 |
-| [`decisions/ADR-0005-public-port.md`](decisions/ADR-0005-public-port.md) | 公开端口：默认 80、白名单、404 |
+| [`decisions/ADR-0005-public-port.md`](decisions/ADR-0005-public-port.md) | 公开端口：默认 80、黑名单、404 |
 | [`decisions/ADR-0006-delete-nothing-of-the-verifier.md`](decisions/ADR-0006-delete-nothing-of-the-verifier.md) | 验收信任锚取包内副本、交叉验证 |
 | [`decisions/ADR-0007-unit-path-whitelist.md`](decisions/ADR-0007-unit-path-whitelist.md) | `ReadWritePaths` 每条带 `-` |
 | [`decisions/ADR-0008-systemd-unit-hardening.md`](decisions/ADR-0008-systemd-unit-hardening.md) | 单元加固例外：`Restart=` / `Group=` |
@@ -85,14 +91,18 @@
 
 ## 文档之间的关系
 
-```
-README.md                 入口 + 三条命令
-DESIGN.md                 § 编号 -> docs/design/*.md 映射表
+```text
+README.md                 入口 + 启动命令
+DESIGN.md                 § 编号 → docs/design/*.md 映射表
+CHANGELOG.md              各版本更新内容
 docs/README.md            本页
-├── quickstart.md         教师
-├── install-agent.md      装机
+├── quickstart.md         教师：第一次用
+├── exam-day.md           教师：考前、考中、考后
 ├── judge.md              自带评测
+├── install-agent.md      装机
 ├── operate.md            运维
+├── release.md            维护者：发布
+├── style.md              文档规范
 ├── reference/            字段与约定（改代码同步改）
 ├── design/               现状设计
 └── decisions/            ADR
@@ -100,7 +110,7 @@ docs/README.md            本页
 
 ## 仓库结构
 
-```
+```text
 SyncOJ/
 ├── DESIGN.md                 § 编号映射表
 ├── CHANGELOG.md              各版本更新内容（Release 说明与「系统更新」界面都用它）
@@ -123,4 +133,4 @@ SyncOJ/
     └── openapi.json          由 server/tools/dump_openapi.py 导出（入库）
 ```
 
-开发环境、检查与硬规则 → 见 [`../CONTRIBUTING.md`](../CONTRIBUTING.md)；里程碑与待办 → 见 [`design/08-milestones-and-open.md`](design/08-milestones-and-open.md)。
+开发环境、检查与硬规则 → 见 [`../CONTRIBUTING.md`](../CONTRIBUTING.md)；里程碑与推迟的事 → 见 [`design/08-milestones-and-open.md`](design/08-milestones-and-open.md)。

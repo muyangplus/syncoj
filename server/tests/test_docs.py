@@ -7,7 +7,7 @@
 这些东西靠人记住是不行的 —— 所以由这个文件守着，纯标准库、快，与
 `test_repo_hygiene.py` 同一个路子。
 
-五条检查，每一条都对应一次真实的坏法：
+六组检查，每一条都对应一次真实的坏法：
 
 1. **索引双向完整**：`docs/**` 下每个 md 都在 `docs/README.md` 的清单里，
    清单里每个文件都存在。一份没人能找到的文档等于不存在。
@@ -18,6 +18,7 @@
 4. **`README.md` ≤ 40 行、`DESIGN.md` ≤ 60 行**：这两份是入口与映射表，
    一旦重新长回来，就等于重建没做。
 5. **`config-keys.md` 与代码对账**：键清单必须与 `config.example.ini` 一致。
+6. **写法统一**：`docs/style.md` 里标了「检查」的那几条。
 """
 
 from __future__ import annotations
@@ -710,6 +711,193 @@ def test_key_table_parser_actually_reads_the_table() -> None:
 
 
 # --------------------------------------------------------------------------- #
+# 6. 写法统一（规范本身在 docs/style.md）
+# --------------------------------------------------------------------------- #
+
+#: 规范本身要写出“不用”的词，不查它的用词。
+STYLE_DOC = "docs/style.md"
+
+#: 除 `docs/**` 外也要守规范的说明。`CHANGELOG.md` 是历史记录、
+#: `THIRD-PARTY-LICENSES.md` 是生成的，都不在内。
+STYLED_ROOT_DOCS = (
+    "README.md", "DESIGN.md", "CONTRIBUTING.md", "SECURITY.md", "CLAUDE.md",
+    "agent/packaging/README.md",
+)
+
+BANNED_WORDS = {
+    "老师": "教师", "选手页": "考生页", "否掉": "否决", "帐号": "账号", "登陆": "登录",
+}
+
+ADR_SECTIONS = ["背景", "决定", "后果", "被否决的替代方案"]
+
+FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
+CJK = "\u4e00-\u9fff"
+STRAIGHT_QUOTE_RE = re.compile('"[^"]*[%s][^"]*"' % CJK)
+
+#: 不算正文的部分：行内代码、链接目标、HTML 标签（徽章）。
+NOT_PROSE_RE = re.compile(r"`+[^`]*`+|\]\([^)]*\)|<[^>]+>")
+
+#: 「→ 见 [文件](路径)「章节」」这种指路。
+CHAPTER_REF_RE = re.compile(r"\[[^\]]*\]\(([^)\s#]+\.md)\)((?:[、 ]*「[^」]+」)+)")
+
+
+def split_markdown(text: str) -> Tuple[List[Tuple[int, str]], List[Tuple[int, str]]]:
+    """拆成 ``(代码块之外的行, 代码块的开头行)``，都带行号。"""
+    prose: List[Tuple[int, str]] = []
+    openings: List[Tuple[int, str]] = []
+    fence = ""
+    for lineno, line in enumerate(text.splitlines(), 1):
+        match = FENCE_RE.match(line)
+        if fence:
+            if match and match.group(1).startswith(fence) and not match.group(2).strip():
+                fence = ""
+            continue
+        if match:
+            fence = match.group(1)
+            openings.append((lineno, match.group(2).strip()))
+            continue
+        prose.append((lineno, line))
+    return prose, openings
+
+
+def headings_of(text: str) -> List[Tuple[int, int, str]]:
+    """``(行号, 级别, 标题文字)``；代码块里的 `#` 是注释，不算。"""
+    found = []
+    for lineno, line in split_markdown(text)[0]:
+        match = HEADING_RE.match(line)
+        if match:
+            found.append((lineno, len(match.group(1)), match.group(2)))
+    return found
+
+
+def plain_title(title: str) -> str:
+    return title.replace("`", "")
+
+
+def anchor_of(title: str) -> str:
+    """GitHub 给标题生成的锚点：小写、去标点、空格变短横线。"""
+    return re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+
+
+def style_problems(text: str, check_words: bool = True) -> List[str]:
+    problems: List[str] = []
+    prose, openings = split_markdown(text)
+
+    levels = headings_of(text)
+    first = next((line for _, line in prose if line.strip()), "")
+    if not first.startswith("# ") or sum(level == 1 for _, level, _ in levels) != 1:
+        problems.append("1: 要以一级标题开头，且全文只有这一个")
+    for (_, before, _), (lineno, level, title) in zip(levels, levels[1:]):
+        if level > before + 1:
+            problems.append("%d: 标题跳级：%s" % (lineno, title))
+
+    for lineno, language in openings:
+        if not language:
+            problems.append("%d: 代码块没写语言（没有合适的写 text）" % lineno)
+
+    for lineno, line in prose:
+        if re.match(r"\s*\* \S", line):
+            problems.append("%d: 列表用 `-`，不用 `*`" % lineno)
+        words = NOT_PROSE_RE.sub("\0", line)
+        if STRAIGHT_QUOTE_RE.search(words):
+            problems.append("%d: 中文引用用“弯引号”，界面文字用「直角引号」" % lineno)
+        if check_words:
+            for bad, good in BANNED_WORDS.items():
+                if bad in words:
+                    problems.append("%d: 写「%s」，不写「%s」" % (lineno, good, bad))
+    return problems
+
+
+def styled_docs(scanned: Sequence[str]) -> List[str]:
+    return [
+        name for name in markdown_files(scanned)
+        if name.startswith("docs/") or name in STYLED_ROOT_DOCS
+    ]
+
+
+def test_docs_follow_the_style_guide(scanned: List[str]) -> None:
+    problems = [
+        "%s:%s" % (rel, item)
+        for rel in styled_docs(scanned)
+        for item in style_problems(read(rel), check_words=rel != STYLE_DOC)
+    ]
+    assert not problems, (
+        "这些地方不符合 docs/style.md：\n" + "\n".join("  %s" % item for item in problems)
+    )
+
+
+def test_style_check_actually_bites() -> None:
+    """自证：每条规则都认得出违规，也不误伤代码与界面文字。"""
+    good = (
+        "# 标题\n\n## 一节\n\n- 点「保存」，“写完了”才评\n\n"
+        "```json\n{\"name\": \"张老师\"}\n```\n\n`\"选手页\"` 在代码里\n"
+    )
+    assert style_problems(good) == []
+    for bad in (
+        "## 没有一级标题\n",
+        "# 一\n\n# 二\n",
+        "# 一\n\n### 跳级\n",
+        "# 一\n\n* 星号\n",
+        "# 一\n\n```\n没写语言\n```\n",
+        "# 一\n\n\"直引号里的中文\"\n",
+        "# 一\n\n问老师\n",
+    ):
+        assert len(style_problems(bad)) == 1, bad
+
+
+def test_adrs_have_the_same_sections() -> None:
+    """ADR 的几节固定：读的人知道去哪找“当初为什么没选另一条路”。"""
+    problems = []
+    paths = sorted((REPO_ROOT / "docs" / "decisions").glob("ADR-*.md"))
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        sections = [title for _, level, title in headings_of(text) if level == 2]
+        if sections != ADR_SECTIONS:
+            problems.append("%s：%s" % (path.name, " / ".join(sections)))
+        if "**状态**：" not in text:
+            problems.append("%s：没写状态" % path.name)
+    assert paths, "一份 ADR 都没找到，说明这条检查自己失效了"
+    assert not problems, "ADR 应当依次是 %s：\n%s" % (
+        " / ".join(ADR_SECTIONS), "\n".join("  %s" % item for item in problems)
+    )
+
+
+def test_chapter_pointers_resolve(scanned: List[str]) -> None:
+    """「见 某文档「某一节」」与页内锚点都要指得到。
+
+    链接检查只看文件在不在。一节搬去别的文档之后链接照样是绿的，
+    读的人却在那份文档里找不到那一节。
+    """
+    problems: List[str] = []
+    checked = 0
+    for rel in styled_docs(scanned):
+        if rel == STYLE_DOC:
+            continue
+        text = read(rel)
+        anchors = {anchor_of(title) for _, _, title in headings_of(text)}
+        for lineno, line in split_markdown(text)[0]:
+            for target, names in CHAPTER_REF_RE.findall(line):
+                path = (REPO_ROOT / rel).parent / target
+                if not path.is_file():
+                    continue  # 由 test_relative_links_exist 报
+                titles = [
+                    plain_title(title)
+                    for _, _, title in headings_of(path.read_text(encoding="utf-8"))
+                ]
+                for name in re.findall(r"「([^」]+)」", names):
+                    checked += 1
+                    if not any(name in title for title in titles):
+                        problems.append("%s:%d  %s 里没有「%s」" % (rel, lineno, target, name))
+            for anchor in re.findall(r"\]\(#([^)]+)\)", line):
+                checked += 1
+                if anchor not in anchors:
+                    problems.append("%s:%d  页内没有 #%s" % (rel, lineno, anchor))
+    assert checked, "一处指路都没检查到，说明这条检查自己失效了"
+    assert not problems, "这些指路落不到地方：\n" + "\n".join("  %s" % p for p in problems)
+
+
+# --------------------------------------------------------------------------- #
 # 文档守卫自己的先决条件
 # --------------------------------------------------------------------------- #
 
@@ -727,6 +915,9 @@ def test_guarded_files_all_exist() -> None:
         "docs/install-agent.md",
         "docs/operate.md",
         "docs/judge.md",
+        "docs/exam-day.md",
+        "docs/release.md",
+        "docs/style.md",
         "docs/reference/protocol.md",
         "docs/reference/api-conventions.md",
         "docs/reference/judge-result.md",

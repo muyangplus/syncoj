@@ -2,7 +2,7 @@
 
 ## 机器注册与配对
 
-```
+```text
 装机（root 一次性）        机器首次开机              教师
 bootstrap.key  ──换凭据──▶  桌面「配对码.txt」 ──读码/输入──▶ 绑到名单条目
 ```
@@ -108,7 +108,7 @@ python3 install.py --from-server --server http://x --dry-run
 | 机器上有发布公钥 | 校验内容 |
 |---|---|
 | 有（`--public-key`，或已装好的机器） | sha256 + 签名 |
-| 无 | 仅 sha256（对照服务端台账）；输出"未验签"与校验和，需人工对照界面 |
+| 无 | 仅 sha256（对照服务端台账）；输出“未验签”与校验和，需人工对照界面 |
 
 带验签自举：
 
@@ -183,7 +183,7 @@ Agent 以 `--user` 指定的选手登录账号运行 → 见 [`design/03-agent.m
 
 ## 目录约定
 
-```
+```text
 桌面/                          ← deploy_root = {desktop}
 ├── 题面.pdf                    ← 目标目录留空 = 落桌面
 └── <准考证号>/                 ← scan.roots = {desktop}/{player_no}
@@ -206,7 +206,7 @@ journalctl -u syncoj-agent -n 30     # 第一行打印实际扫描目录
 |---|---|---|
 | 题面、样例、须知 | 留空 | `桌面/题面.zip` |
 | 某题附件、额外数据、模板 | `{player_no}/<题目名>` | `桌面/<准考证号>/<题目名>/数据.zip` |
-| 考场公告 | 任意 | 同上，并显示在选手页「考场公告」 |
+| 考场公告 | 任意 | 同上，并显示在考生页「考场公告」 |
 
 | 操作 | 结果 |
 |---|---|
@@ -218,7 +218,7 @@ journalctl -u syncoj-agent -n 30     # 第一行打印实际扫描目录
 
 ## 安装后的布局
 
-```
+```text
 /opt/syncoj/
 ├── releases/
 │   ├── 0.1.0/                   每个版本一份
@@ -303,7 +303,7 @@ curl -fsSL http://<服务端>/api/v1/agent/install/bootstrap.sh \
 
 ### 协议不兼容升级后全部重装
 
-服务端协议变更（如 tick 新增 `scanned_for`、`scan_complete` 必填、下发进度改为 `deploy_progress` / `deploy_done` / `deploy_failed` 按 `target_id`）后，旧 Agent 每次 tick 返回 422，不收代码、不收下发、收不到升级 → 见 [`design/08-milestones-and-open.md`](design/08-milestones-and-open.md) §10.5。
+服务端协议变更（如 tick 新增 `scanned_for`、`scan_complete` 必填、下发进度改为 `deploy_progress` / `deploy_done` / `deploy_failed` 按 `target_id`）后，旧 Agent 每次 tick 返回 422，不收代码、不收下发、收不到升级。这样的版本会在 `CHANGELOG.md` 的「升级须知」里写明。
 
 1. 「Agent 发布」构建并铺开新版本。
 2. 每台考试机运行上面的重装命令。

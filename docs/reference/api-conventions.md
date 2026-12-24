@@ -194,7 +194,7 @@
 
 扫描对账墓碑：
 
-- 选手机器上删除 / 改名的文件，在 `scan_complete=true` 的一轮被置 `deleted_at`（界面"已消失"），行与内容保留，`source/` 里的那份移到 `source_removed/`；文件重新出现时自动复原。
+- 选手机器上删除 / 改名的文件，在 `scan_complete=true` 的一轮被置 `deleted_at`（界面“已消失”），行与内容保留，`source/` 里的那份移到 `source_removed/`；文件重新出现时自动复原。
 - 列表接口 `?include_deleted=` 默认 `false`。
 - 导出 `GET /contests/{id}/files/export` 的 `include_deleted` 默认 `true`。
 
@@ -206,7 +206,7 @@
 |---|---|---|
 | `POST /rosters/{id}/entries/clear` | 名单 `name` | |
 | `POST /contests/{id}/players/clear` | 场次 `slug` | `keep_with_submissions`（默认 `true`） |
-| `POST /contests/{id}/files/clear` | 场次 `slug` | `purge`（默认 `false` 只删"已消失"的行；`true` 全删，机器仍在上报的文件下一轮重新收回） |
+| `POST /contests/{id}/files/clear` | 场次 `slug` | `purge`（默认 `false` 只删“已消失”的行；`true` 全删，机器仍在上报的文件下一轮重新收回） |
 | `POST /contests/{id}/problems/clear` | 场次 `slug` | |
 | `POST /contests/{id}/judge/runs/clear` | 场次 `slug` | `player_id`；`keep_manual`（默认 `true`） |
 | `POST /events/clear` | 带 `contest_id` 时场次 `slug`，否则 `all` | query：`contest_id`、`level`、`older_than_days` |
@@ -241,7 +241,7 @@
 
 ## 7. 生成物
 
-```
+```text
 server/syncoj_server/schemas.py        ← 类型的唯一来源
         │  python server/tools/dump_openapi.py
         ▼

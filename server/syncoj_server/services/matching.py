@@ -18,7 +18,7 @@
 
 占位符是**活的**
 ----------------
-``{ident}`` 与 ``{title}`` 在**每次匹配时**才展开，不是入库那一刻就换掉。
+``{ident}`` 与 ``{title}`` 在**拿规则去匹配时**才展开，不是入库那一刻就换掉。
 所以改标识、改标题之后模式立刻跟着走，不需要教师回去手工改一遍模式 ——
 "改了个名字导致代码收不上来"是最难排查的一类故障，因为它看起来像客户端坏了。
 """
@@ -28,7 +28,8 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Sequence
+from functools import cached_property
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 __all__ = [
     "DEFAULT_PATTERN",
@@ -82,6 +83,21 @@ class ProblemRule:
     ident: str
     patterns: Sequence[str]
     title: Optional[str] = None
+
+    @cached_property
+    def regexes(self) -> Tuple["re.Pattern[str]", ...]:
+        """展开并编译好的模式。一份规则要对几千个文件逐个试，每条规则只展开一次。"""
+        found = []
+        for pattern in self.patterns:
+            # 展开失败或编译失败都不该让整轮归题崩掉：一条坏模式最多是
+            # "这道题认领不到"，不该连累其它题目
+            try:
+                found.append(compile_pattern(expand_pattern(pattern, self.ident, self.title)))
+            except (re.error, TypeError, AttributeError) as exc:  # pragma: no cover
+                log.warning(
+                    "题目 %s 的模式 %r 无法编译，已跳过: %s", self.ident, pattern, exc
+                )
+        return tuple(found)
 
 
 class PatternError(ValueError):
@@ -248,18 +264,8 @@ def match_problem(
         return None
 
     for rule in rules:
-        for pattern in rule.patterns:
-            # 展开失败或编译失败都不该让整轮归题崩掉：一条坏模式最多是
-            # "这道题认领不到"，不该连累其它题目
-            try:
-                expanded = expand_pattern(pattern, rule.ident, rule.title)
-                compiled = compile_pattern(expanded)
-            except (re.error, TypeError, AttributeError) as exc:  # pragma: no cover
-                log.warning(
-                    "题目 %s 的模式 %r 无法编译，已跳过: %s", rule.ident, pattern, exc
-                )
-                continue
-            if compiled.match(rel_path):
+        for regex in rule.regexes:
+            if regex.match(rel_path):
                 return rule.ident
     return None
 

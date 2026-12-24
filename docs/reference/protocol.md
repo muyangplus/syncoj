@@ -528,7 +528,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `upload_rejected` | Agent | 上传被服务端拒绝 |
 | `pairing_wait` | Agent | 已配对但无可用场次，带 `reason` |
 | `bootstrap_key_rejected` | Agent | 统一密钥被拒 |
-| `upgrade_failed` / `upgrade_activate_failed` / `upgrade_rollback_failed` | Agent | 升级失败 / 激活失败 / 回滚失败 |
+| `upgrade_failed` / `upgrade_activate_failed` / `upgrade_rollback_failed` | Agent | 升级失败（包没下完时每 1 分钟起、翻倍到 1 小时重试，只报第一次；验签等失败不重试）/ 激活失败 / 回滚失败 |
 | `uninstall_handoff` / `uninstall_failed` | Agent | 卸载交接 / 卸载失败 |
 | `scan_incomplete` | 服务端 | 扫描不完整，已跳过删除判定 |
 | `scan_rejected` | 服务端 | 扫描结果中有条目被拒 |

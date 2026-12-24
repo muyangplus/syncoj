@@ -66,7 +66,7 @@ function stateOf(row: JudgeWorkerOut): { label: string; type: TagType; plain: bo
   return { label: '在线', type: 'success', plain: false }
 }
 
-const DESIRED_LABEL: Record<string, string> = { stop: '停止中', restart: '重启中', uninstall: '卸载中' }
+const DESIRED_LABEL: Record<string, string> = { stop: '停止中', restart: '重启中', setup: '环境操作中', uninstall: '卸载中' }
 
 function commandable(row: JudgeWorkerOut): boolean {
   return row.online && row.remote_control && row.desired !== 'uninstall'
@@ -363,6 +363,7 @@ async function confirmRemove(): Promise<void> {
               {{ DESIRED_LABEL[row.desired] }}
             </el-tag>
           </div>
+          <div v-if="row.environment && !row.environment.components.gxx" class="cell-sub">没有 g++，不领任务</div>
           <div v-for="task in row.running" :key="task.id" class="cell-sub mono">
             #{{ task.id }} {{ task.player_no }} · {{ task.problem }}
           </div>

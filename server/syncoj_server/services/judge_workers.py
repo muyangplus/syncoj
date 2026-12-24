@@ -8,6 +8,8 @@
 * 卸载（``uninstall``）：同样记进 ``desired``，但**不复位** —— 一直下发到评测机告别
   （``POST /judge/goodbye``）、服务端删掉这一行为止；中途评测机崩了被 systemd / 计划任务
   拉起，新进程照样收到。只对报了 ``uninstall`` 能力的评测机下。
+* 环境管理（``setup``，§12.22）：安装 / 更新 / 卸载编译环境，内容在 ``desired_setup``；同样重发到换了
+  进程为止（评测机做完会重启）。有场次在进行或即将开始时不下发，已经记下的也收回。
 * 并发数（``desired_slots``）：管理端设定，随 poll 响应下发；评测机发现与自己的 ``--slots``
   不同时评完手上的任务、以新值重启。只有报了 ``slots`` 能力的评测机才能改；后端不是 isolate
   的只能是 1（rlimit / winjob 的并发任务以同一个账号运行，能互相读写工作目录）。
@@ -26,14 +28,14 @@ from typing import Dict, List, Optional
 from sqlalchemy import select
 
 from ..models import EventLog, JudgeTask, JudgeWorker, Player, RuntimeSetting, iso_utc, utcnow
-from ..schemas import JudgePollIn, JudgeServiceOut, JudgeWorkerOut, JudgeWorkerTaskOut
+from ..schemas import JudgeEnvironment, JudgeEnvironmentIn, JudgePollIn, JudgeServiceOut, JudgeWorkerOut, JudgeWorkerTaskOut
 from .builtin_judge import STD_LABEL, worker_languages, worker_types
 
 DEFAULT_POLL_SECONDS = 5
 #: 在线判定的下限：轮询间隔很短时也给网络抖动留余地
 MIN_ONLINE_SECONDS = 15
 
-COMMANDS = ("run", "stop", "restart", "uninstall")
+COMMANDS = ("run", "stop", "restart", "setup", "uninstall")
 MAX_SLOTS = 64
 #: ``runtime_setting`` 里「评测服务」开关的键；值 ``on`` / ``off``，没有这一行 = 开
 SERVICE_KEY = "judge_service"
@@ -61,6 +63,38 @@ def slots_control(row: JudgeWorker) -> bool:
 def uninstall_control(row: JudgeWorker) -> bool:
     """报了 ``uninstall`` 能力的评测机才认卸载命令（会告别、按安装方式清理自己）。"""
     return "uninstall" in (row.features or "").split(",")
+
+
+def setup_control(row: JudgeWorker) -> bool:
+    """报了 ``setup`` 能力的评测机才能远程管理环境：新程序，并且那台机器上有权限装。"""
+    return "setup" in (row.features or "").split(",")
+
+
+def environment_of(row: JudgeWorker) -> Optional[JudgeEnvironment]:
+    if not row.environment:
+        return None
+    try:
+        return JudgeEnvironment.model_validate_json(row.environment)
+    except ValueError:
+        return None
+
+
+def setup_for_poll(session, row: JudgeWorker) -> Optional[JudgeEnvironmentIn]:
+    """poll 响应里的环境操作。下命令之后才开考的，收回（``desired`` 复位），不在比赛中动评测环境。"""
+    from .self_update import contest_reason
+
+    environment = environment_of(row)
+    started = environment is not None and environment.setup == "running"
+    reason = None if started else contest_reason(session)
+    if reason is not None:
+        session.add(EventLog(level="warning", category="judge_environment",
+                             message="评测机 %s：环境操作已取消，%s" % (row.name, reason)))
+        row.desired, row.desired_boot, row.desired_setup = "run", None, None
+        return None
+    try:
+        return JudgeEnvironmentIn.model_validate_json(row.desired_setup or "")
+    except ValueError:
+        return None
 
 
 def slots_problem(row: JudgeWorker, slots: int) -> Optional[str]:
@@ -132,6 +166,7 @@ def record_poll(row: JudgeWorker, payload: JudgePollIn) -> None:
     row.poll_seconds = max(1, int(round(payload.poll_seconds)))
     features = sorted({str(item)[:32] for item in payload.features or [] if item})
     row.features = ",".join(features)[:512] or None  # SQLite 不按列宽截断
+    row.environment = payload.environment.model_dump_json() if payload.environment is not None else None
     if payload.boot_id:
         row.boot_id = payload.boot_id
 
@@ -199,6 +234,8 @@ def worker_out(row: JudgeWorker, now: datetime, running: Optional[List[JudgeWork
         desired_slots=row.desired_slots,
         remote_control=remote_control(row),
         slots_control=remote_control(row) and slots_control(row),
+        setup_control=remote_control(row) and setup_control(row),
+        environment=environment_of(row),
         uninstall_control=bool(row.is_local) or (remote_control(row) and uninstall_control(row)),
         types=list(worker_types((row.features or "").split(","))),
         languages=worker_languages((row.features or "").split(",")),

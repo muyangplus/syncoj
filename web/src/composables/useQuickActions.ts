@@ -86,7 +86,14 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: '考后',
     items: [
-      { name: 'judge', label: '评测', icon: 'Cpu', keywords: '数据包 标程' },
+      {
+        name: 'judge',
+        label: '评测',
+        icon: 'Cpu',
+        keywords: '数据包 标程 环境 JDK Kotlin g++',
+        // 环境管理只从评测页的二级菜单进入
+        match: ['judge-environment'],
+      },
       {
         name: 'scores',
         label: '成绩',

@@ -48,22 +48,48 @@ Producing scores with SyncOJ's own judge worker, `syncoj-judge`. For an external
 
 C and C++ need no setup on the worker. The other three need two things:
 
-1. Install the runtime on every worker, then restart the worker: 「评测」 → 「评测机」 → 「更多」 (More) → 「重启」 (Restart). Expected: `Python · Java · Kotlin` is listed below 「后端」 (Backend) in that row.
-
-   | Language | Ubuntu / Debian | Notes |
-   |---|---|---|
-   | Python | Nothing to install | Uses the system `python3`; only the standard library is guaranteed |
-   | Java | `sudo apt install default-jdk-headless` | `javac` is required |
-   | Kotlin | Install Java, unpack the official `kotlin-compiler-<version>.zip` as `/usr/local/lib/kotlinc`, then run `sudo ln -s ../lib/kotlinc/bin/kotlinc /usr/local/bin/kotlinc` | Do not use snap or sdkman: anything outside `/usr` is invisible inside the sandbox |
-
-   If a language is missing, the worker's log has a line such as 「不评 Java：…」 (Not judging Java: …) with the reason.
+1. Install the environment on the workers: 「评测」 → 「环境管理」 (Environments); see [Managing judging environments](#managing-judging-environments). Expected: `Python · Java · Kotlin` is listed below 「后端」 (Backend) in the worker's row of the 「评测机」 card.
 2. 「场次管理」 → 「题目」 in that row → 「编辑」 (Edit) for the problem → click the languages to accept below 「代码路径」 (Code path) → 「保存」 (Save). Expected: a line such as `{ident}/{ident}.py` is added. `{ident}/**` alone does not collect these three languages.
 
 - By default the time limit is twice the problem's limit for these three languages, and unchanged for C and C++. The memory limit is the same for all. To change it, fill in 「时限倍数」 (Time limit multiplier), 1–10, in the 「设置」 of the problem. When unsure, test with a Python reference solution.
 - If a contestant submits files of the same name in two languages for one problem, the system does not guess. It records a submission failure and names the files.
 - A Java class may have any name, as long as it has `public static void main`.
 - Function-style problems support only C and C++.
-- These three languages have not been tested on a Windows worker; it judges them only if its self-check passes.
+- Only the standard library is guaranteed. A worker checks itself when it starts and judges a language only if the check passes.
+
+## Managing judging environments
+
+「评测」 → 「环境管理」 (Environments) lists g++, Python 3, JDK and Kotlin, with versions, for all workers on one page.
+
+1. Tick the cells marked 「未装」 (Not installed) → 「安装选中」 (Install selected) → confirm. Expected: the status goes through 「等待开始」 (Waiting) and 「进行中」 (In progress), with the current item below it. The worker then restarts and checks itself, and the cell shows the version. Ticking Kotlin also ticks JDK.
+2. To update or remove: 「更新」 (Update) / 「卸载」 (Remove) in the cell. Only items installed here have these buttons. Those marked 「系统」 (System) were already on the machine and are never changed.
+3. If you installed something on the machine yourself, or the cell shows 「自检未通过」 (Self-check failed): fix it, then click 「重新检测」 (Check again) in the row. The reason is in the worker's log, in a line such as 「不评 Java：…」 (Not judging Java: …).
+
+- Work starts after the worker finishes its current tasks. It takes no tasks until it is done.
+- Environments cannot be changed while a contest is running or due to start within 2 hours.
+- A worker without g++ takes no tasks at all.
+- Python cannot be removed, because the worker itself runs on it.
+
+| Status | What to do |
+|---|---|
+| 「失败」 (Failed) | Read the reason below it, fix it, then tick and install again |
+| 「版本太旧」 (Too old) / 「只能查看」 (View only) | Run the install command again on that machine. The local worker can install only if the server runs as root |
+
+Where each item comes from:
+
+| | Linux | Windows |
+|---|---|---|
+| g++, JDK | The system's package sources (`apt` / `dnf`) | Official archives, unpacked in the worker's folder; the system PATH is not changed |
+| Kotlin | Official archive | Official archive, as above |
+| Python | The system's package sources | Installed together with the worker; see [adding a worker](../reference/judge-result.md#评测机) (Chinese) |
+
+Official archives are downloaded from mirrors in China first, then directly from GitHub, and their content is verified. If none can be reached, download the file named in the log on another computer, copy it to a folder on the worker, then run:
+
+```bash
+sudo python3 /opt/syncoj-judge/syncoj-judge.pyz setup-env install kotlin --from <folder>
+```
+
+On Windows, run `python "$env:ProgramData\SyncOJ\judge\syncoj-judge.pyz" setup-env install java --from <folder>` as administrator. Then click 「重新检测」.
 
 ## Testing the data with a reference solution
 
@@ -123,8 +149,8 @@ Command-line options of `syncoj-judge` → see section 6 of [`../reference/judge
 
    | Machine | After | What is removed |
    |---|---|---|
-   | Linux | A few seconds | The unit `syncoj-judge`; `/opt/syncoj-judge`, `/etc/syncoj-judge`, `/var/cache/syncoj-judge`; the accounts `syncoj-judge` and `syncoj-judge-run` |
-   | Windows | Up to 2 minutes | The scheduled tasks 「SyncOJ Judge」 and 「SyncOJ Judge Cleanup」; `%ProgramData%\SyncOJ\judge` |
+   | Linux | A few seconds | The units `syncoj-judge` and `syncoj-judge-setup`; Kotlin installed from 「环境管理」; `/opt/syncoj-judge`, `/etc/syncoj-judge`, `/var/cache/syncoj-judge`; the accounts `syncoj-judge` and `syncoj-judge-run` |
+   | Windows | Up to 2 minutes | The scheduled tasks 「SyncOJ Judge」, 「SyncOJ Judge Setup」 and 「SyncOJ Judge Cleanup」; `%ProgramData%\SyncOJ\judge`, including everything installed from 「环境管理」 |
    | Local worker, not running | At once | This row and `<data directory>/judge-local` |
 
    Not available for offline or old workers: uninstall by hand on that machine (Linux `sudo /opt/syncoj-judge/uninstall.sh`; Windows, as administrator, `%ProgramData%\SyncOJ\judge\uninstall.ps1`), then come back and click 「吊销」 (Revoke).

@@ -123,7 +123,7 @@ def test_签发时给出两条安装命令_含地址与令牌(issued) -> None:
 
 def test_poll_记下自报状态_算在线(client, admin_headers, issued) -> None:
     reply = poll(client, issued["token"])
-    assert reply == {"task": None, "command": "run", "enabled": True, "slots": None, "service": True}
+    assert reply == {"task": None, "command": "run", "enabled": True, "slots": None, "service": True, "setup": None}
     row = workers(client, admin_headers)["评测机1"]
     assert row["online"] is True and row["remote_control"] is True
     assert (row["version"], row["backend"], row["isolated"], row["hostname"], row["platform"], row["slots"]) == (
@@ -167,7 +167,7 @@ def test_暂停领不到任务_照常心跳_恢复后领到(client, admin_header
     paused = client.patch(url, json={"enabled": False}, headers=admin_headers).json()
     assert paused["enabled"] is False
     assert poll(client, issued["token"], want=1) == {
-        "task": None, "command": "run", "enabled": False, "slots": None, "service": True}
+        "task": None, "command": "run", "enabled": False, "slots": None, "service": True, "setup": None}
     assert client.post("/api/v1/judge/lease", headers=bearer(issued["token"])).status_code == 204
     assert workers(client, admin_headers)["评测机1"]["online"] is True
 

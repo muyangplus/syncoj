@@ -10,6 +10,7 @@ SyncOJ 评测机一键安装（Windows，§12.10）。服务端 GET /judge/insta
     -Backend NAME     沙箱后端（默认 winjob）
     -Slots N          同时评几个任务（默认 1）
     -Python PATH      python.exe 路径（默认自动找 py -3 / python / python3，需要 3.8 或更新）
+    -InstallPython    没有 Python 时不询问，直接下载安装（python.org 官方安装包，为所有用户安装）
     -InstallDir DIR   安装目录（默认 %ProgramData%\SyncOJ\judge）
 
 幂等：重复运行 = 换令牌 / 换参数 / 升级评测机程序，然后重启计划任务。
@@ -22,13 +23,16 @@ SyncOJ 评测机一键安装（Windows，§12.10）。服务端 GET /judge/insta
     <安装目录>\judge.log          日志
     <安装目录>\uninstall.ps1      卸载脚本（只有 SYSTEM、Administrators 能改）：管理员运行即卸载
     <安装目录>\install.json       安装方式（评测机远程卸载时据此清理自己）
+    <安装目录>\env                「环境管理」装的 JDK、Kotlin、MinGW-w64（只有 SYSTEM、Administrators 能改）
     计划任务「SyncOJ Judge」：开机启动、以 LOCAL SERVICE 运行（不是 SYSTEM）、失败后每分钟重启
     计划任务「SyncOJ Judge Cleanup」：以 SYSTEM 运行，开机与每 2 分钟看一眼 cache\.uninstall-requested，
         在（评测机收到远程卸载、告别服务端后写的）才执行 uninstall.ps1；标记只看在不在，不读内容
+    计划任务「SyncOJ Judge Setup」：以 SYSTEM 运行，每分钟看一眼 cache\.setup-requested（管理端「环境管理」下了操作时
+        评测机写的），在才运行 syncoj-judge.pyz setup-env；标记里只认几个固定的操作名与组件名
 
 安全：评测机以 LOCAL SERVICE 运行；选手程序与 checker 再降为受限令牌 + 低完整性级别，
 读不了令牌与数据包缓存（NO_READ_UP 标签）、写不了工作目录以外、读不了评测机进程内存。不隔离网络。
-因此 Python 与 g++ 都要装在 LOCAL SERVICE 能读的位置（Python 选「为所有用户安装」），g++ 在「系统」PATH。
+因此 Python 要装在 LOCAL SERVICE 能读的位置（选「为所有用户安装」）；自己装的 g++、JDK、Kotlin 也一样，并且要在「系统」PATH。
 
 本文件必须保存为 UTF-8 BOM：Windows PowerShell 5.1 没有 BOM 时按 ANSI 代码页读，中文会让整个脚本解析失败。
 #>
@@ -38,6 +42,7 @@ param(
     [string]$Backend = 'winjob',
     [int]$Slots = 1,
     [string]$Python = '',
+    [switch]$InstallPython,
     [string]$InstallDir = ''
 )
 
@@ -52,6 +57,7 @@ if ($PyzSha256 -like '__SYNCOJ_*__') { $PyzSha256 = '' }
 
 $TaskName = 'SyncOJ Judge'
 $CleanupTaskName = 'SyncOJ Judge Cleanup'
+$SetupTaskName = 'SyncOJ Judge Setup'
 # 按 SID 授权与指定账号，不依赖系统语言
 $LocalServiceSid = 'S-1-5-19'
 $LocalServiceSidObject = New-Object Security.Principal.SecurityIdentifier $LocalServiceSid
@@ -112,8 +118,64 @@ function Find-Python {
     }
     return $null
 }
+
+# 没有 Python 时装一份官方的。装之前验 Authenticode 签名（签名者是 Python 软件基金会），从哪个镜像下载都一样
+$PythonVersion = '3.13.7'
+function Install-Python {
+    $file = "python-$PythonVersion-amd64.exe"
+    $urls = @(
+        "https://mirrors.huaweicloud.com/python/$PythonVersion/$file",
+        "https://registry.npmmirror.com/-/binary/python/$PythonVersion/$file",
+        "https://www.python.org/ftp/python/$PythonVersion/$file"
+    )
+    # 只有管理员能写的目录：普通用户换不掉验过签名的安装包
+    $dir = Join-Path $env:SystemRoot ('Temp\syncoj-python-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    & icacls.exe $dir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+    if ($LASTEXITCODE -ne 0) { Fail "目录权限没有设上（icacls 失败）：$dir" }
+    $setup = Join-Path $dir $file
+    $log = Join-Path $dir 'setup.log'
+    $keepLog = $false
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        foreach ($url in $urls) {
+            Say "下载 Python $PythonVersion：$url"
+            try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $setup -TimeoutSec 600 }
+            catch { Warn "下载失败：$($_.Exception.Message)"; continue }
+            $signature = Get-AuthenticodeSignature -LiteralPath $setup
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(^|, )O=Python Software Foundation(,|$)') {
+                Warn "签名不对（$($signature.Status)），换下一个来源"; continue
+            }
+            Say "安装 Python $PythonVersion"
+            $process = Start-Process -FilePath $setup -Wait -PassThru `
+                -ArgumentList '/quiet', '/log', $log, 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0', 'Include_doc=0'
+            if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) {
+                $keepLog = $true
+                Warn "安装失败（退出码 $($process.ExitCode)），日志在 $dir"
+                return $null
+            }
+            $exe = Join-Path $env:ProgramFiles ('Python' + ($PythonVersion -split '\.')[0] + ($PythonVersion -split '\.')[1] + '\python.exe')
+            if (Test-Path -LiteralPath $exe) { return $exe }
+            Warn "装完找不到 $exe"
+            return $null
+        }
+    } finally {
+        if ($keepLog) { Remove-Item -Force -LiteralPath $setup -ErrorAction SilentlyContinue }
+        else { Remove-Item -Recurse -Force -LiteralPath $dir -ErrorAction SilentlyContinue }
+    }
+    return $null
+}
+
 $PythonExe = Find-Python
-if (-not $PythonExe) { Fail '没有找到 Python 3.8 或更新（https://www.python.org/downloads/windows/，安装时勾选 Add to PATH）' }
+if (-not $PythonExe -and -not $Python) {
+    if (-not $InstallPython) {
+        Warn '没有找到 Python 3.8 或更新'
+        try { $answer = Read-Host "下载安装 Python $PythonVersion（为所有用户）？[y/N]" } catch { $answer = '' }
+        $InstallPython = $answer -match '^(y|yes)$'
+    }
+    if ($InstallPython) { $PythonExe = Install-Python }
+}
+if (-not $PythonExe) { Fail '没有找到 Python 3.8 或更新（https://www.python.org/downloads/windows/，安装时选「为所有用户安装」并勾选 Add to PATH），或加 -InstallPython 自动安装' }
 Say "Python：$PythonExe"
 if (-not (Test-LocalServiceCanRead $PythonExe)) {
     Warn "LOCAL SERVICE 可能读不到 $PythonExe（装在某个用户的目录下？）：评测机会起不来。重装 Python 时选「为所有用户安装」（Install for all users），或用 -Python 指定那份"
@@ -122,7 +184,9 @@ if (-not (Test-LocalServiceCanRead $PythonExe)) {
 # ---- 编译器（MinGW g++）----
 $gpp = Get-Command g++ -ErrorAction SilentlyContinue
 if (-not $gpp) {
-    Warn '没有 g++（MinGW-w64）：评测会全部记为系统错误。装好后把它的 bin 目录加进「系统」PATH'
+    if (-not (Test-Path (Join-Path $InstallDir 'env\mingw64\bin\g++.exe'))) {
+        Warn '没有 g++（MinGW-w64）：装好之前不领任务。到管理端「评测」→「环境管理」里装'
+    }
 } else {
     $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
     $gppDir = Split-Path -Parent $gpp.Source
@@ -133,9 +197,6 @@ if (-not $gpp) {
     } else {
         Say "g++：$($gpp.Source)"
     }
-}
-foreach ($tool in @(@('javac', 'Java'), @('kotlinc', 'Kotlin'))) {
-    if (-not (Get-Command $tool[0] -ErrorAction SilentlyContinue)) { Say "没有 $($tool[0])：这台评测机不评 $($tool[1])" }
 }
 
 # ---- 目录与权限 ----
@@ -203,11 +264,18 @@ if ($LASTEXITCODE -ne 0) { Fail "卸载脚本权限没有设上（icacls 失败�
 $Marker = Join-Path $CacheDir '.uninstall-requested'
 # 重装：上一次远程卸载没做完留下的标记会让清理任务把新装的也删掉，清掉
 if (Test-Path -LiteralPath $Marker) { Remove-Item -LiteralPath $Marker -Force }
+$SetupMarker = Join-Path $CacheDir '.setup-requested'
+if (Test-Path -LiteralPath $SetupMarker) { Remove-Item -LiteralPath $SetupMarker -Force }
+# 环境管理以 SYSTEM 运行这份 python.exe：只有装在 Program Files 下（普通用户改不了）才开
+$SetupAllowed = $PythonExe.StartsWith($env:ProgramFiles + '\', [StringComparison]::OrdinalIgnoreCase)
 $Manifest = Join-Path $InstallDir 'install.json'
-$manifestJson = [ordered]@{
+$manifestData = [ordered]@{
     kind = 'schtask'; service = $TaskName; marker = $Marker
-    paths = @($InstallDir); tasks = @($TaskName, $CleanupTaskName); accounts = @()
-} | ConvertTo-Json -Compress
+    paths = @($InstallDir); tasks = @($TaskName, $CleanupTaskName, $SetupTaskName); accounts = @()
+}
+if ($SetupAllowed) { $manifestData.setup_marker = $SetupMarker }
+else { Warn "Python 不在 $env:ProgramFiles 下，管理端的「环境管理」不能在这台机器上安装。为所有用户重装 Python 后再运行一次安装命令" }
+$manifestJson = $manifestData | ConvertTo-Json -Compress
 [IO.File]::WriteAllText($Manifest, $manifestJson, (New-Object Text.UTF8Encoding $false))
 
 # ---- 令牌：SYSTEM、Administrators 完全控制，LOCAL SERVICE 只读（按 SID 授权，不依赖系统语言）----
@@ -260,6 +328,23 @@ $System = (New-Object Security.Principal.SecurityIdentifier 'S-1-5-18').Translat
 $cleanupPrincipal = New-ScheduledTaskPrincipal -UserId $System -LogonType ServiceAccount -RunLevel Highest
 Register-ScheduledTask -TaskName $CleanupTaskName -Action $cleanupAction -Trigger $cleanupTriggers `
     -Settings $cleanupSettings -Principal $cleanupPrincipal -Description 'SyncOJ judge remote uninstall' -Force | Out-Null
+
+# ---- 环境管理任务（SYSTEM）：同样只看标记在不在，每分钟一次（§12.22）----
+if (Get-ScheduledTask -TaskName $SetupTaskName -ErrorAction SilentlyContinue) {
+    Unregister-ScheduledTask -TaskName $SetupTaskName -Confirm:$false -ErrorAction SilentlyContinue
+}
+if ($SetupAllowed) {
+    $setupArgs = "/d /c if exist `"$SetupMarker`" `"$PythonExe`" -I `"$Pyz`" setup-env --requested `"$SetupMarker`" " +
+        "--log-file `"$(Join-Path $InstallDir 'setup.log')`""
+    $setupAction = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\cmd.exe" -Argument $setupArgs
+    $everyMinute = New-ScheduledTaskTrigger -Daily -At '00:00'
+    $everyMinute.Repetition = (New-ScheduledTaskTrigger -Once -At '00:00' -RepetitionInterval (New-TimeSpan -Minutes 1) `
+        -RepetitionDuration (New-TimeSpan -Days 1)).Repetition
+    $setupSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+        -ExecutionTimeLimit (New-TimeSpan -Hours 2) -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName $SetupTaskName -Action $setupAction -Trigger $everyMinute `
+        -Settings $setupSettings -Principal $cleanupPrincipal -Description 'SyncOJ judge environment setup' -Force | Out-Null
+}
 
 Start-Sleep -Seconds 3
 $state = (Get-ScheduledTask -TaskName $TaskName).State

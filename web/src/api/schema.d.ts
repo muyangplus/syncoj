@@ -2161,6 +2161,30 @@ export interface paths {
         patch: operations["update_judge_worker_api_v1_admin_judge_workers__worker_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/judge-workers/{worker_id}/environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Manage Judge Environment
+         * @description 环境管理（§12.22）：安装 / 更新 / 卸载 g++、Python 3、JDK、Kotlin。
+         *
+         *     评测机评完手上的任务后开始，期间不领任务，做完自动重启、重新自检；进度与失败原因在
+         *     ``environment`` 里。更新、卸载只对由这里装的，系统里原有的 409 ``judge_environment_system``。
+         *     有场次在进行或即将开始时 409 ``contest_in_progress``；上一次还没做完 409 ``judge_worker_setting_up``。
+         */
+        post: operations["manage_judge_environment_api_v1_admin_judge_workers__worker_id__environment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/judge-workers/{worker_id}/restart": {
         parameters: {
             query?: never;
@@ -3731,7 +3755,7 @@ export interface paths {
          * @description 自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。
          *     ``running`` 里仍在它名下的任务续租 15 分钟；在它名下却没报的（派发的响应丢了）约 1 分钟后退回队列。
          *
-         *     有命令（``stop`` / ``restart``）时不发任务：评测机要做的是评完手上的然后退出。
+         *     有命令（``stop`` / ``restart`` / ``setup``）时不发任务：评测机要做的是评完手上的然后退出。
          *     暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。
          */
         post: operations["poll_api_v1_judge_poll_post"];
@@ -5990,6 +6014,61 @@ export interface components {
             /** Time Ms */
             time_ms?: number | null;
         };
+        /**
+         * JudgeComponentState
+         * @description 一个已装的组件。
+         */
+        JudgeComponentState: {
+            /**
+             * Managed
+             * @default false
+             */
+            managed: boolean;
+            /**
+             * Updatable
+             * @default false
+             */
+            updatable: boolean;
+            /**
+             * Version
+             * @default
+             */
+            version: string;
+        };
+        /**
+         * JudgeEnvironment
+         * @description 评测机的环境现状（§12.22）：``components`` 里没有的就是没装。
+         */
+        JudgeEnvironment: {
+            /** Components */
+            components?: {
+                [key: string]: components["schemas"]["JudgeComponentState"];
+            };
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /**
+             * Setup
+             * @default idle
+             * @enum {string}
+             */
+            setup: "idle" | "running" | "done" | "failed";
+        };
+        /**
+         * JudgeEnvironmentIn
+         * @description 管理端：对一台评测机的环境做一次操作。
+         */
+        JudgeEnvironmentIn: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "install" | "update" | "remove";
+            /** Components */
+            components: ("gxx" | "python" | "java" | "kotlin")[];
+        };
         /** JudgeExportItemOut */
         JudgeExportItemOut: {
             /** Ident */
@@ -6233,6 +6312,7 @@ export interface components {
             backend?: string | null;
             /** Boot Id */
             boot_id?: string | null;
+            environment?: components["schemas"]["JudgeEnvironment"] | null;
             /** Features */
             features?: string[] | null;
             /** Hostname */
@@ -6271,7 +6351,7 @@ export interface components {
              * @default run
              * @enum {string}
              */
-            command: "run" | "stop" | "restart" | "uninstall";
+            command: "run" | "stop" | "restart" | "setup" | "uninstall";
             /**
              * Enabled
              * @default true
@@ -6282,6 +6362,7 @@ export interface components {
              * @default true
              */
             service: boolean;
+            setup?: components["schemas"]["JudgeEnvironmentIn"] | null;
             /** Slots */
             slots?: number | null;
             task?: components["schemas"]["JudgeLeaseOut"] | null;
@@ -6833,7 +6914,7 @@ export interface components {
              * @default run
              * @enum {string}
              */
-            desired: "run" | "stop" | "restart" | "uninstall";
+            desired: "run" | "stop" | "restart" | "setup" | "uninstall";
             /** Desired Slots */
             desired_slots?: number | null;
             /**
@@ -6841,6 +6922,7 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            environment?: components["schemas"]["JudgeEnvironment"] | null;
             /** Hostname */
             hostname?: string | null;
             /** Id */
@@ -6878,6 +6960,11 @@ export interface components {
             remote_control: boolean;
             /** Running */
             running?: components["schemas"]["JudgeWorkerTaskOut"][];
+            /**
+             * Setup Control
+             * @default false
+             */
+            setup_control: boolean;
             /** Slots */
             slots?: number | null;
             /**
@@ -6915,7 +7002,7 @@ export interface components {
              * @default run
              * @enum {string}
              */
-            desired: "run" | "stop" | "restart" | "uninstall";
+            desired: "run" | "stop" | "restart" | "setup" | "uninstall";
             /** Desired Slots */
             desired_slots?: number | null;
             /**
@@ -6923,6 +7010,7 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            environment?: components["schemas"]["JudgeEnvironment"] | null;
             /** Hostname */
             hostname?: string | null;
             /** Id */
@@ -6956,6 +7044,11 @@ export interface components {
             remote_control: boolean;
             /** Running */
             running?: components["schemas"]["JudgeWorkerTaskOut"][];
+            /**
+             * Setup Control
+             * @default false
+             */
+            setup_control: boolean;
             /** Slots */
             slots?: number | null;
             /**
@@ -13627,6 +13720,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["JudgeWorkerPatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeWorkerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    manage_judge_environment_api_v1_admin_judge_workers__worker_id__environment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                worker_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JudgeEnvironmentIn"];
             };
         };
         responses: {

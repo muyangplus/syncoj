@@ -11,8 +11,8 @@
 #   root   以 root 跑 Agent 测试：容器里的 CI 通常是 root，安装器测试曾在那种环境下
 #          往宿主写 /etc/sudoers.d。这一路守住测试沙箱。
 #
-#   windows  评测机的 winjob 沙箱（Job Object + MinGW-w64 g++）：只跑 test_sandbox_win.py，
-#          其中带 windows 标记的用例真编译、真运行。
+#   windows  评测机的 winjob 沙箱（Job Object + MinGW-w64 g++）：跑 test_sandbox_win.py，
+#          其中带 windows 标记的用例真编译、真运行；再真跑一遍 install.ps1 与环境管理。
 #
 #   isolate  评测机的 isolate 沙箱：装真的 IOI isolate，跑 test_sandbox_isolate.py（编译、checker、
 #          交互、grader）。假 isolate 查不出"沙箱里没有 /etc、不查 PATH"这类问题，0.6.0 就漏过一次。
@@ -197,7 +197,7 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: windows-latest
     # 真跑选手程序：万一沙箱卡住，别占着 runner 跑到默认的 6 小时
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -226,3 +226,7 @@ jobs:
         env:
           SYNCOJ_REQUIRE_WINJOB: "1"
         run: python -m pytest -v -rsP tests/test_sandbox_win.py
+      # 真的跑一遍 install.ps1（没有 Python 时自动装）与环境管理。会改这台机器的系统 PATH，所以放在最后
+      - name: 评测机安装与环境管理
+        run: python ..\scripts\smoke_judge_windows.py
+        working-directory: server

@@ -48,22 +48,48 @@
 
 C、C++ 不用设置评测机。另外三种要做两件事：
 
-1. 在每台评测机上装环境，再重启评测机（「评测」→「评测机」→「更多」→「重启」）。预期：该行「后端」下方列出 `Python · Java · Kotlin`。
-
-   | 语言 | Ubuntu / Debian | 说明 |
-   |---|---|---|
-   | Python | 不用装 | 用系统的 `python3`，只保证有标准库 |
-   | Java | `sudo apt install default-jdk-headless` | 要有 `javac` |
-   | Kotlin | 先装 Java，再把官方的 `kotlin-compiler-<版本>.zip` 解压成 `/usr/local/lib/kotlinc`，执行 `sudo ln -s ../lib/kotlinc/bin/kotlinc /usr/local/bin/kotlinc` | 不要用 snap 或 sdkman：装在 `/usr` 以外，沙箱里看不见 |
-
-   某种语言没列出来时，看评测机日志里「不评 Java：…」那一行写的原因。
+1. 给评测机装环境：「评测」→「环境管理」，步骤见[管理评测环境](#管理评测环境)。预期：「评测机」卡片该行「后端」下方列出 `Python · Java · Kotlin`。
 2. 「场次管理」→ 该行「题目」→ 该题「编辑」→ 在「代码路径」下点要收的语言 →「保存」。预期：多出一行，如 `{ident}/{ident}.py`。只写 `{ident}/**` 不会收这三种语言。
 
 - 时限默认是题目时限的 2 倍，C、C++ 是 1 倍；内存限制不变。要改就在该题「设置」的「时限倍数」里填，1–10。拿不准时上传 Python 标程验一遍。
 - 同一题同时交了两种语言的同名文件时不猜，记提交失败，列出文件名。
 - Java 类名不限，有 `public static void main` 就行。
 - 函数交互题只支持 C / C++。
-- Windows 评测机没有实测过这三种语言；自检通过才会评。
+- 只保证有标准库。评测机启动时自检，通过才评这种语言。
+
+## 管理评测环境
+
+「评测」→「环境管理」，一页列出全部评测机的 g++、Python 3、JDK、Kotlin 与版本。
+
+1. 勾选「未装」的格子 →「安装选中」→ 确认。预期：状态依次是「等待开始」「进行中」，下方显示正在装哪一项；装完评测机自动重启、重新自检，格子里换成版本号。勾 Kotlin 会一起勾上 JDK。
+2. 更新、卸载：该格的「更新」/「卸载」。只有在这里装的才有这两个按钮，标「系统」的是机器上原有的，不会改动。
+3. 自己在机器上装了环境，或显示「自检未通过」：处理后点该行「重新检测」。原因在评测机日志里「不评 Java：…」那一行。
+
+- 评完手上的任务才开始，期间这台评测机不领任务。
+- 有场次在进行，或 2 小时内要开考时，不能改环境。
+- 没有 g++ 的评测机不领任何任务。
+- 评测机自己要用 Python，不能卸载。
+
+| 状态 | 怎么办 |
+|---|---|
+| 失败 | 看下方原因，处理后重新勾选安装 |
+| 版本太旧 / 只能查看 | 在那台机器上重跑一次安装命令；本机评测机要服务端以 root 运行才能安装 |
+
+各项从哪里装：
+
+| | Linux | Windows |
+|---|---|---|
+| g++、JDK | 系统的软件源（`apt` / `dnf`） | 官方压缩包，装在评测机目录里，不改系统 PATH |
+| Kotlin | 官方压缩包 | 官方压缩包，同上 |
+| Python | 系统的软件源 | 安装评测机时装，见[添加评测机](reference/judge-result.md#评测机) |
+
+官方压缩包先走国内镜像，再直连 GitHub，下载后核对内容。都连不上时，在别的电脑上下载日志里写的那个文件，拷到评测机的某个目录，然后运行：
+
+```bash
+sudo python3 /opt/syncoj-judge/syncoj-judge.pyz setup-env install kotlin --from <目录>
+```
+
+Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\syncoj-judge.pyz" setup-env install java --from <目录>`。装完点「重新检测」。
 
 ## 考前用标程验题
 
@@ -123,8 +149,8 @@ C、C++ 不用设置评测机。另外三种要做两件事：
 
    | 那台机器 | 多久后 | 删掉什么 |
    |---|---|---|
-   | Linux | 几秒 | 单元 `syncoj-judge`，`/opt/syncoj-judge`、`/etc/syncoj-judge`、`/var/cache/syncoj-judge`，账号 `syncoj-judge` / `syncoj-judge-run` |
-   | Windows | 2 分钟内 | 计划任务「SyncOJ Judge」「SyncOJ Judge Cleanup」，`%ProgramData%\SyncOJ\judge` |
+   | Linux | 几秒 | 单元 `syncoj-judge`、`syncoj-judge-setup`，「环境管理」装的 Kotlin，`/opt/syncoj-judge`、`/etc/syncoj-judge`、`/var/cache/syncoj-judge`，账号 `syncoj-judge` / `syncoj-judge-run` |
+   | Windows | 2 分钟内 | 计划任务「SyncOJ Judge」「SyncOJ Judge Setup」「SyncOJ Judge Cleanup」，`%ProgramData%\SyncOJ\judge`（含「环境管理」装的环境） |
    | 本机评测机（没在跑） | 立即 | 这一行与 `<数据目录>/judge-local` |
 
    离线或旧版本评测机上不可用：到那台机器上手动卸载（Linux `sudo /opt/syncoj-judge/uninstall.sh`；Windows 以管理员运行 `%ProgramData%\SyncOJ\judge\uninstall.ps1`），再回来「吊销」。

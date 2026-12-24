@@ -484,7 +484,7 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 - 同一 (数据包, 评测配置, 代码) 评过（`SE` 除外）：直接复用结果，不占评测机；`rerun: true` 时真跑。
 - 自带评测写的 `result.json` 多带 `task_id`、`source_version_id`（复用的还有 `reused_from`）。
 
-排任务：`POST /api/v1/admin/contests/{id}/judge/builtin`，体 `{problem?, player_id?, force, version_id?, rerun}`，都不填 = 全场所有自带评测题 × 所有选手（评最新版）；`version_id` = 重测那个历史版本（结果只进历史，不受场次进行中限制）；响应 `{queued, problems}`。进度：`GET` 同路径，返回 `total` / `queued` / `running` / `done` / `failed` / `cancelled` / `delayed`（去抖中）/ `compiling` / `judging`（在评里按评测机上报的阶段，旧评测机不报）/ `submit_failed` / `system_error` / `unservable`（题型 → 排队中但没有在线评测机能评的条数）/ `failures[{player_no, problem, error, code}]`；完成 / 失败 / 取消只数每 (选手, 题目) 最新那条。任务列表每行带 `phase`。
+排任务：`POST /api/v1/admin/contests/{id}/judge/builtin`，体 `{problem?, player_id?, force, version_id?, rerun}`，都不填 = 全场所有自带评测题 × 所有选手（评最新版）；`version_id` = 重测那个历史版本（结果只进历史，不受场次进行中限制）；响应 `{queued, problems}`。进度：`GET` 同路径，返回 `total` / `queued` / `running` / `done` / `failed` / `cancelled` / `delayed`（去抖中）/ `compiling` / `judging`（在评里按评测机上报的阶段，旧评测机不报）/ `submit_failed` / `system_error` / `unservable`（题型 → 排队中但没有在线评测机能评的条数）/ `failures[{player_id, player_no, problem, error, code}]`；完成 / 失败 / 取消只数每 (选手, 题目) 最新那条。任务列表每行带 `phase`。
 
 ### 版本、自动评测与 timeline（§12.9）
 

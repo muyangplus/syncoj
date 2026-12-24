@@ -996,3 +996,71 @@ def test_同版本替换后启动守卫无路可退就清状态(
             "无路可退时不该把同一个版本当回滚点"
         )
     assert load_state(install_root) is None, "放弃守卫时必须清掉状态"
+
+
+@pytest.mark.parametrize("broken", ["截断", "断开", "半截响应"])
+def test_升级包没下完会退避后重试(workdir: Path, monkeypatch, broken: str) -> None:
+    """铺开时几十台同时下，断一次很常见：不能等到进程重启才再试，也不能每轮心跳都重下。"""
+    import http.client
+
+    from syncoj_agent.client import NetworkError
+
+    agent = make_upgrade_agent(workdir)
+    agent.config.upgrade_mode = UpgradeMode.STAGE
+    bundle = make_tar(workdir / "new.tar.gz", [("main.py", "new", "file")])
+    info = manifest_info("9.0.0", bundle)
+    agent.config.install_root.mkdir()
+    clock = [1000.0]
+    monkeypatch.setattr(selfupdate_module.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(selfupdate_module, "verify_bundle", lambda *args: None)
+    attempts = []
+
+    def failing(url, dest, max_bytes):
+        attempts.append(url)
+        if broken == "断开":
+            raise NetworkError("连接中断")
+        if broken == "半截响应":
+            raise http.client.IncompleteRead(b"")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(bundle.read_bytes()[:10])
+        return 10
+
+    monkeypatch.setattr(agent.client, "download_to_file", failing)
+    agent._handle_upgrade(info)
+    agent._handle_upgrade(info)
+    assert len(attempts) == 1, "退避窗口内不该重下"
+    clock[0] += 61
+    agent._handle_upgrade(info)
+    clock[0] += 61
+    agent._handle_upgrade(info)
+    assert len(attempts) == 2, "第二次的间隔应当翻倍"
+    assert [e.get("category") for e in agent._pending_events].count("upgrade_failed") == 1
+
+    clock[0] += 61
+    drive_upgrade(monkeypatch, agent, info, bundle)
+    assert (agent.config.install_root / "releases" / "9.0.0" / "main.py").is_file()
+
+
+def test_验签不过不重试(workdir: Path, monkeypatch) -> None:
+    agent = make_upgrade_agent(workdir)
+    agent.config.upgrade_mode = UpgradeMode.STAGE
+    bundle = make_tar(workdir / "new.tar.gz", [("main.py", "new", "file")])
+    attempts = []
+
+    def fake_download(url, dest, max_bytes):
+        attempts.append(url)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(str(bundle), str(dest))
+        return dest.stat().st_size
+
+    def reject(*args):
+        raise UpgradeError("签名不对")
+
+    monkeypatch.setattr(agent.client, "download_to_file", fake_download)
+    monkeypatch.setattr(selfupdate_module, "verify_bundle", reject)
+    now = [0.0]
+    monkeypatch.setattr(selfupdate_module.time, "monotonic", lambda: now[0])
+    agent._handle_upgrade(manifest_info("9.0.0", bundle))
+    now[0] += 100_000
+    agent._handle_upgrade(manifest_info("9.0.0", bundle))
+    assert len(attempts) == 1

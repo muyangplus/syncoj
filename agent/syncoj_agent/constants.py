@@ -59,6 +59,10 @@ MAX_UNINSTALL_TOKEN_BYTES = 8 * 1024
 #: 再试时令牌早就过期了。
 UNINSTALL_RETRY_SECONDS = 300.0
 
+#: 升级包下载被打断后隔多久再下（秒），每次翻倍、到上限为止。
+UPGRADE_RETRY_SECONDS = 60.0
+UPGRADE_RETRY_MAX_SECONDS = 3600.0
+
 #: 注册单元的单元名（root 身份跑一次注册的那个）。Agent **永远不自己注册** ——
 #: 它以选手身份运行，读不到 root 只读的统一密钥；撞上去只会 PermissionError →
 #: 退出 → 被 systemd 反复重启（真机上就这么卡住过）。所以没凭据时它只等这个

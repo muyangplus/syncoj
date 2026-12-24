@@ -2,6 +2,15 @@
 
 [中文](../install-agent.md) | **English**
 
+Operating systems for contestant machines:
+
+| System | Status |
+|---|---|
+| NOI Linux 2.0 (Ubuntu 20.04) | The target system; every change is tested in a container of the same version |
+| Ubuntu 22.04 / 24.04 / 26.04 | Every change is tested in containers; not tested on real machines or with a desktop session |
+| Other Linux with systemd and Python 3.8+ | Not tested |
+| Systems that ship a Python older than 3.8, such as UOS 20, and Windows | Cannot be installed |
+
 ## Enrolment and pairing
 
 ```text

@@ -11,7 +11,7 @@ SyncOJ runs programming contests in an exam room. A silent agent on each contest
 
 | Part | Runs on |
 |---|---|
-| Contestant machines | NOI Linux 2.0 (Ubuntu 20.04, systemd 245, Python 3.8.10) |
+| Contestant machines | NOI Linux 2.0 (Ubuntu 20.04, systemd 245, Python 3.8.10), or Ubuntu 22.04 / 24.04 / 26.04 |
 | Server | One machine on the same network, Python 3.8+. Admin port 8000; public port 80 (install page and contestant page) |
 
 The user interface is in Chinese only. These docs quote each label as it appears on screen and add an English gloss; the full list is in [the English docs index](docs/en/README.md#interface-labels).

@@ -31,7 +31,7 @@
 | [`install-agent.md`](install-agent.md) | 安装入口与参数、注册单元、运行身份、目录与下发、打包、卸载、排障 |
 | [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、对外地址与通告、发 Agent 版本、系统更新、备份与恢复、磁盘、异常通知、命令行、心跳排障 |
 | [`report-bug.md`](report-bug.md) | 报告 Bug：报到哪、报之前查什么、各处日志、贴出去之前去掉什么 |
-| [`release.md`](release.md) | 发布 SyncOJ 到 GitHub Release、更新的签名密钥、systemd 245 冒烟 |
+| [`release.md`](release.md) | 发布 SyncOJ 到 GitHub Release、更新的签名密钥、systemd 冒烟 |
 | [`style.md`](style.md) | 文档规范：放哪、结构、用词、标点、自动检查 |
 
 ### 英文版（`docs/en/`）

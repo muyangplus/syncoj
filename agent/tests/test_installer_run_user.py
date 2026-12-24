@@ -534,3 +534,23 @@ def test_注册失败时如实报告并给手工步骤(installer_module, workdir
         "要给出能直接抄的手工步骤：%s" % text
     )
     assert "已启用并执行" not in text, "失败了就不能说注册完成"
+
+
+@pytest.mark.parametrize("handoff", [False, True])
+def test_拉起服务前先清启动计数(installer_module, workdir: Path, monkeypatch, handoff: bool) -> None:
+    """systemd 255 起 daemon-reload 不清启动计数：不清的话，5 分钟内装机又升级几次，
+    坏版本会先撞上 StartLimitBurst，启动守卫来不及回滚（Ubuntu 24.04 / 26.04 冒烟实测）。"""
+    calls = []
+    stub_run(monkeypatch, installer_module, calls)
+    monkeypatch.setattr(installer_module, "_which", lambda name: "/bin/systemctl")
+    monkeypatch.setattr(installer_module, "_service_active", lambda name: False)
+    instance = make_installer(installer_module, workdir, ["--user", "noi"])
+    instance._handoff_in_progress = handoff
+
+    instance.start_service()
+
+    service = installer_module.SERVICE_NAME
+    action = "restart" if handoff else "start"
+    assert [list(cmd) for cmd in calls] == [
+        ["systemctl", "reset-failed", service], ["systemctl", action, service],
+    ]

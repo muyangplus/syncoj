@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""systemd 245 冒烟：在 Ubuntu 20.04 容器（真 systemd 当 PID 1）里把 Agent 的一生走一遍。
+"""systemd 冒烟：在 Ubuntu 容器（真 systemd 当 PID 1）里把 Agent 的一生走一遍。
 
     python scripts/smoke_systemd245.py            # 需要 docker 与已安装的服务端（pip install -e server）
+    python scripts/smoke_systemd245.py --ubuntu 24.04   # 换一个 Ubuntu 版本，默认 20.04
     python scripts/smoke_systemd245.py --keep     # 失败后留着容器与临时目录，便于进去看
 
 托管 CI runner 的 systemd 不是 NOI Linux 2.0 的 245，单元加固、NoNewPrivileges、路径单元
-这些行为只能在 245 上证明。这里在宿主上起一台真服务端，容器用宿主网络连它，依次验证：
+这些行为只能在 245（Ubuntu 20.04）上证明；更新的 systemd 又有自己的差别，所以 CI 每个版本各跑一遍。这里在宿主上起一台真服务端，容器用宿主网络连它，依次验证：
 
 1. **在 umask 0 下安装**（docker exec / 某些镜像构建器的现实）：服务起来、以运行账号跑、
    ``NoNewPrivileges=yes``；/opt/syncoj、/etc/syncoj、/usr/lib/syncoj 不对组 / 其他人可写；
@@ -40,8 +41,8 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-IMAGE = "syncoj-smoke:ubuntu20.04"
-CONTAINER = "syncoj-smoke-245"
+DEFAULT_UBUNTU = "20.04"
+CONTAINER = "syncoj-smoke"
 RUN_USER = "noi"
 ADMIN_PASSWORD = "smoke-admin-pass"
 
@@ -190,12 +191,12 @@ def build_bundles(work: Path, server_url: str, key_dir: Path):
     return base, upgrade, next_version, broken, broken_version
 
 
-def start_container(work: Path) -> None:
+def start_container(work: Path, image: str) -> None:
     run(["docker", "rm", "-f", CONTAINER], check=False)
     run(["docker", "run", "-d", "--name", CONTAINER, "--privileged", "--cgroupns=host",
          "--network", "host", "-v", "/sys/fs/cgroup:/sys/fs/cgroup:rw",
          "--tmpfs", "/run", "--tmpfs", "/run/lock",
-         "-v", "%s:/src:ro" % REPO_ROOT, "-v", "%s:/work:ro" % work, IMAGE])
+         "-v", "%s:/src:ro" % REPO_ROOT, "-v", "%s:/work:ro" % work, image])
 
     def booted() -> bool:
         state = sh("systemctl is-system-running 2>/dev/null || true", check=False).strip()
@@ -207,7 +208,7 @@ def start_container(work: Path) -> None:
     log(sh("systemctl --version | head -1").strip())
 
 
-def smoke(work: Path) -> None:
+def smoke(work: Path, ubuntu: str) -> None:
     key_dir = work / "key"
     os.environ["SYNCOJ_KEY_DIR"] = str(key_dir)
     data = work / "data"
@@ -234,9 +235,11 @@ def smoke(work: Path) -> None:
         log("打包当前版本与一个更高的版本")
         base, upgrade, next_version, broken, broken_version = build_bundles(work, server_url, key_dir)
 
-        log("构建并启动 systemd 245 容器")
-        run(["docker", "build", "-t", IMAGE, str(REPO_ROOT / "scripts" / "smoke")])
-        start_container(work)
+        log("构建并启动 Ubuntu %s 容器" % ubuntu)
+        image = "syncoj-smoke:ubuntu%s" % ubuntu
+        run(["docker", "build", "-t", image, "--build-arg", "UBUNTU=%s" % ubuntu,
+             str(REPO_ROOT / "scripts" / "smoke")])
+        start_container(work, image)
 
         _install(base)
         _check_running()
@@ -280,7 +283,7 @@ def smoke(work: Path) -> None:
         wait_for("回滚后服务在跑",
                  lambda: sh("systemctl is-active syncoj-agent || true", check=False).strip() == "active",
                  timeout=60)
-        expect(True, "启动守卫（ExecStartPre=-+，root）在 systemd 245 上生效")
+        expect(True, "启动守卫（ExecStartPre=-+，root）生效")
         expect(broken_version in sh("cat /opt/syncoj/rolled-back.json"), "回滚过的版本记下来了")
         wait_for(
             "Agent 不再请求坏版本",
@@ -454,6 +457,7 @@ def _check_symlink_attacks() -> None:
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--ubuntu", default=DEFAULT_UBUNTU, help="容器用的 Ubuntu 版本（默认 %(default)s）")
     parser.add_argument("--keep", action="store_true", help="结束后不删容器与临时目录")
     args = parser.parse_args(argv)
     if shutil.which("docker") is None or shutil.which("syncoj-server") is None:
@@ -464,7 +468,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     os.chmod(str(work), 0o755)
     ok = False
     try:
-        smoke(work)
+        smoke(work, args.ubuntu)
         ok = True
         return 0
     except SmokeFailed as exc:

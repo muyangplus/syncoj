@@ -2,6 +2,15 @@
 
 **中文** | [English](en/install-agent.md)
 
+考试机的系统：
+
+| 系统 | 情况 |
+|---|---|
+| NOI Linux 2.0（Ubuntu 20.04） | 目标系统，每次改动都在同版本容器里测 |
+| Ubuntu 22.04 / 24.04 / 26.04 | 每次改动都在容器里测；真机与桌面环境没有实测 |
+| 其他带 systemd 与 Python 3.8+ 的 Linux | 没有实测 |
+| 统信 UOS 20 等自带 Python 低于 3.8 的系统、Windows | 装不上 |
+
 ## 机器注册与配对
 
 ```text

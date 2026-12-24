@@ -126,6 +126,7 @@ ReadWritePaths=-/var/lib/syncoj
 与常规写法不同之处：
 
 - **`Restart=always`**：卸载由 root 管理单元先 stop 再删，意外的 0 退出也拉起；反复起不来的上限交给 `StartLimit*`。
+- **装机与升级拉起服务前先 `systemctl reset-failed`**：启动计数从零数起。systemd 255 起 `daemon-reload` 不再顺带清零（245 / 249 会），5 分钟内装机又升级时，坏版本会先撞上 `StartLimitBurst`，启动守卫来不及回滚。
 - **启动守卫 `ExecStartPre=-+`**：每次启动前以 root（`+`）计数，新版本连续 2 次（`MAX_BOOT_ATTEMPTS`）未报平稳即把 `current` 切回上一版并记进 `rolled-back.json`；守卫失败不挡启动（`-`）。平稳 = Agent 跑过几轮心跳（含未配对时的）后经交接目录报 `healthy`，由 root 清掉计数；回滚过的版本 root 拒绝再切、Agent 不再下载，免得“切过去、崩、回滚”循环。由 root 执行：Agent 无权写属 root 的 `/opt/syncoj`。
 - **切换版本退出码 75**：自更新激活或守卫回滚后 Agent 退出、由 systemd 拉起新代码。否决 exit 0：旧单元 `on-failure` 不重启 exit 0，铺开即停摆。新单元 `SuccessExitStatus=75` 不显示 failed、`RestartForceExitStatus=75` 保证重启。常量 `main.EXIT_RESTART` 与 `install.py:AGENT_EXIT_RESTART` 由测试对账。
 - **不写 `Group=`**：交给 NSS 解析主组；写死会在主组与账号名不同的机器上报 `217/GROUP`。

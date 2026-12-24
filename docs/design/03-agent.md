@@ -1,6 +1,6 @@
-## 3. 客户端 Agent
+# 3. 客户端 Agent
 
-### 3.1 零第三方依赖
+## 3.1 零第三方依赖
 
 | 原方案依赖 | 替代 | 收益 |
 |---|---|---|
@@ -15,7 +15,7 @@
 - 启动：`python3 -E -s`（`-E` 忽略 `PYTHON*` 环境变量，`-s` 忽略 user site-packages），选手 `pip install` 不影响 Agent。
 - 代价：常驻内存 30~40MB（Go 约 12MB）；同步延迟 = 轮询周期（20s，已确认可接受）；依赖目标机 `python3`（NOI Linux 自带）。
 
-### 3.2 主循环（同步串行，不用 asyncio）
+## 3.2 主循环（同步串行，不用 asyncio）
 
 ```python
 while True:
@@ -33,9 +33,9 @@ while True:
 
 **连不上服务端**（连接失败、超时、`5xx`）：不退避，按 `scan.interval`（默认 30 秒）加 ≤3 秒抖动接着试；每连续 3 轮做一次局域网发现（§7.3），不封顶、不停，成功一轮计数清零。日志只在第 1 轮与之后每 20 轮记 WARNING。限速（按 `Retry-After`，上限 300 秒）、统一密钥被拒（300 秒）、协议错误（指数退避）不变。
 
-- 否决失联时指数退避到 300 秒：服务端恢复后机器最多还要睡 5 分钟，考场上就是"代码交了没收上来"；按默认间隔重试，代价只是每台每 30 秒一次失败的握手。
+- 否决失联时指数退避到 300 秒：服务端恢复后机器最多还要睡 5 分钟，考场上就是“代码交了没收上来”；按默认间隔重试，代价只是每台每 30 秒一次失败的握手。
 
-### 3.3 扫描与上传
+## 3.3 扫描与上传
 
 - `os.scandir` 递归，**只处理白名单后缀**（`c/cpp/cc/pas/java/py/...`）
 - 排除 `.git`、`build`、`__pycache__`、隐藏文件、`*.swp`、`*~`、`*.tmp`
@@ -44,9 +44,9 @@ while True:
 - 上传用 `http.client`，1MB 分块流式读，不整文件入内存
 - **失败只记录、下轮重试**，不弹窗、不写 stdout（静默是硬要求）
 
-### 3.4 注册、"永久配对"与"快照还原自愈"
+## 3.4 注册、“永久配对”与“快照还原自愈”
 
-```
+```text
 装机（root 一次性）          机器首次开机                教师
 bootstrap.key ──换凭据──▶   桌面「配对码.txt」 ──读码/输入──▶ 绑到名单里的**人**
 
@@ -66,11 +66,11 @@ bootstrap.key ──换凭据──▶   桌面「配对码.txt」 ──读码/
 | `true` | `false` | 写「等待场次.txt」（内容 = 服务端给的原因），**不扫描** |
 | `true` | `true` | 正常循环：扫代码、传文件、收下发 |
 
-- 第二行不按"注册失败"处理：否则 Agent 反复重注册，每次注册换新配对码，教师刚读到的码失效。
+- 第二行不按“注册失败”处理：否则 Agent 反复重注册，每次注册换新配对码，教师刚读到的码失效。
 - 未配对收到 `403` 不清 token、不重注册（凭据有效、无归属）；只有 `401` 表示凭据失效。
 - `bootstrap.key` 只给 root 读（`/etc/syncoj/bootstrap.key`，0600）；不放 `agent.ini`（选手账号可读，泄露即无限注册）。Agent 本体只读凭据，不读密钥。
 
-### 3.5 systemd unit
+## 3.5 systemd unit
 
 决定：注册由 **root 一次性单元**执行；服务本体以**运行账号**运行、只读凭据（后果见 ../design/04-server.md §4.6）。
 
@@ -125,16 +125,16 @@ ReadWritePaths=-/var/lib/syncoj
 
 与常规写法不同之处：
 
-* **`Restart=always`**：卸载由 root 管理单元先 stop 再删，意外的 0 退出也拉起；反复起不来的上限交给 `StartLimit*`。
-* **启动守卫 `ExecStartPre=-+`**：每次启动前以 root（`+`）计数，新版本连续 2 次（`MAX_BOOT_ATTEMPTS`）未报平稳即把 `current` 切回上一版并记进 `rolled-back.json`；守卫失败不挡启动（`-`）。由 root 执行：Agent 无权写属 root 的 `/opt/syncoj`。
-* **切换版本退出码 75**：自更新激活或守卫回滚后 Agent 退出、由 systemd 拉起新代码。否决 exit 0：旧单元 `on-failure` 不重启 exit 0，铺开即停摆。新单元 `SuccessExitStatus=75` 不显示 failed、`RestartForceExitStatus=75` 保证重启。常量 `main.EXIT_RESTART` 与 `install.py:AGENT_EXIT_RESTART` 由测试对账。
-* **不写 `Group=`**：交给 NSS 解析主组；写死会在主组与账号名不同的机器上报 `217/GROUP`。
-* **`NoNewPrivileges=yes`**：需要 root 的两件事（切换已验签的升级、按授权卸载）由 Agent 写进 `<状态目录>/handoff/request.json`；**root 管理单元**（`syncoj-agent-admin.path` 触发 `syncoj-agent-admin.service`，执行 `/usr/lib/syncoj/install.py --admin-handoff`，升级时不替换）no-follow 读取、自行验签，走装机 / 卸载同一条路。见 [ADR-0012](../decisions/ADR-0012-remote-uninstall-authorization.md)、[ADR-0008](../decisions/ADR-0008-systemd-unit-hardening.md)。
-* **`ReadWritePaths=` 每条带 `-`**：路径不存在时跳过；不带则报 `226/NAMESPACE`。共三条：运行账号家目录（安装时解析的绝对路径；否决 `%h`：系统单元里是 `/root`，见 [ADR-0007](../decisions/ADR-0007-unit-path-whitelist.md)）、安装根（自更新写 `releases/`）、状态目录（日志、凭据、哈希缓存）。
-* **不列 `deploy_root` / `scan.roots` 的具体值**：可选、真机上可能不存在，默认都在家目录下；多列一条多一次 226 风险。
-* **注册单元不用 `Restart=`**：oneshot 的重启策略在各版本 systemd 上行为不一致；重试由 ExecStart 的 shell 循环计数，并把手工恢复命令打进日志。
+- **`Restart=always`**：卸载由 root 管理单元先 stop 再删，意外的 0 退出也拉起；反复起不来的上限交给 `StartLimit*`。
+- **启动守卫 `ExecStartPre=-+`**：每次启动前以 root（`+`）计数，新版本连续 2 次（`MAX_BOOT_ATTEMPTS`）未报平稳即把 `current` 切回上一版并记进 `rolled-back.json`；守卫失败不挡启动（`-`）。平稳 = Agent 跑过几轮心跳（含未配对时的）后经交接目录报 `healthy`，由 root 清掉计数；回滚过的版本 root 拒绝再切、Agent 不再下载，免得“切过去、崩、回滚”循环。由 root 执行：Agent 无权写属 root 的 `/opt/syncoj`。
+- **切换版本退出码 75**：自更新激活或守卫回滚后 Agent 退出、由 systemd 拉起新代码。否决 exit 0：旧单元 `on-failure` 不重启 exit 0，铺开即停摆。新单元 `SuccessExitStatus=75` 不显示 failed、`RestartForceExitStatus=75` 保证重启。常量 `main.EXIT_RESTART` 与 `install.py:AGENT_EXIT_RESTART` 由测试对账。
+- **不写 `Group=`**：交给 NSS 解析主组；写死会在主组与账号名不同的机器上报 `217/GROUP`。
+- **`NoNewPrivileges=yes`**：需要 root 的两件事（切换已验签的升级、按授权卸载）由 Agent 写进 `<状态目录>/handoff/request.json`；**root 管理单元**（`syncoj-agent-admin.path` 触发 `syncoj-agent-admin.service`，执行 `/usr/lib/syncoj/install.py --admin-handoff`，升级时不替换）no-follow 读取、自行验签，走装机 / 卸载同一条路。见 [ADR-0012](../decisions/ADR-0012-remote-uninstall-authorization.md)、[ADR-0008](../decisions/ADR-0008-systemd-unit-hardening.md)。
+- **`ReadWritePaths=` 每条带 `-`**：路径不存在时跳过；不带则报 `226/NAMESPACE`。共三条：运行账号家目录（安装时解析的绝对路径；否决 `%h`：系统单元里是 `/root`，见 [ADR-0007](../decisions/ADR-0007-unit-path-whitelist.md)）、安装根（自更新写 `releases/`）、状态目录（日志、凭据、哈希缓存）。
+- **不列 `deploy_root` / `scan.roots` 的具体值**：可选、真机上可能不存在，默认都在家目录下；多列一条多一次 226 风险。
+- **注册单元不用 `Restart=`**：oneshot 的重启策略在各版本 systemd 上行为不一致；重试由 ExecStart 的 shell 循环计数，并把手工恢复命令打进日志。
 
-### 3.6 Python 3.8 兼容清单（代码评审硬规则）
+## 3.6 Python 3.8 兼容清单（代码评审硬规则）
 
 开发机 Python 3.14、目标机 3.8；门禁：`agent/tools/check_py38.py`。
 
@@ -151,7 +151,7 @@ ReadWritePaths=-/var/lib/syncoj
 | `functools.cache` (3.9+) | `functools.lru_cache(maxsize=None)` |
 | `graphlib` (3.9+) | 自写拓扑排序 |
 
-### 3.7 诊断回传
+## 3.7 诊断回传
 
 决定：Agent 在**健康时**定期回传现场（机器离线后管理端取不到任何东西）。
 
@@ -163,10 +163,10 @@ ReadWritePaths=-/var/lib/syncoj
 
 硬约束（有测试）：
 
-* **不带密钥与 token**：`config_summary` 按**白名单**构造（已知安全的路径、开关、节奏；`bootstrap.key` 只留路径），`credential.json` 内容不进包。
-* **上传失败不影响心跳**：独立请求（15 秒超时），失败记 DEBUG，连续多次才升 WARNING。
-* **服务端限速 60 秒一份**：收到 `429` 视为本次未传，不重试、不报错。
-* 压缩后超过 256 KB 先丢日志尾部再压；`log_tail` 取最后 200 行与最后 64 KB 中更小者。
-* **待配对 / 无场次的机器同样回传**（定期与被点名两种）：该心跳路径在 `cycle()` 里提前返回，单独处理。
+- **不带密钥与 token**：`config_summary` 按**白名单**构造（已知安全的路径、开关、节奏；`bootstrap.key` 只留路径），`credential.json` 内容不进包。
+- **上传失败不影响心跳**：独立请求（15 秒超时），失败记 DEBUG，连续多次才升 WARNING。
+- **服务端限速 60 秒一份**：收到 `429` 视为本次未传，不重试、不报错。
+- 压缩后超过 256 KB 先丢日志尾部再压；`log_tail` 取最后 200 行与最后 64 KB 中更小者。
+- **待配对 / 无场次的机器同样回传**（定期与被点名两种）：该心跳路径在 `cycle()` 里提前返回，单独处理。
 
 报文形状冻结在 `agent/syncoj_agent/diagnostics.py` 的 docstring；服务端见 `../reference/protocol.md` §6.1。

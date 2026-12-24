@@ -5,19 +5,19 @@
 | 方式 | 触发 | 结果来源 |
 |---|---|---|
 | 外部评测器（默认） | 教师在 LemonLime / Arbiter 界面里评测 | 评测器写入 `judge_result/` 的文件（第 1–5 节） |
-| 自带评测 | 题目设为"自带评测"并上传数据包 | SyncOJ 评测机写入同一目录的 `result.json`，走同一套扫描（第 6 节） |
+| 自带评测 | 题目设为“自带评测”并上传数据包 | SyncOJ 评测机写入同一目录的 `result.json`，走同一套扫描（第 6 节） |
 
 → 不接管外部评测器的触发：见 `docs/design/00-decisions.md`；自带评测设计：见 `docs/design/10-builtin-judge.md`、[ADR-0016](../decisions/ADR-0016-builtin-judge.md)。
 
 ## 1. 唯一要配的东西：输出目录
 
-```
+```text
 <数据目录>/judge_result/<场次 slug>/<选手编号>/<题目标识>/
 ```
 
 例：场次 `mock-1`、选手 `S001`、题目 `p1`：
 
-```
+```text
 judge_result/mock-1/S001/p1/
 ├── result.json
 └── ...其他文件
@@ -75,7 +75,7 @@ curl -X POST -H "Authorization: Bearer <管理员令牌>" \
 |---|---|
 | `100`、`"100"`、`100.0` | 100 |
 | `"100/100"` | 100 |
-| `"100分"`、`"100 分"` | 100 |
+| `"100分`、`100 分"` | 100 |
 | 布尔值、非整数小数 | 不认 |
 
 逐测试点结果求和：
@@ -117,7 +117,7 @@ curl -X POST -H "Authorization: Bearer <管理员令牌>" \
 
 ### key = value 文本
 
-```
+```text
 题目: p1
 得分: 88
 满分: 100
@@ -167,7 +167,7 @@ curl -X PUT -H "Authorization: Bearer <管理员令牌>" \
 | `max_score` | int | 否 | ≥0 |
 | `status` | string | 否 | ≤32 |
 
-- 手工录入 → `parse_status="manual"`；自动扫描与"重新扫描"都不覆盖。
+- 手工录入 → `parse_status="manual"`；自动扫描与“重新扫描”都不覆盖。
 - 清除手工录入（恢复自动扫描），`confirm` = 该选手考号：
 
 ```bash
@@ -230,7 +230,7 @@ curl -H "Authorization: Bearer <管理员令牌>" \
 |---|---|
 | `columns[].declared` | `false` = 只在评测结果里出现、未在题目清单登记 |
 | `cells[].parse_status` | `ok` / `unparsed` / `manual` / `missing`（从未收到结果） |
-| `cells[].submitted` | 该题是否收到过代码；`missing` 时区分"已交未评测"与"未交" |
+| `cells[].submitted` | 该题是否收到过代码；`missing` 时区分“已交未评测”与“未交” |
 | `unparsed` | 尚未解析出成绩的单元格数 |
 | `complete` | `unparsed == 0` |
 
@@ -262,7 +262,7 @@ curl -H "Authorization: Bearer <管理员令牌>" \
 
 zip，结构同 LemonLime 数据目录，上传时校验：
 
-```
+```text
 1.in  1.ans          # 答案也可以叫 .out；可放在子目录里
 2.in  2.ans
 config.json          # 可选
@@ -304,7 +304,7 @@ grader.cpp  sum.h    # 函数交互题必有 grader；同目录头文件是 grad
 | `answer_pattern` / `answer_files` | 提交答案题：答案文件名模板（占位符 `{ident}` `{input_stem}` `{case}` `{index}`，默认输入名全是数字时 `{ident}{input_stem}.out`，否则 `{input_stem}.out`）；`answer_files` 逐点指定，优先 |
 
 - 不认识的键只提醒（`unknown_config_key`），不报错。
-- 提交答案题：最大的答案超过服务端 `max_file_size`（选手机单文件上限）时提醒 `answer_too_large`，摘要带 `max_answer_bytes`。
+- 提交答案题：最大的答案超过服务端 `max_file_size`（考试机单文件上限）时提醒 `answer_too_large`，摘要带 `max_answer_bytes`。
 - 未写分值：总分 100 按测试点平均，余数给最后几个点。
 - `precheck`：源码预检配置（第 7 节）；不合法时上传报 `400 validation_error`。
 - 子任务：得分 = floor(子任务分 × 子任务的比例)，不是 AC / PA 的点比例为 0；子任务内的点不单独计分。
@@ -475,7 +475,7 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 - 扫描器只读 `score` / `max_score` / `status`，其余进 `raw_json`。
 - 评测机自身故障（沙箱起不来、checker 编不过，记 `SE`）：不写成绩，任务退回队列；第 3 次仍失败记失败，进度里显示原因。
 - 代码选择：只看仍在机器上、内容已存下的文件，按题目代码路径归题；多份候选时取文件名与题目同名者；仍无法区分 → 记失败。
-- 未交代码：不写结果，矩阵显示"未交"。
+- 未交代码：不写结果，矩阵显示“未交”。
 - 提交答案题：按答案文件名在归到这道题的文件里找（同名取路径最浅，深度相同记失败）；一个都没有 = 未交。
 - 失败分两类：选代码 / 题目配置失败 `outcome = SF`（重新评测即可），评测机连续出错 `outcome = SE`。
 - 取消：`POST /api/v1/admin/contests/{id}/judge/builtin/cancel`，体 `{problem?, player_id?, task_id?}`（都不填 = 全场），排队中 / 在评的任务改为 `cancelled`（`outcome = CA`），不写成绩；正在评的评测机交结果 `404`、被丢掉；响应 `{cancelled}`。被取消的任务不算评过，智能模式照样会为同一版本再排。
@@ -486,7 +486,7 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 
 排任务：`POST /api/v1/admin/contests/{id}/judge/builtin`，体 `{problem?, player_id?, force, version_id?, rerun}`，都不填 = 全场所有自带评测题 × 所有选手（评最新版）；`version_id` = 重测那个历史版本（结果只进历史，不受场次进行中限制）；响应 `{queued, problems}`。进度：`GET` 同路径，返回 `total` / `queued` / `running` / `done` / `failed` / `cancelled` / `delayed`（去抖中）/ `compiling` / `judging`（在评里按评测机上报的阶段，旧评测机不报）/ `submit_failed` / `system_error` / `unservable`（题型 → 排队中但没有在线评测机能评的条数）/ `failures[{player_id, player_no, problem, error, code}]`；完成 / 失败 / 取消只数每 (选手, 题目) 最新那条。任务列表每行带 `phase`。
 
-### 版本、自动评测与 timeline（§12.9）
+### 版本、自动评测与分数变化（§12.9）
 
 | 接口 | 说明 |
 |---|---|

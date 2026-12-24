@@ -38,9 +38,9 @@
 - **每次 tick 上报全量文件索引**（50 文件约 5KB/次）；得到完整文件台账与删除检测（比对快照，Agent 停机期间的变化不丢），无需调 `fs.inotify.max_user_watches`。
 - 协议一致性靠 CI 契约测试而非共享模型（[`../design/05-api-and-frontend.md`](../design/05-api-and-frontend.md) §5.1）。
 
-## 被否掉的替代方案
+## 被否决的替代方案
 
-* **`watchdog` / inotify 事件流**：多一个依赖，且停机期间事件会丢；tick 本就报全量索引，inotify 冗余。
-* **WebSocket**：需求只到秒级，却要引入重连、半开检测、连接生命周期与本地队列状态机。
-* **`requests` / `httpx` / `pydantic` / 本地队列 SQLite**：目标机离线，每个都多一个版本组合。
-* **TOML**：`tomllib` 3.11 才进标准库。
+- **`watchdog` / inotify 事件流**：多一个依赖，且停机期间事件会丢；tick 本就报全量索引，inotify 冗余。
+- **WebSocket**：需求只到秒级，却要引入重连、半开检测、连接生命周期与本地队列状态机。
+- **`requests` / `httpx` / `pydantic` / 本地队列 SQLite**：目标机离线，每个都多一个版本组合。
+- **TOML**：`tomllib` 3.11 才进标准库。

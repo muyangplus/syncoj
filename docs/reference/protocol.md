@@ -39,7 +39,7 @@
 | `GET /whoami?nonce=` | 无 | 9.1 |
 | `GET /install.json`、`/install/bundle`、`/install/installer`、`/install/bootstrap.sh` | 无 | 装机入口 |
 
-"任意有效凭据" = 未配对 / 无场次的机器也可调用；"能干活的凭据" = 已解析出场次与选手，否则 `403`。
+“任意有效凭据” = 未配对 / 无场次的机器也可调用；“能干活的凭据” = 已解析出场次与选手，否则 `403`。
 
 ### 0.1 错误响应
 
@@ -94,13 +94,13 @@ Agent 的分支（先看状态码，再看 `code`）：
 
 ## 1. 配对模型
 
-```
+```text
 装机（root 一次性）          机器首次开机              教师
 bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码输入──▶ 绑到名单里的人
 ```
 
 - 配对永久有效，绑定对象是 `roster_entry`（名单条目 = 人），不是 `player`（某场次的参赛者）。
-- 同一学生换场次不重新配对；新场次应用该名单即可。
+- 同一选手换场次不重新配对；新场次应用该名单即可。
 - 配对码只在绑定时使用；之后按 `machine_uuid` 认机器。
 
 ### 三个状态
@@ -128,7 +128,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 3. 指纹命中在线机器（事件 `enroll_conflict`）或多台机器（事件 `enroll_ambiguous`）→ 不自动认回，按新机器处理。
 4. 均未命中 → 新机器，发六位配对码。
 
-"在线"阈值 = 运行参数 `offline_after_seconds`（默认 90）。
+“在线”阈值 = 运行参数 `offline_after_seconds`（默认 90）。
 
 ---
 
@@ -285,7 +285,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `restore_report` | array | 否 | ≤1000；`{path, sha256, ok, reason(≤300)}`：恢复代码的回执（5.1）。**没有回执时整个字段省略** |
 | `cleanup_report` | array | 否 | ≤100；清理考试机的回执（5.2）。**没有回执时整个字段省略** |
 | `release_public_key` | bool | 否 | 本机有无发布公钥（升级信任锚）；缺省 `false` |
-| `scanned_for` | object | 否 | 本轮扫描根按哪个身份展开：`player_no`（≤64）、`contest_slug`（≤128）；缺省按"一致" |
+| `scanned_for` | object | 否 | 本轮扫描根按哪个身份展开：`player_no`（≤64）、`contest_slug`（≤128）；缺省按“一致” |
 | `stats.disk_free` | int | 否 | 字节 |
 | `stats.last_error` | string | 否 | ≤1024 |
 | `stats.queue` | int | 否 | 待上报审计事件数，默认 0 |
@@ -379,7 +379,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 - `diagnostics_request=true` 只出现一次，服务端返回时即清标记，不重发。
 - `server_uuid`：Agent 每次 tick 成功后与 `<state_dir>/server_uuid` 比较，不同即覆盖（未配对 / 无场次的 tick 同样带）。它只用于失联后的发现与通告核实（第 9、9.1 节），不参与鉴权。
 - `uninstall_token` 在多轮心跳里原样重发；教师再次请求换新令牌。
-- `dest` 中的 `{player_no}` 已由服务端展开。通用资料：`"题面.zip"`；按题附件：`"<准考证号>/<题目名>/<文件名>"`。
+- `dest` 中的 `{player_no}` 已由服务端展开。通用资料：`"题面.zip`；按题附件：`<准考证号>/<题目名>/<文件名>"`。
 - 下发资产一律按文件落地，不解压；密码以普通资产（如 `password.txt`）下发。
 
 ### 未配对 / 无场次的机器
@@ -413,7 +413,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 ### 旧版本保护
 
-台账分别记"最近一次扫描到的"（`scanned_sha256`，tick 更新）与"已存下的"（`sha256`，上传成功更新）；两者不等时路径持续出现在 `need_upload`。
+台账分别记“最近一次扫描到的”（`scanned_sha256`，tick 更新）与“已存下的”（`sha256`，上传成功更新）；两者不等时路径持续出现在 `need_upload`。
 
 | 情况 | 结果 |
 |---|---|
@@ -672,7 +672,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 ### 状态机
 
-```
+```text
 启动
  ├─ 无 token ──────────────────▶ enroll
  └─ 有 token ──▶ tick
@@ -703,7 +703,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 用于包内未带服务端地址或服务端换了 IP 的情况。
 
-```
+```text
 机器 ──UDP 广播──▶ 255.255.255.255:45871（及各接口的子网广播地址）
                   {"syncoj":"syncoj","v":1,"nonce":"<32 位十六进制>",
                    "machine_id":"...","machine_uuid":"...","server_uuid":"<记住的，可空>",
@@ -717,7 +717,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 签名对象（规范化文本，非 JSON）：
 
-```
+```text
 syncoj-discovery-v2\n<nonce>\n<url>\n<server_uuid>\n<machine_uuid>\n<1|0>
 ```
 
@@ -755,14 +755,14 @@ syncoj-discovery-v2\n<nonce>\n<url>\n<server_uuid>\n<machine_uuid>\n<1|0>
 
 服务端启动后前 10 分钟每 30 秒、之后每 5 分钟，以及管理端「召集机器」时，向各广播地址的 UDP 45872 发送（≤512 字节）：
 
-```
+```text
 {"syncoj":"syncoj","v":1,"kind":"announce","url":"http://10.0.0.5:8000",
  "key_id":"<发布公钥指纹>","boot_id":"<本次启动的随机数>"}
 ```
 
 通告不签名。机器经 HTTP 核实（不带凭据）：
 
-```
+```text
 GET <url>/api/v1/agent/whoami?nonce=<32 位十六进制，机器现生成>&v=2
 → 200 {"url":"<服务端认定的对外地址>","nonce":"<原样>","key_id":"...",
        "server_uuid":"<本服务端实例 ID>","sig":"<base64url>"}
@@ -789,7 +789,7 @@ GET <url>/api/v1/agent/whoami?nonce=<32 位十六进制，机器现生成>&v=2
 
 ## 10. 服务端内部约定（影响目录布局）
 
-```
+```text
 <data_root>/
 ├── syncoj.db
 ├── blobs/<sha[:2]>/<sha>                              # 内容寻址

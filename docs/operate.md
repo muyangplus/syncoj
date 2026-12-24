@@ -1,9 +1,19 @@
 # 服务端运维
 
+部署、更新、备份与排障。装 Agent → 见 [`install-agent.md`](install-agent.md)；评测机 → 见 [`judge.md`](judge.md)；考试当天的操作（换机器、补交、清理）→ 见 [`exam-day.md`](exam-day.md)；发布 SyncOJ 本身 → 见 [`release.md`](release.md)。
+
+| 要做的 | 章节 |
+|---|---|
+| 装服务端 | [部署](#部署) · [密钥](#密钥从哪来key) · [重置管理员密码](#重置管理员密码) |
+| 让机器连上 | [机器怎么知道服务端在哪](#机器怎么知道服务端在哪) · [心跳停了怎么排查](#心跳停了怎么排查) |
+| 换新版本 | [发一个 Agent 版本](#发一个-agent-版本) · [系统更新](#系统更新) |
+| 防丢数据 | [备份与恢复](#备份与恢复) · [服务端磁盘空间](#服务端磁盘空间) · [异常通知](#异常通知) |
+| 不用界面 | [命令行等价流程](#命令行等价流程) |
+
 ## 部署
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e "server[dev]"
+python -m venv .venv && .venv/bin/pip install -e server
 .venv/bin/syncoj-server init                    # 建库 + 管理员 + .key/ 下的密钥
 .venv/bin/syncoj-server serve --host 0.0.0.0    # 管理端 :8000，公开端口 :80
 ```
@@ -19,23 +29,35 @@ python -m venv .venv && .venv/bin/pip install -e "server[dev]"
 
 全局参数：`--data-root`（默认 `runtime/server`）、`--verbose`。`syncoj-server info` 打印配置与统计。
 
-### 前端构建是否过期
+### 开机自启（systemd）
 
-`serve` 启动时比对 `web/dist/build-info.json`（构建时写入的版本号与前端源码指纹）与当前代码：
+`/etc/systemd/system/syncoj-server.service`，路径与账号换成自己的：
 
-| 情况 | 启动日志 |
-|---|---|
-| 一致 | 无提示 |
-| 版本号不同、`web/` 源码改过、或产物里没有 `build-info.json` | `[!] 前端构建已过期（原因），管理界面仍是旧版本。` 并给出命令 |
+```ini
+[Unit]
+After=network-online.target
+Wants=network-online.target
 
-重新构建（需要 Node.js）：
+[Service]
+User=syncoj
+WorkingDirectory=/opt/syncoj-server
+ExecStart=/opt/syncoj-server/.venv/bin/syncoj-server serve --host 0.0.0.0 --public-url http://10.0.0.5:8000
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=on-failure
 
-```bash
-.venv/bin/syncoj-server build-web            # 没有 node_modules 或 package-lock.json 更新过时先 npm ci，再 npm run build
-.venv/bin/syncoj-server build-web --install  # 强制先 npm ci
+[Install]
+WantedBy=multi-user.target
 ```
 
-或启动时加 `--rebuild-web`：过期则先构建再启动，构建失败不启动。发布包自带构建好的前端，版本一致时无提示。
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now syncoj-server
+```
+
+- `AmbientCapabilities`：普通账号绑 80 端口要它；没有时只是公开端口关闭，管理端照常。
+- 程序目录与数据目录都要归这个账号，否则「系统更新」装不了新版本。
+- 环境变量写成 `Environment=SYNCOJ_DATA_ROOT=/srv/syncoj`，每个一行。
+
+### 环境变量
 
 | 环境变量 | 默认 | 说明 |
 |---|---|---|
@@ -57,11 +79,27 @@ python -m venv .venv && .venv/bin/pip install -e "server[dev]"
 
 ⚠️ 改 `SYNCOJ_DISCOVERY_PORT` / `SYNCOJ_ANNOUNCE_PORT` 需整间机房 Agent 同步修改。
 
-Agent 装机 → 见 [`install-agent.md`](install-agent.md)；自带评测与评测机 → 见 [`judge.md`](judge.md)。
+### 前端构建是否过期
+
+`serve` 启动时比对 `web/dist/build-info.json`（构建时写入的版本号与前端源码指纹）与当前代码：
+
+| 情况 | 启动日志 |
+|---|---|
+| 一致 | 无提示 |
+| 版本号不同、`web/` 源码改过、或产物里没有 `build-info.json` | `[!] 前端构建已过期（原因），管理界面仍是旧版本。` 并给出命令 |
+
+重新构建（需要 Node.js）：
+
+```bash
+.venv/bin/syncoj-server build-web            # 没有 node_modules 或 package-lock.json 更新过时先 npm ci，再 npm run build
+.venv/bin/syncoj-server build-web --install  # 强制先 npm ci
+```
+
+或启动时加 `--rebuild-web`：过期则先构建再启动，构建失败不启动。发布包自带构建好的前端，版本一致时无提示。
 
 ## 密钥从哪来：`.key/`
 
-```
+```text
 .key/                         ← 不进版本库（目录内 .gitignore + 根 .gitignore）
 ├── release-key.pem           发布签名私钥  0600
 ├── release-key.pub.json      对应公钥（打包 Agent 时内嵌）
@@ -148,37 +186,6 @@ sudo python3 install.py --bundle ./x.tar.gz --no-discover                 # 禁�
 | 不需要通告 | `SYNCOJ_ANNOUNCE=false` |
 
 发现应答不大于探测：探测短于 640 字节不应答，地址过长时不应答。
-
-## 考试中换机器
-
-1. 旧机器还绑着：「选手状态」→「更多」→「解除全部绑定」。
-2. 新机器开机后按配对码配给同一个人（或用备用机「改派」）。
-3. 已回收的最新代码自动写回新机器的选手目录，进度显示在「选手状态」的「机器」列；没自动开始时点「更多」→「恢复代码」。
-
-- 新机器上已经写过的同名文件保留；旧机器坏掉前没传上来的改动找不回来。
-- 新机器的 Agent 要是支持恢复的版本，旧版会显示「无响应」。
-- 下发过的题面等文件自动补发，开考前换机也一样；已取消的不补，没到点的定时下发照原定时间发。
-- 与选手代码同名的下发文件（如代码模板）不补发，免得盖掉选手写的。
-
-## 机器断网时补交代码
-
-1. 把选手目录拷到 U 盘，在能打开管理端的电脑上进「代码台账」→「补交代码」。
-2. 选选手，再选文件或整个文件夹；核对「放到」与「题目」，不对的直接改「放到」。
-3. 点「补交」。没开自动评测的场次，到「评测」里排一次。
-
-- 场次结束后也能补；已归档的先取消归档。
-- 机器之后重新联网，旧内容不会盖掉补交的；选手又改过的新内容会照常收上来，两版都在版本历史里。
-
-## 考后清理考试机
-
-1. 结束场次，关机之前打开「考后清理」。
-2. 「清理考试机」→ 输入场次名称。在线的机器约半分钟内执行，离线的下次开机时执行。
-3. 「有文件没回收」的机器什么都没删：需要的先从机器上拷出来「补交代码」，再点「重试」；不需要的点「丢弃并清理」。
-
-- 删除无法恢复。选手目录里的所有文件都会删掉，不只是代码。
-- 选手存在别处的文件和回收站不会清理。
-- 没执行完就开始下一场的话，相应机器的清理自动取消，上一场的文件还在。
-- Agent 要是支持清理的版本，旧版会提示「可能需要升级」。
 
 ## 发一个 Agent 版本
 
@@ -312,55 +319,6 @@ syncoj-server backup restore --from /拷到的位置/syncoj-backups --yes
 | 「返回的不是机器人接口的应答」 | 多半被上网认证页截住了 |
 
 ⚠️ 拿到机器人地址的人就能往群里发消息。地址存在数据库里，备份里也有，外泄后在群里删掉这个机器人。
-
-## 发布 SyncOJ（GitHub Release）
-
-1. 四处版本号改成同一个值：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json`；`CHANGELOG.md` 的「未发布」改成 `## <版本号>（<日期>）`。
-2. 检查：
-
-   ```bash
-   python scripts/release.py versions
-   ./scripts/check.sh
-   ```
-
-3. 触发发布，二选一：
-   - 推标签：
-
-     ```bash
-     git tag v<版本号> && git push origin v<版本号>
-     ```
-
-   - GitHub → Actions →「release」→ Run workflow，`version` 填 `<版本号>`（不带 `v`）。在 `main` 当前提交上检查、构建，最后打标签并发布；标签已存在则失败。
-
-`.github/workflows/release.yml` 依次：`release.py versions --tag` 对账 → 复用 `check.yml` 全量检查（含 systemd 245 冒烟）→ `release.py build` → 从上一个正式版升级一次（`rehearse_update.py`）→ `release.py sign` → `gh release create`。版本号带 `-alpha1` / `-beta1` / `-rc1` 后缀发为预发布，只有选了测试版通道的服务端会收到。
-
-| 产物 | 内容 |
-|---|---|
-| `syncoj-<版本>.tar.gz` | 源码 + 预构建 `web/dist`，解开后 `pip install -e server`；第三方许可证：根目录 `THIRD-PARTY-LICENSES.md`、`web/dist/assets/third-party-licenses.txt`（打包进前端产物的全部第三方包） |
-| `syncoj-agent-<版本>.tar.gz` | Agent 离线包，不带公钥、不带服务端地址 |
-| `install.py`、`bootstrap.sh` | 独立安装器 |
-| `SHA256SUMS` | 校验和 |
-| `release.signed.json` | 服务端自更新认的签名清单 |
-
-本地构建：`python scripts/release.py build --out dist [--tag v<版本号>]`。Release 里的 Agent 包需上传到本服务端签名铺开后机器才会升级 → 见 [`design/07-ops-and-install.md`](design/07-ops-and-install.md)「发布（CD）」。
-
-### 更新的签名密钥（一次性）
-
-```bash
-python scripts/release.py genkey          # 私钥写到 ~/syncoj-update-signing-key.pem，公钥写进 release_keys.json
-gh secret set SYNCOJ_UPDATE_SIGNING_KEY < ~/syncoj-update-signing-key.pem
-```
-
-没有 `gh`：仓库 Settings → Secrets and variables → Actions → New repository secret，把整个 PEM 文件的内容贴进去。提交 `server/syncoj_server/release_keys.json`；私钥另存一份离线备份。从带公钥的版本起，服务端只装签过名的官方发布。
-
-## systemd 245 冒烟
-
-```bash
-python scripts/smoke_systemd245.py          # 需要 docker 与已安装的服务端（pip install -e server）
-python scripts/smoke_systemd245.py --keep   # 失败后保留容器与临时目录
-```
-
-覆盖：umask 0 安装、日志与配对码、注册单元不跟随符号链接、升级切换、启动守卫回滚、主动通告切换、授权卸载、评测机一键安装与远程卸载（`ExecStopPost=+` 经 `systemd-run` 卸干净）。CI 同样运行。
 
 ## 命令行等价流程
 

@@ -15,10 +15,16 @@ Deployment, updates, backups and troubleshooting. Installing the agent → see [
 ## Deployment
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e server
+python3 -m venv .venv && .venv/bin/pip install -e server
 .venv/bin/syncoj-server init                    # database, admin account, keys in .key/
 .venv/bin/syncoj-server serve --host 0.0.0.0    # admin on :8000, public port on :80
 ```
+
+- Run these in the directory unpacked from `syncoj-<version>.tar.gz`. The release package includes the built web interface.
+- From source: `git clone` the repository and run the same commands, then build the web interface with `.venv/bin/syncoj-server build-web` (needs npm). If the build is out of date after you update the code, the server says so at startup.
+- `-e` is required: the server finds `web/dist` and `agent/` by directory.
+- `init` generates and prints a random admin password. To choose your own, add `--admin-password <password>`.
+- On Windows, use `.venv/Scripts/` instead of `.venv/bin/` and `python` instead of `python3`.
 
 | `serve` option | Default | Description |
 |---|---|---|

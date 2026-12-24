@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 from ..models import Contest, ContestStatus, EventLog, JudgeTask, JudgeWorker, Player, Problem, SourceVersion, utcnow
 from . import builtin_judge, contest_time, judge_workers
@@ -259,11 +259,22 @@ def contest_inputs(session, contest: Contest, settings) -> Tuple[List[PairState]
     }
     if not judgeable:
         return [], {}
-    player_ids = select(Player.id).where(Player.contest_id == contest.id)
+    # 每人每个文件只取最新一版：一场下来版本有上万条，这个查询每 30 秒跑一次，全取回来会和心跳抢 CPU
+    ranked = (
+        select(
+            SourceVersion.id, SourceVersion.player_id, SourceVersion.rel_path, SourceVersion.received_at,
+            func.row_number().over(
+                partition_by=(SourceVersion.player_id, SourceVersion.rel_path),
+                order_by=(SourceVersion.received_at.desc(), SourceVersion.id.desc()),
+            ).label("rank"),
+        )
+        .where(SourceVersion.player_id.in_(select(Player.id).where(Player.contest_id == contest.id)))
+        .subquery()
+    )
     versions = session.execute(
-        select(SourceVersion.id, SourceVersion.player_id, SourceVersion.rel_path, SourceVersion.received_at)
-        .where(SourceVersion.player_id.in_(player_ids))
-        .order_by(SourceVersion.received_at, SourceVersion.id)
+        select(ranked.c.id, ranked.c.player_id, ranked.c.rel_path, ranked.c.received_at)
+        .where(ranked.c.rank == 1)
+        .order_by(ranked.c.received_at, ranked.c.id)
     ).all()
     idents = builtin_judge.classify(session, contest.id, [row.rel_path for row in versions], settings)
     activity = {}  # type: Dict[int, Dict[str, datetime]]
@@ -279,27 +290,35 @@ def contest_inputs(session, contest: Contest, settings) -> Tuple[List[PairState]
         return [], activity
 
     covered_versions = set()  # type: Set[int]
-    pending = set()  # type: Set[Tuple[int, str]]
+    newest = [version_id for version_id, _ in latest.values()]
+    for column in (JudgeTask.source_version_id, JudgeTask.target_version_id):
+        for start in range(0, len(newest), 500):
+            covered_versions.update(session.execute(
+                select(column).distinct()
+                # 被取消的任务不算"评过"：取消之后同一版本照样可以再排
+                .where(column.in_(newest[start:start + 500]), JudgeTask.status != builtin_judge.CANCELLED)
+            ).scalars())
+    # 排队中的"评最新版"任务领到时选的就是最新版；在评的已选定版本，按版本判
+    pending = {
+        tuple(row) for row in session.execute(
+            select(JudgeTask.player_id, JudgeTask.problem).where(
+                JudgeTask.contest_id == contest.id, JudgeTask.status == builtin_judge.QUEUED,
+                builtin_judge.latest_target(),
+            )
+        )
+    }  # type: Set[Tuple[int, str]]
     last_smart = {}  # type: Dict[Tuple[int, str], datetime]
     near_end_done = set()  # type: Set[Tuple[int, str]]
-    for task in session.execute(
-        select(JudgeTask.player_id, JudgeTask.problem, JudgeTask.status, JudgeTask.trigger, JudgeTask.reason,
-               JudgeTask.source_version_id, JudgeTask.target_version_id, JudgeTask.created_at)
-        # 被取消的任务不算"评过"：取消之后同一版本照样可以再排
-        .where(JudgeTask.contest_id == contest.id, JudgeTask.status != builtin_judge.CANCELLED)
+    for player_id, ident, last_at, near_end in session.execute(
+        select(JudgeTask.player_id, JudgeTask.problem, func.max(JudgeTask.created_at),
+               func.max(case((JudgeTask.reason == NEAR_END, 1), else_=0)))
+        .where(JudgeTask.contest_id == contest.id, JudgeTask.trigger == builtin_judge.SMART,
+               JudgeTask.status != builtin_judge.CANCELLED)
+        .group_by(JudgeTask.player_id, JudgeTask.problem)
     ):
-        key = (task.player_id, task.problem)
-        for version_id in (task.source_version_id, task.target_version_id):
-            if version_id is not None:
-                covered_versions.add(version_id)
-        # 排队中的"评最新版"任务领到时选的就是最新版；在评的已选定版本，按版本判
-        if task.status == builtin_judge.QUEUED and task.trigger != builtin_judge.REJUDGE:
-            pending.add(key)
-        if task.trigger == builtin_judge.SMART:
-            if key not in last_smart or task.created_at > last_smart[key]:
-                last_smart[key] = task.created_at
-            if task.reason == NEAR_END:
-                near_end_done.add(key)
+        last_smart[(player_id, ident)] = last_at
+        if near_end:
+            near_end_done.add((player_id, ident))
 
     ends = {
         player.id: contest_time.player_ends_at(contest, player)

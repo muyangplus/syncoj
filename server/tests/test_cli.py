@@ -256,6 +256,66 @@ def test_import_empty_roster_fails(cli_env) -> None:
     ) == 1
 
 
+def test_import_players_重复编号合并成一人(cli_env, capsys) -> None:
+    prepare_contest(cli_env)
+    roster = cli_env["workdir"] / "roster.csv"
+    roster.write_text("S001,张三\nS001,,A7\n", encoding="utf-8")
+    assert run_cli(cli_env, ["contest", "import-players", "--contest", "c1", "--file", str(roster)]) == 0
+    assert "新增 1 名，更新 0 名（共 1）" in capsys.readouterr().out
+    assert [(p.player_no, p.name, p.seat) for p in load_players(cli_env)] == [("S001", "张三", "A7")]
+
+
+@pytest.mark.parametrize("bad", ["../evil", "a/b", ".hidden", "x" * 65])
+def test_import_players_编号不能当目录名就整份不导(cli_env, capsys, bad) -> None:
+    prepare_contest(cli_env)
+    roster = cli_env["workdir"] / "roster.csv"
+    roster.write_text("S001,张三\n%s,李四\n" % bad, encoding="utf-8")
+    assert run_cli(cli_env, ["contest", "import-players", "--contest", "c1", "--file", str(roster)]) == 1
+    assert "选手编号" in capsys.readouterr().err
+    assert load_players(cli_env) == []
+
+
+def test_import_players_文件不存在或不是_utf8(cli_env, capsys) -> None:
+    prepare_contest(cli_env)
+    roster = cli_env["workdir"] / "roster.csv"
+    argv = ["contest", "import-players", "--contest", "c1", "--file", str(roster)]
+    assert run_cli(cli_env, argv) == 1
+    assert "读不了名单" in capsys.readouterr().err
+    roster.write_bytes("S001,张三\n".encode("gbk"))
+    assert run_cli(cli_env, argv) == 1
+    assert "UTF-8" in capsys.readouterr().err
+
+
+def test_genkey_force_生成失败时旧私钥还在(cli_env) -> None:
+    from syncoj_server.services.signing import openssl_available
+
+    if not openssl_available():
+        pytest.skip("没有 openssl")
+    key = cli_env["workdir"] / "release-key.pem"
+    key.write_text("旧私钥", encoding="utf-8")
+    argv = ["genkey", "--out", str(key), "--force"]
+    assert run_cli(cli_env, argv + ["--bits", "512"]) == 1
+    assert key.read_text(encoding="utf-8") == "旧私钥"
+    assert run_cli(cli_env, argv) == 0
+    assert key.read_bytes().startswith(b"-----BEGIN")
+    assert sorted(p.name for p in cli_env["workdir"].glob("*release-key*")) == [
+        "release-key.pem", "release-key.pub.json"]
+
+
+def test_db_reset_服务端在运行时拒绝(cli_env, capsys) -> None:
+    from syncoj_server.services.backup import serve_lock
+
+    prepare_contest(cli_env)
+    lock = serve_lock(Settings(data_root=cli_env["data_root"]))
+    assert lock.acquire()
+    try:
+        assert run_cli(cli_env, ["db", "reset", "--yes"]) == 1
+    finally:
+        lock.release()
+    assert "还在运行" in capsys.readouterr().err
+    assert run_cli(cli_env, ["db", "reset", "--yes"]) == 0
+
+
 # --------------------------------------------------------------------------- #
 # 统一密钥与待配对机器
 #

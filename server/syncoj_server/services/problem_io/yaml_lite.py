@@ -314,10 +314,12 @@ class _Parser:
             return text, start + 1
         parts = [text]
         i = start + 1
-        while _unbalanced("\n".join(parts)):
+        state = _flow_state(text, (0, None))
+        while state[0] > 0:
             if i >= len(self.lines):
                 raise YamlError(self.lines[start].no, "行内集合没有闭合")
             parts.append(self.lines[i].text)
+            state = _flow_state(self.lines[i].text, state)
             i += 1
         return "\n".join(parts), i
 
@@ -396,9 +398,12 @@ class _Parser:
         return items
 
 
-def _unbalanced(text: str) -> bool:
-    depth = 0
-    quote = None
+def _flow_state(text: str, state: Tuple[int, Optional[str]]) -> Tuple[int, Optional[str]]:
+    """从 ``state``（未闭合的括号层数, 所在的引号）接着扫一行，返回扫完的状态。
+
+    逐行接着扫而不是每次从头数：上千行的集合从头数是平方级，会把服务端的 CPU 占满。
+    """
+    depth, quote = state
     i = 0
     while i < len(text):
         ch = text[i]
@@ -415,7 +420,7 @@ def _unbalanced(text: str) -> bool:
         elif ch in "]}":
             depth -= 1
         i += 1
-    return depth > 0
+    return depth, quote
 
 
 def load(text: Union[str, bytes]) -> Any:

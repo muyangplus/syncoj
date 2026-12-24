@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
@@ -196,7 +197,7 @@ def contest_in_progress(contest: Contest, now: datetime) -> bool:
     return contest.ends_at is not None and now < contest.ends_at
 
 
-def _latest_target():
+def latest_target():
     """评最新版的任务（auto / manual，含迁移前 trigger 为空的老任务）。"""
     return JudgeTask.trigger.is_(None) | (JudgeTask.trigger != REJUDGE)
 
@@ -227,7 +228,7 @@ def enqueue(
             JudgeTask.problem.in_(idents),
             JudgeTask.player_id.in_(player_ids),
             JudgeTask.status == QUEUED,
-            _latest_target(),
+            latest_target(),
         ).execution_options(synchronize_session=False)
     )
     count = 0
@@ -327,7 +328,7 @@ def auto_enqueue(session, contest: Contest, player_id: int, rel_path: str, now: 
             JudgeTask.player_id == player_id,
             JudgeTask.problem == ident,
             JudgeTask.status == QUEUED,
-            _latest_target(),
+            latest_target(),
         ).order_by(JudgeTask.id.desc())
     ).scalars().first()
     if waiting is not None:
@@ -453,6 +454,9 @@ class Lease:
 #: locked）或把同一个任务发给两台。服务端是单进程，进程内一把锁就够。
 _LEASE_LOCK = threading.Lock()
 
+#: 一次领任务最多花这么多秒就地了结不用评的任务（评测机的请求超时是 60 秒）
+SETTLE_SECONDS = 10.0
+
 
 def worker_types(features: Optional[Iterable[str]]) -> Tuple[str, ...]:
     """评测机报的能力 → 它能评的题型。传统题人人能评；没报能力（旧评测机）只评传统题。"""
@@ -470,7 +474,7 @@ def needs_subtask_rules(problem: Problem) -> bool:
 
 
 def needed_features(problem: Problem) -> List[str]:
-    """题型之外，评测机要报哪些能力才能评这道题（与 ``_lease_next`` 的筛选一致）。"""
+    """题型之外，评测机要报哪些能力才能评这道题（与 ``_lease_one`` 的筛选一致）。"""
     needed = [SUBTASK_RULES] if needs_subtask_rules(problem) else []
     return needed + [STACK_LIMIT] if problem.stack_limit_mb else needed
 
@@ -478,9 +482,18 @@ def needed_features(problem: Problem) -> List[str]:
 def lease_next(ctx, worker_id: int, now: Optional[datetime] = None,
                types: Iterable[str] = (TRADITIONAL,), features: Iterable[str] = ()) -> Optional[Lease]:
     """领下一个任务（只领 ``types`` 里的题型、``features`` 够用的题；不能评的任务留在队列里、不消耗次数）。
-    没交代码的、题目配置不对的就地了结，接着找下一个。"""
-    with _LEASE_LOCK:
-        return _lease_next(ctx, worker_id, now or utcnow(), tuple(types), frozenset(features))
+    没交代码的、题目配置不对的、能复用已有结果的就地了结，接着找下一个。
+
+    **每个任务一个短事务，锁也逐个取放。** 重评全场时可能连着了结上千个，放在一个事务里会一直
+    占着写锁，心跳与上传等过 ``busy_timeout`` 就报错。单次最多了结 ``SETTLE_SECONDS`` 秒，剩下的
+    留给下一次 poll，免得评测机等到请求超时。"""
+    able, needed = tuple(types), frozenset(features)
+    deadline = time.monotonic() + SETTLE_SECONDS
+    while True:
+        with _LEASE_LOCK:
+            lease, settled = _lease_one(ctx, worker_id, now or utcnow(), able, needed)
+        if lease is not None or not settled or time.monotonic() >= deadline:
+            return lease
 
 
 def version_for(session, source: SourceFile) -> SourceVersion:
@@ -523,8 +536,9 @@ def _reusable(session, task: JudgeTask) -> Optional[JudgeTask]:
     ).scalar_one_or_none()
 
 
-def _lease_next(ctx, worker_id: int, now: datetime, types: Tuple[str, ...] = (TRADITIONAL,),
-                features: FrozenSet[str] = frozenset()) -> Optional[Lease]:
+def _lease_one(ctx, worker_id: int, now: datetime, types: Tuple[str, ...],
+               features: FrozenSet[str]) -> Tuple[Optional[Lease], bool]:
+    """取队首一个任务处理，一个事务。返回 ``(领到的, 是否就地了结了一个)``；都没有 = 队列里没有能领的。"""
     able = func.coalesce(Problem.problem_type, TRADITIONAL).in_(types)
     if SUBTASK_RULES not in features:
         # 摘要是服务端自己写的 JSON，这个键只在用到时才写
@@ -532,122 +546,109 @@ def _lease_next(ctx, worker_id: int, now: datetime, types: Tuple[str, ...] = (TR
     if STACK_LIMIT not in features:
         able = able & Problem.stack_limit_mb.is_(None)
     with ctx.db.session() as session:
-        while True:
-            task = session.execute(
-                select(JudgeTask)
-                .outerjoin(Problem, (Problem.contest_id == JudgeTask.contest_id) & (Problem.ident == JudgeTask.problem))
-                .where(
-                    ((JudgeTask.status == QUEUED)
-                     & (JudgeTask.not_before.is_(None) | (JudgeTask.not_before <= now)))
-                    | ((JudgeTask.status == RUNNING) & (JudgeTask.lease_until < now))
-                )
-                # 题目已删的任务照样领出来就地了结；其余只领这台评测机能评的
-                .where(Problem.id.is_(None) | able)
-                # 优先级高的先领（§12.12），同级先排先领
-                .order_by(JudgeTask.priority.desc(), JudgeTask.id)
-                .limit(1)
-            ).scalar_one_or_none()
-            if task is None:
-                return None
-            task.attempt = int(task.attempt or 0) + 1
-            if task.attempt > MAX_ATTEMPTS:
-                _finish(task, FAILED, now, outcome=SYSTEM_ERROR,
-                        error=task.error or "评测机连续 %d 次没有交回结果" % MAX_ATTEMPTS)
-                session.flush()
-                continue
-            contest = session.get(Contest, task.contest_id)
-            verify = is_verify(task)
-            player = None if verify else session.get(Player, task.player_id)
-            problem = session.execute(
-                select(Problem).where(Problem.contest_id == task.contest_id, Problem.ident == task.problem)
-            ).scalar_one_or_none()
-            if contest is None or (player is None and not verify) or problem is None or not is_builtin(problem):
-                _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="题目已删除或不再使用自带评测")
-                session.flush()
-                continue
-            if not problem.testdata_sha256 or not ctx.blobs.has(problem.testdata_sha256):
-                _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="题目没有数据包")
-                session.flush()
-                continue
-            task.phase = None
-            if verify:
-                if problem_type_of(problem) == "answer_only":
-                    _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="提交答案题没有标程可跑")
-                    session.flush()
-                    continue
-                if not problem.std_sha256 or not ctx.blobs.has(problem.std_sha256):
-                    _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="标程不在了，重新上传")
-                    session.flush()
-                    continue
-                task.source_path = problem.std_name
-                task.source_sha256 = problem.std_sha256
-            elif is_pinned(task) and problem_type_of(problem) == "answer_only":
-                _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="提交答案题不能单独重测一个文件的历史版本")
-                session.flush()
-                continue
-            elif problem_type_of(problem) == "answer_only":
-                rules = problem_rules.rules_for(session, task.contest_id, ctx.settings)
-                manifest, error = pick_answers(session, task.player_id, task.problem, rules, answer_names(problem))
-                if error:
-                    _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error=error)
-                    session.flush()
-                    continue
-                present = [item for item in manifest if item["sha256"]]
-                if not present or not all(ctx.blobs.has(item["sha256"]) for item in present):
-                    _finish(task, DONE, now, outcome="missing")
-                    session.flush()
-                    continue
-                newest = None
-                for item in present:
-                    row = session.execute(select(SourceFile).where(
-                        SourceFile.player_id == task.player_id, SourceFile.rel_path == item["path"])).scalar_one()
-                    version = version_for(session, row)
-                    newest = version.id if newest is None else max(newest, version.id)
-                task.source_version_id = newest
-                task.source_path = "%s/*" % task.problem
-                task.sources_json = json.dumps(manifest, ensure_ascii=False)
-                task.source_sha256 = manifest_sha(manifest)
-            elif is_pinned(task):
-                version = session.get(SourceVersion, task.source_version_id) if task.source_version_id else None
-                if version is None or not ctx.blobs.has(version.sha256):
-                    _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="这一版代码已被删除")
-                    session.flush()
-                    continue
-                task.source_path = version.rel_path
-                task.source_sha256 = version.sha256
-            else:
-                rules = problem_rules.rules_for(session, task.contest_id, ctx.settings)
-                source, error = pick_source(session, task.player_id, task.problem, rules, problem)
-                if error:
-                    _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error=error)
-                    session.flush()
-                    continue
-                if source is None or not ctx.blobs.has(source.sha256):
-                    # 没交：不写 result.json，矩阵照旧显示"未交"
-                    _finish(task, DONE, now, outcome="missing")
-                    session.flush()
-                    continue
-                task.source_version_id = version_for(session, source).id
-                task.source_path = source.rel_path
-                task.source_sha256 = source.sha256
-            task.judge_key = judge_key(problem, task.source_sha256)
-            earlier = _reusable(session, task)
-            if earlier is not None:
-                # 同一 (数据包, 评测配置, 代码) 评过：抄结果，不占评测机
-                root = earlier.reused_from or earlier.id
-                document = json.loads(earlier.result_json)
-                document["reused_from"] = root
-                task.reused_from = root
-                _store_result(ctx, session, task, contest, player, document, now,
-                              judged_at=document.get("judged_at"))
-                session.flush()
-                continue
-            task.status = RUNNING
-            task.worker_id = worker_id
-            task.lease_until = now + timedelta(seconds=LEASE_SECONDS)
-            session.flush()
-            session.expunge_all()
-            return Lease(task, contest, player, problem)
+        task = session.execute(
+            select(JudgeTask)
+            .outerjoin(Problem, (Problem.contest_id == JudgeTask.contest_id) & (Problem.ident == JudgeTask.problem))
+            .where(
+                ((JudgeTask.status == QUEUED)
+                 & (JudgeTask.not_before.is_(None) | (JudgeTask.not_before <= now)))
+                | ((JudgeTask.status == RUNNING) & (JudgeTask.lease_until < now))
+            )
+            # 题目已删的任务照样领出来就地了结；其余只领这台评测机能评的
+            .where(Problem.id.is_(None) | able)
+            # 优先级高的先领（§12.12），同级先排先领
+            .order_by(JudgeTask.priority.desc(), JudgeTask.id)
+            .limit(1)
+        ).scalar_one_or_none()
+        if task is None:
+            return None, False
+        task.attempt = int(task.attempt or 0) + 1
+        if task.attempt > MAX_ATTEMPTS:
+            _finish(task, FAILED, now, outcome=SYSTEM_ERROR,
+                    error=task.error or "评测机连续 %d 次没有交回结果" % MAX_ATTEMPTS)
+            return None, True
+        contest = session.get(Contest, task.contest_id)
+        verify = is_verify(task)
+        player = None if verify else session.get(Player, task.player_id)
+        problem = session.execute(
+            select(Problem).where(Problem.contest_id == task.contest_id, Problem.ident == task.problem)
+        ).scalar_one_or_none()
+        if contest is None or (player is None and not verify) or problem is None or not is_builtin(problem):
+            _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="题目已删除或不再使用自带评测")
+            return None, True
+        if not problem.testdata_sha256 or not ctx.blobs.has(problem.testdata_sha256):
+            _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="题目没有数据包")
+            return None, True
+        task.phase = None
+        if verify:
+            if problem_type_of(problem) == "answer_only":
+                _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="提交答案题没有标程可跑")
+                return None, True
+            if not problem.std_sha256 or not ctx.blobs.has(problem.std_sha256):
+                _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="标程不在了，重新上传")
+                return None, True
+            task.source_path = problem.std_name
+            task.source_sha256 = problem.std_sha256
+        elif is_pinned(task) and problem_type_of(problem) == "answer_only":
+            _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="提交答案题不能单独重测一个文件的历史版本")
+            return None, True
+        elif problem_type_of(problem) == "answer_only":
+            rules = problem_rules.rules_for(session, task.contest_id, ctx.settings)
+            manifest, error = pick_answers(session, task.player_id, task.problem, rules, answer_names(problem))
+            if error:
+                _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error=error)
+                return None, True
+            present = [item for item in manifest if item["sha256"]]
+            if not present or not all(ctx.blobs.has(item["sha256"]) for item in present):
+                _finish(task, DONE, now, outcome="missing")
+                return None, True
+            newest = None
+            for item in present:
+                row = session.execute(select(SourceFile).where(
+                    SourceFile.player_id == task.player_id, SourceFile.rel_path == item["path"])).scalar_one()
+                version = version_for(session, row)
+                newest = version.id if newest is None else max(newest, version.id)
+            task.source_version_id = newest
+            task.source_path = "%s/*" % task.problem
+            task.sources_json = json.dumps(manifest, ensure_ascii=False)
+            task.source_sha256 = manifest_sha(manifest)
+        elif is_pinned(task):
+            version = session.get(SourceVersion, task.source_version_id) if task.source_version_id else None
+            if version is None or not ctx.blobs.has(version.sha256):
+                _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error="这一版代码已被删除")
+                return None, True
+            task.source_path = version.rel_path
+            task.source_sha256 = version.sha256
+        else:
+            rules = problem_rules.rules_for(session, task.contest_id, ctx.settings)
+            source, error = pick_source(session, task.player_id, task.problem, rules, problem)
+            if error:
+                _finish(task, FAILED, now, outcome=SUBMIT_FAILED, error=error)
+                return None, True
+            if source is None or not ctx.blobs.has(source.sha256):
+                # 没交：不写 result.json，矩阵照旧显示"未交"
+                _finish(task, DONE, now, outcome="missing")
+                return None, True
+            task.source_version_id = version_for(session, source).id
+            task.source_path = source.rel_path
+            task.source_sha256 = source.sha256
+        task.judge_key = judge_key(problem, task.source_sha256)
+        earlier = _reusable(session, task)
+        if earlier is not None:
+            # 同一 (数据包, 评测配置, 代码) 评过：抄结果，不占评测机
+            root = earlier.reused_from or earlier.id
+            document = json.loads(earlier.result_json)
+            document["reused_from"] = root
+            task.reused_from = root
+            _store_result(ctx, session, task, contest, player, document, now,
+                          judged_at=document.get("judged_at"))
+            return None, True
+        task.status = RUNNING
+        task.worker_id = worker_id
+        task.lease_until = now + timedelta(seconds=LEASE_SECONDS)
+        session.flush()
+        session.expunge_all()
+        return Lease(task, contest, player, problem), False
 
 
 def _finish(task: JudgeTask, status: str, now: datetime, *, outcome: Optional[str] = None,

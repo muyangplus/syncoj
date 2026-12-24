@@ -675,3 +675,21 @@ def test_已结束场次_自带评测交回结果后照扫一次(app, client, ad
     scan_all_contests(ctx)
     assert cell().get("score") == 42
     assert not ctx.judge_dirty_contests
+
+
+def test_已结束场次_扫描出错时标记不丢(app, contest, monkeypatch) -> None:
+    """标记开头就被取走：这一轮出错不放回去的话，考后重评的成绩再也进不了矩阵。"""
+    from syncoj_server.models import Contest, ContestStatus
+    from syncoj_server.tasks import judge as judge_task
+
+    ctx = app.state.ctx
+    with ctx.db.session() as session:
+        session.get(Contest, contest["id"]).status = ContestStatus.CLOSED
+    ctx.judge_dirty_contests.add(contest["id"])
+
+    def broken(*_args, **_kwargs):
+        raise OSError("磁盘读错误")
+
+    monkeypatch.setattr(judge_task, "scan_contest_results", broken)
+    scan_all_contests(ctx)
+    assert ctx.judge_dirty_contests == {contest["id"]}

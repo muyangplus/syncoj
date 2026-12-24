@@ -940,6 +940,29 @@ def _migration_032_std_verify(engine: Engine) -> None:
             _rebuild_table(engine, "judge_task")
 
 
+_INDEXES_033 = (
+    ("ix_judge_task_key", ("judge_key", "status")),
+    ("ix_judge_task_worker", ("worker_id", "status")),
+    ("ix_judge_task_contest", ("contest_id",)),
+    ("ix_judge_task_contest_status", ("contest_id", "status")),
+)
+
+
+def _migration_033_judge_task_indexes(engine: Engine) -> None:
+    """评测任务的索引：领任务、评测机列表、任务列表不再随历史任务变多而变慢。
+
+    前两个是同名换列，先删再建。只动索引、不动数据，可以重跑。
+    """
+    if "judge_task" not in _tables(engine):
+        return
+    present = set(_columns(engine, "judge_task"))
+    with engine.begin() as conn:
+        for name, columns in _INDEXES_033:
+            if set(columns) <= present:
+                conn.execute(text("DROP INDEX IF EXISTS %s" % name))
+                conn.execute(text("CREATE INDEX %s ON judge_task (%s)" % (name, ", ".join(columns))))
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     (1, "统一密钥注册 + 名单库所需的结构", _migration_001_enrollment),
     (2, "机器永久绑定名单条目；去掉注册码链路", _migration_002_roster_binding),
@@ -1084,6 +1107,11 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
         32,
         "题目加标程；评测任务可以没有选手（标程验题）",
         _migration_032_std_verify,
+    ),
+    (
+        33,
+        "评测任务的索引：领任务与任务列表不随历史变慢",
+        _migration_033_judge_task_indexes,
     ),
 ]
 

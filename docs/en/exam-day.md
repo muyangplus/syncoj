@@ -8,7 +8,7 @@ Operations you need around an exam once the contest exists and the machines are 
 |---|---|
 | Before | [New contest from an earlier one](#new-contest-from-an-earlier-one) · [Encrypting statements and releasing the password at the start](#encrypting-statements-and-releasing-the-password-at-the-start) · [Pre-exam check](#pre-exam-check) |
 | During | [Starting and ending](#starting-and-ending) · [Spotting problems](#spotting-problems) · [Extra time for one contestant](#extra-time-for-one-contestant) · [Replacing a machine](#replacing-a-machine) · [Submitting code by hand](#submitting-code-by-hand) |
-| After | [Publishing and printing scores](#publishing-and-printing-scores) · [Statistics for reviewing the exam](#statistics-for-reviewing-the-exam) · [Cleaning contestant machines](#cleaning-contestant-machines) · [Archiving a contest](#archiving-a-contest) |
+| After | [Importing scores from another judge](#importing-scores-from-another-judge) · [Publishing and printing scores](#publishing-and-printing-scores) · [Statistics for reviewing the exam](#statistics-for-reviewing-the-exam) · [Cleaning contestant machines](#cleaning-contestant-machines) · [Archiving a contest](#archiving-a-contest) |
 
 ## New contest from an earlier one
 
@@ -85,6 +85,21 @@ For a machine that lost its network or broke, when the code can only be copied o
 
 - This also works after the contest has ended. Unarchive an archived contest first.
 - When the machine comes back online, its old content does not overwrite what you submitted. Anything the contestant changed after that is collected as usual, and both versions stay in the history.
+
+## Importing scores from another judge
+
+For contests judged without a judge worker, in LemonLime, Arbiter, CCR-Plus or an online judge:
+
+1. Copy the contestant directories under `source/<contest>/` into the judging software. When it is done, export the score table as CSV, Excel or HTML. For LemonLime, just save and use the `.cdf` file.
+2. 「成绩」 (Scores) → 「导入成绩」 (Import scores) → 「选择成绩表」 (Choose score table). Expected: it shows how many contestants were matched.
+3. Check 「对应题目」 (Problem) and 「满分」 (Full score) for each column. Columns named after a problem's identifier or title are already set; choose the others yourself. Leave total and time columns at 「不导入」 (Skip).
+4. Click 「导入」 (Import). Expected: the scores appear in the matrix. Cells that could not be read are listed; click them in the matrix and enter the score by hand.
+
+- Scores entered by hand are never overwritten. For all others, the latest import wins.
+- Problems set to the built-in judge cannot be imported. Switch them to an external judge first: 「评测」 (Judging) → 「设置」 (Settings) of that problem.
+- An empty cell or `-` means no score, not 0.
+
+Where each system expects the code, and which files are supported → see section 9 of [`../reference/judge-result.md`](../reference/judge-result.md) (Chinese).
 
 ## Publishing and printing scores
 

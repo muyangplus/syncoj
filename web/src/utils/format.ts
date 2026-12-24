@@ -191,6 +191,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   problem_clear: '清空题目',
   // 成绩
   judge_manual: '手工录分',
+  score_import: '导入成绩',
   judge_queue: '排评测任务',
   judge_auto: '自动评测设置',
   judge_verify: '标程验题',

@@ -49,9 +49,10 @@
 9. 「文件下发」→ 上传题面 →「新建下发」（场次要是「进行中」）。预期：机器桌面上出现题面。要到开考才让看的 → 见 [`exam-day.md`](exam-day.md)「加密题面、开考再发密码」。
 10. 「开考前检查」逐项处理到显示「全部通过」。预期：没有离线、未配对、磁盘不足、版本落后的机器，每名选手都有机器，自带评测的题都有数据包，上传了标程的题都验题通过。
 11. 开考。新建时选了「筹备中」的，先点「工作台」→「开始场次」；填了开考时间的，到点才开始收代码。预期：选手保存代码后约 20 秒内出现在「代码台账」。
-12. 考完「结束场次」，再出成绩，二选一：
+12. 考完「结束场次」，再出成绩，三选一：
     - 自带评测：「评测」页 → 见 [`judge.md`](judge.md)；
-    - 外部评测器（LemonLime / Arbiter）输出到 `judge_result/` → 见 [`reference/judge-result.md`](reference/judge-result.md)。
+    - 用 LemonLime、Arbiter、Hydro 等评完，导入成绩表 → 见 [`exam-day.md`](exam-day.md)「导入其他评测系统的成绩」；
+    - 外部评测器输出到 `judge_result/` → 见 [`reference/judge-result.md`](reference/judge-result.md)。
 
     预期：「成绩」矩阵出现分数；自带评测的格子可点开看测试点明细。
 

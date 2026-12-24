@@ -1290,6 +1290,33 @@
         "title": "BindingSuggestionOut",
         "type": "object"
       },
+      "Body_import_scores_api_v1_admin_contests__contest_id__scores_import_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "key_column": {
+            "description": "预览返回的考号列",
+            "title": "Key Column",
+            "type": "integer"
+          },
+          "mapping": {
+            "description": "JSON 数组：[{column, problem, max_score}]",
+            "title": "Mapping",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "mapping",
+          "key_column"
+        ],
+        "title": "Body_import_scores_api_v1_admin_contests__contest_id__scores_import_post",
+        "type": "object"
+      },
       "Body_judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post": {
         "properties": {
           "file": {
@@ -1303,6 +1330,33 @@
           "file"
         ],
         "title": "Body_judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post",
+        "type": "object"
+      },
+      "Body_preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "key_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "哪一列是考号；不传 = 自动认",
+            "title": "Key Column"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post",
         "type": "object"
       },
       "Body_submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post": {
@@ -11845,6 +11899,246 @@
         "title": "ScoreCellOut",
         "type": "object"
       },
+      "ScoreImportColumn": {
+        "additionalProperties": false,
+        "properties": {
+          "header": {
+            "title": "Header",
+            "type": "string"
+          },
+          "highest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highest"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "matched": {
+            "default": 0,
+            "title": "Matched",
+            "type": "integer"
+          },
+          "max_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Score"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "readable": {
+            "default": 0,
+            "title": "Readable",
+            "type": "integer"
+          },
+          "samples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Samples",
+            "type": "array"
+          },
+          "unreadable": {
+            "default": 0,
+            "title": "Unreadable",
+            "type": "integer"
+          },
+          "unreadable_samples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unreadable Samples",
+            "type": "array"
+          }
+        },
+        "required": [
+          "index",
+          "header"
+        ],
+        "title": "ScoreImportColumn",
+        "type": "object"
+      },
+      "ScoreImportOut": {
+        "additionalProperties": false,
+        "properties": {
+          "empty": {
+            "default": 0,
+            "title": "Empty",
+            "type": "integer"
+          },
+          "imported": {
+            "default": 0,
+            "title": "Imported",
+            "type": "integer"
+          },
+          "manual": {
+            "default": 0,
+            "title": "Manual",
+            "type": "integer"
+          },
+          "unreadable": {
+            "items": {
+              "$ref": "#/components/schemas/ScoreImportUnreadable"
+            },
+            "title": "Unreadable",
+            "type": "array"
+          }
+        },
+        "title": "ScoreImportOut",
+        "type": "object"
+      },
+      "ScoreImportPreviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ScoreImportColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "duplicated": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Duplicated",
+            "type": "array"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "key_column": {
+            "title": "Key Column",
+            "type": "integer"
+          },
+          "key_kind": {
+            "enum": [
+              "no",
+              "name"
+            ],
+            "title": "Key Kind",
+            "type": "string"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "players": {
+            "title": "Players",
+            "type": "integer"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ScoreImportProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "unmatched": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unmatched",
+            "type": "array"
+          }
+        },
+        "required": [
+          "format",
+          "key_column",
+          "key_kind",
+          "matched",
+          "players"
+        ],
+        "title": "ScoreImportPreviewOut",
+        "type": "object"
+      },
+      "ScoreImportProblem": {
+        "additionalProperties": false,
+        "properties": {
+          "builtin": {
+            "default": false,
+            "title": "Builtin",
+            "type": "boolean"
+          },
+          "existing": {
+            "default": 0,
+            "title": "Existing",
+            "type": "integer"
+          },
+          "ident": {
+            "title": "Ident",
+            "type": "string"
+          },
+          "manual": {
+            "default": 0,
+            "title": "Manual",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "ident"
+        ],
+        "title": "ScoreImportProblem",
+        "type": "object"
+      },
+      "ScoreImportUnreadable": {
+        "additionalProperties": false,
+        "properties": {
+          "player_no": {
+            "title": "Player No",
+            "type": "string"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player_no",
+          "problem",
+          "value"
+        ],
+        "title": "ScoreImportUnreadable",
+        "type": "object"
+      },
       "ScoreMatrixOut": {
         "additionalProperties": false,
         "properties": {
@@ -18792,6 +19086,112 @@
           }
         },
         "summary": "Score Matrix",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/scores/import": {
+      "post": {
+        "description": "按核对过的对应关系把成绩写进 ``judge_result/``，并立即扫描一次。\n\n已有的成绩被这份表覆盖，手工录入的不会。空格子不写；读不出的格子列在回执里。有分数高于满分时\n400 ``score_table_mapping``，一条都不写。",
+        "operationId": "import_scores_api_v1_admin_contests__contest_id__scores_import_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_scores_api_v1_admin_contests__contest_id__scores_import_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Scores",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/contests/{contest_id}/scores/import/preview": {
+      "post": {
+        "description": "读一份成绩表：认出考号列、每列像哪道题、哪些人和哪些格子对不上。只读，不写成绩。",
+        "operationId": "preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreImportPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Score Import",
         "tags": [
           "admin"
         ]

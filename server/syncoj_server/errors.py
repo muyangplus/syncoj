@@ -157,6 +157,9 @@ ERROR_CODES = {
     "internal_error": "服务端出错了，请看服务端日志",
     "unavailable": "服务暂时不可用",
     # 业务
+    #: 导入其他评测系统的成绩表（§4.19）
+    "score_table_invalid": "这份成绩表读不了",
+    "score_table_mapping": "列与题目的对应关系不对",
     "name_mismatch": "两次输入的确认名称不一致",
     "path_invalid": "路径不合法",
     #: 在线改正文的两个闸门。分开而不是共用一个"改不了"：教师该做的下一步完全不同 ——

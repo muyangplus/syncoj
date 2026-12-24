@@ -1615,6 +1615,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/scores/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Scores
+         * @description 按核对过的对应关系把成绩写进 ``judge_result/``，并立即扫描一次。
+         *
+         *     已有的成绩被这份表覆盖，手工录入的不会。空格子不写；读不出的格子列在回执里。有分数高于满分时
+         *     400 ``score_table_mapping``，一条都不写。
+         */
+        post: operations["import_scores_api_v1_admin_contests__contest_id__scores_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/scores/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Score Import
+         * @description 读一份成绩表：认出考号列、每列像哪道题、哪些人和哪些格子对不上。只读，不写成绩。
+         */
+        post: operations["preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/scores/progress": {
         parameters: {
             query?: never;
@@ -4694,6 +4737,24 @@ export interface components {
              */
             source: string;
         };
+        /** Body_import_scores_api_v1_admin_contests__contest_id__scores_import_post */
+        Body_import_scores_api_v1_admin_contests__contest_id__scores_import_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Key Column
+             * @description 预览返回的考号列
+             */
+            key_column: number;
+            /**
+             * Mapping
+             * @description JSON 数组：[{column, problem, max_score}]
+             */
+            mapping: string;
+        };
         /** Body_judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post */
         Body_judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post: {
             /**
@@ -4701,6 +4762,19 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** Body_preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post */
+        Body_preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Key Column
+             * @description 哪一列是考号；不传 = 自动认
+             */
+            key_column?: number | null;
         };
         /** Body_submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post */
         Body_submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post: {
@@ -9271,6 +9345,113 @@ export interface components {
              */
             warning_count: number;
         };
+        /** ScoreImportColumn */
+        ScoreImportColumn: {
+            /** Header */
+            header: string;
+            /** Highest */
+            highest?: number | null;
+            /** Index */
+            index: number;
+            /**
+             * Matched
+             * @default 0
+             */
+            matched: number;
+            /** Max Score */
+            max_score?: number | null;
+            /** Problem */
+            problem?: string | null;
+            /**
+             * Readable
+             * @default 0
+             */
+            readable: number;
+            /** Samples */
+            samples?: string[];
+            /**
+             * Unreadable
+             * @default 0
+             */
+            unreadable: number;
+            /** Unreadable Samples */
+            unreadable_samples?: string[];
+        };
+        /** ScoreImportOut */
+        ScoreImportOut: {
+            /**
+             * Empty
+             * @default 0
+             */
+            empty: number;
+            /**
+             * Imported
+             * @default 0
+             */
+            imported: number;
+            /**
+             * Manual
+             * @default 0
+             */
+            manual: number;
+            /** Unreadable */
+            unreadable?: components["schemas"]["ScoreImportUnreadable"][];
+        };
+        /** ScoreImportPreviewOut */
+        ScoreImportPreviewOut: {
+            /** Columns */
+            columns?: components["schemas"]["ScoreImportColumn"][];
+            /** Duplicated */
+            duplicated?: string[];
+            /** Format */
+            format: string;
+            /** Key Column */
+            key_column: number;
+            /**
+             * Key Kind
+             * @enum {string}
+             */
+            key_kind: "no" | "name";
+            /** Matched */
+            matched: number;
+            /** Players */
+            players: number;
+            /** Problems */
+            problems?: components["schemas"]["ScoreImportProblem"][];
+            /** Unmatched */
+            unmatched?: string[];
+        };
+        /** ScoreImportProblem */
+        ScoreImportProblem: {
+            /**
+             * Builtin
+             * @default false
+             */
+            builtin: boolean;
+            /**
+             * Existing
+             * @default 0
+             */
+            existing: number;
+            /** Ident */
+            ident: string;
+            /**
+             * Manual
+             * @default 0
+             */
+            manual: number;
+            /** Title */
+            title?: string | null;
+        };
+        /** ScoreImportUnreadable */
+        ScoreImportUnreadable: {
+            /** Player No */
+            player_no: string;
+            /** Problem */
+            problem: string;
+            /** Value */
+            value: string;
+        };
         /** ScoreMatrixOut */
         ScoreMatrixOut: {
             /** Columns */
@@ -12869,6 +13050,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScoreMatrixOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_scores_api_v1_admin_contests__contest_id__scores_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_scores_api_v1_admin_contests__contest_id__scores_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreImportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreImportPreviewOut"];
                 };
             };
             /** @description Validation Error */

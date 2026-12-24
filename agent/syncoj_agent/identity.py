@@ -9,7 +9,7 @@ from typing import Dict, Optional
 
 from . import __version__
 from .config import WAITING_FILE_NAME, ConfigError
-from .constants import ENROLL_UNIT_NAME
+from .constants import ENROLL_AGAIN_HINT, ENROLL_UNIT_NAME
 from .policy import merge_policy
 from .state import (
     STATE_READY,
@@ -449,10 +449,9 @@ class IdentitySteps:
         log.warning(
             "凭据被服务端拒绝（%s），已清除本地凭据，回到等待注册状态。\n"
             "  Agent 自己不会重新注册（注册密钥 root 只读）；请让注册单元再跑一次：\n"
-            "  systemctl reset-failed %s; systemctl start %s（下次开机也会自动重试）",
+            "  %s（下次开机也会自动重试）",
             reason,
-            ENROLL_UNIT_NAME,
-            ENROLL_UNIT_NAME,
+            ENROLL_AGAIN_HINT,
         )
         self._credential = None
         self._registration_logged = False

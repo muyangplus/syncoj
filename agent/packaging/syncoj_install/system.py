@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -116,6 +117,48 @@ def home_of(user: str) -> str:
         return "/home/%s" % user
 
 
+def own_by_root(path: Path) -> None:
+    """属主改成 root:root；失败抛 ``OSError`` / ``LookupError``，由调用方决定怎么说。
+
+    Windows 上不用做：安装目录在 Program Files 下，新文件继承的权限就是只有管理员能写。
+    """
+    if os.name != "nt":
+        shutil.chown(str(path), user="root", group="root")
+
+
+def restrict_to_root(path: Path) -> None:
+    """只让 root / 管理员读得到（注册密钥）。POSIX 上由调用方的 0600 保证，这里只管属主。"""
+    if os.name != "nt":
+        own_by_root(path)
+        return
+    code = run(["icacls", str(path), "/inheritance:r", "/grant:r", "*S-1-5-18:F", "*S-1-5-32-544:F"],
+               check=False)
+    if code != 0:
+        raise OSError("icacls 退出码 %d" % code)
+
+
+def move_link(tmp_link: Path, link: Path) -> None:
+    """把建好的目录链接换到 ``link``。POSIX 上一步原子完成。
+
+    Windows 的改名不能覆盖目录链接，只能先删再改名；断在中间时 ``tmp_link`` 还在，
+    启动守卫会接着改完（见 ``windows.py``）。
+    """
+    if os.name == "nt" and link.is_symlink():
+        link.unlink()
+    os.replace(str(tmp_link), str(link))
+
+
+def winplat():
+    """Agent 包里的 Windows 探测函数（安装器单文件里带着 ``syncoj_agent``）。"""
+    from .pack import AGENT_PACKAGE_DIR, running_archive
+
+    if running_archive() is None and str(AGENT_PACKAGE_DIR.parent) not in sys.path:
+        sys.path.insert(0, str(AGENT_PACKAGE_DIR.parent))
+    from syncoj_agent import winplat as module
+
+    return module
+
+
 # --------------------------------------------------------------------------- #
 # 系统辅助
 # --------------------------------------------------------------------------- #
@@ -142,7 +185,11 @@ def _which(name: str) -> Optional[str]:
 
 
 def _is_root() -> bool:
-    """Windows 上没有 geteuid —— 那种环境下安装器本来也跑不了（会走 --dry-run）。"""
+    """有没有 root / 管理员权限。"""
+    if os.name == "nt":
+        import ctypes
+
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())  # type: ignore[attr-defined]
     geteuid = getattr(os, "geteuid", None)
     if geteuid is None:
         return False
@@ -153,6 +200,8 @@ def _is_root() -> bool:
 
 
 def _user_exists(name: str) -> bool:
+    if os.name == "nt":
+        return winplat().account_sid(name) is not None
     try:
         import pwd
     except ImportError:  # pragma: no cover - 非 POSIX
@@ -166,8 +215,12 @@ def _user_exists(name: str) -> bool:
 
 def _current_user_name() -> Optional[str]:
     """当前**有效**用户的名字；取不到（非 POSIX）返回 None。"""
+    if os.name == "nt":
+        name = (os.environ.get("USERNAME") or "").strip()
+        domain = (os.environ.get("USERDOMAIN") or "").strip()
+        return "%s\\%s" % (domain, name) if domain and name else name or None
     getuid = getattr(os, "getuid", None)
-    if getuid is None:  # pragma: no cover - Windows
+    if getuid is None:  # pragma: no cover
         return None
     try:
         import pwd

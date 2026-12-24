@@ -2804,6 +2804,8 @@ class InstallLedgerOut(_Base):
     installer: str
     #: 那条"一条 curl 就能起头"的自举脚本。空机器上只有 shell 时用它。
     bootstrap: str
+    #: Windows 考试机用的自举脚本
+    bootstrap_ps1: str
     #: 随这个包带下去的安装策略。空机器装机器时就要按它行动，所以它必须在这里 ——
     #: 机器不会去翻发布记录，而且装机入口刻意不鉴权，不能只给发布列表里的那份。
     #: 与包内 ``install_policy.json`` 里那两条**是同一份真相**

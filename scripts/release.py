@@ -18,7 +18,7 @@
     Agent 离线安装包（``build_bundle.py``，可复现）。**不带发布公钥、不带服务端地址**：
     信任锚是每台服务端自己的发布私钥，CI 没有也不该有。镜像预装时配合
     ``install.py --bundle … --public-key …``；平时走服务端「发布当前版本」更省事。
-``install.py`` / ``bootstrap.sh``
+``install.py`` / ``bootstrap.sh`` / ``bootstrap.ps1``
     独立安装器与在线自举脚本，与包里的是同一份。
 
 ``release.signed.json``（``sign`` 生成，不在 ``SHA256SUMS`` 里）
@@ -202,7 +202,9 @@ def build(out: Path, tag: Optional[str] = None) -> List[Path]:
     installer.write_bytes(runpy.run_path(str(packaging / "syncoj_install" / "pack.py"))["single_file_bytes"]())
     bootstrap = out / "bootstrap.sh"
     shutil.copyfile(str(packaging / "bootstrap.sh"), str(bootstrap))
-    artifacts += [installer, bootstrap]
+    bootstrap_ps1 = out / "bootstrap.ps1"
+    shutil.copyfile(str(packaging / "bootstrap.ps1"), str(bootstrap_ps1))
+    artifacts += [installer, bootstrap, bootstrap_ps1]
     lines = []
     for path in artifacts:
         digest = hashlib.sha256(path.read_bytes()).hexdigest()

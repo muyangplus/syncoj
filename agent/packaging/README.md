@@ -8,6 +8,7 @@
 | `syncoj_install/` | 安装器源码包；`pack.py` 把它打成发给机器的单文件 `install.py`。`vendored_*.py` 是 Agent 源码的逐字节拷贝，别手改：改源文件后跑 `python agent/tools/vendor_installer.py` |
 | `build_bundle.py` | 打离线包 |
 | `bootstrap.sh` | 在线自举：取回 `install.py`，再 `--from-server` |
+| `bootstrap.ps1` | Windows 的自举：先放一份嵌入版 Python，再跑 `install.py`；必须保留 UTF-8 BOM。Python 的版本与 sha256 和服务端 `services/python_embed.py` 一起改 |
 
 镜像预装、离线包、在线安装共用 `install.py` 的同一份逻辑 → 设计见 [`docs/design/07-ops-and-install.md`](../../docs/design/07-ops-and-install.md)。
 

@@ -14,6 +14,9 @@
 #   windows  评测机的 winjob 沙箱（Job Object + MinGW-w64 g++）：跑 test_sandbox_win.py，
 #          其中带 windows 标记的用例真编译、真运行；再真跑一遍 install.ps1 与环境管理。
 #
+#   windows-agent  考试机 Agent：真的用 bootstrap.ps1 装上，走一遍升级、回滚、卸载
+#          （scripts/smoke_agent_windows.py）。
+#
 #   isolate  评测机的 isolate 沙箱：装真的 IOI isolate，跑 test_sandbox_isolate.py（编译、checker、
 #          交互、grader）。假 isolate 查不出"沙箱里没有 /etc、不查 PATH"这类问题，0.6.0 就漏过一次。
 #
@@ -195,6 +198,29 @@ jobs:
           SYNCOJ_REQUIRE_ISOLATE: "1"
           SYNCOJ_ISOLATE_CGROUPS: "1"
         run: python -m pytest -v -rsP tests/test_sandbox_isolate.py
+
+  windows-agent:
+    name: Windows 考试机（装机、升级、回滚、卸载）
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+          cache: pip
+          cache-dependency-path: server/pyproject.toml
+      - name: 安装服务端依赖
+        run: python -m pip install -e "server[dev]"
+      - name: Agent 与安装器里 Windows 专有的部分
+        working-directory: agent
+        run: python -m pytest -v tests/test_winplat.py tests/test_windows_installer.py
+      - name: 在真的计划任务与账号上走一遍
+        if: ${{ !cancelled() }}
+        run: python scripts/smoke_agent_windows.py
 
   windows:
     name: Windows 评测沙箱（winjob）

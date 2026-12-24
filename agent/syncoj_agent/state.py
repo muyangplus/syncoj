@@ -27,6 +27,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from . import winplat
+
 __all__ = [
     "Credential",
     "HashCache",
@@ -256,8 +258,7 @@ def resolve_machine_fingerprint() -> str:
 
     空串是安全的：服务端见到空指纹就当新机器处理，走人工配对。
     """
-    for candidate in _FINGERPRINT_SOURCES:
-        value = _read_text(candidate)
+    for value in [_read_text(Path(source)) for source in _FINGERPRINT_SOURCES] + [winplat.smbios_uuid()]:
         if value:
             cleaned = _sanitize(value)
             # 虚拟机与某些 OEM 主板会给出全 0 或全 F 的 UUID，那不是身份
@@ -561,6 +562,10 @@ def detect_desktop(home: Optional[Path] = None) -> Path:
     """
     home_dir = Path(home) if home else Path.home()
 
+    from_registry = winplat.desktop_of(home_dir)
+    if from_registry is not None and from_registry.is_dir():
+        return from_registry
+
     from_xdg = _desktop_from_xdg_config(home_dir)
     if from_xdg is not None:
         return from_xdg
@@ -570,7 +575,7 @@ def detect_desktop(home: Optional[Path] = None) -> Path:
         if candidate.is_dir():
             return candidate
 
-    return home_dir / "桌面"
+    return home_dir / ("Desktop" if winplat.IS_WINDOWS else "桌面")
 
 
 def declared_xdg_desktop(home_dir: Optional[Path] = None) -> Optional[Path]:

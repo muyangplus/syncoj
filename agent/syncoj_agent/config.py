@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from . import winplat
 from .state import detect_desktop
 
 log = logging.getLogger(__name__)
@@ -98,8 +99,8 @@ def _pwd_home(user: str) -> Optional[Path]:
     """
     try:
         import pwd
-    except ImportError:  # pragma: no cover - 开发机（Windows）
-        return None
+    except ImportError:
+        return winplat.home_of(user)
     try:
         entry = pwd.getpwnam(user)
     except (KeyError, OSError, ValueError):

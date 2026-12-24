@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Set
 
 from .state import HashCache, file_fingerprint, sha256_file
+from .winplat import has_reparse_point
 
 __all__ = ["FileEntry", "ScanOutcome", "scan_directory", "ScanPolicy"]
 
@@ -195,6 +196,9 @@ def _handle_entry(
 
     # follow_symlinks=False：符号链接一律不跟随。跟随的话，选手放一个指向
     # /etc 或整个家目录的软链就能让 Agent 把系统文件当成代码回收上来
+    # Windows 的目录联接在 is_dir(follow_symlinks=False) 里仍算普通目录，另外认一次
+    if has_reparse_point(entry.stat(follow_symlinks=False)):
+        return
     if entry.is_dir(follow_symlinks=False):
         if lower in exclude_dirs:
             return

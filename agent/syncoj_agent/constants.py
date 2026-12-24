@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 #: 出错后的退避上限（限速、密钥被拒、协议错误等**非网络**错误）。
 #: 连不上服务端不走它：见 ``_network_retry_delay``。
 MAX_BACKOFF = 300.0
@@ -44,6 +46,8 @@ HEALTHY_CYCLES_BEFORE_TRUST = 3
 #: （install.py --admin-handoff）自己再验一遍后执行。曾经是 `sudo -n
 #: self_uninstall.sh` —— systemd 245 上隐式的 NoNewPrivileges 让它必然失败。
 HANDOFF_DIRNAME = "handoff"
+#: 设了它就不自己切换版本、不自己数启动次数，一律走交接目录（Windows 的启动器会设）
+HANDOFF_ONLY_ENV = "SYNCOJ_HANDOFF_ONLY"
 
 HANDOFF_REQUEST = "request.json"
 
@@ -68,6 +72,12 @@ UPGRADE_RETRY_MAX_SECONDS = 3600.0
 #: 退出 → 被 systemd 反复重启（真机上就这么卡住过）。所以没凭据时它只等这个
 #: 单元把凭据放进来。
 ENROLL_UNIT_NAME = "syncoj-agent-enroll.service"
+#: “让注册马上再跑一次”的做法，写进日志与报错给现场照着敲
+ENROLL_AGAIN_HINT = (
+    'schtasks /run /tn "SyncOJ Agent Enroll"（管理员；不管它也会每 5 分钟自动重试）'
+    if os.name == "nt"
+    else "systemctl reset-failed %s; systemctl start %s" % (ENROLL_UNIT_NAME, ENROLL_UNIT_NAME)
+)
 
 #: 等注册凭据的轮询间隔（秒）。一分钟足够及时，也不会刷日志。
 REGISTRATION_POLL_SECONDS = 60.0

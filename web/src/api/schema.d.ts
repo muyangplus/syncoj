@@ -3538,6 +3538,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/install/bootstrap.ps1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Install Bootstrap Ps1
+         * @description Windows 考试机的自举脚本（``bootstrap.ps1``）。**不鉴权。**
+         *
+         *     比 ``bootstrap.sh`` 多做一件事：Windows 没有自带的 Python，它先放一份官方嵌入版。
+         */
+        get: operations["install_bootstrap_ps1_api_v1_agent_install_bootstrap_ps1_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/install/bootstrap.sh": {
         parameters: {
             query?: never;
@@ -3603,6 +3625,28 @@ export interface paths {
          *     一条 curl 拿到它，之后就全是 Python 的事了（shell 写错难查，能少写就少写）。
          */
         get: operations["install_installer_api_v1_agent_install_installer_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/install/python-embed.zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Install Python Embed
+         * @description Windows 考试机用的官方嵌入版 Python。**不鉴权。**
+         *
+         *     考场常常不通外网，所以由服务端下载一次、缓存后转发。
+         */
+        get: operations["install_python_embed_api_v1_agent_install_python_embed_zip_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5897,6 +5941,8 @@ export interface components {
              * @default keep
              */
             bootstrap_key_policy: string;
+            /** Bootstrap Ps1 */
+            bootstrap_ps1: string;
             /** Bundle */
             bundle: string;
             /** Installer */
@@ -16032,6 +16078,26 @@ export interface operations {
             };
         };
     };
+    install_bootstrap_ps1_api_v1_agent_install_bootstrap_ps1_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     install_bootstrap_api_v1_agent_install_bootstrap_sh_get: {
         parameters: {
             query?: never;
@@ -16073,6 +16139,26 @@ export interface operations {
         };
     };
     install_installer_api_v1_agent_install_installer_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    install_python_embed_api_v1_agent_install_python_embed_zip_get: {
         parameters: {
             query?: never;
             header?: never;

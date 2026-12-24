@@ -62,6 +62,7 @@ AGENT_PACKAGE_NAME = "syncoj_agent"
 BUILDER_RELPATH = ("packaging", "build_bundle.py")
 INSTALLER_PACK_RELPATH = ("packaging", "syncoj_install", "pack.py")
 BOOTSTRAP_RELPATH = ("packaging", "bootstrap.sh")
+BOOTSTRAP_PS1_RELPATH = ("packaging", "bootstrap.ps1")
 LAUNCHER_NAME = "run_agent.py"
 INIT_FILE_NAME = "__init__.py"
 VERSION_ATTR = "__version__"
@@ -226,6 +227,11 @@ def bootstrap_path() -> Path:
     真正的逻辑全在 Python 里（shell 写错难查，而且没法被 CI 覆盖）。
     """
     return _packaging_file(BOOTSTRAP_RELPATH, "自举脚本")
+
+
+def bootstrap_ps1_path() -> Path:
+    """``bootstrap.ps1`` —— Windows 考试机的自举脚本：放好自带的 Python，再跑 ``install.py``。"""
+    return _packaging_file(BOOTSTRAP_PS1_RELPATH, "自举脚本")
 
 
 def _packaging_file(relpath, label: str) -> Path:

@@ -15,7 +15,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
-import { absolute, bootstrapCommand, installApi, uninstallCommand } from '@/api'
+import { absolute, bootstrapCommand, installApi, uninstallCommand, windowsCommand } from '@/api'
 import { ApiError } from '@/api/client'
 import { describeError } from '@/api/crud'
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
@@ -68,6 +68,9 @@ async function load(): Promise<void> {
 
 onMounted(load)
 
+/** 给哪种考试机的命令。这一页多半就是在要装的那台机器上打开的，按它猜。 */
+const system = ref<'linux' | 'windows'>(/Windows/.test(navigator.userAgent) ? 'windows' : 'linux')
+
 /**
  * 命令里的地址取**当前页面的 origin**：教师是从某个地址打开这一页的，那个地址
  * 就是从局域网真的可达的地址。服务端自己算不出这个（多网卡、反向代理），
@@ -84,7 +87,11 @@ const origin = window.location.origin
  * 下面的下载链接留在当前 origin：那是**现在这个浏览器**马上就能下到的地址，
  * 公开端口上这两个文件也是发得出去的。
  */
-const command = computed(() => bootstrapCommand(apiOrigin()))
+const command = computed(() =>
+  system.value === 'windows'
+    ? windowsCommand(apiOrigin(), 'install')
+    : bootstrapCommand(apiOrigin()),
+)
 
 /**
  * 卸载命令也在这里给出，理由与安装命令一样：教师是**站在这台机器前面**打开这一页的。
@@ -94,7 +101,11 @@ const command = computed(() => bootstrapCommand(apiOrigin()))
  * 地址同样取 API 端口：这是**现在**要下载 bootstrap.sh 的地址，不是被写进那台
  * 机器长期使用的地址（卸载是一次性的）。
  */
-const uninstall = computed(() => uninstallCommand(apiOrigin()))
+const uninstall = computed(() =>
+  system.value === 'windows'
+    ? windowsCommand(apiOrigin(), 'uninstall')
+    : uninstallCommand(apiOrigin()),
+)
 /** 服务端给的是相对路径，拼成绝对地址才能给浏览器下载 —— 拼法由 api 层统一提供。 */
 const bundleUrl = computed(() => (ledger.value ? absolute(origin, ledger.value.bundle) : ''))
 const installerUrl = computed(() =>
@@ -152,7 +163,13 @@ function goRollout(): void {
 
         <template v-else-if="ledger">
           <!-- 主操作：一条命令，不能截断 -->
-          <div class="block-label">安装命令</div>
+          <div class="block-label command-head">
+            <span>安装命令{{ system === 'windows' ? '（管理员 PowerShell）' : '' }}</span>
+            <el-radio-group v-model="system" size="small" aria-label="考试机系统">
+              <el-radio-button value="linux">Linux</el-radio-button>
+              <el-radio-button value="windows">Windows</el-radio-button>
+            </el-radio-group>
+          </div>
           <div class="command-box">
             <code class="install-command">{{ command }}</code>
             <el-button type="primary" @click="copyText(command, '安装命令')">
@@ -208,7 +225,9 @@ function goRollout(): void {
 
       <!-- 卸载与台账无关，始终显示；次要且破坏性，放最下 -->
       <section class="panel panel-muted">
-        <div class="block-label">卸载命令</div>
+        <div class="block-label">
+          卸载命令{{ system === 'windows' ? '（Windows，管理员 PowerShell）' : '（Linux）' }}
+        </div>
         <div class="command-box">
           <code class="install-command">{{ uninstall }}</code>
           <el-button @click="copyText(uninstall, '卸载命令')">
@@ -297,6 +316,13 @@ function goRollout(): void {
   font-size: 13px;
   font-weight: 600;
   color: var(--sj-text-2);
+}
+
+.command-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .alert-row {

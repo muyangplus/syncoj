@@ -298,12 +298,16 @@ class RemoveSteps:
             self.report.plan("删除 %s" % path)
             return True, False
         try:
-            shutil.rmtree(str(path))
+            self._delete_tree(path)
         except OSError as exc:
             self.report.warn("删除 %s 失败：%s" % (path, exc))
             return False, True
         self.report.action("已删除 %s" % path)
         return True, False
+
+    @staticmethod
+    def _delete_tree(path: Path) -> None:
+        shutil.rmtree(str(path))
 
     def _uninstall_state(self) -> "Tuple[bool, bool]":
         """状态目录：本机凭据与日志都在这里，``--keep-state`` 可以留下它。"""

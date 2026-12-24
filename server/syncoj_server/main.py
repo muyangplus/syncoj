@@ -434,7 +434,7 @@ def _install_agent_body_limits(app: FastAPI) -> None:
                 request = Request(scope)
                 limit = int(getattr(request.app.state.ctx.settings, key))
                 raw = request.headers.get("content-length")
-                if raw is None or not raw.isdigit():
+                if raw is None or not raw.isdecimal():
                     refused = errors.error_response(411, "bad_request", "请求必须带 Content-Length")
                     await refused(scope, receive, send)
                     return

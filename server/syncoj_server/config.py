@@ -318,6 +318,11 @@ class Settings:
         return self.data_root / "source"
 
     @property
+    def source_removed_root(self) -> Path:
+        """选手在机器上删掉的代码：从 ``source/`` 移到这里，评测器读不到（§4.18）。"""
+        return self.data_root / "source_removed"
+
+    @property
     def judge_result_root(self) -> Path:
         return self.data_root / "judge_result"
 

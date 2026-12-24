@@ -14,6 +14,7 @@ import SectionCard from '@/components/SectionCard.vue'
 import { useMutation } from '@/composables/useMutation'
 import { usePolling } from '@/composables/usePolling'
 import { formatBytes, formatTime } from '@/utils/format'
+import { writeClipboard } from '@/utils/clipboard'
 
 /**
  * 发布状态。
@@ -159,10 +160,9 @@ const canBuild = computed(
 async function copyText(value: string | undefined, what: string): Promise<void> {
   if (!value) return
   try {
-    await navigator.clipboard.writeText(value)
+    await writeClipboard(value)
     ElMessage.success(`已复制${what}`)
   } catch {
-    // 非 HTTPS 或浏览器策略下剪贴板不可用，提示手工复制而不是静默失败
     ElMessage.warning('复制失败，请手动复制')
   }
 }

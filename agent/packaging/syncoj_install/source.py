@@ -144,6 +144,7 @@ class SourceSteps:
                 key,
                 timeout=self.options.discover_timeout,
                 machine_id=machine_id_hint(),
+                targets=[self.options.discover_address] if self.options.discover_address else None,
             )
             if outcome.url:
                 return outcome.url

@@ -160,7 +160,7 @@ def _get_score(total: int, count: int) -> Iterator[int]:
 
 
 def _natural_key(text: str) -> list:
-    return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", text)]
+    return [int(part) if part.isdecimal() else part for part in re.split(r"(\d+)", text)]
 
 
 # --------------------------------------------------------------------------- #

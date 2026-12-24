@@ -74,6 +74,9 @@ def scan_all_contests(ctx: AppContext, force: bool = False) -> int:
                 ctx.judge_dirty_contests.add(contest_id)
         except Exception as exc:  # pragma: no cover - 单个场次出错不影响其他
             log.exception("扫描场次 %s 的成绩失败: %s", slug, exc)
+            if contest_id in dirty:
+                # 标记开头就取走了：不放回去，已结束的场次不会再扫，考后重评的成绩就进不了矩阵
+                ctx.judge_dirty_contests.add(contest_id)
             continue
         if report.parsed or report.unparsed:
             log.info(

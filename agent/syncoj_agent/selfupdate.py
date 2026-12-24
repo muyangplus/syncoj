@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import os
+import socket
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple
 
 from . import __version__
-from .client import AgentError
+from .client import AgentError, NetworkError, RateLimited
 from .constants import (
     HANDOFF_DIRNAME,
     HANDOFF_REQUEST,
@@ -19,6 +21,8 @@ from .constants import (
     MAX_HANDOFF_RESULT_BYTES,
     MAX_UNINSTALL_TOKEN_BYTES,
     UNINSTALL_RETRY_SECONDS,
+    UPGRADE_RETRY_MAX_SECONDS,
+    UPGRADE_RETRY_SECONDS,
 )
 from .rsa import RSAPublicKey, SignatureError
 from .upgrade import (
@@ -245,6 +249,19 @@ class SelfUpdateSteps:
         )
         return True
 
+    def _retry_upgrade_later(self, attempt_key: Tuple[str, str], reason: str) -> None:
+        """升级包没下完：退避之后再下。**只用于网络中断**——验签不过、版本不对重试也不会变好。
+
+        铺开时几十台同时下，断一两次很常见；曾经断一次就等到进程重启才再试，机器停在旧版本上。
+        """
+        previous = self._upgrade_retry
+        failures = previous[1] + 1 if previous is not None and previous[0] == attempt_key else 1
+        delay = min(UPGRADE_RETRY_SECONDS * 2 ** min(failures - 1, 16), UPGRADE_RETRY_MAX_SECONDS)
+        self._upgrade_retry = (attempt_key, failures, time.monotonic() + delay)
+        log.warning("升级包 %s 第 %d 次没下完（%s），%d 秒后重试", attempt_key[0], failures, reason, delay)
+        if failures == 1:
+            self._emit("warning", "upgrade_failed", "升级 %s 的包没下完，稍后重试：%s" % (attempt_key[0], reason))
+
     def _handle_upgrade(self, info: dict) -> None:
         """处理服务端下发的发布清单。任何失败都只是记录，绝不中断服务。"""
         mode = self.config.upgrade_mode
@@ -278,6 +295,10 @@ class SelfUpdateSteps:
         attempt_key = (manifest.version, manifest.sha256)
         if self._handled_release == attempt_key:
             log.debug("发布 %s 本进程内已处理过，不再重复下载", manifest.version)
+            return
+        retry = self._upgrade_retry
+        if retry is not None and retry[0] == attempt_key and time.monotonic() < retry[2]:
+            log.debug("发布 %s 的下载还在退避窗口内，跳过", manifest.version)
             return
 
         install_root = self.config.install_root
@@ -342,7 +363,17 @@ class SelfUpdateSteps:
 
         bundle = self.config.state_dir / "upgrade" / ("%s.tar.gz" % manifest.version)
         try:
-            size = self.client.download_to_file(manifest.url, bundle, MAX_BUNDLE_BYTES)
+            try:
+                size = self.client.download_to_file(manifest.url, bundle, MAX_BUNDLE_BYTES)
+            except (NetworkError, RateLimited, ConnectionError, socket.timeout,
+                    http.client.HTTPException) as exc:
+                self._retry_upgrade_later(attempt_key, str(exc) or type(exc).__name__)
+                return
+            if size < manifest.size:
+                # 连接中途断开时读到的就是一份短的，不报错
+                self._retry_upgrade_later(attempt_key, "只收到 %d / %d 字节" % (size, manifest.size))
+                return
+            self._upgrade_retry = None
             log.info("已下载发布包 %s（%d 字节），开始校验", manifest.version, size)
             verify_bundle(public_key, bundle, manifest)
             if not _writable(install_root):

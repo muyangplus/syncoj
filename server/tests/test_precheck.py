@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -408,3 +409,36 @@ def test_接入_warn模式拦截项降为预警照常编译(tmp_path) -> None:
     outcome = runner.judge(source, "ab.cpp", data, runner.ProblemConfig(ident="ab"), _factory(tmp_path))
     assert outcome.status == "AC"
     assert [item["code"] for item in outcome.to_result_json()["precheck_warnings"]] == ["pragma"]
+
+
+# ------------------------------------------------------------------ 耗时 ---- #
+
+
+@pytest.mark.parametrize("unit, tail", [
+    ("kill(", ""), ("1'", ""), ("[[", ""), ("__attribute__(", ""), ("fopen(", ""), ("__has_include(<", ""),
+    ("#include <", ""), ("system,fork,", ""), ('"a', ""), ("9.", ""), ("kill() ", ""),
+    ("void kill()", "&" * 200 + "x"), ("void kill()", " " * 200_000 + "x"), ("void kill()", "-> a" + " a" * 120),
+], ids=lambda value: value[:16])
+def test_构造的源码不会卡住预检(unit, tail) -> None:
+    """重复到 200 KB：平方级的写法要几分钟，``&`` 那条指数级的永远跑不完。"""
+    body = unit if tail else unit * (200_000 // len(unit))
+    script = "import sys\nfrom syncoj_server.judging.precheck import check_source\ncheck_source(sys.stdin.buffer.read())"
+    subprocess.run([sys.executable, "-c", script], input=(body + tail).encode(), check=True, timeout=30,
+                   cwd=str(Path(precheck.__file__).parents[2]))
+
+
+def test_注释与原始字符串里的include不算() -> None:
+    assert blocked("/*\n#include <windows.h>\n*/\nint main(){}") == []
+    assert blocked('const char *s = R"(\n#include <windows.h>\n)";\nint main(){}') == []
+
+
+@pytest.mark.parametrize("head", [
+    "#include </*>", "#include <//>", "#if __has_include(</*>)\n#endif", "# include_next  <a'b>", "%:include <\"/*>",
+])
+def test_头文件名里的注释与引号藏不住后面的代码(head) -> None:
+    assert "syscall" in blocked(head + '\nint main(){ system("ls"); } /* */')
+
+
+def test_函数头后面的修饰照样认出自定义函数() -> None:
+    for tail in ("{}", " const noexcept {}", "&& {}", " -> std::vector<int> {}", "\n\n\n{ }", " " * 1000 + "{}"):
+        assert blocked("struct T { auto kill(int x)" + tail + " };\nint main(){ kill(1); }") == []

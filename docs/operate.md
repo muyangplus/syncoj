@@ -74,7 +74,7 @@ Agent 装机 → 见 [`install-agent.md`](install-agent.md)；自带评测与评
 | 服务端取私钥 | `SYNCOJ_RELEASE_KEY` > `.key/release-key.pem`；都没有则不提供升级 |
 | `build_bundle.py` | 默认打入 `.key/release-key.pub.json`（存在才用）；`--public-key` 路径错误时报错退出 |
 | `install.py` | 统一密钥：`--bootstrap-key` > `--bootstrap-key-file` > `.key/bootstrap.key`（存在才用）> 无；包内公钥落到机器配置目录，`agent.ini` 指向该副本 |
-| `syncoj-server db reset` | 只删库，不动 `.key/`；之后 `init` 补登记密钥哈希，已吊销的不恢复 |
+| `syncoj-server db reset` | 服务端停着才能跑；只删库，不动 `.key/`；之后 `init` 补登记密钥哈希，已吊销的不恢复 |
 
 生产部署：用 `SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` 指向仅服务端账号可读的目录。
 
@@ -235,7 +235,7 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 | 备份里有 | 备份里没有 |
 |---|---|
 | 数据库（场次、名单、机器配对、成绩、管理员账号） | 日志、缓存、本机评测机的工作目录 |
-| 选手代码与历史版本、下发文件、评测数据包、`judge_result/` | 程序本身：恢复前装好同版本或更新的 SyncOJ |
+| 选手代码（含删掉的）与历史版本、下发文件、评测数据包、`judge_result/` | 程序本身：恢复前装好同版本或更新的 SyncOJ |
 | 密钥：发布签名密钥对、统一注册密钥、考生页令牌密钥、服务端实例 ID | 环境变量、systemd 单元 |
 
 ### 放在哪

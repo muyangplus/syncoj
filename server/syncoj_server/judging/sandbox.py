@@ -569,6 +569,16 @@ def resolve_program(name: str, search: Sequence[str] = SANDBOX_PATH,
     raise SandboxError("评测机上没有 %s（在 %s 里找过）：先安装编译器" % (name, "、".join(search)))
 
 
+def _read_head(stream, limit: int = 4096) -> bytes:
+    """读到流结束，只留前 ``limit`` 字节。"""
+    head = b""
+    while True:
+        chunk = stream.read(64 * 1024)
+        if not chunk:
+            return head
+        head += chunk[:limit - len(head)]
+
+
 class IsolateSandbox(Sandbox):
     """IOI isolate。``--cg`` 打开时用 cgroup 记内存（更准，需要 isolate 配好 cgroup）。"""
 
@@ -637,11 +647,16 @@ class IsolateSandbox(Sandbox):
         except FileNotFoundError:
             pass
         command = self._command(argv, limits, stdin, stdout, stderr, meta_path)
-        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        # 没重定向的标准流由程序直接继承：stderr 里既有 isolate 自己的话，也有选手程序写的
+        # （可以有几 GB、也可以不是 UTF-8），边读边丢，只留开头
+        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        with proc:
+            head = _read_head(proc.stderr)
         try:
             meta = parse_isolate_meta(meta_path.read_text(encoding="utf-8"))
         except OSError:
-            raise SandboxError("isolate 没有写 meta（退出码 %d）：%s" % (result.returncode, result.stderr.strip()[:500]))
+            detail = head.decode("utf-8", "replace").strip()[:500]
+            raise SandboxError("isolate 没有写 meta（退出码 %d）：%s" % (proc.returncode, detail))
         return self._result_from_meta(meta, limits)
 
     def _result_from_meta(self, meta: Dict[str, str], limits: Limits) -> RunResult:

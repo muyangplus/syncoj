@@ -149,6 +149,8 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
         #: ``(version, sha256)``。同一份清单不再每轮重下（50 台 × 每 30 秒一次几十
         #: MB 的下载 + 一条事件）；换了版本或内容、或者进程重启之后才会再处理一次。
         self._handled_release: Optional[Tuple[str, str]] = None
+        #: 升级包下载被打断后的退避：哪一份、断了几次、几时（monotonic）之后再试
+        self._upgrade_retry: Optional[Tuple[Tuple[str, str], int, float]] = None
         #: 连续成功周期计数，用于确认新版本可用后清掉回滚状态
         self._healthy_cycles = 0
         self._reported_healthy = False

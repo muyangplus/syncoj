@@ -92,7 +92,7 @@ def build_probe(nonce: str, machine_id: str = "", min_bytes: int = DISCOVERY_MIN
     return raw
 
 
-def broadcast_targets() -> List[str]:
+def broadcast_targets(route_path: str = "/proc/net/route") -> List[str]:
     """往哪些地址喊。
 
     永远包含受限广播 ``255.255.255.255``。此外**在 Linux 上**从 ``/proc/net/route``
@@ -101,7 +101,7 @@ def broadcast_targets() -> List[str]:
     """
     targets = ["255.255.255.255"]
     try:
-        with open("/proc/net/route", "r", encoding="ascii") as handle:
+        with open(route_path, "r", encoding="ascii") as handle:
             lines = handle.read().splitlines()[1:]
     except OSError:
         return targets
@@ -120,7 +120,8 @@ def broadcast_targets() -> List[str]:
             continue  # 默认路由：它的"广播地址"没有意义
         network = destination & mask
         broadcast = network | (~mask & 0xFFFFFFFF)
-        target = socket.inet_ntoa(broadcast.to_bytes(4, "big"))
+        # 小端解析出来的整数要按小端还原成字节
+        target = socket.inet_ntoa(broadcast.to_bytes(4, "little"))
         if target not in targets:
             targets.append(target)
     return targets

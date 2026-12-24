@@ -132,7 +132,7 @@ def parse_lemon(score_text: Optional[str], full_score: int, message: str = "") -
         return Verdict(FAIL, 0.0, "spj 的分数文件读不懂（%r）：%s" % (token[:32], message))
     if full_score <= 0:
         return Verdict(FAIL, 0.0, "spj 的满分必须大于 0")
-    if value < -EPSILON or value > full_score + EPSILON:
+    if not -EPSILON <= value <= full_score + EPSILON:  # nan 也在这里挡住
         return Verdict(FAIL, 0.0, "spj 给的分 %s 不在 0..%d：%s" % (token, full_score, message))
     return _from_ratio(max(0.0, value) / full_score, message)
 

@@ -15,7 +15,7 @@
 
 内容共用一份，所以每天一次只多出当天新增的文件。备份目录与数据在同一块盘上时，``blobs/`` 里的
 内容直接硬链接，不占额外空间：blob 按内容寻址、从不原地改写，删掉的只是那边的名字。
-``source/`` 与 ``judge_result/`` 可能被评测器或教师就地改，一律拷贝；0.6.0 及以前的 blob 还与
+``source/``、``source_removed/`` 与 ``judge_result/`` 可能被评测器或教师就地改，一律拷贝；0.6.0 及以前的 blob 还与
 ``source/`` 硬链接着（链接数大于 1），也拷贝。
 
 恢复只在命令行做，而且服务端必须停着（``syncoj-server backup restore``）。先把整份备份校验完、
@@ -73,7 +73,7 @@ OBJECTS = "objects"
 PARTIAL = ".partial"
 KEYS_DIR = "keys"
 #: 按文件清单备份的目录。``blobs/`` 另算：文件名就是 sha256
-TREES = ("source", "judge_result")
+TREES = ("source", "source_removed", "judge_result")
 
 #: 场次进行中最多推迟这么久：忘了结束的场次不能让备份永远停着
 MAX_POSTPONE = timedelta(hours=24)
@@ -538,6 +538,7 @@ def verify(snapshot: Path) -> Tuple[Dict[str, Any], List[str]]:
         if manifest["schema"] > LATEST_VERSION:
             raise BackupError("备份来自更新的 SyncOJ %s，先把服务端升级到同一版本" % manifest["version"])
         contents = {sha256: size for sha256, size in manifest["blobs"]}
+        manifest["trees"].setdefault("source_removed", [])  # 0.8.0 及以前的备份没有这一棵
         for tree in TREES:
             for name, sha256, size, _mtime in manifest["trees"][tree]:
                 _safe_relative(name)

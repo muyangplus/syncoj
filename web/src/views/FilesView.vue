@@ -17,6 +17,7 @@ import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
 import { useContestStore } from '@/stores/contest'
 import { formatBytes, formatTime } from '@/utils/format'
+import { writeClipboard } from '@/utils/clipboard'
 
 const contest = useContestStore()
 const router = useRouter()
@@ -102,12 +103,12 @@ async function loadOptions(): Promise<void> {
   problems.value = []
   if (!contestId) return
   // 筛选项拉不到不该把主列表也弄成错误状态：主列表自己会报它的问题
-  const [playerPage, problemPage] = await Promise.allSettled([
-    playerApi.list(contestId, { limit: 500 }),
+  const [playerItems, problemPage] = await Promise.allSettled([
+    playerApi.all(contestId),
     problemApi.list(contestId, { limit: 500 }),
   ])
   if (contest.currentId !== contestId) return
-  if (playerPage.status === 'fulfilled') players.value = playerPage.value.items
+  if (playerItems.status === 'fulfilled') players.value = playerItems.value
   if (problemPage.status === 'fulfilled') problems.value = problemPage.value.items
 }
 
@@ -129,10 +130,9 @@ watch(
 async function copyText(text: string): Promise<void> {
   if (!text) return
   try {
-    await navigator.clipboard.writeText(text)
+    await writeClipboard(text)
     ElMessage.success('已复制')
   } catch {
-    // 非 HTTPS 或浏览器策略下剪贴板不可用，提示手工复制而不是静默失败
     ElMessage.warning('复制失败，请手工选取')
   }
 }
@@ -160,7 +160,12 @@ const viewerError = ref<string | null>(null)
 /** 超过这个大小就不往界面上贴了：几 MB 的代码贴进 <pre> 会把浏览器卡住。 */
 const VIEW_LIMIT_BYTES = 512 * 1024
 
+/** 第几次打开：点了另一份之后，前一份晚到的正文要丢掉。 */
+let viewing = 0
+
 async function view(row: SourceFileOut): Promise<void> {
+  const mine = ++viewing
+  viewerLoading.value = false
   viewerOpen.value = true
   viewerTitle.value = `${row.player_no} · ${row.rel_path}`
   viewerText.value = ''
@@ -177,11 +182,12 @@ async function view(row: SourceFileOut): Promise<void> {
 
   viewerLoading.value = true
   try {
-    viewerText.value = await fileApi.content(row.id)
+    const text = await fileApi.content(row.id)
+    if (mine === viewing) viewerText.value = text
   } catch (err) {
-    viewerError.value = (err as Error).message
+    if (mine === viewing) viewerError.value = (err as Error).message
   } finally {
-    viewerLoading.value = false
+    if (mine === viewing) viewerLoading.value = false
   }
 }
 

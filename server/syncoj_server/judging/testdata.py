@@ -156,7 +156,7 @@ class Testdata:
     bundled_testlib: Optional[str] = None
     interactor: Optional[str] = None
     interactor_support: List[str] = field(default_factory=list)
-    interactor_time_factor: int = DEFAULT_INTERACTOR_FACTOR
+    interactor_time_factor: float = DEFAULT_INTERACTOR_FACTOR
     interactor_memory_mb: Optional[int] = None
     #: 语言（cpp / c）→ grader 源文件
     grader: Dict[str, str] = field(default_factory=dict)
@@ -234,7 +234,7 @@ def detect_type(files) -> Optional[str]:
 
 
 def _natural_key(text: str):
-    return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", text)]
+    return [int(part) if part.isdecimal() else part for part in re.split(r"(\d+)", text)]
 
 
 def safe_member(name: str) -> bool:
@@ -369,7 +369,7 @@ def parse_testdata(archive: zipfile.ZipFile, problem_type: Optional[str] = None)
         problem_type=kind, declared_type=declared, detected_type=detected,
         checker_protocol=protocol, checker_points=points, testlib_mode=testlib_mode, bundled_testlib=bundled,
         interactor=interactor, interactor_support=interactor_support,
-        interactor_time_factor=int(factor), interactor_memory_mb=memory,
+        interactor_time_factor=float(factor), interactor_memory_mb=memory,
         grader=grader, grader_files=grader_files, answer_names=answer_names, warnings=warnings,
     )
 

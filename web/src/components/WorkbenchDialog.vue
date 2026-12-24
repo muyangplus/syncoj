@@ -15,6 +15,7 @@ import { useMutation } from '@/composables/useMutation'
 import { useContestStore } from '@/stores/contest'
 import { formatTime } from '@/utils/format'
 import { apiOrigin } from '@/publicMode'
+import { writeClipboard } from '@/utils/clipboard'
 
 const open = defineModel<boolean>({ required: true })
 const contests = useContestStore()
@@ -74,7 +75,7 @@ const rows = computed(() => [
 
 async function copy(text: string, what: string): Promise<void> {
   try {
-    await navigator.clipboard.writeText(text)
+    await writeClipboard(text)
     ElMessage.success(`已复制${what}`)
   } catch {
     ElMessage.warning('复制失败，请手动选中复制')

@@ -24,6 +24,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from pathlib import Path
@@ -188,3 +189,43 @@ def test_route_wiring_guard_still_exists() -> None:
     assert "check:routes" in scripts.get("build", ""), (
         "check:routes 必须挂在 npm run build 的最前面，否则它只在有人手动跑时生效"
     )
+
+
+# --------------------------------------------------------------------------- #
+# 审计事件的分类都有中文名
+# --------------------------------------------------------------------------- #
+
+_LEVELS = {"info", "warning", "error"}
+
+
+def _text(node) -> str:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else ""
+
+
+def _emitted_categories(source: str) -> Set[str]:
+    """源码里写死的事件分类：``EventLog(category=…)``，以及"级别, 分类"挨着写的调用与元组。"""
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        items = []
+        if isinstance(node, ast.Call):
+            items = node.args
+            if getattr(node.func, "id", getattr(node.func, "attr", "")) == "EventLog":
+                found.update(_text(k.value) for k in node.keywords if k.arg == "category")
+        elif isinstance(node, ast.Tuple) and len(node.elts) >= 3:
+            items = node.elts
+        if len(items) >= 2 and _text(items[0]) in _LEVELS:
+            found.add(_text(items[1]))
+    return {name for name in found if re.match(r"^[a-z]+(_[a-z]+)*$", name)}
+
+
+def test_审计事件的分类都有中文名() -> None:
+    """漏一个不会报错，审计日志与工作台上直接显示英文代号（``code_manual`` 就这样漏过）。"""
+    table = (REPO_ROOT / "web/src/utils/format.ts").read_text(encoding="utf-8")
+    table = table.split("EVENT_CATEGORY_LABELS: Record<string, string> = {", 1)[1].split("\n}", 1)[0]
+    labels = set(re.findall(r"^  ([a-z_]+): ", table, re.M))
+    emitted = set()
+    for root in ("server/syncoj_server", "agent/syncoj_agent"):
+        for path in (REPO_ROOT / root).rglob("*.py"):
+            emitted |= _emitted_categories(path.read_text(encoding="utf-8"))
+    assert len(emitted) > 50, "没扫出多少分类，多半是写法变了，这条测试成了摆设"
+    assert not emitted - labels, "这些分类在 web/src/utils/format.ts 里没有中文名：%s" % sorted(emitted - labels)

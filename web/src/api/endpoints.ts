@@ -147,6 +147,11 @@ export const paths = {
     `${ADMIN}/contests/${contestId}/manual-submit/preview`,
   fileContent: (fileId: number) => `${ADMIN}/files/${fileId}/content`,
 
+  /** 导入其他评测系统的成绩表：先认列，核对后再写。 */
+  contestScoreImport: (contestId: number) => `${ADMIN}/contests/${contestId}/scores/import`,
+  contestScoreImportPreview: (contestId: number) =>
+    `${ADMIN}/contests/${contestId}/scores/import/preview`,
+
   // ---- 审计日志 ----
   /** 全局事件：不属于任何场次的告警（统一密钥注册、克隆指纹）只能从这里看到。 */
   events: () => `${ADMIN}/events`,

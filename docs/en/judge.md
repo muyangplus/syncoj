@@ -2,7 +2,7 @@
 
 [中文](../judge.md) | **English**
 
-Producing scores with SyncOJ's own judge worker, `syncoj-judge`. For an external judge such as LemonLime or Arbiter → see sections 1–5 of [`../reference/judge-result.md`](../reference/judge-result.md) (Chinese).
+Producing scores with SyncOJ's own judge worker, `syncoj-judge`. For another system such as LemonLime, Arbiter or Hydro → see [Importing scores from another judge](exam-day.md#importing-scores-from-another-judge).
 
 ⚠️ Judging during the exam scores unfinished code.
 

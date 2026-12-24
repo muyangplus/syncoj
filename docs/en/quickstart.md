@@ -49,9 +49,10 @@ The 「快捷操作」 (Quick actions) menu in the top bar and the Ctrl/⌘+K co
 9. 「文件下发」 (File delivery) → upload the problem statements → 「新建下发」 (New delivery). The contest must be 「进行中」 (Running). Expected: the statements appear on the desktops. To keep them unreadable until the start → see [Encrypting statements and releasing the password at the start](exam-day.md#encrypting-statements-and-releasing-the-password-at-the-start).
 10. Work through 「开考前检查」 (Pre-exam check) until it says 「全部通过」 (All passed). Expected: no machine is offline, unpaired, short of disk space or behind on version; every contestant has a machine; every problem scored by the built-in judge has a data package; every uploaded reference solution passes.
 11. The exam starts. If you created the contest as 「筹备中」 (Draft), first click 「工作台」 → 「开始场次」 (Start contest). With a start time set, code is collected only from that time on. Expected: about 20 seconds after a contestant saves a file, it shows up in 「代码台账」 (Collected code).
-12. When the exam is over, click 「结束场次」 (End contest), then produce scores, either way:
+12. When the exam is over, click 「结束场次」 (End contest), then produce scores in one of three ways:
     - built-in judge: the 「评测」 page → see [`judge.md`](judge.md);
-    - an external judge (LemonLime, Arbiter) that writes to `judge_result/` → see [`../reference/judge-result.md`](../reference/judge-result.md) (Chinese).
+    - judge in LemonLime, Arbiter, Hydro or similar, then import the score table → see [Importing scores from another judge](exam-day.md#importing-scores-from-another-judge);
+    - an external judge that writes to `judge_result/` → see [`../reference/judge-result.md`](../reference/judge-result.md) (Chinese).
 
     Expected: scores appear in the 「成绩」 (Scores) matrix. With the built-in judge, click a cell for the individual test cases.
 

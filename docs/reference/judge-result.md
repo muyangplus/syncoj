@@ -1,10 +1,11 @@
 # 评测器对接：成绩怎么进 SyncOJ
 
-两条路，同一场内可按题混用：
+三条路，同一场内可按题混用：
 
 | 方式 | 触发 | 结果来源 |
 |---|---|---|
 | 外部评测器（默认） | 教师在 LemonLime / Arbiter 界面里评测 | 评测器写入 `judge_result/` 的文件（第 1–5 节） |
+| 导入成绩表 | 教师在别的评测系统里评完，导出成绩表，在「成绩」→「导入成绩」上传 | CSV / Excel / HTML / LemonLime `.cdf`（第 9 节） |
 | 自带评测 | 题目设为“自带评测”并上传数据包 | SyncOJ 评测机写入同一目录的 `result.json`，走同一套扫描（第 6 节） |
 
 → 不接管外部评测器的触发：见 `docs/design/00-decisions.md`；自带评测设计：见 `docs/design/10-builtin-judge.md`、[ADR-0016](../decisions/ADR-0016-builtin-judge.md)。
@@ -193,7 +194,7 @@ PARSERS = (
 )
 ```
 
-- 待补：LemonLime / Arbiter 真实输出样例与对应精确解析器。
+- 评测系统能导出整场成绩表时，用第 9 节的导入，不用写解析器。
 - 私有二进制格式只能手工录入。
 
 ## 5. 成绩矩阵怎么看
@@ -631,3 +632,45 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 | `GET /api/v1/admin/contests/{id}/judge/tasks?flag=` | 同上 |
 
 明细（`GET …/judge/runs/{run_id}`、`GET …/judge/tasks/{task_id}`）：`precheck_warnings[]` 多 `level`；`risk_events[]` 为 `{code, case, line, message, rule, excerpt, level}`。
+
+## 9. 导入成绩表
+
+操作步骤 → 见 [`../exam-day.md`](../exam-day.md)「导入其他评测系统的成绩」；设计 → 见 [`../design/04-server.md`](../design/04-server.md) §4.19。
+
+表的样子：一人一行、一题一列，有一列是考号（或姓名）。前面有标题行、中间有总分、排名、用时等列都不影响。
+
+| 文件 | 说明 |
+|---|---|
+| CSV / TSV | 逗号、制表符、分号分隔；UTF-8、UTF-16、GB18030 |
+| `.xlsx` | 每张工作表都看，取对得上考号最多的 |
+| HTML | 含扩展名是 `.xls`、内容是网页的；同上，取对得上最多的表格。合并单元格按占位展开 |
+| LemonLime `.cdf` | 比赛文件本身，评完保存即可。每个测试点取各文件对的最低分再求和，满分取 `fullScore` 之和；没评过的题留空 |
+
+真正的旧版 `.xls`（二进制）读不了，另存为 `.xlsx` 或 CSV。上限 16 MiB、5000 行、300 列。
+
+| 评测系统 | 交过去的代码 | 拿回来的成绩 |
+|---|---|---|
+| LemonLime | `source/<场次>/` 下的内容放进比赛目录的 `source/` | `.cdf`，或导出的 CSV / HTML |
+| Arbiter | 放进比赛目录的 `players/day1/` | 「导出成绩」的 CSV |
+| CCR-Plus | 放进比赛目录的 `src/` | 成绩表的 CSV |
+| Hydro | 选手在 Hydro 上提交 | 比赛成绩表导出的 CSV / HTML；赛制要有分数（OI、IOI） |
+| HUSTOJ、QDUOJ、HOJ 等 | 选手在该系统上提交 | 排名导出的 Excel / HTML / CSV；题目列要是分数，是用时或提交次数的读不出 |
+
+以上按各系统的公开资料整理，没有拿真实导出的文件逐个测过；对不上的列在导入时可以改选。
+
+格子怎么读：
+
+| 写法 | 读作 |
+|---|---|
+| `80`、`80.0`、`80 分` | 80 |
+| `80/100` | 80，满分 100 |
+| 空、`-`、`—`、`/`、`无`、`未提交`、`无效`、`Invalid`、`N/A` | 没有成绩，不写，也不当作 0 分 |
+| `33.5`、`-5`、`1:20:33`、`80(-2)` | 读不出，列在回执里 |
+
+| 接口 | 说明 |
+|---|---|
+| `POST /api/v1/admin/contests/{id}/scores/import/preview` | 表单 `file`、`key_column?`（不传 = 自动认考号列）。只读；返回 `format`、`key_column`、`key_kind`（`no` / `name`）、`matched`、`unmatched[]`、`duplicated[]`、`columns[]`、`problems[]` |
+| `POST /api/v1/admin/contests/{id}/scores/import` | 表单 `file`、`key_column`、`mapping`（JSON 数组 `[{"column": 3, "problem": "p1", "max_score": 100}]`，列号从 0 起）。返回 `imported`、`empty`、`manual`（手工录入、保留的）、`unreadable[]` |
+
+- 写成 `judge_result/<场次>/<选手编号>/<题目标识>/result.json` 并立即扫描；`judge` 记「导入：<格式>」。同一格再导一次会覆盖。
+- 错误码：`400 score_table_invalid`（读不了，原因在 `detail`）、`400 score_table_mapping`（列与题目对应不对，或有分数高于满分；一条都不写）、`409 contest_archived`、`413 payload_too_large`。

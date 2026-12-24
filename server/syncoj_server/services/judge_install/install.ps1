@@ -71,6 +71,13 @@ function Fail([string]$Message) {
 function Say([string]$Message) { Write-Host "==> $Message" }
 function Warn([string]$Message) { Write-Host "!!  $Message" -ForegroundColor Yellow }
 
+# 评测机自己重启过（环境管理、改并发、重新检测）之后已脱离计划任务，停任务停不掉它：按命令行里的程序路径找出来结束
+function Stop-Leftover([string]$Program) {
+    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($Program, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
 # LOCAL SERVICE 能不能读这个文件：看 ACL 里有没有给 LOCAL SERVICE / Users / Authenticated Users / Everyone 读与执行
 function Test-LocalServiceCanRead([string]$Path) {
     $sids = @($LocalServiceSid, 'S-1-5-32-545', 'S-1-5-11', 'S-1-1-0')
@@ -244,6 +251,8 @@ if ($existing) {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 1
 }
+Stop-Leftover $Pyz
+Start-Sleep -Seconds 1
 Move-Item -Force -Path $Tmp -Destination $Pyz
 
 # ---- 卸载脚本与安装清单 ----

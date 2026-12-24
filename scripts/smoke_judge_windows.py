@@ -97,8 +97,19 @@ def bare_machine() -> None:
     if launcher.exists():
         launcher.rename(launcher.with_name("py-hidden.exe"))
     # runner 镜像预装了更新的 3.13.x，安装包拒绝降级（1603）
-    for code in installed_products("Python 3.13."):
-        subprocess.run([SYSTEM_ROOT + r"\System32\msiexec.exe", "/x", code, "/qn", "/norestart"], check=False)
+    for attempt in range(6):
+        left = installed_products("Python 3.13.")
+        if not left:
+            break
+        time.sleep(5 if attempt else 0)  # 上一个还没收尾时 msiexec 直接回 1618
+        for code in left:
+            log = Path(tempfile.gettempdir()) / ("msi-%s-%d.log" % (code, attempt))
+            done = subprocess.run([SYSTEM_ROOT + r"\System32\msiexec.exe", "/x", code, "/qn", "/norestart",
+                                   "/l*v", str(log)], check=False)
+            print("    卸载 %s：退出码 %d" % (code, done.returncode), flush=True)
+            if done.returncode not in (0, 3010, 1618) and log.exists():
+                lines = log.read_text(encoding="utf-16", errors="replace").splitlines()
+                print("\n".join(line for line in lines if "rror" in line or "value 3" in line)[-1500:], flush=True)
     expect(not installed_products("Python 3.13."), "预装的 Python 3.13 卸干净了")
 
 

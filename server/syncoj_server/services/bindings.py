@@ -17,10 +17,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
-from sqlalchemy import func, select
+from sqlalchemy import bindparam, func, select
 from sqlalchemy.orm import Session
 
 from ..models import Agent, AgentBinding, Contest, EventLog, Player, Roster, RosterEntry, utcnow
@@ -36,6 +36,7 @@ __all__ = [
     "entry_holder",
     "holder_counts",
     "load_bindings",
+    "open_contests_with",
     "pick_binding",
     "rebind",
     "unbind",
@@ -54,6 +55,8 @@ class BoundPerson:
     name: Optional[str] = None
     seat: Optional[str] = None
     roster_name: str = ""
+    #: 名单条目本身。带着它，调用方就不必按 ``entry_id`` 再查一遍库
+    entry: Optional[RosterEntry] = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -126,32 +129,48 @@ def unpaired_clause():
     return ~Agent.bindings.any()
 
 
+#: 心跳每轮都要跑的语句只构造一次：SQLAlchemy 拼一条语句比 SQLite 跑它还贵
+_BINDINGS = (
+    select(AgentBinding.agent_id, AgentBinding.roster_id, RosterEntry, Roster.name)
+    .join(RosterEntry, AgentBinding.roster_entry_id == RosterEntry.id)
+    .join(Roster, AgentBinding.roster_id == Roster.id)
+    .order_by(AgentBinding.agent_id, AgentBinding.id)
+)
+_BINDINGS_OF = _BINDINGS.where(AgentBinding.agent_id.in_(bindparam("agent_ids", expanding=True)))
+_CONTESTS_WITH = (
+    select(Contest, Player)
+    .join(Player, Player.contest_id == Contest.id)
+    .where(
+        Contest.status.in_(bindparam("statuses", expanding=True)),
+        Player.player_no.in_(bindparam("player_nos", expanding=True)),
+    )
+    .order_by(Contest.id)
+)
+
+
 def load_bindings(
     session: Session, agent_ids: Optional[Iterable[int]] = None
 ) -> Dict[int, List[BoundPerson]]:
     """``agent_id → [BoundPerson]``，按绑定先后排序。``agent_ids`` 为空则取全部。"""
-    stmt = (
-        select(AgentBinding, RosterEntry, Roster.name)
-        .join(RosterEntry, AgentBinding.roster_entry_id == RosterEntry.id)
-        .join(Roster, AgentBinding.roster_id == Roster.id)
-        .order_by(AgentBinding.agent_id, AgentBinding.id)
-    )
-    if agent_ids is not None:
+    if agent_ids is None:
+        found = session.execute(_BINDINGS)
+    else:
         ids = list(agent_ids)
         if not ids:
             return {}
-        stmt = stmt.where(AgentBinding.agent_id.in_(ids))
+        found = session.execute(_BINDINGS_OF, {"agent_ids": ids})
     result: Dict[int, List[BoundPerson]] = {}
-    for binding, entry, roster_name in session.execute(stmt).all():
-        result.setdefault(binding.agent_id, []).append(
+    for agent_id, roster_id, entry, roster_name in found:
+        result.setdefault(agent_id, []).append(
             BoundPerson(
-                agent_id=binding.agent_id,
-                roster_id=binding.roster_id,
+                agent_id=agent_id,
+                roster_id=roster_id,
                 entry_id=entry.id,
                 player_no=entry.player_no,
                 name=entry.name,
                 seat=entry.seat,
                 roster_name=roster_name or "",
+                entry=entry,
             )
         )
     return result
@@ -186,6 +205,21 @@ def contest_player_nos(
     ).scalars():
         result.setdefault(player.contest_id, {})[player.player_no] = player
     return result
+
+
+def open_contests_with(
+    session: Session, statuses: Iterable[str], player_nos: Iterable[str]
+) -> List[Tuple[Contest, Dict[str, Player]]]:
+    """处于这些状态、且含有给定考号的场次，连同那些选手，按场次 id 排序。
+
+    心跳每一轮都要走：一条连表查询只取回**有这个人**的场次，场次攒得再多也不变慢。
+    """
+    result: Dict[int, Tuple[Contest, Dict[str, Player]]] = {}
+    for contest, player in session.execute(
+        _CONTESTS_WITH, {"statuses": list(statuses), "player_nos": sorted(set(player_nos))}
+    ):
+        result.setdefault(contest.id, (contest, {}))[1][player.player_no] = player
+    return list(result.values())
 
 
 def agents_in_contest(

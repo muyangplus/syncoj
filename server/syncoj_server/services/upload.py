@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO, Dict, List, Optional, Sequence, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
 from sqlalchemy.orm import Session
 
 from ..context import AppContext
@@ -84,7 +84,7 @@ def window_violation(
     return None
 
 
-def reject_outside_window(ctx: AppContext, identity: "AgentIdentity", now) -> None:
+def reject_outside_window(session: Session, identity: "AgentIdentity", now: datetime) -> None:
     """场次时间窗之外不收代码：还没开考、或者已经结束。
 
     **只挡上传这一个端点。** tick、下载 assets、事件上报都不走这里，因为到点之后
@@ -101,21 +101,26 @@ def reject_outside_window(ctx: AppContext, identity: "AgentIdentity", now) -> No
     占着；两者混在一起，Agent 就分不清该重试还是该换人。附带的结构化字段让
     Agent 不必去解析上面那句中文（中文是给人看的）。
     """
-    with ctx.db.session() as session:
-        violation = window_violation(
-            session.get(Contest, identity.contest_id), now, session.get(Player, identity.player_id)
-        )
+    violation = window_violation(
+        session.get(Contest, identity.contest_id), now, session.get(Player, identity.player_id)
+    )
     if violation is not None:
         raise violation
 
 
-def _precheck(ctx: AppContext, identity: "AgentIdentity", rel_path: str, claimed: str) -> None:
+_LEDGER_ROW = select(SourceFile).where(
+    SourceFile.player_id == bindparam("player_id"), SourceFile.rel_path == bindparam("rel_path")
+)
+
+
+def _precheck(
+    ctx: AppContext, identity: "AgentIdentity", rel_path: str, claimed: str, now: datetime
+) -> None:
+    """读文件内容**之前**能判的都在这里判：考试时间，以及这份内容是不是正要的那一版。"""
     with ctx.db.session() as session:
+        reject_outside_window(session, identity, now)
         row = session.execute(
-            select(SourceFile).where(
-                SourceFile.player_id == identity.player_id,
-                SourceFile.rel_path == rel_path,
-            )
+            _LEDGER_ROW, {"player_id": identity.player_id, "rel_path": rel_path}
         ).scalar_one_or_none()
         if row is None:
             raise UploadRejected(
@@ -154,11 +159,11 @@ def receive(
     # 场次时间窗的门禁放在**读文件内容之前**：结束之后不该再往 blobs/ 里落任何
     # 一个字节。放晚了（比如放到写台账那一步）虽然接口也返回 409，但磁盘上已经
     # 多了一份内容、而且会被后续的"内容寻址去重"当成合法版本。
-    reject_outside_window(ctx, identity, utcnow())
-    # 先按**声称的** sha256 对一遍台账，再往 blobs/ 里写：不在待上传列表里的、
+    #
+    # 同时先按**声称的** sha256 对一遍台账，再往 blobs/ 里写：不在待上传列表里的、
     # 过期的内容，一个字节都不该落盘（落了就是没有任何引用的孤儿 blob）。
     # 写完之后在事务里还会按**实际**内容再判一次 —— 这里只是省掉白写。
-    _precheck(ctx, identity, rel_path, sha256.lower())
+    _precheck(ctx, identity, rel_path, sha256.lower(), utcnow())
 
     try:
         actual_sha, size = ctx.blobs.put_stream(
@@ -178,10 +183,7 @@ def receive(
 
     with ctx.db.session() as session:
         row = session.execute(
-            select(SourceFile).where(
-                SourceFile.player_id == identity.player_id,
-                SourceFile.rel_path == rel_path,
-            )
+            _LEDGER_ROW, {"player_id": identity.player_id, "rel_path": rel_path}
         ).scalar_one_or_none()
 
         if row is None:

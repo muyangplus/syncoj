@@ -3,8 +3,8 @@
 
     python scripts/smoke_judge_windows.py        # 管理员；要先 pip install -e server
 
-**只在用完就扔的机器上跑**（CI）：会把系统 PATH 改成只剩 Windows 自带的目录、把 py.exe 改名，好造出
-一台什么都没装的评测机，并且会装一份 Python。所以要设了环境变量 CI 才肯跑。
+**只在用完就扔的机器上跑**（CI）：会把系统 PATH 改成只剩 Windows 自带的目录、把 py.exe 改名、卸掉预装的
+Python 3.13，好造出一台什么都没装的评测机，并且会装一份 Python。所以要设了环境变量 CI 才肯跑。
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import tempfile
 import time
 import urllib.request
 from pathlib import Path
-from typing import Callable
+from typing import Callable, List
 from urllib.parse import quote
 
 PASSWORD = "smoke-admin-password"
@@ -96,6 +96,30 @@ def bare_machine() -> None:
     launcher = Path(SYSTEM_ROOT) / "py.exe"
     if launcher.exists():
         launcher.rename(launcher.with_name("py-hidden.exe"))
+    # runner 镜像预装了更新的 3.13.x，安装包拒绝降级（1603）
+    for code in installed_products("Python 3.13."):
+        subprocess.run([SYSTEM_ROOT + r"\System32\msiexec.exe", "/x", code, "/qn", "/norestart"], check=False)
+    expect(not installed_products("Python 3.13."), "预装的 Python 3.13 卸干净了")
+
+
+def installed_products(prefix: str) -> List[str]:
+    """按显示名找 MSI 产品代码。"""
+    import winreg
+
+    found = []
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall") as root:
+        for index in range(winreg.QueryInfoKey(root)[0]):
+            code = winreg.EnumKey(root, index)
+            try:
+                with winreg.OpenKey(root, code) as handle:
+                    name = str(winreg.QueryValueEx(handle, "DisplayName")[0])
+                    is_msi = winreg.QueryValueEx(handle, "WindowsInstaller")[0] == 1
+            except OSError:
+                continue
+            if is_msi and name.startswith(prefix):
+                found.append(code)
+    return found
 
 
 def python_setup_logs() -> None:

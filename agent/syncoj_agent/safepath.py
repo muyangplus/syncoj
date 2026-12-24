@@ -18,6 +18,8 @@ import unicodedata
 from pathlib import Path, PurePosixPath
 from typing import Union
 
+from .winplat import is_link
+
 __all__ = ["PathError", "validate_relpath", "resolve_within"]
 
 PathLike = Union[str, os.PathLike]
@@ -88,8 +90,8 @@ def resolve_within(base: Path, rel: str, max_length: int = 1024) -> Path:
     cursor = base_resolved
     for segment in PurePosixPath(rel).parts:
         cursor = cursor / segment
-        # 已存在的路径段不能是符号链接
-        if cursor.is_symlink():
+        # 已存在的路径段不能是符号链接（Windows 上还有目录联接）
+        if is_link(cursor):
             raise PathError("路径经过符号链接，已拒绝: %s" % segment)
 
     target = cursor.resolve()

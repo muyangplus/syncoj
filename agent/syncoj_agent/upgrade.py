@@ -306,7 +306,8 @@ def current_release(install_root: Path) -> Optional[str]:
     try:
         if not link.is_symlink():
             return None
-        return os.readlink(str(link)).rstrip("/").split("/")[-1]
+        # Windows 上读出来带 \\?\ 前缀，分隔符是反斜杠
+        return os.readlink(str(link)).replace("\\", "/").rstrip("/").split("/")[-1]
     except OSError:
         return None
 

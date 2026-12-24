@@ -9,13 +9,14 @@
   （比如直接把 ``~/code`` 配成扫描目录）是公用目录，只删核对过的那几个代码文件；
 * 服务端下发过的文件，以及因此空掉的子目录。
 
-符号链接一律不跟随：链接本身会随选手目录删掉，它指向的东西不动。
+符号链接（与 Windows 的目录联接）一律不跟随：链接本身会随选手目录删掉，它指向的东西不动。
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import stat
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
@@ -23,6 +24,7 @@ from .download import PARTS_DIRNAME, part_path_for
 from .safepath import PathError, resolve_within, validate_relpath
 from .scan import ScanPolicy, scan_directory
 from .state import sha256_file
+from .winplat import IS_WINDOWS, is_link
 
 __all__ = ["CleanupError", "CleanupRoot", "clean", "is_dedicated"]
 
@@ -94,7 +96,7 @@ def _clean(job, roots, deploy_root, protected, policy) -> Dict[str, object]:
     if not scan_policy.extensions:
         raise CleanupError("清理作业没有说明哪些文件算代码")
     for prefix, root, dedicated in roots:
-        if root.is_symlink():
+        if is_link(root):
             raise CleanupError("选手目录是符号链接，没有清理: %s" % root)
         if not root.is_dir():
             continue
@@ -164,7 +166,7 @@ class _Sweep:
     def unlink(self, path: Path) -> None:
         try:
             size = os.lstat(str(path)).st_size
-            os.unlink(str(path))
+            _unlink(path)
         except FileNotFoundError:
             return
         except OSError as exc:
@@ -185,16 +187,17 @@ class _Sweep:
             self.errors.append("%s: %s" % (exc.filename, exc.strerror or exc))
 
         # followlinks=False：指向目录的符号链接出现在 dirnames 里，删链接本身
-        for current, dirs, names in os.walk(str(base), topdown=False, onerror=unreadable):
+        # 先自顶向下走完再倒着删：Python 3.12 之前的 os.walk 会跟进 Windows 的目录联接，
+        # 要在进去之前把它从 dirs 里拿掉
+        visited = []
+        for current, dirs, names in os.walk(str(base), onerror=unreadable):
+            links = [name for name in dirs if is_link(Path(current) / name)]
+            dirs[:] = [name for name in dirs if name not in links]
+            visited.append((current, names + links))
+        for current, names in reversed(visited):
             for name in names:
                 self.unlink(Path(current) / name)
-            for name in dirs:
-                child = Path(current) / name
-                if child.is_symlink():
-                    self.unlink(child)
-                else:
-                    self._rmdir(child)
-        self._rmdir(base)
+            self._rmdir(Path(current))
 
     def _rmdir(self, path: Path) -> None:
         try:
@@ -203,6 +206,18 @@ class _Sweep:
             # 里面有东西没删掉时，原因已经记过了
             if not self.errors:
                 self.errors.append("%s: %s" % (path, exc.strerror or exc))
+
+
+def _unlink(path: Path) -> None:
+    """删一个文件或链接本身。Windows 上只读文件与目录联接都不能直接 ``unlink``。"""
+    if IS_WINDOWS:
+        info = os.lstat(str(path))
+        if stat.S_ISDIR(info.st_mode):
+            os.rmdir(str(path))  # 目录联接：删的是联接，不碰它指向的目录
+            return
+        if not info.st_mode & stat.S_IWRITE:
+            os.chmod(str(path), stat.S_IREAD | stat.S_IWRITE)
+    os.unlink(str(path))
 
 
 def _deployed_of(job: Dict[str, object]) -> List[Tuple[str, str]]:
@@ -230,7 +245,7 @@ def _resolved(path: Path) -> Path:
 def _prune_empty(directory: Path, stop: Path) -> None:
     """下发时建的子目录空了就收掉，到下发根为止（下发根本身不动）。"""
     while stop in directory.parents:
-        if directory.is_symlink() or not _rmdir(directory):
+        if is_link(directory) or not _rmdir(directory):
             return
         directory = directory.parent
 

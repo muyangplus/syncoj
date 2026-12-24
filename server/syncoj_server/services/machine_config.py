@@ -58,7 +58,15 @@ def _placeholders(label: str, text: str, allowed: tuple) -> None:
         )
 
 
+#: Windows 的绝对路径：``D:/`` 或 ``D:\``
+_DRIVE_PATH = re.compile(r"[A-Za-z]:[/\\]")
+
+
 def _path(label: str, raw: Any, starts: tuple, placeholders: tuple) -> str:
+    if "/" in starts and isinstance(raw, str) and _DRIVE_PATH.match(raw.strip()):
+        # Windows 考试机：代码常放在 D 盘。统一存成正斜杠，两边都认
+        raw = raw.strip().replace("\\", "/")
+        starts = starts + (raw[:3],)
     text = _text(label, raw, MAX_PATH_LENGTH)
     _placeholders(label, text, placeholders)
     if not any(text == start or text.startswith(start.rstrip("/") + "/") for start in starts):
@@ -68,6 +76,8 @@ def _path(label: str, raw: Any, starts: tuple, placeholders: tuple) -> str:
     text = text.rstrip("/")
     if not text:
         raise MachineConfigError("%s不能是根目录" % label)
+    if _DRIVE_PATH.match(text + "/") and len(text) == 2:
+        raise MachineConfigError("%s不能是整个盘" % label)
     return text
 
 

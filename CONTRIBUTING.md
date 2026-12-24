@@ -83,7 +83,7 @@ SYNCOJ_PY38=.venv38/bin/python ./scripts/check.sh --only py38-tests \
 | 增删或升级依赖（`web/package.json` 的 `dependencies`、`server/pyproject.toml` 的 `dependencies`、`judging/vendor/`）后运行 `python scripts/collect_licenses.py`，生成的 `THIRD-PARTY-LICENSES.md` 与 `web/src/legal/credits.generated.ts` 一起提交 | `check.py` 的 `licenses` 步骤 |
 | `docs/**` 每个文件列进 `docs/README.md`；`§` 引用落到设计文档标题；`README.md` ≤ 40 行、`DESIGN.md` ≤ 60 行 | `server/tests/test_docs.py` |
 
-有哪些文档 → 见 [`docs/README.md`](docs/README.md)。发版 → 见 [`docs/release.md`](docs/release.md)。
+有哪些文档 → 见 [`docs/README.md`](docs/README.md)；放哪、怎么写、用什么词 → 见 [`docs/style.md`](docs/style.md)。发版 → 见 [`docs/release.md`](docs/release.md)。
 
 ## 提交
 

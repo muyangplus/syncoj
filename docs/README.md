@@ -11,6 +11,7 @@
 | 参与开发 | 起开发环境、跑检查、硬规则、提交约定 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) |
 | 改设计 | 现状与已否决的方案 | [`design/`](design/)、[`decisions/`](decisions/) |
 | 维护者 | 发布新版本 | [`release.md`](release.md) |
+| 写文档 | 放哪、怎么写、用什么词 | [`style.md`](style.md) |
 
 ## 全量文件清单
 
@@ -27,6 +28,7 @@
 | [`install-agent.md`](install-agent.md) | 安装入口与参数、注册单元、运行身份、目录与下发、打包、卸载、排障 |
 | [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、对外地址与通告、发 Agent 版本、系统更新、备份与恢复、磁盘、异常通知、命令行、心跳排障 |
 | [`release.md`](release.md) | 发布 SyncOJ 到 GitHub Release、更新的签名密钥、systemd 245 冒烟 |
+| [`style.md`](style.md) | 文档规范：放哪、结构、用词、标点、自动检查 |
 
 ### 参考
 
@@ -100,6 +102,7 @@ docs/README.md            本页
 ├── install-agent.md      装机
 ├── operate.md            运维
 ├── release.md            维护者：发布
+├── style.md              文档规范
 ├── reference/            字段与约定（改代码同步改）
 ├── design/               现状设计
 └── decisions/            ADR

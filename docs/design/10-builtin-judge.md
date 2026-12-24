@@ -284,3 +284,5 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 | Kotlin | 3.93 → 2.39 | 1.55 → 1.02 | 87 → 83 ms |
 
 「同时评四份」一列是总时间除以份数。rlimit 后端每次运行还省了约 10 ms 的中间层启动，isolate 没有这一层。
+
+isolate 与 winjob 在 CI 的机器上量过整份评测（万能头加 testlib checker，1–2 个测试点）：isolate 4.5 → 0.2 秒，winjob 7.4 → 1.4 秒；isolate 下 Java 0.47 → 0.35 秒，Kotlin 2.3 → 1.2 秒。

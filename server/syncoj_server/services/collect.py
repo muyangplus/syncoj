@@ -27,7 +27,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import AbstractSet, Dict, List, Optional, Sequence, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
 from sqlalchemy.orm import Session
 
 from ..config import Settings
@@ -72,6 +72,10 @@ class CollectResult:
     skipped_sample: List[str] = field(default_factory=list)
     #: 待写入的审计事件 (level, category, message, meta)
     events: List[Tuple[str, str, str, dict]] = field(default_factory=list)
+
+
+#: 心跳每轮都要跑的语句只构造一次：SQLAlchemy 拼一条语句比 SQLite 跑它还贵
+_LEDGER_OF = select(SourceFile).where(SourceFile.player_id == bindparam("player_id"))
 
 
 def reconcile_scan(
@@ -136,7 +140,7 @@ def reconcile_scan(
 
     # 一次性读出该选手的全部台账，避免逐文件查库（N+1）
     rows: List[SourceFile] = list(
-        session.execute(select(SourceFile).where(SourceFile.player_id == player_id)).scalars()
+        session.execute(_LEDGER_OF, {"player_id": player_id}).scalars()
     )
     by_path: Dict[str, SourceFile] = {row.rel_path: row for row in rows}
 

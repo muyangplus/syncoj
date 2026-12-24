@@ -11,7 +11,7 @@ import re
 from datetime import datetime
 from typing import Iterable, List, Optional, Sequence, Set, Tuple
 
-from sqlalchemy import or_, select
+from sqlalchemy import bindparam, or_, select
 from sqlalchemy.orm import Session
 
 from ..models import Agent, Asset, DeployStatus, DeployTarget, DeployTask, EventLog, Player, SourceFile
@@ -182,6 +182,21 @@ def create_task(
 MAX_CONSECUTIVE_FAILURES = 5
 
 
+#: 心跳每轮都要跑的语句只构造一次：SQLAlchemy 拼一条语句比 SQLite 跑它还贵
+_TARGETS = (
+    select(DeployTarget, DeployTask, Asset)
+    .join(DeployTask, DeployTarget.task_id == DeployTask.id)
+    .join(Asset, DeployTask.asset_id == Asset.id)
+    .where(DeployTarget.player_id == bindparam("player_id"), DeployTask.cancelled_at.is_(None))
+    .order_by(DeployTarget.id)
+)
+_ACTIVE_TARGETS = _TARGETS.where(DeployTarget.status.in_(ACTIVE_STATUSES))
+_TARGETS_OF_OTHER_MACHINE = _TARGETS.where(
+    DeployTarget.status.in_((DeployStatus.DONE, DeployStatus.FAILED)),
+    or_(DeployTarget.machine_key.is_(None), DeployTarget.machine_key != bindparam("machine_key")),
+)
+
+
 def collect_deploy_jobs(
     session: Session,
     player_id: int,
@@ -200,17 +215,7 @@ def collect_deploy_jobs(
     目标目录都不同（``桌面/<各自的准考证号>/…``），这个替换只能由服务端做。
     """
     rows: Sequence[Tuple[DeployTarget, DeployTask, Asset]] = list(
-        session.execute(
-            select(DeployTarget, DeployTask, Asset)
-            .join(DeployTask, DeployTarget.task_id == DeployTask.id)
-            .join(Asset, DeployTask.asset_id == Asset.id)
-            .where(
-                DeployTarget.player_id == player_id,
-                DeployTarget.status.in_(ACTIVE_STATUSES),
-                DeployTask.cancelled_at.is_(None),
-            )
-            .order_by(DeployTarget.id)
-        )
+        session.execute(_ACTIVE_TARGETS, {"player_id": player_id})
     )
 
     jobs: List[DeployJob] = []
@@ -348,16 +353,7 @@ def reissue_after_swap(
     """
     key = machine_key(agent)
     rows = session.execute(
-        select(DeployTarget, DeployTask, Asset)
-        .join(DeployTask, DeployTarget.task_id == DeployTask.id)
-        .join(Asset, DeployTask.asset_id == Asset.id)
-        .where(
-            DeployTarget.player_id == player.id,
-            DeployTarget.status.in_((DeployStatus.DONE, DeployStatus.FAILED)),
-            DeployTask.cancelled_at.is_(None),
-            or_(DeployTarget.machine_key.is_(None), DeployTarget.machine_key != key),
-        )
-        .order_by(DeployTarget.id)
+        _TARGETS_OF_OTHER_MACHINE, {"player_id": player.id, "machine_key": key}
     ).all()
     if not rows:
         return 0

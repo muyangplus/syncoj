@@ -23,7 +23,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -117,14 +117,20 @@ def _validate(settings: RuntimeSettings) -> None:
         )
 
 
-def load(session: Session) -> RuntimeSettings:
-    """读当前取值。**每次调用都查库** —— 生效方式是"现读"，不是"启动时缓存"。"""
+def stored_values(session: Session) -> Dict[str, str]:
+    """整张 ``runtime_setting`` 表。心跳一轮要用其中好几格，取一次分着用。"""
     from ..models import RuntimeSetting
 
-    stored: Dict[str, str] = {
-        row.key: row.value
-        for row in session.execute(select(RuntimeSetting)).scalars()
-    }
+    return dict(session.execute(select(RuntimeSetting.key, RuntimeSetting.value)).all())
+
+
+def load(session: Session, stored: Optional[Dict[str, str]] = None) -> RuntimeSettings:
+    """读当前取值。**每次调用都查库** —— 生效方式是"现读"，不是"启动时缓存"。
+
+    ``stored`` 是同一轮里刚取回的 :func:`stored_values`，给了就不再查。
+    """
+    if stored is None:
+        stored = stored_values(session)
 
     values: Dict[str, int] = {}
     for name, default in DEFAULTS.items():

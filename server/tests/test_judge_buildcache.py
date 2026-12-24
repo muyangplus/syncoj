@@ -222,19 +222,23 @@ KOTLIN_AB = "fun main() { val (a, b) = readLine()!!.split(\" \").map { it.toLong
 def check_archive(tmp_path, commands, name, good, bad) -> None:
     builds = BuildCache(tmp_path / "builds")
     plain = judge(tmp_path, bad, None, name=name)
+    # 编译器的警告随 JDK、Kotlin 版本不同，不能要求为空：与不用归档时的比
+    expected = judge(tmp_path, good, None, name=name)
+    assert expected.status == "AC"
     del commands[:]
     for _ in range(2):
         outcome = judge(tmp_path, good, builds, name=name)
-        assert (outcome.status, outcome.compile_message) == ("AC", "")
+        assert (outcome.status, outcome.compile_message) == ("AC", expected.compile_message)
     assert sum(1 for argv in commands if any("ArchiveClassesAtExit" in item for item in argv)) == 1
-    assert sum(1 for argv in commands if any("SharedArchiveFile" in item for item in argv)) == 2
+    [made] = builds._entries.values()  # JDK 13 之前做不出归档，照常编译
+    assert sum(1 for argv in commands if any("SharedArchiveFile" in item for item in argv)) == (2 if made else 0)
     cached = judge(tmp_path, bad, builds, name=name)
     assert plain.status == cached.status == "CE" and plain.compile_message == cached.compile_message
     # 归档坏了（或 JDK 换了）只是不加速，JVM 的警告也不会混进编译信息
     for path in (tmp_path / "builds").iterdir():
         path.write_bytes(b"\0" * 4096)
     outcome = judge(tmp_path, good, builds, name=name)
-    assert (outcome.status, outcome.compile_message) == ("AC", "")
+    assert (outcome.status, outcome.compile_message) == ("AC", expected.compile_message)
 
 
 @needs_java

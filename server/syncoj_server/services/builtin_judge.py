@@ -63,6 +63,9 @@ SUBTASK_RULES = "subtask_rules"
 #: 单独的栈限制：旧评测机会当没有，爆栈的程序也能过
 STACK_LIMIT = "stack_limit"
 
+#: 略微超时自动重测：默认开启，超过时限不到这个百分比才重测（§12.23）
+DEFAULT_RETEST_PERCENT, MAX_RETEST_PERCENT = 10, 50
+
 #: 触发方式：收到新版本自动排 / 智能模式判断"可能写完了"才排（§12.12）/ 教师排（评最新版）/
 #: 教师指定历史版本重测
 AUTO, SMART, MANUAL, REJUDGE = "auto", "smart", "manual", "rejudge"
@@ -107,6 +110,16 @@ def answer_names(row: Problem) -> Dict[str, str]:
     return {str(case): str(name).replace("{ident}", row.ident) for case, name in names.items()}
 
 
+def retest_percent_of(row: Problem) -> int:
+    """略微超时自动重测的幅度（§12.23）：没设过就是默认值，0 = 不重测。"""
+    return DEFAULT_RETEST_PERCENT if row.retest_percent is None else int(row.retest_percent)
+
+
+def store_retest_percent(value: Optional[int]) -> Optional[int]:
+    """存进库的写法：默认值存 NULL。"""
+    return None if value == DEFAULT_RETEST_PERCENT else value
+
+
 def problem_config(row: Problem, source_name: Optional[str] = None) -> Dict[str, Any]:
     """发给评测机的题目配置。时限按 ``source_name`` 的语言乘好倍数（§12.21）。"""
     return {
@@ -121,6 +134,7 @@ def problem_config(row: Problem, source_name: Optional[str] = None) -> Dict[str,
         "problem_type": problem_type_of(row),
         "compare_mode": row.compare_mode or "both",
         "stack_limit_mb": row.stack_limit_mb or None,
+        "retest_percent": retest_percent_of(row),
     }
 
 
@@ -132,7 +146,7 @@ CHECKER_REVISION = 2
 def judge_key(problem: Problem, source_sha256: str, source_name: Optional[str] = None) -> str:
     """(数据包 sha, 评测配置, 代码 sha) 的指纹：三者都相同的两次评测，结果没有理由不同。
 
-    题型、比较方式与栈限制是默认值（传统题、两种空白都忽略、不限）时不进指纹，老题目的指纹与以前相同；
+    题型、比较方式、栈限制与重测幅度是默认值（传统题、两种空白都忽略、不限、10%）时不进指纹，老题目的指纹与以前相同；
     有 checker 的题带上判定口径的版本。``source_name`` 是 Python / Java / Kotlin 时带上语言：
     先存成 ``a.py`` 再改名 ``a.cpp`` 的同一份内容，不能复用按 Python 评出来的编译错误。"""
     config = problem_config(problem, source_name)
@@ -142,6 +156,8 @@ def judge_key(problem: Problem, source_sha256: str, source_name: Optional[str] =
         config.pop("compare_mode")
     if config["stack_limit_mb"] is None:
         config.pop("stack_limit_mb")
+    if config["retest_percent"] == DEFAULT_RETEST_PERCENT:
+        config.pop("retest_percent")
     if testdata_info(problem).get("has_checker"):
         config["checker_revision"] = CHECKER_REVISION
     language = optional_language_of(source_name or "")

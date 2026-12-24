@@ -978,6 +978,13 @@ def _migration_035_judge_environment(engine: Engine) -> None:
     _add_column(engine, "judge_worker", "desired_setup", "VARCHAR(200)")
 
 
+def _migration_036_retest_percent(engine: Engine) -> None:
+    """题目加略微超时自动重测的幅度。NULL = 默认（开启，10%），0 = 关闭。"""
+    if "problem" not in _tables(engine):
+        return
+    _add_column(engine, "problem", "retest_percent", "INTEGER")
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     (1, "统一密钥注册 + 名单库所需的结构", _migration_001_enrollment),
     (2, "机器永久绑定名单条目；去掉注册码链路", _migration_002_roster_binding),
@@ -1137,6 +1144,11 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
         35,
         "评测机加环境现状与环境操作",
         _migration_035_judge_environment,
+    ),
+    (
+        36,
+        "题目加略微超时自动重测的幅度",
+        _migration_036_retest_percent,
     ),
 ]
 

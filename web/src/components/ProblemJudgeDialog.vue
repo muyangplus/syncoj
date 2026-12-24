@@ -27,6 +27,7 @@ const visible = computed({
 })
 
 const DEFAULT_FACTORS = { python: 2, java: 2, kotlin: 2 }
+const DEFAULT_RETEST_PERCENT = 10
 const FACTOR_LANGUAGES = ['python', 'java', 'kotlin'] as const
 
 const form = reactive({
@@ -41,6 +42,8 @@ const form = reactive({
   optimization: '',
   other_flags: '',
   time_factors: { ...DEFAULT_FACTORS },
+  retest: true,
+  retest_percent: DEFAULT_RETEST_PERCENT,
   problem_type: 'traditional' as ProblemType,
   compare_mode: 'both' as CompareMode,
 })
@@ -114,6 +117,8 @@ watch(
     form.optimization = flags.optimization
     form.other_flags = flags.other
     form.time_factors = { ...DEFAULT_FACTORS, ...problem.time_factors }
+    form.retest = problem.retest_percent !== 0
+    form.retest_percent = problem.retest_percent || DEFAULT_RETEST_PERCENT
     form.problem_type = (problem.problem_type as ProblemType) || 'traditional'
     form.compare_mode = (problem.compare_mode as CompareMode) || 'both'
     void loadFiles(problem.id)
@@ -142,6 +147,7 @@ const save = useMutation(
         java: form.time_factors.java || DEFAULT_FACTORS.java,
         kotlin: form.time_factors.kotlin || DEFAULT_FACTORS.kotlin,
       },
+      retest_percent: form.retest ? form.retest_percent || DEFAULT_RETEST_PERCENT : 0,
       problem_type: form.problem_type,
       compare_mode: form.compare_mode,
     }),
@@ -317,6 +323,24 @@ function formatSize(bytes: number): string {
                 controls-position="right"
                 :aria-label="`${LANGUAGE_LABEL[name]} 时限倍数`"
               />
+            </label>
+          </div>
+        </el-form-item>
+        <el-form-item label="略超时重测">
+          <div class="factors">
+            <el-switch v-model="form.retest" aria-label="略超时重测" />
+            <label v-if="form.retest" class="factor">
+              <span>超时不到</span>
+              <el-input-number
+                v-model="form.retest_percent"
+                :min="1"
+                :max="50"
+                :step="5"
+                :precision="0"
+                controls-position="right"
+                aria-label="超时不到百分之几时重测"
+              />
+              <span>%，最多 10 次</span>
             </label>
           </div>
         </el-form-item>

@@ -444,6 +444,7 @@ class Worker:
                 problem_type=problem.get("problem_type") or "traditional",
                 compare_mode=problem.get("compare_mode") or "both",
                 stack_limit_mb=problem.get("stack_limit_mb") or None,
+                retest_percent=int(problem.get("retest_percent") or 0),
             )
             if config.problem_type == "answer_only":
                 answers: Dict[str, Optional[Path]] = {}

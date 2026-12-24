@@ -172,6 +172,8 @@ MIGRATION_ADDED_COLUMNS = {
         "std_sha256", "std_name", "std_size",
         #: 各语言的时限倍数（迁移 034）
         "time_factors",
+        #: 略微超时自动重测的幅度（迁移 036）
+        "retest_percent",
     },
     #: 单独延时的分钟数（迁移 028），NULL = 不延时
     "player": {"extra_minutes"},
@@ -921,6 +923,19 @@ def test_034_老库的题目加上时限倍数_默认为空(workdir: Path) -> No
     engine.dispose()
     assert [step.split()[0] for step in applied][:1] == ["034"]
     assert columns["time_factors"]["nullable"] and columns["time_factors"]["default"] is None
+
+
+def test_036_老库的题目加上重测幅度_默认为空(workdir: Path) -> None:
+    engine = make_engine(workdir / "v35.db")
+    migrations.migrate(engine)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE problem DROP COLUMN retest_percent"))
+        conn.execute(text("PRAGMA user_version = 35"))
+    applied = migrations.migrate(engine)
+    columns = {c["name"]: c for c in inspect(engine).get_columns("problem")}
+    engine.dispose()
+    assert [step.split()[0] for step in applied][:1] == ["036"]
+    assert columns["retest_percent"]["nullable"] and columns["retest_percent"]["default"] is None
 
 
 def test_行数会涨的子表_外键列都有索引() -> None:

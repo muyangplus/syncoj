@@ -11,6 +11,7 @@ NOI 惯例：
   并写清原因（多半是忘了 ``freopen``）。
 * 默认比对：逐行比较，忽略行末空白与文末空行。数据包里有 ``checker.cpp`` 时用它
   （testlib 风格：``checker <in> <out> <ans>``，退出码 0 为通过）。
+* 只比时限超一点点的测试点自动重测，有一次没超时就采用那次（§12.23）。
 * 每个测试点前清空工作目录：程序不能跨测试点留东西。
 * 编译前先做源码预检（:mod:`.precheck`）：有拦截项就不编译、记 CE；预警写进 ``precheck_warnings``。
 * 每次运行选手程序后检查工作目录与沙箱的报告，记风险事件 ``risk_events``（符号链接 / FIFO /
@@ -99,6 +100,8 @@ class ProblemConfig:
     compare_mode: str = "both"
     #: 选手程序的栈上限；None = 不单独限制
     stack_limit_mb: Optional[int] = None
+    #: 用时超过时限、但不超过时限的百分之几时自动重测；0 = 不重测（§12.23）
+    retest_percent: int = 0
 
     @property
     def windows_stack_bytes(self) -> int:
@@ -118,7 +121,8 @@ class CaseResult:
     max_score: int = 0
     #: 得分比例 0..1（只在 PA 时写进结果）
     ratio: Optional[float] = None
-    #: 题型相关的附加字段（答案文件名 ``file``、交互器用时 ``interactor_time_ms``）
+    #: 题型相关的附加字段（答案文件名 ``file``、交互器用时 ``interactor_time_ms``）、
+    #: 重测次数 ``retests`` 与第一次的用时 ``first_time_ms``
     extra: Dict[str, object] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, object]:
@@ -130,7 +134,7 @@ class CaseResult:
             document["ratio"] = round(self.ratio, 6)
             document["max_score"] = self.max_score
         for key, value in self.extra.items():
-            if key not in ("risks", "escaped"):
+            if key != "risks":
                 document[key] = value
         return document
 
@@ -174,6 +178,8 @@ class JudgeOutcome:
 
 #: 风险事件最多记几条（每个测试点每种至多一条，再多就没有信息量了）
 MAX_RISK_EVENTS = 50
+#: 略微超时的测试点最多重测几次（§12.23）
+MAX_RETESTS = 10
 #: 选手程序不该造出来的文件名：评测机放 checker 时用的名字
 CHECKER_NAMES = frozenset(["chk", "chk.exe", "checker", "checker.exe"])
 #: 检查工作目录时最多看多少个条目（选手程序可以造很多文件，检查本身不能卡住评测机）
@@ -705,6 +711,7 @@ def _user_limits(config: ProblemConfig) -> sb.Limits:
         output_bytes=config.output_limit_mb * 1024 * 1024,
         processes=1,
         stack_bytes=config.stack_limit_mb * 1024 * 1024 if config.stack_limit_mb else None,
+        cpu_grace=config.time_limit_ms / 1000.0 * config.retest_percent / 100.0,
     )
 
 
@@ -717,19 +724,49 @@ def _run_cases(box, trusted: _Trusted, archive, data: Testdata, program: Program
     risks: List[RiskEvent] = []
     cases: List[CaseResult] = []
     for case in data.cases:
-        box.clean()
-        box.put(program.file, program.data, 0o755)
-        if data.problem_type == "interactive":
-            item = _interactive_case(box, trusted, archive, data, case, program, argv, prog_sha, limits)
-            run_escaped = item.extra.pop("escaped", 0)
-        else:
-            item, run_escaped = _traditional_case(box, trusted, archive, data, case, program, argv, prog_sha,
-                                                  limits, config)
-        if run_escaped:
-            risks.append(RiskEvent("escaped_process", "清掉 %d 个逃出进程组的进程" % run_escaped, case.name))
-        risks.extend(item.extra.pop("risks", []))
+        seen: Dict[str, RiskEvent] = {}
+
+        def attempt() -> Tuple[CaseResult, sb.RunResult]:
+            box.clean()
+            box.put(program.file, program.data, 0o755)
+            if data.problem_type == "interactive":
+                item, run, escaped = _interactive_case(box, trusted, archive, data, case, program, argv, prog_sha,
+                                                       limits)
+            else:
+                item, run, escaped = _traditional_case(box, trusted, archive, data, case, program, argv, prog_sha,
+                                                       limits, config)
+            events = item.extra.pop("risks", [])
+            if escaped:
+                events = [RiskEvent("escaped_process", "清掉 %d 个逃出进程组的进程" % escaped, case.name)] + events
+            for event in events:  # 重测时同一种只记一条
+                seen.setdefault(event.code, event)
+            return item, run
+
+        item, run = attempt()
+        if _slightly_over(item, run, limits):
+            item = _retest(item, lambda: attempt()[0])
+        risks.extend(seen.values())
         cases.append(item)
     return _score(data, cases, box.isolated, risks)
+
+
+def _slightly_over(item: CaseResult, run: sb.RunResult, limits: sb.Limits) -> bool:
+    """只比时限超一点点：自己跑完了，用时在时限与"时限 + 宽限"之间。死循环、空等都不算。"""
+    return (limits.cpu_grace > 0 and item.status == run.status == sb.TLE and run.finished
+            and limits.cpu_seconds < run.cpu_seconds <= limits.cpu_seconds + limits.cpu_grace)
+
+
+def _retest(first: CaseResult, attempt: Callable[[], CaseResult]) -> CaseResult:
+    """最多重测 :data:`MAX_RETESTS` 次，第一次没超时的就是结果；全都超时按第一次的算。"""
+    result = first
+    count = 0
+    while count < MAX_RETESTS and result.status == sb.TLE:
+        count += 1
+        result = attempt()
+    if result.status == sb.TLE:
+        result = first
+    result.extra.update(retests=count, first_time_ms=first.time_ms)
+    return result
 
 
 def _traditional_case(box, trusted: _Trusted, archive, data: Testdata, case: Case, program: Program,
@@ -770,7 +807,7 @@ def _traditional_case(box, trusted: _Trusted, archive, data: Testdata, case: Cas
     elif run.status == "RE":
         item.message = describe_exit_code(run.exit_code)
         _explain(box, program, item)
-    return item, run.escaped
+    return item, run, run.escaped
 
 
 def _explain(box, program: Program, item: CaseResult) -> None:
@@ -784,7 +821,7 @@ def _explain(box, program: Program, item: CaseResult) -> None:
 
 
 def _interactive_case(box, trusted: _Trusted, archive, data: Testdata, case: Case, program: Program,
-                      argv: List[str], prog_sha: str, limits: sb.Limits) -> CaseResult:
+                      argv: List[str], prog_sha: str, limits: sb.Limits) -> Tuple[CaseResult, sb.RunResult, int]:
     tbox = trusted.box
     tbox.clean()
     inter = exe_name("interactor")
@@ -812,7 +849,6 @@ def _interactive_case(box, trusted: _Trusted, archive, data: Testdata, case: Cas
     item = CaseResult(case.name, user.status, 0, int(user.cpu_seconds * 1000), user.memory_bytes // 1024,
                       max_score=case.score)
     item.extra["interactor_time_ms"] = int(pair.interactor.cpu_seconds * 1000)
-    item.extra["escaped"] = pair.escaped
     item.extra["risks"] = inspect_workdir(box.workdir, case.name, program.file, prog_sha)
     status, ratio, message, need_check = interact.decide(pair, verdict, bool(data.checker))
     item.status, item.ratio, item.message = status, ratio, _truncate(message.encode("utf-8"))[:500]
@@ -824,7 +860,7 @@ def _interactive_case(box, trusted: _Trusted, archive, data: Testdata, case: Cas
         item.ratio = min(ratio, ratio2) if status in (AC, PA) else 0.0
         if item.status == AC and item.ratio < 1:
             item.status = PA
-    return item
+    return item, user, pair.escaped
 
 
 def _score(data: Testdata, cases: List[CaseResult], isolated: bool, risks: List[RiskEvent]) -> JudgeOutcome:

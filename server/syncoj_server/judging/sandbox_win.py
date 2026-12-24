@@ -228,7 +228,7 @@ def job_settings(limits: Limits) -> Dict[str, int]:
 
     时间单位是 100 ns（Win32 的 LARGE_INTEGER 时长），只限用户态时间（Job 的时间上限只看用户态）。
     """
-    cpu_ticks = int((limits.cpu_seconds + CPU_MARGIN_SECONDS) * 10000000)
+    cpu_ticks = int((limits.cpu_seconds + max(CPU_MARGIN_SECONDS, limits.cpu_grace)) * 10000000)
     memory = limits.memory_bytes + MEMORY_MARGIN
     flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
     settings = {"process_time": 0, "job_time": 0, "process_memory": 0, "job_memory": 0, "active_processes": 0}
@@ -819,7 +819,8 @@ class WinJobSandbox(Sandbox):
             limits=limits, cpu=cpu, peak=peak, exit_code=exit_code,
             killed_by_wall=killed_by_wall, output_exceeded=output_exceeded,
         )
-        return RunResult(status, exit_code, None, cpu, wall, peak, message)
+        return RunResult(status, exit_code, None, cpu, wall, peak, message,
+                         finished=exit_code == 0 and not killed_by_wall and not output_exceeded)
 
     def close(self) -> None:
         if self._token:

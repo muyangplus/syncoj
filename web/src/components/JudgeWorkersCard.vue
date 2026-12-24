@@ -4,7 +4,7 @@
  * 状态与正在评的任务、停止 / 重启 / 改名 / 卸载 / 吊销，添加评测机（一行安装命令）与本机评测机启停。
  */
 import { computed, reactive, ref } from 'vue'
-import { problemTypeLabel } from '@/utils/judgeStatus'
+import { LANGUAGE_LABEL, problemTypeLabel } from '@/utils/judgeStatus'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 import { judgingApi } from '@/api'
@@ -381,6 +381,9 @@ async function confirmRemove(): Promise<void> {
           <span v-else class="muted">—</span>
           <div v-if="row.types?.length > 1" class="cell-sub">
             {{ row.types.filter((t: string) => t !== 'traditional').map(problemTypeLabel).join(' · ') }}
+          </div>
+          <div v-if="row.languages?.length" class="cell-sub">
+            {{ row.languages.map((name: string) => LANGUAGE_LABEL[name] ?? name).join(' · ') }}
           </div>
         </template>
       </el-table-column>

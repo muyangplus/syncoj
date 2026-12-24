@@ -4887,7 +4887,7 @@
                 "items": {
                   "type": "string"
                 },
-                "maxItems": 16,
+                "maxItems": 32,
                 "type": "array"
               },
               {
@@ -6415,6 +6415,13 @@
             ],
             "title": "Isolated"
           },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
+          },
           "last_seen_at": {
             "anyOf": [
               {
@@ -6628,6 +6635,13 @@
               }
             ],
             "title": "Isolated"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
           },
           "last_seen_at": {
             "anyOf": [
@@ -21267,7 +21281,7 @@
         ]
       },
       "post": {
-        "description": "上传标程（C / C++ 源文件，≤ 1 MB），替换原来的。题目有数据包、比赛没在进行时马上排一次验题。",
+        "description": "上传标程（C / C++ / Python / Java / Kotlin 源文件，≤ 1 MB），替换原来的。题目有数据包、比赛没在进行时马上排一次验题。",
         "operationId": "upload_std_api_v1_admin_problems__problem_id__std_post",
         "parameters": [
           {

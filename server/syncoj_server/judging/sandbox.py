@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
 import threading
@@ -43,6 +44,8 @@ __all__ = [
     "BACKENDS",
     "parse_isolate_meta",
     "resolve_program",
+    "read_regular",
+    "runtime_dirs",
 ]
 
 OK, TLE, MLE, RE, OLE, SE = "OK", "TLE", "MLE", "RE", "OLE", "SE"
@@ -68,6 +71,10 @@ class Limits:
     processes: Optional[int] = 1
     #: None = 栈不单独限制（只受内存限制）
     stack_bytes: Optional[int] = None
+    #: 允许的线程数（JVM、解释器自己要起线程）；内核按"进程 + 线程"计数，与 ``processes`` 取大的
+    threads: int = 1
+    #: 按地址空间限内存时多给的余量（动态库、栈）；JVM 预留得多，要给大得多
+    address_slack: int = 64 * 1024 * 1024
 
 
 @dataclass
@@ -114,6 +121,21 @@ def open_existing(path: Path) -> int:
     """只读打开工作目录里的文件，不跟随符号链接。"""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     return os.open(str(path), flags)  # O_NONBLOCK：被换成 FIFO 时不会卡住评测机
+
+
+def read_regular(path: Path, limit: int) -> Optional[bytes]:
+    """读工作目录里的一个普通文件；不存在、不是普通文件或超过 ``limit`` 字节为 None。
+
+    不跟随符号链接：选手程序可能把输出文件换成指向别处的链接或 FIFO。"""
+    try:
+        fd = open_existing(path)
+    except OSError:
+        return None
+    with os.fdopen(fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            return None
+        return handle.read(limit + 1)[:limit]
 
 
 class Sandbox:
@@ -327,7 +349,7 @@ class RlimitSandbox(Sandbox):
         def apply_limits() -> None:  # 在子进程里、exec 之前
             cpu = int(limits.cpu_seconds) + 1
             resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
-            memory = limits.memory_bytes + 64 * 1024 * 1024  # 动态库、栈的余量；判 MLE 看峰值
+            memory = limits.memory_bytes + limits.address_slack  # 动态库、栈的余量；判 MLE 看峰值
             resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
             stack = resource.RLIM_INFINITY if limits.stack_bytes is None else limits.stack_bytes
             resource.setrlimit(resource.RLIMIT_STACK, (stack, stack))
@@ -569,6 +591,19 @@ def resolve_program(name: str, search: Sequence[str] = SANDBOX_PATH,
     raise SandboxError("评测机上没有 %s（在 %s 里找过）：先安装编译器" % (name, "、".join(search)))
 
 
+def runtime_dirs(program: str, root: str = "/etc") -> List[str]:
+    """除默认目录外要只读挂进沙箱的目录。Debian / Ubuntu 的 JDK 把 ``jvm.cfg`` 与安全配置放在
+    ``/etc/java-<版本>-openjdk``，``/usr/lib/jvm`` 里只是链接；看不见它们 JVM 起不来。"""
+    if os.path.basename(program) not in ("java", "javac"):
+        return []
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return []
+    return [os.path.join(root, name) for name in names
+            if name.startswith("java-") and os.path.isdir(os.path.join(root, name))]
+
+
 def _read_head(stream, limit: int = 4096) -> bytes:
     """读到流结束，只留前 ``limit`` 字节。"""
     head = b""
@@ -626,7 +661,8 @@ class IsolateSandbox(Sandbox):
             "--fsize=%d" % max(1, limits.output_bytes // 1024),
             "--env=PATH=" + ":".join(SANDBOX_PATH),
         ]
-        command.append("--processes" if limits.processes is None else "--processes=%d" % limits.processes)
+        command.append("--processes" if limits.processes is None
+                       else "--processes=%d" % max(limits.processes, limits.threads))
         if limits.stack_bytes is not None:
             command.append("--stack=%d" % (limits.stack_bytes // 1024))
         memory_kb = limits.memory_bytes // 1024
@@ -634,7 +670,8 @@ class IsolateSandbox(Sandbox):
             command.append("--cg-mem=%d" % memory_kb)
         else:
             # 没有 cgroup 时只能限地址空间（给动态库留余量），判 MLE 看峰值常驻集
-            command.append("--mem=%d" % (memory_kb + 64 * 1024))
+            command.append("--mem=%d" % (memory_kb + limits.address_slack // 1024))
+        command += ["--dir=" + path for path in runtime_dirs(argv[0])]
         for flag, name in (("--stdin", stdin), ("--stdout", stdout), ("--stderr", stderr)):
             if name:
                 command.append("%s=%s" % (flag, name))

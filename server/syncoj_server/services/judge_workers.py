@@ -27,7 +27,7 @@ from sqlalchemy import select
 
 from ..models import EventLog, JudgeTask, JudgeWorker, Player, RuntimeSetting, iso_utc, utcnow
 from ..schemas import JudgePollIn, JudgeServiceOut, JudgeWorkerOut, JudgeWorkerTaskOut
-from .builtin_judge import STD_LABEL, worker_types
+from .builtin_judge import STD_LABEL, worker_languages, worker_types
 
 DEFAULT_POLL_SECONDS = 5
 #: 在线判定的下限：轮询间隔很短时也给网络抖动留余地
@@ -131,7 +131,7 @@ def record_poll(row: JudgeWorker, payload: JudgePollIn) -> None:
     row.slots = payload.slots
     row.poll_seconds = max(1, int(round(payload.poll_seconds)))
     features = sorted({str(item)[:32] for item in payload.features or [] if item})
-    row.features = ",".join(features)[:128] or None
+    row.features = ",".join(features)[:512] or None  # SQLite 不按列宽截断
     if payload.boot_id:
         row.boot_id = payload.boot_id
 
@@ -201,6 +201,7 @@ def worker_out(row: JudgeWorker, now: datetime, running: Optional[List[JudgeWork
         slots_control=remote_control(row) and slots_control(row),
         uninstall_control=bool(row.is_local) or (remote_control(row) and uninstall_control(row)),
         types=list(worker_types((row.features or "").split(","))),
+        languages=worker_languages((row.features or "").split(",")),
         running=list(running or []),
     )
 

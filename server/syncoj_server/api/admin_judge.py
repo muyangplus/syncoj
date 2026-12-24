@@ -91,7 +91,7 @@ _IO_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 #: 沙箱工作目录里 runner 自己要用的文件名（见 judging/runner.py），选手的输入/输出不能占用。
 #: input.txt / output.txt 只在标准 IO 时由 runner 使用，文件 IO 时可以当文件名
 _RESERVED_IO_NAMES = frozenset({
-    "prog", "main.c", "main.cpp", "compile.out", "compile.err",
+    "prog", "main.c", "main.cpp", "main.py", "main.kt", "prog.jar", "run.err", "compile.out", "compile.err",
     "chk", "checker.err", "chk.out", "chk.err",
     "in.txt", "out.txt", "ans.txt",
 })

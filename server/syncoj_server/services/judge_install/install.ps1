@@ -134,6 +134,9 @@ if (-not $gpp) {
         Say "g++：$($gpp.Source)"
     }
 }
+foreach ($tool in @(@('javac', 'Java'), @('kotlinc', 'Kotlin'))) {
+    if (-not (Get-Command $tool[0] -ErrorAction SilentlyContinue)) { Say "没有 $($tool[0])：这台评测机不评 $($tool[1])" }
+}
 
 # ---- 目录与权限 ----
 # 安装目录：不继承上级（ProgramData 允许普通用户建文件），SYSTEM 与 Administrators 完全控制，

@@ -42,6 +42,11 @@ EXTERNAL_PROGRAMS = [
     ("isolate", "GPL-2.0-or-later", "https://github.com/ioi/isolate", "自带评测 isolate 后端以子进程调用"),
     ("gcc / g++", "GPL-3.0-or-later WITH GCC-exception-3.1", "https://gcc.gnu.org/",
      "自带评测编译选手代码与 checker 时调用"),
+    ("CPython", "PSF-2.0", "https://www.python.org/", "自带评测运行 Python 选手代码时调用"),
+    ("OpenJDK", "GPL-2.0-only WITH Classpath-exception-2.0", "https://openjdk.org/",
+     "自带评测编译运行 Java、Kotlin 选手代码时调用，可选"),
+    ("Kotlin 编译器", "Apache-2.0", "https://github.com/JetBrains/kotlin",
+     "自带评测编译 Kotlin 选手代码时调用，可选"),
 ]
 
 PY_TEXT_OPEN = "<!-- python-license-text -->"

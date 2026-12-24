@@ -413,6 +413,22 @@ def test_还没落地的目标不被重排也不被清零(
     )
 
 
+def test_正文没变就不重排(
+    client: TestClient, admin_headers: dict, contest: dict, player: dict, enrolled: dict
+) -> None:
+    asset = create_text(client, admin_headers, contest["id"], content="第一版\n")
+    deploy_to(client, admin_headers, contest["id"], asset["id"], [player["id"]])
+    do_tick(client, enrolled["token"], [], machine_id=enrolled["machine_id"],
+            completed_assets=[asset["id"]])
+
+    # 换行会归一，所以这一份与原来的逐字节相同
+    saved = save_text(client, admin_headers, contest["id"], asset["id"], "第一版\r\n")
+
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["requeued"] == 0
+    assert [state for state, _ in target_states(client, asset["id"])] == [DeployStatus.DONE]
+
+
 def test_没有下发过的资产_requeued_是_0(
     client: TestClient, admin_headers: dict, contest: dict
 ) -> None:

@@ -468,6 +468,9 @@ def test_快写满时拒收下发文件_探活带出余量(client, admin_headers
     fake_disk(monkeypatch, 100 * GIB, 0.5 * GIB)
     refused = client.post(url, files=files, headers=admin_headers)
     assert (refused.status_code, refused.json()["code"]) == (507, "disk_full")
+    imported = client.post("/api/v1/admin/contests/%d/judge-import/preview" % contest["id"],
+                           files={"file": ("题目.zip", b"x" * 100)}, headers=admin_headers)
+    assert (imported.status_code, imported.json()["code"]) == (507, "disk_full")
     disks = client.get("/api/v1/admin/health", headers=admin_headers).json()["disks"]
     assert [(d["label"], d["level"]) for d in disks] == [("数据目录", "critical")]
     fake_disk(monkeypatch, 100 * GIB, 50 * GIB)

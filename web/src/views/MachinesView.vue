@@ -770,6 +770,8 @@ function pairCodeLeft(row: PendingMachineOut): { expired: boolean; text: string 
         :page="keys.page.value"
         :page-size="keys.pageSize.value"
         empty-text="无统一密钥"
+        @update:page="keys.setPage"
+        @update:pageSize="keys.setPageSize"
       >
         <template #columns>
           <el-table-column label="用途" min-width="160">

@@ -418,7 +418,7 @@ def test_接入_warn模式拦截项降为预警照常编译(tmp_path) -> None:
     ("kill(", ""), ("1'", ""), ("[[", ""), ("__attribute__(", ""), ("fopen(", ""), ("__has_include(<", ""),
     ("#include <", ""), ("system,fork,", ""), ('"a', ""), ("9.", ""), ("kill() ", ""),
     ("void kill()", "&" * 200 + "x"), ("void kill()", " " * 200_000 + "x"), ("void kill()", "-> a" + " a" * 120),
-])
+], ids=lambda value: value[:16])
 def test_构造的源码不会卡住预检(unit, tail) -> None:
     """重复到 200 KB：平方级的写法要几分钟，``&`` 那条指数级的永远跑不完。"""
     body = unit if tail else unit * (200_000 // len(unit))

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import logging
 import os
 import secrets
@@ -36,6 +37,7 @@ from .models import (
 from .paths import slugify
 from .services import backup, self_update
 from .services.disk import format_bytes
+from .services.player_no import player_no_problem
 from .security import (
     hash_bootstrap_key,
     hash_password,
@@ -524,13 +526,18 @@ def _cmd_genkey(args: argparse.Namespace) -> int:
         print("错误：私钥已存在，拒绝覆盖: %s" % out, file=sys.stderr)
         print("      覆盖它会让所有已发布的签名失效。要强制覆盖请加 --force。", file=sys.stderr)
         return 2
-    if out.exists() and args.force:
-        out.unlink()
 
+    # 先生成到旁边再替换：生成失败（长度太短、磁盘满）时旧私钥原样还在
+    fresh = out.with_name(".%s.%d.new" % (out.name, os.getpid()))
     try:
-        key = generate_keypair(out, bits=args.bits)
-    except (DerError, RuntimeError, OSError) as exc:
+        key = generate_keypair(fresh, bits=args.bits)
+        os.replace(str(fresh), str(out))
+    except (DerError, RuntimeError, ValueError, OSError) as exc:
         print("生成失败：%s" % exc, file=sys.stderr)
+        try:
+            fresh.unlink()
+        except OSError:
+            pass
         return 1
 
     pub_path = Path(args.public_out) if args.public_out else out.with_suffix(".pub.json")
@@ -613,7 +620,20 @@ def _cmd_contest(args: argparse.Namespace) -> int:
                 print("错误：找不到场次 %s" % args.contest, file=sys.stderr)
                 return 1
 
-            rows = _read_roster(args.file)
+            try:
+                rows = _read_roster(args.file)
+            except (OSError, UnicodeDecodeError, csv.Error) as exc:
+                reason = "不是 UTF-8 编码，另存为 UTF-8 的 CSV 再导入" if isinstance(exc, UnicodeDecodeError) else exc
+                print("错误：读不了名单 %s：%s" % (args.file, reason), file=sys.stderr)
+                return 1
+            # 考号会拼进代码与成绩的目录名，和界面导入同一套规则；有一行不合格就整份不导
+            problems = [text for text in (player_no_problem(row[0]) for row in rows) if text]
+            if problems:
+                for text in problems[:10]:
+                    print("错误：%s" % text, file=sys.stderr)
+                if len(problems) > 10:
+                    print("错误：还有 %d 行编号不合格" % (len(problems) - 10), file=sys.stderr)
+                return 1
             if not rows:
                 print("错误：名单里没有可导入的选手（文件：%s）" % args.file, file=sys.stderr)
                 return 1
@@ -624,21 +644,22 @@ def _cmd_contest(args: argparse.Namespace) -> int:
                     select(Player).where(Player.contest_id == contest.id)
                 ).scalars()
             }
-            created = updated = 0
+            added, updated = set(), set()  # 同一编号写了两行：后一行补充前一行，只算一人
             for player_no, name, seat, group in rows:
                 row = existing.get(player_no)
                 if row is None:
                     row = Player(contest_id=contest.id, player_no=player_no)
                     session.add(row)
-                    created += 1
-                else:
-                    updated += 1
+                    existing[player_no] = row
+                    added.add(player_no)
+                elif player_no not in added:
+                    updated.add(player_no)
                 row.name = name or row.name
                 row.seat = seat or row.seat
                 row.group_name = group or row.group_name
             session.flush()
             print("[+] 场次 %s：新增 %d 名，更新 %d 名（共 %d）"
-                  % (contest.slug, created, updated, len(rows)))
+                  % (contest.slug, len(added), len(updated), len(added) + len(updated)))
         return 0
 
     print("未知子命令: %s" % action, file=sys.stderr)
@@ -651,8 +672,6 @@ def _read_roster(path: str) -> List[tuple]:
     列顺序：``选手编号,姓名,座位,分组``，只有编号必填。
     允许 ``#`` 开头的注释行与空行 —— 现场手写的名单经常带这些。
     """
-    import csv
-
     rows: List[tuple] = []
     with open(path, "r", encoding="utf-8-sig", newline="") as handle:
         first_line = _first_data_line(handle)
@@ -1109,6 +1128,18 @@ def _cmd_db(args: argparse.Namespace) -> int:
         print("    syncoj-server db reset --yes")
         return 0
 
+    lock = backup.serve_lock(settings)
+    if not lock.acquire():
+        print("错误：服务端还在运行（或正在恢复备份）。先停掉它再重建数据库", file=sys.stderr)
+        return 1
+    try:
+        return _reset_db(settings, stash)
+    finally:
+        lock.release()
+
+
+def _reset_db(settings: Settings, stash: List[Dict[str, object]]) -> int:
+    db_path = settings.db_path
     removed = 0
     for target in [db_path] + [Path(str(db_path) + s) for s in ("-wal", "-shm")]:
         if target.exists():

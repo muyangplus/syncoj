@@ -717,9 +717,13 @@ class JudgeTask(Base):
         Index("ix_judge_task_status", "status", "id"),
         Index("ix_judge_task_pair", "contest_id", "player_id", "problem"),
         Index("ix_judge_task_version", "source_version_id"),
-        Index("ix_judge_task_key", "judge_key"),
+        # 带上 status：库里没跑过 ANALYZE，只有单列时规划器会改走 (status, id) 把跑完的任务扫一遍
+        Index("ix_judge_task_key", "judge_key", "status"),
         Index("ix_judge_task_player", "player_id"),
-        Index("ix_judge_task_worker", "worker_id"),
+        Index("ix_judge_task_worker", "worker_id", "status"),
+        # 列表按 id 倒序翻页用单列（索引里自带 id，不用排序）；数排队 / 在评的用带 status 的
+        Index("ix_judge_task_contest", "contest_id"),
+        Index("ix_judge_task_contest_status", "contest_id", "status"),
         Index("ix_judge_task_target", "target_version_id"),
     )
 

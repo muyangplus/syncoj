@@ -943,3 +943,48 @@ def test_030_老库的下发目标加上收到的机器_老行为空(workdir: Pa
     columns = {c["name"]: c for c in inspect(engine).get_columns("deploy_target")}
     engine.dispose()
     assert columns["machine_key"]["nullable"]
+
+
+def test_033_老库的评测任务索引_与新库一致(workdir: Path) -> None:
+    def indexes(engine):
+        return {ix["name"]: ix["column_names"] for ix in inspect(engine).get_indexes("judge_task")}
+
+    fresh = make_engine(workdir / "fresh.db")
+    migrations.migrate(fresh)
+    expected = indexes(fresh)
+    fresh.dispose()
+
+    engine = make_engine(workdir / "v32.db")
+    migrations.migrate(engine)
+    with engine.begin() as conn:
+        for name, _ in migrations._INDEXES_033:
+            conn.execute(text("DROP INDEX %s" % name))
+        conn.execute(text("CREATE INDEX ix_judge_task_key ON judge_task (judge_key)"))
+        conn.execute(text("CREATE INDEX ix_judge_task_worker ON judge_task (worker_id)"))
+        conn.execute(text("PRAGMA user_version = 32"))
+    migrations.migrate(engine)
+    upgraded = indexes(engine)
+    engine.dispose()
+    assert upgraded == expected
+
+
+def test_评测任务的热查询用得上索引(workdir: Path) -> None:
+    """库里没跑过 ANALYZE，规划器按固定规则选索引；选错就是每次领任务把历史任务扫一遍。"""
+    engine = make_engine(workdir / "plan.db")
+    migrations.migrate(engine)
+    queries = {
+        "judge_key = 'x' AND status = 'done' AND id != 5 ORDER BY id DESC LIMIT 1": "ix_judge_task_key",
+        "status = 'running' AND worker_id = 1": "ix_judge_task_worker",
+        "contest_id = 1 AND player_id IS NOT NULL ORDER BY id DESC LIMIT 100": "ix_judge_task_contest ",
+        "contest_id = 1 AND status IN ('queued', 'running')": "ix_judge_task_contest_status",
+        "contest_id = 1 AND player_id IS NULL AND trigger = 'verify'": "ix_judge_task_pair",
+    }
+    with engine.connect() as conn:
+        plans = {
+            where: " / ".join(
+                row[3] for row in conn.execute(text("EXPLAIN QUERY PLAN SELECT * FROM judge_task WHERE " + where))
+            )
+            for where in queries
+        }
+    engine.dispose()
+    assert {w: plan for w, plan in plans.items() if queries[w] not in plan} == {}

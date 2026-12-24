@@ -20,7 +20,7 @@ from test_builtin_judge import AB, make_worker, scores, set_builtin, submit, upl
 
 from syncoj_server import migrations
 from syncoj_server.api.admin import _reclaim_blobs
-from syncoj_server.models import JudgeWorker, utcnow
+from syncoj_server.models import JudgeTask, JudgeWorker, utcnow
 from syncoj_server.services import builtin_judge
 
 needs_gcc = pytest.mark.skipif(shutil.which("g++") is None or sys.platform == "win32", reason="需要 Linux + g++")
@@ -254,6 +254,46 @@ def test_相同数据包配置代码复用结果_rerun_真跑(
     set_builtin(client, admin_headers, problem, time_limit_ms=2000)
     queue(client, admin_headers, contest)
     assert lease(client, worker_token) is not None
+
+
+def test_连着复用很多个_每个一个事务_超时留给下一次(
+    client, admin_headers, contest, problem, enrolled, worker_token, monkeypatch
+) -> None:
+    """放在一个事务里会一直占着写锁：重评全场时心跳与上传等过 busy_timeout 就报错。"""
+    from sqlalchemy import event
+
+    ctx = client.app.state.ctx
+    submit(client, enrolled, {"ab/ab.cpp": AB})
+    queue(client, admin_headers, contest)
+    finish(client, worker_token, lease(client, worker_token), 100, "AC")
+    with ctx.db.session() as session:
+        done = session.query(JudgeTask).one()
+        contest_id, player_id = done.contest_id, done.player_id
+
+    def add(count):
+        with ctx.db.session() as session:
+            for _ in range(count):
+                session.add(JudgeTask(contest_id=contest_id, player_id=player_id, problem="ab",
+                                      status=builtin_judge.QUEUED, trigger="manual", priority=100))
+
+    def waiting():
+        with ctx.db.session() as session:
+            return session.query(JudgeTask).filter(JudgeTask.status == builtin_judge.QUEUED).count()
+
+    add(3)
+    commits = []
+    count_commit = lambda conn: commits.append(1)  # noqa: E731
+    event.listen(ctx.db.engine, "commit", count_commit)
+    try:
+        assert builtin_judge.lease_next(ctx, 1) is None
+    finally:
+        event.remove(ctx.db.engine, "commit", count_commit)
+    assert waiting() == 0 and len(commits) >= 3
+
+    add(3)
+    monkeypatch.setattr(builtin_judge, "SETTLE_SECONDS", 0.0)
+    assert builtin_judge.lease_next(ctx, 1) is None
+    assert waiting() == 2, "到时间就先回去，剩下的下一次 poll 接着了结"
 
 
 def test_系统错误的结果不复用(client, admin_headers, contest, problem, enrolled, worker_token) -> None:

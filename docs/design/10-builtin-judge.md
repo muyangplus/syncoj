@@ -100,7 +100,7 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 * **任务按版本记**：`judge_task` 加 `source_version_id`、`trigger`（`auto` / `manual` / `rejudge`）、`requested_by`、`score` / `max_score` / `result_json`、`applied_at`、`judge_key`、`reused_from`、`rerun`、`not_before`；去掉"每 (选手, 题目) 一条"的唯一约束（迁移 020 重建表）。
   * `auto` / `manual` 评最新版：领任务时才选代码（规则同上一节）。结果写 `result.json`；乱序（旧版本的任务比新版本晚交回）时只进历史。
   * `rejudge` 评指定的历史版本：排任务时钉死版本，结果只进历史与 timeline，教师「采用此版本成绩」才写 `result.json`（手工录入的格子拒绝采用）。不受"场次还在进行"的限制。
-* **复用**：`judge_key` = (数据包 sha, 评测配置, 代码 sha) 的指纹；已有同 key 的完成结果（`SE` 除外）时领任务就地抄结果、不占评测机，任务标 `reused_from`。教师勾「不复用已有结果」（`rerun`）时真跑。
+* **复用**：`judge_key` = (数据包 sha, 评测配置, 代码 sha) 的指纹；已有同 key 的完成结果（`SE` 除外）时领任务就地抄结果、不占评测机，任务标 `reused_from`。教师勾「不复用已有结果」（`rerun`）时真跑。就地了结的任务（复用、没交、配置不对）**每个一个短事务**，单次 poll 最多做 10 秒，剩下的留给下一次：全场重评能连着复用上千个，放在一个事务里会一直占着写锁，心跳与上传等过 `busy_timeout` 就失败。
 * **自动入队**：场次 `auto_judge = off | on_change | smart`（默认 `off`；`smart` 见 §12.12）、`auto_judge_delay`（默认 60 秒）。开启后上传某题新版本 → 对 (选手, 题目) 排 `auto` 任务，带 `not_before = 收到时刻 + 去抖`；同一对已有排队中的自动任务时只把它往后推（领任务时才选代码，评的总是最后一版）。只对自带评测且有数据包、语言后缀认得的题；场次进行中也排（这是它的意义）。
 * **timeline**：`GET …/judge/versions?player_id=&problem=` 每版带最近一次评测；界面画「版本 × 分数」阶梯线（内联 SVG），点的颜色是状态、状态变化处标状态字，矩阵采用的那一版加外环，未评的版本画在基线下方。
 * **进度**：排队 / 在评全数；完成 / 失败只数每 (选手, 题目) 最新的那条。

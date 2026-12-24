@@ -52,7 +52,7 @@ Authorization: Bearer syncoj_…
 ### `GET /healthz`
 
 ```json
-{"ok": true, "version": "0.8.1", "integration_api": 1}
+{"ok": true, "version": "0.8.2", "integration_api": 1}
 ```
 
 `integration_api` 缺失 = 这台服务端太旧，没有访问令牌。`ok` 为 `false` = 数据库不可用。
@@ -146,4 +146,5 @@ curl -H "Authorization: Bearer $TOKEN" -F "file=@contest.zip" \
 | 409 | `ident_conflict` | 标识重复或已被占用；`details.key` 是哪一题 |
 | 400 | `validation_error` | 包读不懂或某题有错误；`details.code_detail` 是整包错误代码，`details.key` 是哪一题 |
 | 413 | `payload_too_large` / `too_many_problems` | 包超过 512 MB / 题目超过 200 道 |
+| 507 | `disk_full` | 服务端磁盘余量不足，要留给选手代码；清出空间后重新上传 |
 | 422 | `validation_error` | 请求字段不合法 |

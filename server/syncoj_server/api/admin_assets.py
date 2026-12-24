@@ -102,10 +102,15 @@ def _create_asset(
         return _create_asset_row(
             session, contest_id, sha256=sha256, size=size, filename=filename, kind=kind
         )
-    with ctx.db.session() as own:
-        return _create_asset_row(
-            own, contest_id, sha256=sha256, size=size, filename=filename, kind=kind
-        )
+    try:
+        with ctx.db.session() as own:
+            return _create_asset_row(
+                own, contest_id, sha256=sha256, size=size, filename=filename, kind=kind
+            )
+    except HTTPException:
+        # 没登记成（场次不存在）：刚写进去的内容没人引用
+        _reclaim_blobs(ctx, [sha256])
+        raise
 
 
 def _create_asset_row(
@@ -219,41 +224,48 @@ def _upload_packaged_asset(
             except HashMismatch as exc:  # pragma: no cover - 未声明哈希时不会触发
                 raise HTTPException(status_code=400, detail=str(exc))
 
-    with ctx.db.session() as session:
-        created = _create_asset(
-            ctx,
-            contest_id,
-            sha256=sha256,
-            size=size,
-            filename=zip_filename,
-            kind=kind,
-            session=session,
-        )
-        asset = session.get(Asset, created.id)
-        if asset is None:  # pragma: no cover - _create_asset 刚 flush 过
-            raise ApiError(404, "asset_not_found", "资产不存在")
-        password_asset, password_requeued = _upsert_password_asset(
-            ctx, session, contest_id, zip_asset=asset, password=password
-        )
-        session.add(
-            EventLog(
-                level="info",
-                category="asset_zip_password",
-                contest_id=contest_id,
-                message="上传时就把「%s」打包成 zip（成员名 %s，新文件名「%s」，"
-                "sha %s），同步写好密码文件 password.txt（资产 #%d，重排 %d 台）"
-                % (
-                    filename,
-                    filename,
-                    zip_filename,
-                    sha256[:8],
-                    password_asset.id,
-                    password_requeued,
-                ),
+    try:
+        with ctx.db.session() as session:
+            created = _create_asset(
+                ctx,
+                contest_id,
+                sha256=sha256,
+                size=size,
+                filename=zip_filename,
+                kind=kind,
+                session=session,
             )
-        )
-        session.flush()
-        return _asset_out(asset, _pending_targets(session, asset.id))
+            asset = session.get(Asset, created.id)
+            if asset is None:  # pragma: no cover - _create_asset 刚 flush 过
+                raise ApiError(404, "asset_not_found", "资产不存在")
+            password_asset, password_requeued, old_password_sha = _upsert_password_asset(
+                ctx, session, contest_id, zip_asset=asset, password=password
+            )
+            session.add(
+                EventLog(
+                    level="info",
+                    category="asset_zip_password",
+                    contest_id=contest_id,
+                    message="上传时就把「%s」打包成 zip（成员名 %s，新文件名「%s」，"
+                    "sha %s），同步写好密码文件 password.txt（资产 #%d，重排 %d 台）"
+                    % (
+                        filename,
+                        filename,
+                        zip_filename,
+                        sha256[:8],
+                        password_asset.id,
+                        password_requeued,
+                    ),
+                )
+            )
+            session.flush()
+            out = _asset_out(asset, _pending_targets(session, asset.id))
+    except (ApiError, HTTPException):
+        # 没登记成（场次不存在）：刚打好的包没人引用
+        _reclaim_blobs(ctx, [sha256])
+        raise
+    _reclaim_blobs(ctx, [old_password_sha])
+    return out
 
 
 @router.post("/contests/{contest_id}/assets", response_model=AssetOut)
@@ -677,6 +689,12 @@ def save_asset_text(
         except BlobTooLarge as exc:  # pragma: no cover - 上限由 schema 兜着
             raise HTTPException(status_code=413, detail=str(exc))
 
+        if sha256 == old_sha:
+            # 正文没变：机器上已经是这一份，重排只会让全场白下一遍
+            return AssetTextSavedOut(
+                asset=_asset_out(asset, _pending_targets(session, asset_id)), requeued=0
+            )
+
         asset.sha256 = sha256
         asset.size = size
 
@@ -698,7 +716,9 @@ def save_asset_text(
             "在线改正文：场次 %d 的「%s」sha %s → %s，重排 %d 台",
             contest_id, asset.filename, old_sha[:8], sha256[:8], requeued,
         )
-        return AssetTextSavedOut(asset=_asset_out(asset, pending), requeued=requeued)
+        saved = AssetTextSavedOut(asset=_asset_out(asset, pending), requeued=requeued)
+    _reclaim_blobs(ctx, [old_sha])
+    return saved
 
 
 # --------------------------------------------------------------------------- #
@@ -726,14 +746,8 @@ def _is_password_file_name(filename: Optional[str]) -> bool:
     return base.lower() == PASSWORD_FILENAME.lower()
 
 
-def _reject_password_file(asset: Asset) -> None:
-    """给已有资产打 zip 之前的那道闸门。"""
-    if _is_password_file_name(asset.filename):
-        raise ApiError(400, "asset_is_password_file", ERROR_CODES["asset_is_password_file"])
-
-
 def _reject_password_file_name(filename: Optional[str]) -> None:
-    """上传即打包那条路上的同一道闸门（那时还没有资产行）。"""
+    """打包成 zip 之前的闸门：给已有资产打密码、上传即打包两条路共用。"""
     if _is_password_file_name(filename):
         raise ApiError(400, "asset_is_password_file", ERROR_CODES["asset_is_password_file"])
 
@@ -894,8 +908,10 @@ def _upsert_password_asset(
     *,
     zip_asset: Asset,
     password: str,
-) -> Tuple[AssetOut, int]:
-    """写/更新那份 ``password.txt``，返回 ``(资产, 它自己被重排的台数)``。
+) -> Tuple[AssetOut, int, Optional[str]]:
+    """写/更新那份 ``password.txt``，返回 ``(资产, 它自己被重排的台数, 换下来的旧内容)``。
+
+    旧内容由调用方在**提交之后**回收；没有换内容时是 ``None``。
 
     同名但内容不同时**选"更新"而不是"新建一条"**，理由是这个文件名是**单件**
     语义：教室里要做的事永远是"把**当前**这份密码发下去"。走 ``_create_asset``
@@ -940,16 +956,18 @@ def _upsert_password_asset(
                 session=session,
             ),
             0,
+            None,
         )
 
     if existing.sha256 == sha256:
-        return _asset_out(existing, _pending_targets(session, existing.id)), 0
+        return _asset_out(existing, _pending_targets(session, existing.id)), 0, None
 
+    old_sha = existing.sha256
     existing.sha256 = sha256
     existing.size = size
     requeued = _requeue_done_targets(session, existing.id)
     session.flush()
-    return _asset_out(existing, _pending_targets(session, existing.id)), requeued
+    return _asset_out(existing, _pending_targets(session, existing.id)), requeued, old_sha
 
 
 @router.get(
@@ -1010,7 +1028,7 @@ def set_asset_zip_password(
         # 闸门只装在"要打包"的这条路上：`password.txt` 被打成 zip 之后会再生成一份
         # 新的 `password.txt`，能自己滚下去。**读它的正文不受影响**（教师要靠读正文
         # 把密码抄给学生），所以这道闸门不能放进两条路共用的 helper。
-        _reject_password_file(asset)
+        _reject_password_file_name(asset.filename)
         state = _probe_asset_zip_state(ctx, asset)
 
         if payload.generate:
@@ -1100,7 +1118,7 @@ def _save_repacked_asset(
         asset.size = size
 
         requeued = _requeue_done_targets(session, asset.id)
-        password_asset, password_requeued = _upsert_password_asset(
+        password_asset, password_requeued, old_password_sha = _upsert_password_asset(
             ctx, session, contest_id, zip_asset=asset, password=password
         )
 
@@ -1157,13 +1175,15 @@ def _save_repacked_asset(
             requeued,
             password_asset.id,
         )
-        return AssetZipPasswordSavedOut(
+        saved = AssetZipPasswordSavedOut(
             asset=_asset_out(asset, pending),
             password=password,
             password_asset=password_asset,
             requeued=requeued,
             packaged=packaged,
         )
+    _reclaim_blobs(ctx, [old_sha, old_password_sha])
+    return saved
 
 
 @router.patch("/assets/{asset_id}", response_model=AssetOut)
@@ -1193,15 +1213,7 @@ def rename_asset(
         # 还没落地的下发目标会按**新名字**落地，已经落地的文件不受影响。
         # 这个数字要跟着响应回去，界面才能说清"这次改名会对谁生效" ——
         # 算了不报出去，等于教师只能靠猜。
-        pending = session.execute(
-            select(func.count(DeployTarget.id))
-            .join(DeployTask, DeployTarget.task_id == DeployTask.id)
-            .where(
-                DeployTask.asset_id == asset_id,
-                DeployTarget.status.in_(ACTIVE_DEPLOY_STATUSES),
-            )
-        ).scalar_one()
-        session.flush()
+        pending = _pending_targets(session, asset_id)
         log.info("资产改名：%s -> %s（还有 %d 个目标未完成）", old, name, pending)
         return _asset_out(asset, pending)
 

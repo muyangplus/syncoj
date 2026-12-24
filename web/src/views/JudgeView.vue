@@ -666,7 +666,12 @@ useRouteAction(
         <el-table-column prop="error" label="失败原因" />
         <el-table-column label="操作" width="90" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="queue(row.problem)">
+            <el-button
+              link
+              type="primary"
+              size="small"
+              @click="queue(row.problem, false, row.code === 'SF' ? row.player_id : null)"
+            >
               {{ row.code === 'SF' ? '重新评测' : '重测本题' }}
             </el-button>
           </template>
@@ -765,7 +770,7 @@ useRouteAction(
                 link
                 type="primary"
                 size="small"
-                @click="queue(row.problem)"
+                @click="queue(row.problem, false, row.player_id)"
               >
                 重新评测
               </el-button>

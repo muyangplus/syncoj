@@ -321,7 +321,9 @@ const caseSubtask = computed(() => {
                 :key="item.key"
                 class="flag"
                 :class="[`is-${item.level}`, { 'is-jump': item.line > 0 && detail.task_id }]"
+                :tabindex="item.line > 0 && detail.task_id ? 0 : undefined"
                 @click="jumpTo(item)"
+                @keydown.enter="jumpTo(item)"
               >
                 <div class="flag-head">
                   <span class="flag-code mono">{{ item.code }}</span>

@@ -7,7 +7,7 @@
 
 考场在线同步评测：考试机静默回收代码、接收下发文件；服务端落盘到 `source/<场次>/<选手编号>/`，
 由 LemonLime / Arbiter 或自带沙箱评测（`syncoj-judge`）出成绩并回写。考试机：NOI Linux 2.0（Ubuntu 20.04 / systemd 245 /
-Python 3.8.10）；服务端：内网单机 Python 3.8+，管理端口 8000，公开端口 80（装机页、选手页）。
+Python 3.8.10）；服务端：内网单机 Python 3.8+，管理端口 8000，公开端口 80（装机页、考生页）。
 
 ## 启动服务端
 
@@ -30,10 +30,11 @@ Python 3.8.10）；服务端：内网单机 Python 3.8+，管理端口 8000，�
 
 | 要做的事 | 文档 |
 |---|---|
-| 建场次、导名单、配对机器、收成绩 | [`docs/quickstart.md`](docs/quickstart.md) |
+| 第一次用：建场次、导名单、配对机器、开考 | [`docs/quickstart.md`](docs/quickstart.md) |
+| 考前准备、考中换机器与补交、考后清理 | [`docs/exam-day.md`](docs/exam-day.md) |
 | 给考试机装 Agent | [`docs/install-agent.md`](docs/install-agent.md) |
 | 自带评测、评测机、导入题目包 | [`docs/judge.md`](docs/judge.md) |
-| 部署、发版、排障 | [`docs/operate.md`](docs/operate.md) |
+| 部署、更新、备份、排障 | [`docs/operate.md`](docs/operate.md) |
 | 协议、接口、配置项 | [`docs/reference/`](docs/reference/) · 设计 [`docs/design/`](docs/design/) · 决策 [`docs/decisions/`](docs/decisions/) |
 
 全部文档清单：[`docs/README.md`](docs/README.md)。开发：[`CONTRIBUTING.md`](CONTRIBUTING.md)。安全：[`SECURITY.md`](SECURITY.md)。

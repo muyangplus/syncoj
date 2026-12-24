@@ -212,6 +212,7 @@ function onScroll(event: Event): void {
                     :to="{ name: item.children[0].name }"
                     class="nav-item"
                     :class="{ active: covers(item, route.name) }"
+                    :aria-label="item.label"
                   >
                     <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
                   </RouterLink>
@@ -233,6 +234,7 @@ function onScroll(event: Event): void {
                   type="button"
                   class="nav-parent"
                   :class="{ 'parent-active': covers(item, route.name) }"
+                  :aria-expanded="isExpanded(item)"
                   @click="toggleExpanded(item)"
                 >
                   <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
@@ -374,7 +376,7 @@ function onScroll(event: Event): void {
           <ThemeSwitch />
 
           <el-dropdown trigger="click" @command="handleUser">
-            <button type="button" class="avatar" :title="auth.username ?? ''">
+            <button type="button" class="avatar" :title="auth.username ?? ''" aria-label="系统菜单">
               <el-badge is-dot :hidden="!newVersion" :offset="[4, 2]">
                 {{ (auth.username ?? '?').slice(0, 1).toUpperCase() }}
               </el-badge>

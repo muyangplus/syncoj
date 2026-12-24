@@ -7,7 +7,7 @@ import logging
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import select
@@ -26,7 +26,7 @@ from ..schemas import (
     UpgradeStatusOut,
 )
 from ..security import hash_bootstrap_key, new_bootstrap_key
-from ..services import discovery, install_policy, packaging
+from ..services import discovery, disk, install_policy, packaging
 from ..services.signing import release_signing_message, validate_release_version
 from ..storage import BlobTooLarge
 from .admin import AdminIdentity, _iso, _reclaim_blobs, require_admin
@@ -187,82 +187,92 @@ def _store_release(
     # 的说明。三处（这里、Agent、安装器）必须逐字节一致，否则所有真实升级都会失败。
     signature = _b64(ctx.signing_key.sign(release_signing_message(version, sha256, size)))
 
-    with ctx.db.session() as session:
-        existing = session.execute(
-            select(AgentRelease).where(AgentRelease.version == version)
-        ).scalar_one_or_none()
-        if existing is not None:
-            if existing.published_at is not None and existing.yanked_at is None:
-                raise HTTPException(
-                    status_code=409, detail="版本 %s 正在铺开中，先撤回再覆盖" % version
+    replaced: List[str] = []
+    try:
+        with ctx.db.session() as session:
+            existing = session.execute(
+                select(AgentRelease).where(AgentRelease.version == version)
+            ).scalar_one_or_none()
+            if existing is not None:
+                if existing.published_at is not None and existing.yanked_at is None:
+                    raise HTTPException(
+                        status_code=409, detail="版本 %s 正在铺开中，先撤回再覆盖" % version
+                    )
+                replaced.append(existing.sha256)
+                existing.sha256 = sha256
+                existing.signature = signature
+                existing.size = size
+                existing.notes = notes or existing.notes
+                existing.channel = channel or existing.channel
+                existing.yanked_at = None
+                # 不给值时**保持原样**：重打一个不带密钥的同名版本，不该悄悄把
+                # "上一版附带的是哪把钥匙"这条记录抹掉 —— 那把钥匙还在外面流通，
+                # 界面必须还看得见它、还能吊销它。
+                if bootstrap_key_id is not None:
+                    existing.bootstrap_key_id = bootstrap_key_id
+                # 策略同理：上传那条路没有策略（``policy is None``），不该把上一版
+                # 构建出来的策略抹成默认值 —— 那个包还在外面，机器会照着它行动。
+                if policy is not None:
+                    existing.bootstrap_key_policy = policy.bootstrap_key_policy
+                    existing.upgrade_mode = policy.upgrade_mode
+                session.flush()
+                row = existing
+            else:
+                row = AgentRelease(
+                    version=version,
+                    channel=channel or "stable",
+                    sha256=sha256,
+                    signature=signature,
+                    size=size,
+                    notes=notes or None,
+                    bootstrap_key_id=bootstrap_key_id,
+                    bootstrap_key_policy=policy.bootstrap_key_policy if policy else None,
+                    upgrade_mode=policy.upgrade_mode if policy else None,
                 )
-            existing.sha256 = sha256
-            existing.signature = signature
-            existing.size = size
-            existing.notes = notes or existing.notes
-            existing.channel = channel or existing.channel
-            existing.yanked_at = None
-            # 不给值时**保持原样**：重打一个不带密钥的同名版本，不该悄悄把
-            # "上一版附带的是哪把钥匙"这条记录抹掉 —— 那把钥匙还在外面流通，
-            # 界面必须还看得见它、还能吊销它。
-            if bootstrap_key_id is not None:
-                existing.bootstrap_key_id = bootstrap_key_id
-            # 策略同理：上传那条路没有策略（``policy is None``），不该把上一版
-            # 构建出来的策略抹成默认值 —— 那个包还在外面，机器会照着它行动。
-            if policy is not None:
-                existing.bootstrap_key_policy = policy.bootstrap_key_policy
-                existing.upgrade_mode = policy.upgrade_mode
-            session.flush()
-            row = existing
-        else:
-            row = AgentRelease(
-                version=version,
-                channel=channel or "stable",
-                sha256=sha256,
-                signature=signature,
-                size=size,
-                notes=notes or None,
-                bootstrap_key_id=bootstrap_key_id,
-                bootstrap_key_policy=policy.bootstrap_key_policy if policy else None,
-                upgrade_mode=policy.upgrade_mode if policy else None,
-            )
-            session.add(row)
-            session.flush()
+                session.add(row)
+                session.flush()
 
-        session.add(
-            EventLog(
-                level="info",
-                category="release_%s" % source,
-                message="%s Agent 版本 %s（%s，%d 字节，%s）%s"
-                % (
-                    _SOURCE_LABELS[source],
-                    version,
-                    filename,
-                    size,
-                    sha256[:12],
-                    # 审计里只写"附带了哪一把"的 id —— **明文绝不进这里**：
-                    # events 表是教师界面能翻的，写进去等于把密钥重新公开一次。
-                    ("，附带统一注册密钥 #%d" % bootstrap_key_id)
-                    if bootstrap_key_id is not None
-                    else "",
-                ),
-                meta_json=json.dumps(
-                    {
-                        "by": admin.username,
-                        "source": source,
-                        "version": version,
-                        "bootstrap_key_id": bootstrap_key_id,
-                        # 策略要能事后回答："这批机器当初是被按什么规则升级的"。
-                        # 它不含任何秘密，所以直接写进审计，与密钥 id 的待遇不同。
-                        "install_policy": (
-                            policy.install_policy if policy else None
-                        ),
-                    },
-                    ensure_ascii=False,
-                ),
+            session.add(
+                EventLog(
+                    level="info",
+                    category="release_%s" % source,
+                    message="%s Agent 版本 %s（%s，%d 字节，%s）%s"
+                    % (
+                        _SOURCE_LABELS[source],
+                        version,
+                        filename,
+                        size,
+                        sha256[:12],
+                        # 审计里只写"附带了哪一把"的 id —— **明文绝不进这里**：
+                        # events 表是教师界面能翻的，写进去等于把密钥重新公开一次。
+                        ("，附带统一注册密钥 #%d" % bootstrap_key_id)
+                        if bootstrap_key_id is not None
+                        else "",
+                    ),
+                    meta_json=json.dumps(
+                        {
+                            "by": admin.username,
+                            "source": source,
+                            "version": version,
+                            "bootstrap_key_id": bootstrap_key_id,
+                            # 策略要能事后回答："这批机器当初是被按什么规则升级的"。
+                            # 它不含任何秘密，所以直接写进审计，与密钥 id 的待遇不同。
+                            "install_policy": (
+                                policy.install_policy if policy else None
+                            ),
+                        },
+                        ensure_ascii=False,
+                    ),
+                )
             )
-        )
-        return _release_with_key(session, row)
+            out = _release_with_key(session, row)
+    except HTTPException:
+        # 同名版本正在铺开，没收下：刚写进去的包没人引用
+        _reclaim_blobs(ctx, [sha256])
+        raise
+    _reclaim_blobs(ctx, replaced)
+    return out
+
 
 #: 审计里怎么称呼这个包的来路。用固定词表而不是自由文本，日志才 grep 得动。
 _SOURCE_LABELS = {"uploaded": "上传", "built": "构建"}
@@ -501,6 +511,7 @@ def upload_release(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="版本号不合法: %s" % exc)
 
+    disk.ensure_room(ctx, file.size)
     return _store_release(
         ctx,
         stream=file.file,

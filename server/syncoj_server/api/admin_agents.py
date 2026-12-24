@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 
 from ..context import AppContext
 from ..errors import ApiError
-from ..models import Agent, AgentDiagnostic, Contest, EventLog, RosterEntry, utcnow
+from ..models import Agent, AgentBinding, AgentDiagnostic, Contest, EventLog, RosterEntry, utcnow
 from ..schemas import (
     GLOBAL_CONFIRM,
     AgentBindingOut,
@@ -184,7 +184,8 @@ def list_clone_alerts(
                 .order_by(Agent.machine_fingerprint)
             ).scalars()
         )
-        paired_ids = {agent.id for agent in agents if agent.is_paired}
+        # 一次查完，不逐台读 agent.bindings：每台机器一条查询，几百台就是几百条
+        paired_ids = set(session.execute(select(AgentBinding.agent_id).distinct()).scalars())
 
     grouped: Dict[str, List[str]] = {}
     bound: Dict[str, int] = {}

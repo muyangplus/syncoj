@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import sys
 import tarfile
@@ -312,6 +313,23 @@ def test_upload_can_replace_unpublished_version(release_env) -> None:
         "/api/v1/admin/releases", headers=release_env.headers
     ).json()
     assert len(listing["releases"]) == 1
+
+
+@requires_openssl
+def test_replaced_and_refused_bundles_leave_no_blob(release_env) -> None:
+    """覆盖掉的旧包、被 409 挡下的新包都没人引用，不能留在盘上。"""
+    ctx = release_env.app.state.ctx
+    bundles = [make_agent_bundle(version) for version in ("1.0.0", "1.0.1", "1.0.2")]
+    shas = [hashlib.sha256(data).hexdigest() for data in bundles]
+    upload(release_env.client, release_env.headers, "1.0.0", bundles[0])
+    release = upload(release_env.client, release_env.headers, "1.0.0", bundles[1]).json()
+    assert [ctx.blobs.has(sha) for sha in shas] == [False, True, False]
+
+    release_env.client.post(
+        "/api/v1/admin/releases/%d/rollout" % release["id"], headers=release_env.headers
+    )
+    assert upload(release_env.client, release_env.headers, "1.0.0", bundles[2]).status_code == 409
+    assert [ctx.blobs.has(sha) for sha in shas] == [False, True, False]
 
 
 @requires_openssl

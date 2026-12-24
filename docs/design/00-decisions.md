@@ -28,8 +28,8 @@
 | 名单 | 全局可复用 `Roster`，场次**复制**一份（不是引用） | [04-server.md §4.7](04-server.md)（[`ADR-0003`](../decisions/ADR-0003-delete-semantics.md)） |
 | 管理端 API | 列表信封 `{items,total,limit,offset}` + 错误体 `{detail,code,details}` | [05-api-and-frontend.md §5.2](05-api-and-frontend.md) / `../reference/api-conventions.md` |
 | 前端 | 共享数据层（`useList`/`useMutation`）+ 通用页面外壳，页面只描述长相 | [05-api-and-frontend.md §5.3](05-api-and-frontend.md)（[`ADR-0001`](../decisions/ADR-0001-tech-stack-and-dependencies.md)） |
-| 删除语义 | 结构性数据硬删 + **输入名称确认**；产物性数据（代码/资产）也硬删、blob 按引用回收；只有扫描对账的"已消失"留墓碑 | [05-api-and-frontend.md §5.4](05-api-and-frontend.md)（[`ADR-0003`](../decisions/ADR-0003-delete-semantics.md)） |
+| 删除语义 | 结构性数据硬删 + **输入名称确认**；产物性数据（代码/资产）也硬删、blob 按引用回收；只有扫描对账的“已消失”留墓碑 | [05-api-and-frontend.md §5.4](05-api-and-frontend.md)（[`ADR-0003`](../decisions/ADR-0003-delete-semantics.md)） |
 | 库结构演进 | `PRAGMA user_version` + 有序迁移；重建表走已验证的安全配方 | [04-server.md §4.8](04-server.md)（[`ADR-0003`](../decisions/ADR-0003-delete-semantics.md)） |
 | 选手代码目录 | **默认 `~/Desktop/<准考证号>`**（`{desktop}` 按运行账号家目录展开），下发根默认 `~/Desktop` | [04-server.md §4.5](04-server.md)（[`ADR-0010`](../decisions/ADR-0010-run-user-owns-path-templates.md)） |
-| Agent 运行账号 | **默认 = 执行安装的账号**（显式 `--user` 才建专用账号）；状态目录属主跟随 | 否则跨用户授权易装成"服务在跑但什么都不传"（[`ADR-0010`](../decisions/ADR-0010-run-user-owns-path-templates.md)） |
+| Agent 运行账号 | **默认 = 执行安装的账号**（显式 `--user` 才建专用账号）；状态目录属主跟随 | 否则跨用户授权易装成“服务在跑但什么都不传”（[`ADR-0010`](../decisions/ADR-0010-run-user-owns-path-templates.md)） |
 | 界面文案 | 页面**禁止**声明式/解释式语句，只留动作、破坏性后果与实时数据 | [05-api-and-frontend.md §5.3](05-api-and-frontend.md)（[`ADR-0004`](../decisions/ADR-0004-ui-copy-and-notice.md)） |

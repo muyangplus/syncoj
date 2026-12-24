@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
-import { statusCode, statusTooltip } from '@/utils/judgeStatus'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
 import { ElMessage, ElMessageBox } from 'element-plus'
 
@@ -14,6 +13,7 @@ import DataTable from '@/components/DataTable.vue'
 import JudgeFlagTags from '@/components/JudgeFlagTags.vue'
 import FormDialog from '@/components/FormDialog.vue'
 import PageShell from '@/components/PageShell.vue'
+import ScoreCell from '@/components/ScoreCell.vue'
 import ScorePublishDialog from '@/components/ScorePublishDialog.vue'
 import ScoreTabs from '@/components/ScoreTabs.vue'
 import SectionCard from '@/components/SectionCard.vue'
@@ -53,15 +53,61 @@ const {
  * `default_factory=list` 在 OpenAPI 里不算 required），但服务端**一定会**发它们。
  * 与其在模板里到处写 `?.` 和 `?? []`，不如在这里补一次默认值 —— 语义更清楚，
  * 模板也更干净；真要遇到字段缺失也不会白屏。
+ *
+ * 内容没变的行沿用上一轮的对象：评测期间每 10 秒都有新成绩，只改几格却换掉全部
+ * 对象的话，几千格会一起重新渲染。
  */
+interface MatrixRow extends ScoreRowOut {
+  cells: ScoreCellOut[]
+  /** 题目标识 → 这一格 */
+  byProblem: Record<string, ScoreCellOut | undefined>
+}
+
+let rowCache = new Map<number, { key: string; row: MatrixRow }>()
+
 const view = computed(() => {
   const source = matrix.value
   if (!source) return null
-  return {
-    columns: source.columns ?? [],
-    rows: (source.rows ?? []).map((row) => ({ ...row, cells: row.cells ?? [] })),
-  }
+  const next: typeof rowCache = new Map()
+  const rows = (source.rows ?? []).map((raw) => {
+    const key = JSON.stringify(raw)
+    let entry = rowCache.get(raw.player_id)
+    if (entry?.key !== key) {
+      const cells = raw.cells ?? []
+      const byProblem = Object.fromEntries(cells.map((cell) => [cell.problem, cell]))
+      entry = { key, row: { ...raw, cells, byProblem } }
+    }
+    next.set(raw.player_id, entry)
+    return entry.row
+  })
+  rowCache = next
+  return { columns: source.columns ?? [], rows }
 })
+
+/** 整张矩阵共用的悬停说明（格子把文字放在 `data-tip` 上）。 */
+const tipTarget = ref<HTMLElement>()
+const tipText = ref('')
+const tipVisible = ref(false)
+let tipTimer = 0
+
+function showTip(event: Event): void {
+  const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-tip]')
+  if (cell && cell === tipTarget.value && tipVisible.value) return
+  hideTip()
+  if (!cell) return
+  tipTimer = window.setTimeout(() => {
+    tipTarget.value = cell
+    tipText.value = cell.dataset.tip ?? ''
+    tipVisible.value = true
+  }, 200)
+}
+
+function hideTip(): void {
+  window.clearTimeout(tipTimer)
+  tipVisible.value = false
+}
+
+onBeforeUnmount(hideTip)
 
 // --------------------------------------------------------------------------- //
 // 评测记录
@@ -160,88 +206,6 @@ const clearRuns = useMutation(
     },
   },
 )
-
-// --------------------------------------------------------------------------- //
-// 单元格呈现
-// --------------------------------------------------------------------------- //
-
-/**
- * 单元格外观。
- *
- * 核心是**区分"0 分"和"没有成绩"**，以及没有成绩时**交了没评测**与**根本没交**。
- * `kind` 决定分数块的样式，`ratio` 是得分率（0~1，无满分时为 null）。
- */
-type CellKind = 'full' | 'high' | 'mid' | 'low' | 'zero' | 'plain' | 'pending' | 'missing' | 'unparsed' | 'noscore'
-
-function cellView(cell: ScoreCellOut | undefined): {
-  text: string
-  sub: string
-  kind: CellKind
-  ratio: number | null
-  manual: boolean
-  tooltip: string
-} {
-  if (!cell || cell.parse_status === 'missing') {
-    if (cell?.submitted) {
-      return { text: '待评测', sub: '', kind: 'pending', ratio: null, manual: false, tooltip: '已收到代码，待评测' }
-    }
-    return { text: '—', sub: '', kind: 'missing', ratio: null, manual: false, tooltip: '未交' }
-  }
-
-  const detail = cell.detail ?? ''
-
-  if (cell.parse_status === 'unparsed') {
-    return {
-      text: '未解析',
-      sub: '',
-      kind: 'unparsed',
-      ratio: null,
-      manual: false,
-      tooltip: `未解析：${detail || '无原因'}`,
-    }
-  }
-
-  if (cell.score === null || cell.score === undefined) {
-    return { text: '无分', sub: '', kind: 'noscore', ratio: null, manual: false, tooltip: detail || '无分数' }
-  }
-
-  const hasMax = cell.max_score !== null && cell.max_score !== undefined && cell.max_score > 0
-  const ratio = hasMax ? Math.max(0, Math.min(1, cell.score / (cell.max_score as number))) : null
-  let kind: CellKind
-  if (cell.score === 0) kind = 'zero'
-  else if (ratio === null) kind = 'plain'
-  else if (ratio >= 1) kind = 'full'
-  else if (ratio >= 0.6) kind = 'high'
-  else if (ratio >= 0.3) kind = 'mid'
-  else kind = 'low'
-
-  const parts = [`${cell.score}${hasMax ? ` / ${cell.max_score}` : ''} 分`]
-  if (cell.status) parts.push(statusTooltip(cell.status))
-  if (cell.parse_status === 'manual') parts.push('手工录入')
-  if (cell.risk_count) parts.push(`风险 ${cell.risk_count}`)
-  if (cell.warning_count) parts.push(`疑似违规 ${cell.warning_count}`)
-  if (detail) parts.push(detail)
-
-  return {
-    text: String(cell.score),
-    sub: (cell.status && statusCode(cell.status)) || (hasMax ? `/ ${cell.max_score}` : ''),
-    kind,
-    ratio,
-    manual: cell.parse_status === 'manual',
-    tooltip: parts.join(' · '),
-  }
-}
-
-/** 格子的风险细边框（不改分数颜色）：风险红、疑似违规黄 */
-function cellFlagClass(cell: ScoreCellOut | undefined): string {
-  if (cell?.risk_count) return 'flag-risk'
-  if (cell?.warning_count) return 'flag-warning'
-  return ''
-}
-
-function cellOf(row: ScoreRowOut, ident: string): ScoreCellOut | undefined {
-  return row.cells?.find((cell) => cell.problem === ident)
-}
 
 // --------------------------------------------------------------------------- //
 // 手工录分（矩阵与记录共用同一个弹窗）
@@ -359,7 +323,7 @@ function exportCsv(): void {
     row.player_name,
     row.total ?? 0,
     ...data.columns.map((column) => {
-      const cell = row.cells.find((c) => c.problem === column.ident)
+      const cell = row.byProblem[column.ident]
       if (!cell || cell.parse_status === 'missing') {
         // 导出里也要分清：空着是"没交"，"待评测"是交了的
         return cell?.submitted ? '待评测' : ''
@@ -416,8 +380,8 @@ function openDetail(runId: number): void {
 }
 
 /** 带测试点明细的格子打开明细，其余打开手工录分。 */
-function openCell(row: ScoreRowOut, ident: string): void {
-  const cell = cellOf(row, ident)
+function openCell(row: MatrixRow, ident: string): void {
+  const cell = row.byProblem[ident]
   if (cell?.has_cases && cell.run_id) {
     openDetail(cell.run_id)
     return
@@ -543,7 +507,16 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
         </div>
       </template>
 
-      <el-table v-if="view && view.columns.length" :data="view.rows" v-loading="loading" class="matrix">
+      <el-table
+        v-if="view && view.columns.length"
+        v-loading="loading"
+        :data="view.rows"
+        class="matrix"
+        @mouseover="showTip"
+        @mouseleave="hideTip"
+        @focusin="showTip"
+        @focusout="hideTip"
+      >
         <el-table-column label="选手" width="150" fixed>
           <template #default="{ row }">
             <div class="player-cell">
@@ -551,17 +524,16 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
                 <div class="mono">{{ row.player_no }}</div>
                 <div class="cell-sub">{{ row.player_name || '—' }}</div>
               </div>
-              <el-tooltip content="版本与分数" :show-after="300">
-                <el-button
-                  link
-                  type="primary"
-                  size="small"
-                  aria-label="版本与分数"
-                  @click="openTimeline(row.player_id, row.player_no, null)"
-                >
-                  <el-icon><DataLine /></el-icon>
-                </el-button>
-              </el-tooltip>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                aria-label="版本与分数"
+                data-tip="版本与分数"
+                @click="openTimeline(row.player_id, row.player_no, null)"
+              >
+                <el-icon><DataLine /></el-icon>
+              </el-button>
             </div>
           </template>
         </el-table-column>
@@ -579,27 +551,7 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
             <el-tag v-else-if="!column.declared" size="small" type="warning" effect="plain">未登记</el-tag>
           </template>
           <template #default="{ row }">
-            <el-tooltip :content="cellView(cellOf(row, column.ident)).tooltip" :show-after="200">
-              <button
-                type="button"
-                class="score-block"
-                :class="[`is-${cellView(cellOf(row, column.ident)).kind}`, cellFlagClass(cellOf(row, column.ident))]"
-                @click="openCell(row, column.ident)"
-              >
-                <span class="score-main">{{ cellView(cellOf(row, column.ident)).text }}</span>
-                <span v-if="cellView(cellOf(row, column.ident)).sub" class="score-sub">
-                  {{ cellView(cellOf(row, column.ident)).sub }}
-                </span>
-                <el-icon v-if="cellView(cellOf(row, column.ident)).manual" class="score-manual">
-                  <EditPen />
-                </el-icon>
-                <span
-                  v-if="cellView(cellOf(row, column.ident)).ratio !== null"
-                  class="score-bar"
-                  :style="{ width: `${(cellView(cellOf(row, column.ident)).ratio ?? 0) * 100}%` }"
-                />
-              </button>
-            </el-tooltip>
+            <ScoreCell :cell="row.byProblem[column.ident]" @click="openCell(row, column.ident)" />
           </template>
         </el-table-column>
 
@@ -608,7 +560,14 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
         </template>
       </el-table>
 
-      <div v-else v-loading="loading" class="empty-block">
+      <el-tooltip
+        :visible="tipVisible"
+        :content="tipText"
+        :virtual-ref="tipTarget"
+        virtual-triggering
+      />
+
+      <div v-if="!view?.columns.length" v-loading="loading" class="empty-block">
         <p>无成绩数据</p>
         <el-button type="primary" plain @click="router.push({ name: 'contests', query: { do: 'problems' } })">登记题目</el-button>
       </div>
@@ -887,153 +846,6 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
   font-size: 15px;
   font-weight: 700;
   color: var(--sj-text);
-}
-
-.score-block {
-  --block-fg: var(--sj-text-2);
-  --block-bg: var(--sj-info-soft);
-  --block-border: transparent;
-  position: relative;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  max-width: 92px;
-  min-height: 40px;
-  padding: 4px 6px 6px;
-  overflow: hidden;
-  border: 1px solid var(--block-border);
-  border-radius: var(--sj-radius-sm);
-  background: var(--block-bg);
-  color: var(--block-fg);
-  font: inherit;
-  line-height: 1.2;
-  cursor: pointer;
-  transition:
-    transform 0.12s ease,
-    box-shadow 0.12s ease;
-}
-
-.score-block:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--sj-shadow-lg);
-}
-
-.score-block:focus-visible {
-  outline: 2px solid var(--sj-primary);
-  outline-offset: 1px;
-}
-
-.score-main {
-  font-size: 15px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.score-sub {
-  margin-top: 1px;
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.score-manual {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  font-size: 11px;
-  opacity: 0.75;
-}
-
-.score-bar {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 3px;
-  background: currentColor;
-  opacity: 0.55;
-}
-
-.score-block.is-full {
-  --block-fg: var(--sj-success);
-  --block-bg: var(--sj-success-soft);
-}
-
-.score-block.is-high {
-  --block-fg: var(--sj-primary-text);
-  --block-bg: var(--sj-primary-soft);
-}
-
-.score-block.is-mid {
-  --block-fg: var(--sj-warning);
-  --block-bg: var(--sj-warning-soft);
-}
-
-.score-block.is-low {
-  --block-fg: var(--sj-danger);
-  --block-bg: var(--sj-warning-soft);
-}
-
-.score-block.is-zero {
-  --block-fg: var(--sj-danger);
-  --block-bg: var(--sj-danger-soft);
-}
-
-.score-block.is-plain {
-  --block-fg: var(--sj-text);
-}
-
-.score-block.is-pending,
-.score-block.is-unparsed,
-.score-block.is-noscore,
-.score-block.is-missing {
-  --block-bg: transparent;
-  border-style: dashed;
-}
-
-.score-block.is-pending .score-main,
-.score-block.is-unparsed .score-main,
-.score-block.is-noscore .score-main {
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.score-block.is-pending {
-  --block-fg: var(--sj-primary-text);
-  --block-border: var(--sj-primary);
-  --block-bg: var(--sj-primary-soft);
-}
-
-.score-block.is-unparsed {
-  --block-fg: var(--sj-danger);
-  --block-border: var(--sj-danger);
-}
-
-.score-block.is-noscore {
-  --block-fg: var(--sj-warning);
-  --block-border: var(--sj-warning);
-}
-
-.score-block.is-missing {
-  --block-fg: var(--sj-text-3);
-  --block-border: var(--sj-border-strong);
-}
-
-/* 风险标注（§12.11）：细边框，不改分数颜色 */
-.score-block.flag-warning {
-  box-shadow: 0 0 0 2px var(--sj-warning-line);
-}
-
-.score-block.flag-risk {
-  box-shadow: 0 0 0 2px var(--sj-danger-line);
-}
-
-.score-block.flag-warning:hover {
-  box-shadow: 0 0 0 2px var(--sj-warning-line), var(--sj-shadow-lg);
-}
-
-.score-block.flag-risk:hover {
-  box-shadow: 0 0 0 2px var(--sj-danger-line), var(--sj-shadow-lg);
 }
 
 /* ---- 评测记录 ---- */

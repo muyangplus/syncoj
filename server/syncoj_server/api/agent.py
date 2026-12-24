@@ -849,7 +849,7 @@ async def upload_diagnostics(
 
 
 @router.get("/me")
-def whoami(
+def agent_me(
     identity: AgentIdentity = Depends(require_agent),
     ctx: AppContext = Depends(get_ctx),
 ) -> Dict[str, Any]:

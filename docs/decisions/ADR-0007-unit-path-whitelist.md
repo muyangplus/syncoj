@@ -4,7 +4,7 @@
 
 ## 背景
 
-- 真机故障：`syncoj-agent.service` 的 `ReadWritePaths` 中 `/home/student/code` 在该机器上不存在；systemd 设沙箱失败（`226/NAMESPACE`），服务起不来，报错不提示"路径不存在"。
+- 真机故障：`syncoj-agent.service` 的 `ReadWritePaths` 中 `/home/student/code` 在该机器上不存在；systemd 设沙箱失败（`226/NAMESPACE`），服务起不来，报错不提示“路径不存在”。
 - `deploy_root` / `scan.roots` 是可选配置，同样可能不存在。
 - `ProtectSystem=strict` 把除 `/dev`、`/proc`、`/sys` 外的整个文件系统挂成只读（不设 `ProtectHome` 也一样），Agent 要写的目录须显式放开。
 
@@ -12,23 +12,23 @@
 
 - **`ReadWritePaths=` 每条都带 `-`**：路径不存在时跳过。
 - **只列三条**：
-  * 运行账号家目录 —— **安装时解析的绝对路径**（`pwd.getpwnam(<账号>).pw_dir`，查不到按 `/home/<账号>`），如 `-/home/noi`；桌面配对码、下发落点都在其下。
-  * 安装根（`/opt/syncoj`）—— 自更新写 `releases/`。
-  * 状态目录（`/var/lib/syncoj`）—— 日志、凭据、哈希缓存。
+  - 运行账号家目录 —— **安装时解析的绝对路径**（`pwd.getpwnam(<账号>).pw_dir`，查不到按 `/home/<账号>`），如 `-/home/noi`；桌面配对码、下发落点都在其下。
+  - 安装根（`/opt/syncoj`）—— 自更新写 `releases/`。
+  - 状态目录（`/var/lib/syncoj`）—— 日志、凭据、哈希缓存。
 - **不列 `deploy_root` / `scan.roots` 的具体值**：默认值（`{desktop}` / `{desktop}/{player_no}`）都在家目录下。
 - 实现在 `install.py:_writable_paths`；去重并丢掉 `/`（只可能来自 `--config-dir /` 之类误配）。
 
 ## 后果
 
-- `agent/tests/test_installer_unit_paths.py` 守"每条都带 `-`"这一**性质**（而非某路径存在，开发机上恒真）。
+- `agent/tests/test_installer_unit_paths.py` 守“每条都带 `-`”这一**性质**（而非某路径存在，开发机上恒真）。
 - 代价：单元里看不出机器实际会写哪些子目录。
 - systemd 245 容器冒烟（`scripts/smoke_systemd245.py`，CI 每次跑）验证家目录可写、配对码由服务写出。
 
-## 被否掉的替代方案
+## 被否决的替代方案
 
-* **不加 `-`，要求路径必须存在**：`deploy_root` / `scan.roots` 是教师随时会改的现场数据，漏建目录即起不来，且 226 不指向原因。
-* **把 `deploy_root` / `scan.roots` 展开写进单元**：运行时配置与安装产物绑死，改 `agent.ini` 须重装。
-* **不用沙箱**：丢掉以选手身份运行的常驻进程唯一的边界。
-* **用 `%h` 表示家目录**（v1 写法）：系统单元里 `%h` 是服务管理器（root）的家目录 `/root`，**不受 `User=` 影响**（`systemd.unit(5)` Specifiers）；写配对码与下发文件报 `EROFS`。
-* **只放开家目录**：`/opt/syncoj` 与 `/var/lib/syncoj` 不在家目录下，服务写不了状态目录。
-* **为远程卸载再放开 `/etc/syncoj`、`/etc/systemd/system`、`/etc/sudoers.d`、`/usr/local/lib/syncoj`**（v1 做法）：卸载已改由 root 管理单元执行（[ADR-0012](ADR-0012-remote-uninstall-authorization.md)），不再需要。
+- **不加 `-`，要求路径必须存在**：`deploy_root` / `scan.roots` 是教师随时会改的现场数据，漏建目录即起不来，且 226 不指向原因。
+- **把 `deploy_root` / `scan.roots` 展开写进单元**：运行时配置与安装产物绑死，改 `agent.ini` 须重装。
+- **不用沙箱**：丢掉以选手身份运行的常驻进程唯一的边界。
+- **用 `%h` 表示家目录**（v1 写法）：系统单元里 `%h` 是服务管理器（root）的家目录 `/root`，**不受 `User=` 影响**（`systemd.unit(5)` Specifiers）；写配对码与下发文件报 `EROFS`。
+- **只放开家目录**：`/opt/syncoj` 与 `/var/lib/syncoj` 不在家目录下，服务写不了状态目录。
+- **为远程卸载再放开 `/etc/syncoj`、`/etc/systemd/system`、`/etc/sudoers.d`、`/usr/local/lib/syncoj`**（v1 做法）：卸载已改由 root 管理单元执行（[ADR-0012](ADR-0012-remote-uninstall-authorization.md)），不再需要。

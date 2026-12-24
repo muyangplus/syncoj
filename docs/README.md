@@ -10,7 +10,8 @@
 | 装机人员 | 给考试机装 Agent、做镜像、卸载、排障 | [`install-agent.md`](install-agent.md) |
 | 运维 | 部署服务端、更新、备份、排障 | [`operate.md`](operate.md) |
 | 对接程序的人 | 稳定接口、成绩文件格式、题目包格式 | [`reference/`](reference/) |
-| 参与开发 | 起开发环境、跑检查、硬规则、提交约定 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) |
+| 遇到问题的人 | 报告 Bug：取诊断信息与日志、报到哪 | [`report-bug.md`](report-bug.md) |
+| 参与开发 | 提 PR、起开发环境、跑检查、硬规则、提交约定 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) |
 | 改设计 | 现状与已否决的方案 | [`design/`](design/)、[`decisions/`](decisions/) |
 | 维护者 | 发布新版本 | [`release.md`](release.md) |
 | 写文档 | 放哪、怎么写、用什么词 | [`style.md`](style.md) |
@@ -29,6 +30,7 @@
 | [`judge.md`](judge.md) | 自带评测：第一次评测、标程验题、自动评测与版本、评测机管理、风险筛选、题型与数据包、评测状态、导入导出、OI 工作台 |
 | [`install-agent.md`](install-agent.md) | 安装入口与参数、注册单元、运行身份、目录与下发、打包、卸载、排障 |
 | [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、对外地址与通告、发 Agent 版本、系统更新、备份与恢复、磁盘、异常通知、命令行、心跳排障 |
+| [`report-bug.md`](report-bug.md) | 报告 Bug：报到哪、报之前查什么、各处日志、贴出去之前去掉什么 |
 | [`release.md`](release.md) | 发布 SyncOJ 到 GitHub Release、更新的签名密钥、systemd 245 冒烟 |
 | [`style.md`](style.md) | 文档规范：放哪、结构、用词、标点、自动检查 |
 
@@ -44,6 +46,7 @@
 | [`en/judge.md`](en/judge.md) | 自带评测 |
 | [`en/install-agent.md`](en/install-agent.md) | 装 Agent |
 | [`en/operate.md`](en/operate.md) | 服务端运维 |
+| [`en/report-bug.md`](en/report-bug.md) | 报告 Bug |
 | [`en/reference/integration-api.md`](en/reference/integration-api.md) | 对外接口 |
 
 ### 参考
@@ -117,6 +120,7 @@ docs/README.md            本页
 ├── judge.md              自带评测
 ├── install-agent.md      装机
 ├── operate.md            运维
+├── report-bug.md         报告 Bug
 ├── release.md            维护者：发布
 ├── style.md              文档规范
 ├── en/                   英文版（根目录另有 README.en.md）

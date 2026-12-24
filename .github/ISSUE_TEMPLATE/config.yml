@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全问题（私密报告）
+    url: https://github.com/muyangplus/syncoj/security/advisories/new
+    about: 能绕过登录、读到别人的代码或密钥等，不要开公开 issue
+  - name: 文档与排障
+    url: https://github.com/muyangplus/syncoj/blob/main/docs/README.md
+    about: 用法、装机、评测、运维与常见故障

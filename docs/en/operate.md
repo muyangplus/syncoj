@@ -233,7 +233,7 @@ The avatar at the top right → 「系统更新」 (System update). A dot on the
 | It keeps saying 「自动更新已暂停」 (automatic updates paused) | A finished contest was never ended: end it under 「场次管理」 (Contests), or give it an end time |
 | The server does not start after an update | Move the directories in `.syncoj-update/old/` back into the program directory and run `pip install -e server`. If the database was migrated, also put back the pre-migration backup from the data directory |
 
-To report a problem: avatar → 「复制诊断信息」 (Copy diagnostics), and paste it into the issue.
+To report a problem, see [`report-bug.md`](report-bug.md).
 
 An update replaces only the server. To upgrade the machines, roll out a version as described under “Releasing an agent version”.
 

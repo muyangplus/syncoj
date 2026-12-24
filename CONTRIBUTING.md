@@ -1,4 +1,31 @@
-# 参与 SyncOJ 开发
+# 参与 SyncOJ
+
+给想报告问题、提建议或改代码的人。
+
+| 想做的 | 怎么做 |
+|---|---|
+| 报告 Bug | 照 [`docs/report-bug.md`](docs/report-bug.md) 取信息，再[开 issue](https://github.com/muyangplus/syncoj/issues/new?template=bug.yml) |
+| 提建议 | [说清遇到的不便](https://github.com/muyangplus/syncoj/issues/new?template=feature.yml) |
+| 报告安全问题 | 走 [`SECURITY.md`](SECURITY.md) 的私密报告，不开公开 issue |
+| 改文档里的小错 | 直接开 PR |
+| 改代码 | 照下面的步骤 |
+
+## 提一个 PR
+
+1. 改动大的（新功能、协议、数据库、界面流程）先开 issue 说想怎么做；修 Bug 与小改动直接做。已经否决过的方案 → 见 [`docs/decisions/README.md`](docs/decisions/README.md)。
+2. fork 仓库，从 `dev` 拉分支（默认分支是 `main`，要自己切）：
+
+   ```bash
+   git clone https://github.com/<你的账号>/syncoj.git && cd syncoj
+   git remote add upstream https://github.com/muyangplus/syncoj.git
+   git fetch upstream && git switch -c <分支名> upstream/dev
+   ```
+
+3. 照「起开发环境」装好，改代码。修 Bug 的带一条能复现它的测试。
+4. 改了使用者看得到的行为，同一个 PR 里改文档，并在 `CHANGELOG.md` 的「未发布」一节写一条（没有这一节就在最上面加 `## 未发布`）。
+5. 跑「先跑检查」里的全部检查。
+6. 推到自己的 fork，开 PR，⚠️ 目标分支选 `dev`：GitHub 默认填 `main`，而发往 `main` 的 PR 不跑 CI，也不会合入。
+7. CI 有红的，在同一个分支上接着提交。首次参与的人，CI 可能要等维护者点批准才开始跑。
 
 ## 起开发环境
 
@@ -94,7 +121,7 @@ SYNCOJ_PY38=.venv38/bin/python ./scripts/check.sh --only py38-tests \
 - CI（`check.yml`）在推送到 `main` 以外的分支时跑；合入 `main` 的 PR 不触发（用 `dev` 推送那次的结果），其余本仓库分支发起的 PR 也不重复跑，外部 fork 的 PR 照跑；合入 `main` 不跑，发版时 `release.yml` 对 `main` 的提交再跑一遍。
 - PR 合入 `dev` 后，已合并的来源分支自动删除，包括以前留下的（`cleanup-branch.yml`）；`dev`、`main`、合并后又有新提交的分支、还有打开的 PR 在用的分支保留。不要打开仓库设置里的「Automatically delete head branches」，它会在发版时删掉 `dev`。
 
-## 许可与漏洞
+## 许可
 
+- 搬来的代码注明出处与许可证；与 Apache-2.0 不兼容的（如 GPL）不收。
 - 贡献按 [`LICENSE`](LICENSE)（Apache-2.0）授权（第 5 条覆盖未另行声明的贡献），不需要签 CLA。
-- 安全问题走 [`SECURITY.md`](SECURITY.md) 的私密报告，不开公开 issue。

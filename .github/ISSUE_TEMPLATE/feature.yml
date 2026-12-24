@@ -1,0 +1,21 @@
+name: 提建议
+description: 缺一个功能，或者某处不顺手
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 遇到了什么不便
+      description: 在考前、考中还是考后，想做什么，现在是怎么做的。
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 希望怎样
+      description: 没有具体想法可以不填。
+  - type: textarea
+    id: scale
+    attributes:
+      label: 使用规模
+      description: 大约多少台考试机、多少名选手，用自带评测还是 LemonLime / Arbiter。

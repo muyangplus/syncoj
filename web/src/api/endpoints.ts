@@ -295,6 +295,7 @@ export const paths = {
   installBundle: () => '/api/v1/agent/install/bundle',
   installInstaller: () => '/api/v1/agent/install/installer',
   installBootstrap: () => '/api/v1/agent/install/bootstrap.sh',
+  installBootstrapPs1: () => '/api/v1/agent/install/bootstrap.ps1',
   playerContext: () => '/api/v1/player/context',
   playerPreview: () => '/api/v1/player/preview',
   playerLogin: () => '/api/v1/player/login',

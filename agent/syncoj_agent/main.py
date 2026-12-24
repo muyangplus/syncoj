@@ -45,6 +45,7 @@ from .cloudconfig import CloudConfig
 from .config import PREFIX_AUTO, PREFIX_NONE, AgentConfig, ConfigError, expand_placeholders
 from .constants import (
     DIAGNOSTICS_ERROR_CONSECUTIVE_FAILURES,
+    ENROLL_AGAIN_HINT,
     ENROLL_UNIT_NAME,
     EXIT_RESTART,
     MAX_BACKOFF,
@@ -675,14 +676,11 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
                 "这台机器还没有注册凭据，等待 %s 完成注册（每 %.0f 秒检查一次）。\n"
                 "  **这是设计如此**：统一注册密钥是 root 只读的，注册由 root 的 %s\n"
                 "  完成一次；Agent 以选手身份运行，读不到密钥，也不该自己注册。\n"
-                "  若一直等不到：`systemctl status %s` 看注册结果，必要时\n"
-                "  `systemctl reset-failed %s && systemctl start %s` 手工再来一次。",
+                "  若一直等不到，看注册单元的输出，必要时手工再来一次：%s",
                 ENROLL_UNIT_NAME,
                 REGISTRATION_POLL_SECONDS,
                 ENROLL_UNIT_NAME,
-                ENROLL_UNIT_NAME,
-                ENROLL_UNIT_NAME,
-                ENROLL_UNIT_NAME,
+                ENROLL_AGAIN_HINT,
             )
         return REGISTRATION_POLL_SECONDS
 
@@ -981,8 +979,7 @@ def _provision_hint(config: Optional[AgentConfig] = None) -> str:
         key = str(config.bootstrap_key_file)
     return (
         "下一步：检查 agent.ini 的 run_user 与 server.url，确认 %s 存在且 root 可读；"
-        "改完手工重试：systemctl reset-failed %s; systemctl start %s"
-        % (key, ENROLL_UNIT_NAME, ENROLL_UNIT_NAME)
+        "改完手工重试：%s" % (key, ENROLL_AGAIN_HINT)
     )
 
 

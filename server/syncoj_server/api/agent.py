@@ -63,6 +63,7 @@ from ..services import (
     enrollment,
     install_policy,
     packaging,
+    python_embed,
     uninstall,
     upload,
 )
@@ -318,6 +319,7 @@ INSTALL_LEDGER_PATH = "/api/v1/agent/install.json"
 INSTALL_BUNDLE_PATH = "/api/v1/agent/install/bundle"
 INSTALL_INSTALLER_PATH = "/api/v1/agent/install/installer"
 INSTALL_BOOTSTRAP_PATH = uninstall.INSTALL_BOOTSTRAP_PATH
+INSTALL_BOOTSTRAP_PS1_PATH = "/api/v1/agent/install/bootstrap.ps1"
 
 
 def _installable_release(session) -> Optional[AgentRelease]:
@@ -364,6 +366,7 @@ def install_ledger(ctx: AppContext = Depends(get_ctx)) -> InstallLedgerOut:
             bundle=INSTALL_BUNDLE_PATH,
             installer=INSTALL_INSTALLER_PATH,
             bootstrap=INSTALL_BOOTSTRAP_PATH,
+            bootstrap_ps1=INSTALL_BOOTSTRAP_PS1_PATH,
             **install_policy.build_install_policy(
                 bootstrap_key_policy=row.bootstrap_key_policy,
                 upgrade_mode=row.upgrade_mode,
@@ -468,6 +471,15 @@ def whoami(
     )
 
 
+def _embedded_server(request: Request) -> str:
+    """嵌进自举脚本的服务端地址；没有形状安全的就给空串（脚本退回要求给出地址）。
+
+    Host 头是请求方给的，而它要被嵌进一段以 root / 管理员执行的脚本。
+    """
+    host = (request.headers.get("host") or "").strip()
+    return "http://%s" % host if host and _SAFE_HOST_RE.match(host) else ""
+
+
 @router.get("/install/bootstrap.sh")
 def install_bootstrap(request: Request, ctx: AppContext = Depends(get_ctx)) -> Response:
     """自举脚本（``bootstrap.sh``）。**不鉴权。**
@@ -485,10 +497,7 @@ def install_bootstrap(request: Request, ctx: AppContext = Depends(get_ctx)) -> R
         raise ApiError(404, "installer_unavailable", "%s发不出去：%s" % ("自举脚本", exc.detail))
     # 嵌进两样东西：**自己的地址**（就是 curl 用来下这个脚本的那个，脚本不必再
     # 从机器上的 agent.ini 里猜）与**安装器的 sha256**（下载后对一遍再执行）。
-    # Host 头是请求方给的：只收形状安全的，否则不嵌（脚本退回要求 --server）——
-    # 它要被嵌进一段以 root 执行的 shell。
-    host = (request.headers.get("host") or "").strip()
-    server = "http://%s" % host if host and _SAFE_HOST_RE.match(host) else ""
+    server = _embedded_server(request)
     script = path.read_text(encoding="utf-8")
     script = script.replace('EMBEDDED_SERVER="__SYNCOJ_SERVER__"', 'EMBEDDED_SERVER="%s"' % server, 1)
     script = script.replace(
@@ -501,6 +510,43 @@ def install_bootstrap(request: Request, ctx: AppContext = Depends(get_ctx)) -> R
         media_type="text/x-sh",
         headers={"Content-Disposition": 'attachment; filename="bootstrap.sh"'},
     )
+
+
+@router.get("/install/bootstrap.ps1")
+def install_bootstrap_ps1(request: Request, ctx: AppContext = Depends(get_ctx)) -> Response:
+    """Windows 考试机的自举脚本（``bootstrap.ps1``）。**不鉴权。**
+
+    比 ``bootstrap.sh`` 多做一件事：Windows 没有自带的 Python，它先放一份官方嵌入版。
+    """
+    try:
+        path = packaging.bootstrap_ps1_path()
+        installer = packaging.installer_bytes()
+    except packaging.BuildError as exc:
+        raise ApiError(404, "installer_unavailable", "自举脚本发不出去：%s" % exc.detail)
+    script = path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
+    script = script.replace("$EmbeddedServer = '__SYNCOJ_SERVER__'",
+                            "$EmbeddedServer = '%s'" % _embedded_server(request), 1)
+    script = script.replace("$InstallerSha256 = '__SYNCOJ_INSTALLER_SHA256__'",
+                            "$InstallerSha256 = '%s'" % hashlib.sha256(installer).hexdigest(), 1)
+    return Response(
+        # PowerShell 5.1 没有 BOM 时按本地代码页读，中文会让整个脚本解析失败
+        content=b"\xef\xbb\xbf" + script.replace("\n", "\r\n").encode("utf-8"),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="bootstrap.ps1"'},
+    )
+
+
+@router.get("/install/python-embed.zip")
+def install_python_embed(ctx: AppContext = Depends(get_ctx)) -> FileResponse:
+    """Windows 考试机用的官方嵌入版 Python。**不鉴权。**
+
+    考场常常不通外网，所以由服务端下载一次、缓存后转发。
+    """
+    try:
+        path = python_embed.cached(ctx.settings.data_root)
+    except python_embed.Unavailable as exc:
+        raise ApiError(503, "python_unavailable", str(exc))
+    return FileResponse(str(path), media_type="application/zip", filename=python_embed.FILENAME)
 
 
 @router.post("/files", response_model=UploadResult)

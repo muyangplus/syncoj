@@ -16,7 +16,7 @@ from .constants import (
 from .discovery import discover, machine_id_hint
 from .render import render_config
 from .rsa import load_public_key
-from .system import _posix
+from .system import _posix, own_by_root
 
 
 class ConfigSteps:
@@ -272,7 +272,7 @@ class ConfigSteps:
         try:
             # 先放开读权限：下一步 chown 失败时，运行账号至少还读得到自己的配置
             os.chmod(str(self.config_path), 0o644)
-            shutil.chown(str(self.config_path), user="root", group="root")
+            own_by_root(self.config_path)
         except (OSError, LookupError) as exc:
             # 不致命（非 root 演练时必然失败），但必须说出来：静默跳过等于选手仍能改配置
             self.report.warn(

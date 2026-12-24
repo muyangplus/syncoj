@@ -3964,6 +3964,10 @@
             "title": "Bootstrap Key Policy",
             "type": "string"
           },
+          "bootstrap_ps1": {
+            "title": "Bootstrap Ps1",
+            "type": "string"
+          },
           "bundle": {
             "title": "Bundle",
             "type": "string"
@@ -4029,7 +4033,8 @@
           "size",
           "bundle",
           "installer",
-          "bootstrap"
+          "bootstrap",
+          "bootstrap_ps1"
         ],
         "title": "InstallLedgerOut",
         "type": "object"
@@ -23393,6 +23398,26 @@
         ]
       }
     },
+    "/api/v1/agent/install/bootstrap.ps1": {
+      "get": {
+        "description": "Windows 考试机的自举脚本（``bootstrap.ps1``）。**不鉴权。**\n\n比 ``bootstrap.sh`` 多做一件事：Windows 没有自带的 Python，它先放一份官方嵌入版。",
+        "operationId": "install_bootstrap_ps1_api_v1_agent_install_bootstrap_ps1_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Install Bootstrap Ps1",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
     "/api/v1/agent/install/bootstrap.sh": {
       "get": {
         "description": "自举脚本（``bootstrap.sh``）。**不鉴权。**\n\n给的是\"**一条** curl 就能起头\"的那条命令 —— 空机器上只有 shell，而教师不该\n需要先手工把 install.py 弄过去。脚本本身极短：抓 install.py、跑起来、参数原样\n传下去；真正的逻辑全在 Python 里。\n\n它与安装器一样**不在**离线包里（``packaging/`` 被排除），所以只能由服务端发。",
@@ -23448,6 +23473,26 @@
           }
         },
         "summary": "Install Installer",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/install/python-embed.zip": {
+      "get": {
+        "description": "Windows 考试机用的官方嵌入版 Python。**不鉴权。**\n\n考场常常不通外网，所以由服务端下载一次、缓存后转发。",
+        "operationId": "install_python_embed_api_v1_agent_install_python_embed_zip_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Install Python Embed",
         "tags": [
           "agent"
         ]

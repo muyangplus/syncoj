@@ -6,7 +6,7 @@ import argparse
 import os
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Type
 
 from .constants import (
     DEFAULT_ADMIN_DIR, DEFAULT_BOOTSTRAP_KEY_FILE, DEFAULT_CONFIG_DIR, DEFAULT_DEPLOY_ROOT,
@@ -249,6 +249,14 @@ def _provision(argv: List[str]) -> int:
     return agent_main(argv)
 
 
+def _installer_class() -> "Type[Installer]":
+    if os.name != "nt":
+        return Installer
+    from .windows import WindowsInstaller
+
+    return WindowsInstaller
+
+
 def _main(argv: Optional[List[str]] = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if "--provision" in argv:
@@ -259,12 +267,13 @@ def _main(argv: Optional[List[str]] = None) -> int:
         print("SyncOJ installer 1.0")
         return EXIT_OK
 
+    installer_class = _installer_class()
     report = Reporter(dry_run=args.dry_run, quiet=args.quiet)
 
     if args.boot_guard:
         # 由 Agent 单元的 ExecStartPre=+ 以 root 调用：**永远**返回 0，绝不挡住服务启动
         try:
-            return Installer(args, report).boot_guard()
+            return installer_class(args, report).boot_guard()
         except Exception as exc:  # noqa: BLE001 - 守卫自己出错也不能让服务起不来
             print("启动守卫出错（忽略，照常启动）：%s" % exc, file=sys.stderr)
             return EXIT_OK
@@ -272,7 +281,7 @@ def _main(argv: Optional[List[str]] = None) -> int:
     if args.admin_handoff:
         # 不读命令行 / 默认位置的注册密钥：升级沿用机器上已有的那把
         args.bootstrap_key = None
-        installer = Installer(args, report)
+        installer = installer_class(args, report)
         try:
             return installer.admin_handoff()
         except InstallError as exc:
@@ -280,7 +289,7 @@ def _main(argv: Optional[List[str]] = None) -> int:
             return EXIT_ERROR
 
     if args.uninstall:
-        installer = Installer(args, report)
+        installer = installer_class(args, report)
         try:
             return installer.uninstall()
         except InstallError as exc:
@@ -291,7 +300,7 @@ def _main(argv: Optional[List[str]] = None) -> int:
             return EXIT_ERROR
 
     args.bootstrap_key = resolve_bootstrap_key(args, report)
-    installer = Installer(args, report)
+    installer = installer_class(args, report)
 
     try:
         return installer.run()

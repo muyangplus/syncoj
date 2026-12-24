@@ -14,7 +14,7 @@ from .bundle import (
 )
 from .constants import CURRENT_LINK, EXPECTED_TOP_LEVEL, LAUNCHER_NAME, RELEASES_DIR, SERVICE_NAME
 from .report import InstallError
-from .system import _which, run
+from .system import _which, move_link, run
 
 
 class ReleaseSteps:
@@ -268,7 +268,7 @@ class ReleaseSteps:
             if tmp_link.is_symlink() or tmp_link.exists():
                 tmp_link.unlink()
             os.symlink(str(target), str(tmp_link))
-            os.replace(str(tmp_link), str(link))
+            move_link(tmp_link, link)
         except OSError as exc:
             raise InstallError(
                 "创建符号链接失败: %s。"

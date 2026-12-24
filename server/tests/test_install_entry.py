@@ -352,3 +352,70 @@ def test_夹带注册密钥的版本照常经公开装机入口发(env) -> None:
     bundle = env.client.get("/api/v1/agent/install/bundle")
     assert bundle.status_code == 200
     assert hashlib.sha256(bundle.content).hexdigest() == ledger.json()["sha256"]
+
+
+# --------------------------------------------------------------------------- #
+# Windows 考试机
+# --------------------------------------------------------------------------- #
+
+
+def test_Windows_自举脚本嵌入地址与指纹(env) -> None:
+    response = env.client.get(agent_api.INSTALL_BOOTSTRAP_PS1_PATH)
+
+    assert response.status_code == 200
+    assert response.content.startswith(b"\xef\xbb\xbf"), "PowerShell 5.1 没有 BOM 会按本地代码页读"
+    body = response.content.decode("utf-8-sig")
+    assert "$EmbeddedServer = 'http://testserver'" in body
+    assert "$InstallerSha256 = '%s'" % hashlib.sha256(packaging.installer_bytes()).hexdigest() in body
+
+
+def test_Windows_自举脚本不嵌形状可疑的_Host(env) -> None:
+    response = env.client.get(agent_api.INSTALL_BOOTSTRAP_PS1_PATH, headers={"Host": "x';calc;'"})
+    assert "$EmbeddedServer = ''" in response.content.decode("utf-8-sig")
+
+
+@pytest.fixture()
+def embed(monkeypatch: pytest.MonkeyPatch):
+    """换成一份假的“官方 Python”，并记下连了哪些地址。"""
+    from syncoj_server.services import python_embed
+
+    payload = b"python zip"
+    asked = []
+    answers = {"data": payload}
+
+    def fake_open(url, timeout):
+        asked.append(url)
+        if answers["data"] is None:
+            raise OSError("不通外网")
+        return io.BytesIO(answers["data"])
+
+    monkeypatch.setattr(python_embed, "SHA256", hashlib.sha256(payload).hexdigest())
+    monkeypatch.setattr(python_embed, "_failed_at", 0.0)
+    monkeypatch.setattr(python_embed.urllib.request, "urlopen", fake_open)
+    return SimpleNamespace(asked=asked, answers=answers, payload=payload, module=python_embed)
+
+
+def test_Python_只下载一次(env, embed) -> None:
+    for _ in range(2):
+        response = env.client.get("/api/v1/agent/install/python-embed.zip")
+        assert response.status_code == 200
+        assert response.content == embed.payload
+    assert len(embed.asked) == 1
+
+
+def test_Python_内容不对就不发(env, embed) -> None:
+    embed.answers["data"] = b"tampered"
+    assert env.client.get("/api/v1/agent/install/python-embed.zip").status_code == 503
+
+
+def test_Python_下载不到时不反复重试_手工放进去就能用(env, embed) -> None:
+    embed.answers["data"] = None
+    for _ in range(3):
+        response = env.client.get("/api/v1/agent/install/python-embed.zip")
+        assert response.status_code == 503
+        assert embed.module.FILENAME in response.json()["detail"]
+    assert len(embed.asked) == len(embed.module.URLS)
+
+    folder = Path(response.json()["detail"].split("服务端的 ")[1].split(" 后重试")[0])
+    (folder / embed.module.FILENAME).write_bytes(embed.payload)
+    assert env.client.get("/api/v1/agent/install/python-embed.zip").content == embed.payload

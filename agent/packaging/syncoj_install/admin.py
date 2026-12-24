@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from .bundle import current_version
 from .constants import (
@@ -189,38 +189,44 @@ class AdminSteps:
                 os.unlink(HANDOFF_REQUEST, dir_fd=dir_fd)
             except OSError:
                 pass
-            kind = "?"
-            try:
-                try:
-                    data = json.loads(raw.decode("utf-8"))
-                except (UnicodeDecodeError, ValueError) as exc:
-                    raise InstallError("请求不是合法 JSON：%s" % exc)
-                if not isinstance(data, dict):
-                    raise InstallError("请求不是一个对象")
-                kind = str(data.get("kind") or "?")[:32]
-                if kind == "upgrade":
-                    code = self._handoff_upgrade(data)
-                    message = (
-                        "已切换到 %s" % data.get("version")
-                        if code == EXIT_OK else "安装器退出码 %d" % code
-                    )
-                    _write_handoff_result(dir_fd, kind, code == EXIT_OK, message)
-                    return code
-                if kind == "healthy":
-                    # 不写回执：每次升级后都会来一次，回执只会变成一条没人看的事件
-                    self._handoff_healthy(data)
-                    return EXIT_OK
-                if kind == "uninstall":
-                    self._verify_uninstall_token(data)
-                    _write_handoff_result(dir_fd, kind, True, "令牌已验过，开始卸载")
-                    self.options.yes = True
-                    return self.uninstall()
-                raise InstallError("不认识的请求类型：%r" % kind)
-            except InstallError as exc:
-                _write_handoff_result(dir_fd, kind, False, str(exc))
-                raise
+            return self._process_request(
+                raw, lambda kind, ok, message: _write_handoff_result(dir_fd, kind, ok, message)
+            )
         finally:
             os.close(dir_fd)
+
+    def _process_request(self, raw: bytes, reply: "Callable[[str, bool, str], None]") -> int:
+        """处理一份已经取走的请求；结果经 ``reply(类型, 成败, 说明)`` 写回执。"""
+        kind = "?"
+        try:
+            try:
+                data = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                raise InstallError("请求不是合法 JSON：%s" % exc)
+            if not isinstance(data, dict):
+                raise InstallError("请求不是一个对象")
+            kind = str(data.get("kind") or "?")[:32]
+            if kind == "upgrade":
+                code = self._handoff_upgrade(data)
+                message = (
+                    "已切换到 %s" % data.get("version")
+                    if code == EXIT_OK else "安装器退出码 %d" % code
+                )
+                reply(kind, code == EXIT_OK, message)
+                return code
+            if kind == "healthy":
+                # 不写回执：每次升级后都会来一次，回执只会变成一条没人看的事件
+                self._handoff_healthy(data)
+                return EXIT_OK
+            if kind == "uninstall":
+                self._verify_uninstall_token(data)
+                reply(kind, True, "令牌已验过，开始卸载")
+                self.options.yes = True
+                return self.uninstall()
+            raise InstallError("不认识的请求类型：%r" % kind)
+        except InstallError as exc:
+            reply(kind, False, str(exc))
+            raise
 
     def _handoff_upgrade(self, data: dict) -> int:
         import re
@@ -257,7 +263,7 @@ class AdminSteps:
         try:
             os.chmod(str(workdir), 0o700)
             target = workdir / "bundle.tar.gz"
-            actual = _copy_untrusted_bundle(self.state_dir, version, target, size)
+            actual = self._copy_staged_bundle(version, target, size)
             if actual != sha:
                 raise InstallError("暂存的包与请求里的 sha256 不符，拒绝切换")
             self.report.action("暂存的包已复制并验过签名：%s（%s）" % (version, sha[:12]))
@@ -276,6 +282,9 @@ class AdminSteps:
             return self.run()
         finally:
             shutil.rmtree(str(workdir), ignore_errors=True)
+
+    def _copy_staged_bundle(self, version: str, target: Path, size: int) -> str:
+        return _copy_untrusted_bundle(self.state_dir, version, target, size)
 
     def _handoff_healthy(self, data: dict) -> None:
         """Agent 报告新版本已平稳运行若干轮：清掉回滚状态。
@@ -309,20 +318,25 @@ class AdminSteps:
             boots = int(state.get("boots") or 0) + 1
         except (TypeError, ValueError):
             boots = MAX_BOOT_ATTEMPTS + 1
-        previous = state.get("previous")
         if boots <= MAX_BOOT_ATTEMPTS:
             state["boots"] = boots
             _save_upgrade_state(self.prefix, state)
             return EXIT_OK
+        self._roll_back(state, boots)
+        return EXIT_OK
+
+    def _roll_back(self, state: dict, boots: int) -> bool:
+        """``current`` 切回上一版并记下坏版本；没有上一版可退时返回 ``False``。"""
+        running, previous = state.get("version"), state.get("previous")
         _clear_upgrade_state(self.prefix)
         if not previous or not (self.prefix / RELEASES_DIR / str(previous)).is_dir():
             print("版本 %s 反复启动失败，但没有可回滚的上一版本" % running, file=sys.stderr)
-            return EXIT_OK
+            return False
         self.activate(str(previous))
         _note_rolled_back(self.prefix, str(running))
         print("版本 %s 已连续启动 %d 次仍未平稳运行，已回滚到 %s" % (running, boots, previous),
               file=sys.stderr)
-        return EXIT_OK
+        return True
 
     def _verify_uninstall_token(self, data: dict) -> None:
         token = str(data.get("token") or "")

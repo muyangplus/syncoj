@@ -68,6 +68,7 @@ MESSAGES: Dict[str, str] = {
     "files_too_large": "题面与附件合计超过 {limit}",
     "files_not_exported": "题面与附件 {count} 个未导出",
     "stack_limit_clamped": "栈限制超出范围，已改为 {mb} MB",
+    "time_factors_adjusted": "时限倍数有不认识的语言或超出 1–10，已忽略或改到范围内",
     "stack_limit_dropped": "栈限制 {mb} MB 已丢弃",
     "judge_mode_mismatch": "两处评测方式不一致，按 {mode} 导入",
     "checker_not_testlib": "checker 未使用 testlib，退出码 0 以外均判 WA",

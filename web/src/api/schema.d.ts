@@ -2638,7 +2638,7 @@ export interface paths {
         get?: never;
         /**
          * Set Problem Judge
-         * @description 题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、栈、IO 方式与文件名、编译参数、比较方式。
+         * @description 题目的评测方式：外部评测器 / 自带评测，以及题型、时限与各语言的倍数、内存、栈、IO 方式与文件名、编译参数、比较方式。
          *
          *     改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用
          *     标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。
@@ -8302,6 +8302,7 @@ export interface components {
             problem_type?: ("traditional" | "grader" | "answer_only" | "interactive") | null;
             /** Stack Limit Mb */
             stack_limit_mb?: number | null;
+            time_factors?: components["schemas"]["TimeFactors"] | null;
             /** Time Limit Ms */
             time_limit_ms?: number | null;
         };
@@ -8379,6 +8380,7 @@ export interface components {
             stack_limit_mb?: number | null;
             std?: components["schemas"]["ProblemStdOut"] | null;
             testdata?: components["schemas"]["ProblemTestdataOut"] | null;
+            time_factors?: components["schemas"]["TimeFactors"];
             /** Time Limit Ms */
             time_limit_ms?: number | null;
             /** Title */
@@ -9803,6 +9805,27 @@ export interface components {
             scan_missing?: string[];
             /** Scan Oversize */
             scan_oversize?: string[];
+        };
+        /**
+         * TimeFactors
+         * @description Python / Java / Kotlin 的时限是题目时限的几倍（§12.21）。
+         */
+        TimeFactors: {
+            /**
+             * Java
+             * @default 2
+             */
+            java: number;
+            /**
+             * Kotlin
+             * @default 2
+             */
+            kotlin: number;
+            /**
+             * Python
+             * @default 2
+             */
+            python: number;
         };
         /** UpgradeInfo */
         UpgradeInfo: {

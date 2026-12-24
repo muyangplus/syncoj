@@ -16,7 +16,7 @@ Producing scores with SyncOJ's own judge worker, `syncoj-judge`. For an external
 ## Judging for the first time
 
 1. 「场次管理」 (Contests) → 「题目」 (Problems) in that row → register the problems, unless they already exist.
-2. 「评测」 (Judging) → 「题目」 card → 「设置」 (Settings) of a problem. Set the judging method to 「自带评测」 (Built-in judge); fill in the time limit (ms), memory (MB), stack (MB; empty = no separate limit), input/output and compiler options; upload the data package. Expected: the package is checked during the upload, and a wrong structure is reported at once.
+2. 「评测」 (Judging) → 「题目」 card → 「设置」 (Settings) of a problem. Set the judging method to 「自带评测」 (Built-in judge); fill in the time limit (ms), memory (MB), stack (MB; empty = no separate limit) and input/output; upload the data package. Expected: the package is checked during the upload, and a wrong structure is reported at once.
 3. 「评测」 → 「评测机」 (Judge workers) card → 「添加评测机」 (Add worker) → enter a name → 「签发令牌」 (Issue token). Expected: the dialog shows the token, only this once, and install commands for Linux and Windows, each with a 「复制」 (Copy) button.
 4. Run the matching command on the judge machine:
 
@@ -36,6 +36,14 @@ Producing scores with SyncOJ's own judge worker, `syncoj-judge`. For an external
 5. 「评测」 → 「任务」 (Tasks) card → choose 「全部自带评测题目」 (All built-in problems) or one problem → 「评测 / 重测」 (Judge / rejudge), or 「快捷操作」 (Quick actions) → 「评测全部题目」 (Judge all problems) in the top bar. If the contest has not ended, 「仍要评测？」 (Judge anyway?) asks first. Expected: the progress bar counts queued, running, finished and failed tasks. Failed rows show the player number, problem, reason and 「重测本题」 (Rejudge).
 6. 「成绩」 (Scores): the matrix fills with scores. Click a cell for the individual test cases.
 
+## Choosing the C++ standard and optimization level
+
+「评测」 (Judging) → 「题目」 (Problems) card → 「设置」 (Settings) of the problem → 「C++ 标准」 (C++ standard) / 「优化级别」 (Optimization level) → 「保存」 (Save). Expected: code judged from now on is compiled with the new settings; code already judged has to be rejudged.
+
+- The defaults are C++14 and O2. The optimization level can be 「不开优化」 (No optimization), O2 or O3.
+- The worker's g++ must support the standard: C++20 needs g++ 10 or later, C++23 needs g++ 11 or later. Otherwise all C++ code gets a compile error. After choosing, test with a reference solution first.
+- Macros, warnings and so on go in 「其他参数」 (Other options).
+
 ## Accepting Python, Java and Kotlin
 
 C and C++ need no setup on the worker. The other three need two things:
@@ -51,7 +59,7 @@ C and C++ need no setup on the worker. The other three need two things:
    If a language is missing, the worker's log has a line such as 「不评 Java：…」 (Not judging Java: …) with the reason.
 2. 「场次管理」 → 「题目」 in that row → 「编辑」 (Edit) for the problem → click the languages to accept below 「代码路径」 (Code path) → 「保存」 (Save). Expected: a line such as `{ident}/{ident}.py` is added. `{ident}/**` alone does not collect these three languages.
 
-- Time and memory limits are the same as for C++; there is no multiplier. If the limit was set tightly around a C++ solution, Python may not pass. Upload a Python reference solution to find out, then decide whether to relax the limit.
+- By default the time limit is twice the problem's limit for these three languages, and unchanged for C and C++. The memory limit is the same for all. To change it, fill in 「时限倍数」 (Time limit multiplier), 1–10, in the 「设置」 of the problem. When unsure, test with a Python reference solution.
 - If a contestant submits files of the same name in two languages for one problem, the system does not guess. It records a submission failure and names the files.
 - A Java class may have any name, as long as it has `public static void main`.
 - Function-style problems support only C and C++.

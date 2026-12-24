@@ -1086,6 +1086,14 @@ class ProblemStdOut(_Base):
     sha256: str
 
 
+class TimeFactors(_Base):
+    """Python / Java / Kotlin 的时限是题目时限的几倍（§12.21）。"""
+
+    python: float = Field(default=2.0, ge=1, le=10)
+    java: float = Field(default=2.0, ge=1, le=10)
+    kotlin: float = Field(default=2.0, ge=1, le=10)
+
+
 class ProblemOut(_Base):
     id: int
     contest_id: int
@@ -1112,6 +1120,8 @@ class ProblemOut(_Base):
     compare_mode: Literal["strict", "trailing_spaces", "trailing_newlines", "both"] = "both"
     #: 栈空间限制；空 = 不单独限制（只受内存限制）
     stack_limit_mb: Optional[int] = None
+    #: 各语言的时限倍数（服务端把默认值补上）；C / C++ 固定 1 倍（§12.21）
+    time_factors: TimeFactors = Field(default_factory=TimeFactors)
     #: 标程；空 = 没有
     std: Optional[ProblemStdOut] = None
 
@@ -1184,6 +1194,8 @@ class ProblemJudgeIn(_Base):
     problem_type: Optional[Literal["traditional", "grader", "answer_only", "interactive"]] = None
     #: 默认比较器的空白处理；不传 = 不改
     compare_mode: Optional[Literal["strict", "trailing_spaces", "trailing_newlines", "both"]] = None
+    #: 各语言的时限倍数；不传 = 不改
+    time_factors: Optional[TimeFactors] = None
 
 
 class BuiltinJudgeIn(_Base):

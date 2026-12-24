@@ -97,6 +97,8 @@ class ProblemBundle:
     memory_limit_mb: Optional[int] = None
     #: 栈限制；None = 不单独限制
     stack_limit_mb: Optional[int] = None
+    #: 各语言的时限倍数里与默认不同的（§12.21）；只有原生格式带
+    time_factors: Dict[str, float] = field(default_factory=dict)
     #: "stdio" | "file" | "auto"
     io_mode: str = "stdio"
     #: 文件 IO 的文件名；None = <ident>.in / <ident>.out。框架会把等于默认名的值规整成 None
@@ -199,6 +201,8 @@ class ExportProblem:
     memory_limit_mb: Optional[int] = None
     #: 栈限制；None = 不单独限制
     stack_limit_mb: Optional[int] = None
+    #: 各语言的时限倍数里与默认不同的；没有就不写进包
+    time_factors: Dict[str, float] = field(default_factory=dict)
     io_mode: str = "stdio"
     input_file: Optional[str] = None
     output_file: Optional[str] = None

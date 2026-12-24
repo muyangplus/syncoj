@@ -30,7 +30,7 @@ from ..judging.languages import FEATURE_PREFIX, LANGUAGES, OPTIONAL_LANGUAGES, o
 from ..judging.precheck import count_flags
 from ..models import Contest, ContestStatus, JudgeTask, Player, Problem, SourceFile, SourceVersion, utcnow
 from ..paths import safe_join
-from . import matching, problem_rules
+from . import matching, problem_rules, time_factors
 
 LEASE_SECONDS = 15 * 60
 #: 评测机没报在评的任务，派出去（或上次续租）超过这么多秒才退回队列。评测机交结果（含断网
@@ -107,10 +107,12 @@ def answer_names(row: Problem) -> Dict[str, str]:
     return {str(case): str(name).replace("{ident}", row.ident) for case, name in names.items()}
 
 
-def problem_config(row: Problem) -> Dict[str, Any]:
+def problem_config(row: Problem, source_name: Optional[str] = None) -> Dict[str, Any]:
+    """发给评测机的题目配置。时限按 ``source_name`` 的语言乘好倍数（§12.21）。"""
     return {
         "ident": row.ident,
-        "time_limit_ms": int(row.time_limit_ms or DEFAULT_TIME_LIMIT_MS),
+        "time_limit_ms": time_factors.limit_for(
+            int(row.time_limit_ms or DEFAULT_TIME_LIMIT_MS), row.time_factors, source_name),
         "memory_limit_mb": int(row.memory_limit_mb or DEFAULT_MEMORY_LIMIT_MB),
         "io_mode": row.io_mode or "stdio",
         "input_file": row.input_file or None,
@@ -133,7 +135,7 @@ def judge_key(problem: Problem, source_sha256: str, source_name: Optional[str] =
     题型、比较方式与栈限制是默认值（传统题、两种空白都忽略、不限）时不进指纹，老题目的指纹与以前相同；
     有 checker 的题带上判定口径的版本。``source_name`` 是 Python / Java / Kotlin 时带上语言：
     先存成 ``a.py`` 再改名 ``a.cpp`` 的同一份内容，不能复用按 Python 评出来的编译错误。"""
-    config = problem_config(problem)
+    config = problem_config(problem, source_name)
     if config["problem_type"] == TRADITIONAL:
         config.pop("problem_type")
     if config["compare_mode"] == "both":
@@ -463,7 +465,7 @@ class Lease:
             "id": self.task.id,
             "contest_slug": self.contest.slug,
             "player_no": self.player.player_no if self.player is not None else STD_LABEL,
-            "problem": problem_config(self.problem),
+            "problem": problem_config(self.problem, self.task.source_path),
             "source": {"path": self._source_name(), "sha256": self.task.source_sha256},
             "testdata": {"sha256": self.problem.testdata_sha256, "name": self.problem.testdata_name},
             "attempt": self.task.attempt,

@@ -919,7 +919,7 @@ def test_034_老库的题目加上时限倍数_默认为空(workdir: Path) -> No
     applied = migrations.migrate(engine)
     columns = {c["name"]: c for c in inspect(engine).get_columns("problem")}
     engine.dispose()
-    assert [step.split()[0] for step in applied] [:1] == ["034"]
+    assert [step.split()[0] for step in applied][:1] == ["034"]
     assert columns["time_factors"]["nullable"] and columns["time_factors"]["default"] is None
 
 

@@ -1,5 +1,7 @@
 # 快速上手（教师）
 
+**中文** | [English](en/quickstart.md)
+
 从空服务端到出第一份成绩。服务端还没装 → 见 [`../README.md`](../README.md)；已经考过一场、想查某个操作 → 见 [`exam-day.md`](exam-day.md)。
 
 ## 管理端导航

@@ -5,7 +5,7 @@
 <p align="center"><img alt="NOI Linux" src="https://img.shields.io/badge/NOI_Linux-2.0-E95420?logo=ubuntu&logoColor=white"> <img alt="systemd" src="https://img.shields.io/badge/systemd-245-30D475?logo=linux&logoColor=white"> <img alt="Python" src="https://img.shields.io/badge/Python-3.8%2B-3776AB?logo=python&logoColor=white"></p>
 <p align="center"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.100%2B-009688?logo=fastapi&logoColor=white"> <img alt="SQLAlchemy" src="https://img.shields.io/badge/SQLAlchemy-2-D71F00?logo=sqlalchemy&logoColor=white"> <img alt="SQLite" src="https://img.shields.io/badge/SQLite-WAL-003B57?logo=sqlite&logoColor=white"> <img alt="Vue" src="https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white"> <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white"> <img alt="Vite" src="https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white"> <img alt="Element Plus" src="https://img.shields.io/badge/Element_Plus-2-409EFF?logo=element&logoColor=white"></p>
 
-考场在线同步评测：考试机静默回收代码、接收下发文件；服务端落盘到 `source/<场次>/<选手编号>/`，
+**中文** | [English](README.en.md) · 考场在线同步评测：考试机静默回收代码、接收下发文件；服务端落盘到 `source/<场次>/<选手编号>/`，
 由 LemonLime / Arbiter 或自带沙箱评测（`syncoj-judge`）出成绩并回写。考试机：NOI Linux 2.0（Ubuntu 20.04 / systemd 245 /
 Python 3.8.10）；服务端：内网单机 Python 3.8+，管理端口 8000，公开端口 80（装机页、考生页）。
 

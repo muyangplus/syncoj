@@ -1,5 +1,7 @@
 # SyncOJ 文档地图
 
+**中文** | [English](en/README.md)
+
 | 我是 | 想做的 | 看这里 |
 |---|---|---|
 | 教师 | 第一次用：建场次、导名单、配对机器、下发、开考 | [`quickstart.md`](quickstart.md) |
@@ -29,6 +31,20 @@
 | [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、对外地址与通告、发 Agent 版本、系统更新、备份与恢复、磁盘、异常通知、命令行、心跳排障 |
 | [`release.md`](release.md) | 发布 SyncOJ 到 GitHub Release、更新的签名密钥、systemd 245 冒烟 |
 | [`style.md`](style.md) | 文档规范：放哪、结构、用词、标点、自动检查 |
+
+### 英文版（`docs/en/`）
+
+与同名中文版逐节对应，中文为准；其余文档只有中文。
+
+| 文件 | 内容 |
+|---|---|
+| [`en/README.md`](en/README.md) | 英文文档入口、术语、界面文字对照 |
+| [`en/quickstart.md`](en/quickstart.md) | 快速上手 |
+| [`en/exam-day.md`](en/exam-day.md) | 考前、考中、考后 |
+| [`en/judge.md`](en/judge.md) | 自带评测 |
+| [`en/install-agent.md`](en/install-agent.md) | 装 Agent |
+| [`en/operate.md`](en/operate.md) | 服务端运维 |
+| [`en/reference/integration-api.md`](en/reference/integration-api.md) | 对外接口 |
 
 ### 参考
 
@@ -103,6 +119,7 @@ docs/README.md            本页
 ├── operate.md            运维
 ├── release.md            维护者：发布
 ├── style.md              文档规范
+├── en/                   英文版（根目录另有 README.en.md）
 ├── reference/            字段与约定（改代码同步改）
 ├── design/               现状设计
 └── decisions/            ADR

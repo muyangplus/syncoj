@@ -1,0 +1,409 @@
+# Running the server
+
+[中文](../operate.md) | **English**
+
+Deployment, updates, backups and troubleshooting. Installing the agent → see [`install-agent.md`](install-agent.md). Judge workers → see [`judge.md`](judge.md). Operations on exam day (replacing a machine, submitting code by hand, cleaning up) → see [`exam-day.md`](exam-day.md). Releasing SyncOJ itself → see [`../release.md`](../release.md) (Chinese).
+
+| To do | Section |
+|---|---|
+| Install the server | [Deployment](#deployment) · [Keys](#where-the-keys-live-key) · [Resetting the admin password](#resetting-the-admin-password) |
+| Get machines connected | [How machines find the server](#how-machines-find-the-server) · [When heartbeats stop](#when-heartbeats-stop) |
+| Move to a new version | [Releasing an agent version](#releasing-an-agent-version) · [System update](#system-update) |
+| Avoid losing data | [Backup and restore](#backup-and-restore) · [Disk space on the server](#disk-space-on-the-server) · [Alerts](#alerts) |
+| Work without the web interface | [Doing it from the command line](#doing-it-from-the-command-line) |
+
+## Deployment
+
+```bash
+python -m venv .venv && .venv/bin/pip install -e server
+.venv/bin/syncoj-server init                    # database, admin account, keys in .key/
+.venv/bin/syncoj-server serve --host 0.0.0.0    # admin on :8000, public port on :80
+```
+
+| `serve` option | Default | Description |
+|---|---|---|
+| `--host` | `127.0.0.1` | Address to listen on |
+| `--port` | `8000` | Admin port |
+| `--public-url` | empty | Address for contestant machines, same as `SYNCOJ_PUBLIC_URL` |
+| `--log-level` | `info` | `critical` / `error` / `warning` / `info` / `debug` / `trace` |
+| `--quiet-access` | off | No access log |
+| `--rebuild-web` | off | Rebuild the web interface before starting if it is out of date (needs npm) |
+
+Global options: `--data-root` (default `runtime/server`) and `--verbose`. `syncoj-server info` prints the configuration and some statistics.
+
+### Starting at boot (systemd)
+
+`/etc/systemd/system/syncoj-server.service`; replace the paths and the account with your own:
+
+```ini
+[Unit]
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=syncoj
+WorkingDirectory=/opt/syncoj-server
+ExecStart=/opt/syncoj-server/.venv/bin/syncoj-server serve --host 0.0.0.0 --public-url http://10.0.0.5:8000
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now syncoj-server
+```
+
+- `AmbientCapabilities` lets an ordinary account bind port 80. Without it only the public port is off; the admin interface works.
+- The program directory and the data directory must belong to this account, otherwise 「系统更新」 (System update) cannot install new versions.
+- Set environment variables as `Environment=SYNCOJ_DATA_ROOT=/srv/syncoj`, one per line.
+
+### Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `SYNCOJ_DATA_ROOT` | `runtime/server` | Data directory |
+| `SYNCOJ_BACKUP_DIR` | `backups/` in the data directory | Backups go to `syncoj-backups/` inside this directory, which must exist and be writable by the server's account → see “Backup and restore” |
+| `SYNCOJ_KEY_DIR` | `.key/` inside a source checkout | Key directory |
+| `SYNCOJ_RELEASE_KEY` | `<key directory>/release-key.pem`, if it exists | Private key that signs releases; takes precedence over the key directory |
+| `SYNCOJ_PUBLIC_URL` | empty | Address for contestant machines |
+| `SYNCOJ_PUBLIC_PORT` | `80` | Public port; `0` turns it off → see [Two ports](quickstart.md#two-ports) |
+| `SYNCOJ_WEB_DIST` | finds `web/dist` | Built web interface; without it only the API is served |
+| `SYNCOJ_DISCOVERY` | `true` | Answer LAN discovery probes |
+| `SYNCOJ_DISCOVERY_PORT` | `45871` | UDP port for discovery |
+| `SYNCOJ_DISCOVERY_MIN_PROBE` | `640` | Smallest probe that gets an answer, in bytes |
+| `SYNCOJ_ANNOUNCE` | `true` | Announce the server on the LAN |
+| `SYNCOJ_ANNOUNCE_PORT` | `45872` | UDP port for announcements |
+| `SYNCOJ_TZ` | `+08:00` | Time zone shown in the interface: a fixed offset (`+08:00` / `-05:30` / `+8`), `UTC`, or an alias of a Chinese time zone such as `Asia/Shanghai`. The database always stores UTC |
+| `SYNCOJ_DEFAULT_FILE_PATTERN` | `{ident}/{ident}.cpp` | Default glob for problems without a code path |
+| `SYNCOJ_JUDGE_LOCAL_RUN_AS` | `nobody` | Account that runs contestants' programs when the local worker uses rlimit and the server runs as root |
+
+⚠️ If you change `SYNCOJ_DISCOVERY_PORT` or `SYNCOJ_ANNOUNCE_PORT`, change it on every agent in the room as well.
+
+### Is the web interface up to date?
+
+At startup, `serve` compares `web/dist/build-info.json` (the version and a fingerprint of the web sources, written during the build) with the current code:
+
+| Situation | Startup log |
+|---|---|
+| They match | Nothing |
+| Different version, changed sources in `web/`, or no `build-info.json` | `[!] 前端构建已过期（原因），管理界面仍是旧版本。` (the build is out of date, with the reason) and the command to run |
+
+To rebuild (needs Node.js):
+
+```bash
+.venv/bin/syncoj-server build-web            # runs npm ci first if node_modules is missing or package-lock.json changed, then npm run build
+.venv/bin/syncoj-server build-web --install  # always runs npm ci first
+```
+
+Or start with `--rebuild-web`: it rebuilds first when out of date, and does not start if the build fails. Release packages contain a finished build, so nothing is reported when the versions match.
+
+## Where the keys live: `.key/`
+
+```text
+.key/                         ← not under version control (.gitignore inside it and at the root)
+├── release-key.pem           private key that signs releases   0600
+├── release-key.pub.json      its public key (included when building the agent)
+└── bootstrap.key             shared enrolment key              0600 (its hash is also in the database)
+```
+
+| Step | Behaviour |
+|---|---|
+| `syncoj-server init` | Creates whichever key is missing; never overwrites or rotates one; reports what it created or found |
+| Server loads the private key | `SYNCOJ_RELEASE_KEY` > `.key/release-key.pem`; with neither, no upgrades are offered |
+| `build_bundle.py` | Includes `.key/release-key.pub.json` if it exists; a wrong `--public-key` path is an error |
+| `install.py` | Enrolment key: `--bootstrap-key` > `--bootstrap-key-file` > `.key/bootstrap.key` (if it exists) > none. The public key in the package is copied to the configuration directory, and `agent.ini` points to that copy |
+| `syncoj-server db reset` | Works only while the server is stopped; deletes the database, not `.key/`. A later `init` registers the key hash again; revoked keys stay revoked |
+
+In production, point `SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` to a directory that only the server's account can read.
+
+⚠️ Whoever has `.key/release-key.pem` can sign upgrades that every contestant machine accepts → see [`../design/07-ops-and-install.md`](../design/07-ops-and-install.md) (Chinese).
+
+To create a release key pair by hand:
+
+```bash
+syncoj-server genkey --out /etc/syncoj/release-key.pem   # public key next to it as .pub.json; --bits default 2048; --force overwrites
+```
+
+## Resetting the admin password
+
+Run this on the server, with the same `--data-root` as `serve`. The server may keep running.
+
+```bash
+.venv/bin/syncoj-server admin list                                   # list accounts
+.venv/bin/syncoj-server admin reset-password                         # reset admin; asks for the new password twice
+.venv/bin/syncoj-server admin reset-password --user <account> --generate  # create a random password and print it once
+```
+
+| Option | Meaning |
+|---|---|
+| `--user` | Account, default `admin` |
+| `--password` | The new password, at least 8 characters; it stays in the shell history |
+| `--generate` | Create a random one. This is also what happens without options when there is no terminal (pipes, scripts) |
+
+Result: only the password changes. Sessions that are signed in stay signed in, a disabled account is enabled again, and the audit log records `admin_password_reset`.
+
+## How machines find the server
+
+| Method | When | Verification |
+|---|---|---|
+| Address in the package | `build_bundle.py --server-url` writes `server.json` into the package; 「发布当前版本」 (Release the current version) does it automatically | — |
+| Announcement by the server | UDP broadcast on `45872`: every 30 seconds for 10 minutes after startup, then every 5 minutes. 「机器配对」 (Machine pairing) → 「召集机器」 (Call machines), or the same item under 「快捷操作」 (Quick actions), sends one at once | The agent sends a challenge to the announced address (`/api/v1/agent/whoami`) and switches only if the signature is right |
+| UDP discovery (fallback) | An agent that cannot connect broadcasts on UDP `45871` every 3 cycles (about 90 seconds) until it succeeds | The reply is signed with the release key and checked with the public key from the package. Without a public key there is no discovery. An agent that remembers a server instance ID accepts only that server |
+
+→ See [`../design/07-ops-and-install.md`](../design/07-ops-and-install.md) §7.3, [`../design/09-server-announce.md`](../design/09-server-announce.md) and [ADR-0015](../decisions/ADR-0015-server-announce.md) (Chinese).
+
+```bash
+# Put the address into the package
+python3 agent/packaging/build_bundle.py --server-url http://10.0.0.5:8000
+
+# Install
+sudo python3 install.py --bundle ./x.tar.gz --sha256 <checksum>           # address from the package
+sudo python3 install.py --bundle ./x.tar.gz --server http://1.2.3.4:8000  # override it
+sudo python3 install.py --bundle ./x.tar.gz --no-discover                 # no discovery
+```
+
+### The server's public address
+
+| Order | Source |
+|---|---|
+| 1 | `SYNCOJ_PUBLIC_URL` / `serve --public-url` |
+| 2 | The local address worked out from where a request came from |
+| 3 | A non-loopback `Host` someone used to open the admin interface |
+| — | None of these: no address goes into packages and discovery is not answered. It never falls back to `127.0.0.1` |
+
+To see the current value:
+
+- In the startup log: `对外地址: http://…（显式配置）` (set explicitly) or `对外地址: 还没有` (none yet). When the admin interface is first opened from the LAN, `对外地址: http://10.0.0.5:8000（来源：…）` is added with its source.
+- `public_url` in `GET /healthz` (`null` if there is none).
+
+If it was not set explicitly, fix it with `SYNCOJ_PUBLIC_URL`.
+
+### Announcements do not arrive
+
+| Symptom | What to do |
+|---|---|
+| ufw is on, or the switch blocks broadcasts | Announcements do not work; rely on discovery by the agent, or install with `--discover-address <server>` to ask directly |
+| You do not want announcements | `SYNCOJ_ANNOUNCE=false` |
+
+A discovery reply is never larger than the probe: probes under 640 bytes get no answer, and neither do probes when the address is too long.
+
+## Releasing an agent version
+
+If the server runs from a source checkout:
+
+1. 「Agent 发布」 (Agent releases) → 「发布当前版本」 (Release the current version) card → check the version number → build. Expected: a new row in the list, not rolled out yet.
+2. 「铺开」 (Roll out) in that row. Until then machines do not see the version and the install page does not offer it. Expected: after the next heartbeats, the 「Agent 版本」 (Agent version) column under 「机器配对」 changes to the new version (with `upgrade.mode=apply`).
+
+From the command line:
+
+```bash
+python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<version>.tar.gz
+```
+
+| Refused because | Symptom | What to do |
+|---|---|---|
+| The version you entered ≠ `__version__` in `agent/syncoj_agent/__init__.py` | 409, showing both versions | Correct the version |
+| The private or the public key is missing | It refuses to build | Add the key to `.key/` or set `SYNCOJ_RELEASE_KEY` |
+| The server has no `agent/` sources (installed with pip) | 「发布当前版本」 is not available | Upload an offline bundle with 「上传新版本」 (Upload a new version) |
+
+Including a key, and the advanced options → see [Including the enrolment key in a release (optional)](install-agent.md#including-the-enrolment-key-in-a-release-optional).
+
+## System update
+
+The avatar at the top right → 「系统更新」 (System update). A dot on the avatar means a new version is available.
+
+| Setting | Default | Description |
+|---|---|---|
+| 自动更新 (automatic updates) | 自动安装 (install automatically) | Checks once a day (again after 6 hours if that fails), downloads ahead, and installs and restarts when idle. 「只下载」 (Download only) waits for you to click install. 「关闭」 (Off) makes no connection; you can still check by hand |
+| 更新通道 (channel) | 正式版 (stable) | 「测试版」 (Beta) also takes versions such as `-beta1`, and moves on to the stable release when it is out |
+| 比赛过程中 (during contests) | 暂停 (pause) | No check and no installation while a contest is running or frozen, or while a draft is close to its start time or already within its exam time |
+| 更新来源 (source) | `muyangplus/syncoj` | A GitHub `owner/repository`, or an `https://` release endpoint that returns the same JSON |
+| 代理源 (proxy) | 自动 (automatic) | Automatic: connects directly first; if that fails or takes over 5 minutes, tries the built-in mirrors in China in turn. Direct: connects only to the source. Mirror: choose `gh-proxy.com`, `gh-proxy.org`, `github.ednovas.xyz` or `fastgit.cc`, or enter your own under 「其他镜像」 (Other mirror); only for GitHub sources. HTTP proxy: used for checking, downloading and installing dependencies. If the source is another repository, mirrors carry only the package and checks still connect directly. Without an HTTP proxy, the `HTTPS_PROXY` environment variable applies |
+
+「安装并重启」 (Install and restart) asks again if a contest is running. The server downloads, verifies, stops, replaces its files and starts again with the same options. The page reloads by itself and shows what changed. If anything fails, the previous version is put back and the page shows why.
+
+| Symptom | What to do |
+|---|---|
+| 「不能在这里安装：程序目录是 git 检出」 (the program directory is a git checkout) | `git pull`, then `syncoj-server build-web`, then restart |
+| 「数据目录在程序目录的 server 里」 (the data directory is inside the program's `server` directory) and similar | Move data or keys out of directories that get replaced, and point `SYNCOJ_DATA_ROOT` / `SYNCOJ_KEY_DIR` there |
+| Checking fails because there is no direct connection | Set the proxy to automatic or try another mirror; use an HTTP proxy if the source is not the official repository |
+| 「发布清单的签名不对」 (wrong signature on the release manifest) | Try another proxy. If it also happens with a direct connection, do not install, and report it in the repository |
+| It keeps saying 「自动更新已暂停」 (automatic updates paused) | A finished contest was never ended: end it under 「场次管理」 (Contests), or give it an end time |
+| The server does not start after an update | Move the directories in `.syncoj-update/old/` back into the program directory and run `pip install -e server`. If the database was migrated, also put back the pre-migration backup from the data directory |
+
+To report a problem: avatar → 「复制诊断信息」 (Copy diagnostics), and paste it into the issue.
+
+An update replaces only the server. To upgrade the machines, roll out a version as described under “Releasing an agent version”.
+
+## Backup and restore
+
+By default there is one automatic backup a day at 3:00, and 7 are kept. If the server was not running then, it makes one a minute after starting. While a contest is running or about to start, the backup waits; it is made as soon as the contest ends, and never waits longer than a day. Avatar → 「数据备份」 (Data backup) lets you back up now and change the time and how many to keep (scheduled and manual ones are counted separately).
+
+| In the backup | Not in the backup |
+|---|---|
+| Database (contests, rosters, pairings, scores, admin accounts) | Logs, caches, the local worker's working directory |
+| Contestants' code (including deleted files) and its history, delivered files, data packages, `judge_result/` | The program itself: install the same or a newer SyncOJ before restoring |
+| Keys: release key pair, shared enrolment key, contestant page token key, server instance ID | Environment variables and systemd units |
+
+### Where backups go
+
+By default to `<data directory>/backups/`, on the same disk as the data. That protects against deleting something by mistake, not against a broken disk. To use another disk:
+
+```bash
+sudo mkdir -p /mnt/backup/syncoj && sudo chown <server account> /mnt/backup/syncoj
+SYNCOJ_BACKUP_DIR=/mnt/backup/syncoj syncoj-server serve …     # with systemd use Environment=
+```
+
+⚠️ **Backups contain keys.** Whoever has the release private key can sign upgrades that contestant machines accept.
+
+- The backup directory is 0700, so only the server's account can enter it; keys and database files are 0600.
+- On a disk that cannot restrict permissions (exFAT or FAT USB drives, some network drives), data is backed up as usual but keys are left out, and the interface and audit log say so. Use a file system with permissions, such as ext4 or xfs.
+- Backups are not encrypted. Before taking one out of the room or putting it on storage others manage, turn off 「包含密钥」 (Include keys) or encrypt it yourself.
+- Copy the whole directory and keep the permissions: `rsync -a` or `cp -a`. The backups share `objects/`, so one alone cannot be restored.
+
+### Restoring
+
+```bash
+syncoj-server backup list                          # list backups
+syncoj-server backup restore                       # verify the latest one without changing anything
+syncoj-server backup restore <backup name> --yes   # restore, after stopping the server
+```
+
+To restore on a new server, install SyncOJ (no `init` needed), copy the backup directory over, then:
+
+```bash
+syncoj-server backup restore --from /path/to/syncoj-backups --yes
+```
+
+Use the same `--data-root` and `SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` as `serve`, and run it as the server's account.
+
+| After restoring | Details |
+|---|---|
+| The previous data | In `<data directory>/before-restore-<time>/`, with the replaced keys in its `keys/`. Delete it yourself once everything is fine |
+| Contestant machines | Connect as before, without pairing again. Machines enrolled after the backup enrol again and must be paired once more |
+| Code submitted after the backup | If the contest is still running, machines upload it again at the next heartbeat |
+| The server has a new IP | 「机器配对」 → 「召集机器」 (Call machines) |
+
+| Symptom | What to do |
+|---|---|
+| 「服务端还在运行」 (the server is still running) | Stop the `serve` that uses this data directory |
+| 「备份来自更新的 SyncOJ」 (the backup is from a newer SyncOJ) | Upgrade the program to that version or later |
+| 「有 N 份内容已损坏或缺失」 (N items damaged or missing) | Use another backup. If there is none better, add `--skip-damaged` to restore the rest |
+| 「数据目录属于另一个账号」 (the data directory belongs to another account) | Run it as the account named in the message |
+| 「备份目录 … 不存在」 (the backup directory does not exist) | The disk is not mounted |
+
+## Disk space on the server
+
+When a warning appears at the top of the admin interface:
+
+| Level | Free space below | Effect |
+|---|---|---|
+| 偏低 (low) | 10% of the disk, at least 1 GB and at most 5 GB | Only a warning |
+| 即将写满 (almost full) | 3% of the disk, at least 200 MB and at most 1 GB | Uploads of files to deliver and data packages are refused (`507 disk_full`) and backups fail. Contestants' code is still accepted |
+
+To free space: delete old contests and agent releases you no longer need; keep fewer backups or move them to another disk (on the same disk, content used by a backup is really freed only when that backup expires); and remove `syncoj.db.bak-*` and `before-restore-*` from the data directory once you are sure you do not need them.
+
+## Alerts
+
+Sends a message to a WeCom (企业微信) or DingTalk (钉钉) group when the server runs low on disk space, a backup fails, or many machines go offline. The server needs internet access.
+
+1. Add a bot to the group and copy its webhook address:
+   - WeCom: group settings → 「群机器人」 (Group bots).
+   - DingTalk: group settings → 「机器人」 (Bots) → 「自定义」 (Custom). Under security settings choose 「加签」 (Signature) and note the secret starting with `SEC`, or choose 「自定义关键词」 (Keyword) and enter `SyncOJ`.
+2. In the admin interface: avatar → 「异常通知」 (Alerts). Enter the address, save, and click 「发送测试」 (Send a test).
+
+| Symptom | What to do |
+|---|---|
+| 「发送失败：…」 (sending failed) | The server has no internet access. To go through a proxy, set the `HTTPS_PROXY` environment variable for `serve` |
+| 「拒收：…」 (rejected) | The other side's error code is in brackets. If the address is no longer valid, add the bot again. DingTalk's `310000` means the security setting did not match (secret, keyword or IP) |
+| 「返回的不是机器人接口的应答」 (the reply did not come from the bot API) | Most likely a network login page intercepted the request |
+
+⚠️ Anyone with the bot's address can post to the group. It is stored in the database, and therefore in backups too. If it leaks, delete the bot in the group.
+
+## Doing it from the command line
+
+```bash
+# Contests and contestants
+syncoj-server contest create --name "2025 mock contest"     # optional: --slug / --status draft|running|frozen|closed (default running) / --note
+syncoj-server contest import-players --contest 2025 --file roster.csv
+syncoj-server contest list
+
+# Shared enrolment keys (shown only once)
+syncoj-server bootstrap-key issue --label "2025 room image" --expires-days 30 \
+    --out /srv/syncoj/bootstrap.key      # also writes a file only root can read
+syncoj-server bootstrap-key list
+syncoj-server bootstrap-key pending      # unpaired machines, with the time left on their codes
+syncoj-server bootstrap-key revoke --id 1
+
+# Recreate the database (⚠️ deletes all data; without --yes it only prints the plan)
+syncoj-server db reset --yes [--keep-admin]
+```
+
+Roster CSV: the columns are number, name, seat and group, in that order; only the number is required. Separate them with commas or tabs. A header row and lines starting with `#` are skipped.
+
+## When heartbeats stop
+
+### Step 1: the server
+
+1. 「选手状态」 (Contestant status) or 「机器配对」 (Machine pairing): look at 「最后心跳」 (Last heartbeat). A machine counts as offline after **90 seconds** by default; change this under 「机器配对」 → 「运行参数」 (Runtime settings).
+2. 「审计日志」 (Audit log), filter by `agent_`: `agent_revoke` (credential revoked), `agent_unbind` (unpaired), `agent_uninstall` (uninstall requested). Also `contest_auto_closed` (the contest ended at its end time) and `contest_archive` (the contest is archived, and machines no longer enter it).
+   If a machine reports 「这台机器在场次所用的名单里没有绑定」 (this machine has no binding in the contest's roster), the contest's default roster is not the one the machine is bound to → 「名单库」 (Rosters) → 「按姓名匹配机器」 (Match machines by name) for the contest's default roster (see [One machine, several rosters](quickstart.md#one-machine-several-rosters)).
+3. Search the server log for the machine's name or `machine_id`:
+
+| Response | Meaning | Heartbeat |
+|---|---|---|
+| `401` | The credential is no longer valid (revoked, or a new database). The agent deletes it and waits for enrolment | Stops |
+| `403 pairing_required` / `contest_player_missing` | Bound to nobody, or that person is not in the contest | Continues |
+| `409 contest_ended` | The contest's time is over | Normal silence; no more uploads |
+| `404` | Wrong address in `agent.ini` | Stops |
+
+### Step 2: the machine
+
+```bash
+systemctl status syncoj-agent --no-pager -l | head -20
+systemctl status syncoj-agent-enroll.service --no-pager -l | head -20
+journalctl -u syncoj-agent -n 50 --no-pager
+journalctl -u syncoj-agent-enroll.service -n 50 --no-pager
+sudo tail -n 100 /var/lib/syncoj/agent.log
+sudo ls -l /etc/syncoj/ /var/lib/syncoj/
+df -h /; systemctl show syncoj-agent -p NRestarts -p ExecMainStatus -p User
+```
+
+| Symptom | Cause | What to do |
+|---|---|---|
+| `226/NAMESPACE`, the service never comes up | `ReadWritePaths=` contains a directory that does not exist | Upgrade to a version where every path starts with `-` |
+| `统一密钥文件 … 读不出来` (cannot read the key file) and exit 1 | An old agent reads the root-only key itself | Upgrade; new versions enrol through `syncoj-agent-enroll.service` |
+| `Start request repeated too quickly` | systemd's restart limit is used up | Fix the cause, then `systemctl reset-failed syncoj-agent && systemctl start syncoj-agent` |
+| Enrolment unit: `HTTP 403 bootstrap_key_revoked` | The server does not accept the key on the machine | Issue a new one → overwrite `/etc/syncoj/bootstrap.key` (0600, owned by root) → run the enrolment unit again |
+| Enrolment unit: `HTTP 409 machine_online` | A machine with the same `machine_uuid` is still online | Reinstalled machine: wait until it counts as offline, it retries by itself; if the offline threshold is above 120 seconds, run the enrolment unit again by hand. Cloned machine: delete `/etc/syncoj/machine_uuid` and, in the state directory, `credential.json` and `machine_uuid`, then run the installer again |
+| Enrolment unit: `Permission denied: '/etc/syncoj/agent.ini'` | A 0600 file from an old installation, not owned by the current account | Run the installer again, then clear the restart limit |
+| Service running, quiet log, no ticks on the server | No credential, waiting for enrolment | `systemctl status syncoj-agent-enroll` |
+| `activating (auto-restart)` | It does not start, or crashes right after | `journalctl -u syncoj-agent -n 50` |
+| The machine's clock is far off | Pairing codes and tokens are judged expired or valid wrongly | Set the clock (turn on NTP) |
+| The server has a new IP | Machines still use the old address | 「机器配对」 → 「召集机器」 (Call machines), or the same item under 「快捷操作」. Without it, they look for the server themselves about every 90 seconds |
+| `agent.log` shows `实例 ID 与本机记住的不同` (another instance ID) or `不认得这台机器` (does not know this machine) | The server that answered is not the original one (recreated data directory, or the room next door), or the original one deleted this machine | If you do want the new server: change the address in `agent.ini` (the ID is updated once connected) or reinstall. The instance ID is in `<data_root>/server-id`; when you move the server, move the data directory with it |
+
+Run one cycle in the foreground:
+
+```bash
+sudo -u <agent account> /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
+    --config /etc/syncoj/agent.ini --verbose --once
+```
+
+Only check the configuration (prints the keys that are wrong):
+
+```bash
+sudo -u <agent account> /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
+    --config /etc/syncoj/agent.ini --check
+```
+
+### Step 3: silence that is not a fault
+
+| Situation | What you see |
+|---|---|
+| The contest's time is over | 409 `contest_ended`; the agent stops uploading |
+| Below the offline threshold | A machine silent for less than 90 seconds still counts as online |
+| Upgrading | `upgrade_*` in `agent.log`: download, verify, switch directory, restart. If the new version does not come up, the startup guard rolls back |
+| Receiving a large file | The tick interval drops to 2 seconds and the machine is shown online |

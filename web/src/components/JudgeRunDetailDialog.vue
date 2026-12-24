@@ -141,6 +141,7 @@ const caseColumns = computed(() => {
   return {
     ratio: cases.some((c) => c.ratio !== null && c.ratio !== undefined),
     file: cases.some((c) => !!c.file),
+    retests: cases.some((c) => !!c.retests),
     interactor: cases.some((c) => c.interactor_time_ms !== null && c.interactor_time_ms !== undefined),
   }
 })
@@ -409,6 +410,11 @@ const caseSubtask = computed(() => {
           </el-table-column>
           <el-table-column label="用时（ms）" width="100" align="right">
             <template #default="{ row }">{{ row.time_ms ?? '—' }}</template>
+          </el-table-column>
+          <el-table-column v-if="caseColumns.retests" label="重测" width="170">
+            <template #default="{ row }">
+              <template v-if="row.retests">{{ row.retests }} 次<span class="muted"> · 首次 {{ row.first_time_ms }} ms</span></template>
+            </template>
           </el-table-column>
           <el-table-column label="内存（KB）" width="110" align="right">
             <template #default="{ row }">{{ row.memory_kb ?? '—' }}</template>

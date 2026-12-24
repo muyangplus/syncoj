@@ -441,6 +441,8 @@ class Problem(Base, TimestampMixin):
     stack_limit_mb = Column(Integer, nullable=True)
     #: 各语言的时限倍数里与默认不同的（迁移 034，§12.21），JSON；NULL = 全用默认
     time_factors = Column(String(200), nullable=True)
+    #: 用时超过时限不到百分之几就自动重测（迁移 036，§12.23）；NULL = 默认 10，0 = 不重测
+    retest_percent = Column(Integer, nullable=True)
     #: 标程（迁移 032，§12.18）：考前用它跑一遍数据。内容在 blobs/ 里，只有管理端能看到
     std_sha256 = Column(String(64), nullable=True)
     std_name = Column(String(255), nullable=True)

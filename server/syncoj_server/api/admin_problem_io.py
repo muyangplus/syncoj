@@ -43,7 +43,7 @@ from ..schemas import (
     JudgeImportPreviewOut,
     NoticeOut,
 )
-from ..services import disk, problem_io, std_verify, time_factors
+from ..services import builtin_judge, disk, problem_io, std_verify, time_factors
 from ..services.builtin_judge import needs_subtask_rules
 from ..services.problem_io.build import BuildBudget, try_build, try_summarize
 from ..services.problem_io.bundle import BundleFile, ExportFile, ExportProblem, Notice, ProblemBundle
@@ -560,6 +560,8 @@ def _copy_judge_config(
     row.memory_limit_mb = bundle.memory_limit_mb
     row.stack_limit_mb = bundle.stack_limit_mb
     row.time_factors = None if bundle.problem_type == "answer_only" else time_factors.dump(bundle.time_factors)
+    row.retest_percent = (None if bundle.problem_type == "answer_only"
+                          else builtin_judge.store_retest_percent(bundle.retest_percent))
     row.io_mode = bundle.io_mode
     row.input_file, row.output_file = _effective_io(bundle, ident)
     row.compile_flags = bundle.compile_flags
@@ -619,6 +621,7 @@ def _snapshot(row: Problem, settings: Settings, files: List[ExportFile]) -> Expo
         memory_limit_mb=row.memory_limit_mb,
         stack_limit_mb=row.stack_limit_mb,
         time_factors=time_factors.custom(row.time_factors),
+        retest_percent=row.retest_percent,
         io_mode=row.io_mode or "stdio",
         input_file=row.input_file or None,
         output_file=row.output_file or None,

@@ -182,3 +182,23 @@ def test_java内存超限与运行错误(judge) -> None:
     assert judge(code % grow, name="ab.java", time_limit_ms=5000).status == "MLE"
     outcome = judge(code % "int z = 0; System.out.println(1 / z);", name="ab.java")
     assert outcome.status == "RE" and "ArithmeticException" in outcome.cases[0].message, show(outcome)
+
+
+def test_超时一点点能跑完_量得出用时_死循环照样杀(tmp_path) -> None:
+    """§12.23：isolate 每秒查一次用时，宽限没给对的话，跨过整秒的程序会在时限处被杀、量不出超了多少。"""
+    box = sandbox.IsolateSandbox(box_id=7)
+    try:
+        for name, body in (("over", "while(clock()<2.1*CLOCKS_PER_SEC);"), ("loop", "for(;;)clock();")):
+            source = tmp_path / (name + ".cpp")
+            source.write_text("#include <ctime>\nint main(){%s}\n" % body, encoding="utf-8")
+            built = runner._compile(box, source, ".cpp", runner.ProblemConfig(ident="ab"))
+            box.clean()
+            box.put("prog", built.data, 0o755)
+            limits = runner._user_limits(runner.ProblemConfig("ab", time_limit_ms=1950, retest_percent=20))
+            result = box.run(["./prog"], limits)
+            assert (result.status, result.finished) == ("TLE", name == "over"), (name, result)
+            if name == "over":
+                assert 1.95 < result.cpu_seconds < 2.34, result
+            box.clean()
+    finally:
+        box.close()

@@ -107,6 +107,7 @@
 | [`decisions/ADR-0020-server-self-update.md`](decisions/ADR-0020-server-self-update.md) | 服务端自更新：默认开启、比赛过程中暂停、来源与代理源 |
 | [`decisions/ADR-0021-native-format-v3.md`](decisions/ADR-0021-native-format-v3.md) | 原生格式版本 3：子任务依赖、计分方式、栈限制与题面附件 |
 | [`decisions/ADR-0022-site-backup.md`](decisions/ADR-0022-site-backup.md) | 整站备份：内容共用一份、含密钥、恢复只走命令行 |
+| [`decisions/ADR-0023-windows-contestant-machines.md`](decisions/ADR-0023-windows-contestant-machines.md) | Windows 考试机：自带 Python、选手账号运行、计划任务代替 systemd |
 
 ## 文档之间的关系
 
@@ -142,7 +143,7 @@ SyncOJ/
 │   └── tests/
 ├── agent/                    Agent（Python 3.8 零依赖）
 │   ├── syncoj_agent/
-│   ├── packaging/            install.py（入口）/ syncoj_install/（安装器）/ build_bundle.py / bootstrap.sh
+│   ├── packaging/            install.py（入口）/ syncoj_install/（安装器）/ build_bundle.py / bootstrap.sh / bootstrap.ps1
 │   ├── tools/                py38 门禁、协议 fixture 生成
 │   └── tests/
 ├── scripts/                  check.py（检查步骤）、check.sh / check.ps1、release.py、rehearse_update.py（升级演练）、collect_licenses.py、smoke_systemd245.py

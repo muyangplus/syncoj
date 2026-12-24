@@ -219,6 +219,7 @@ jobs:
         working-directory: agent
         run: python -m pytest -v tests/test_winplat.py tests/test_windows_installer.py
       - name: 在真的计划任务与账号上走一遍
+        if: ${{ !cancelled() }}
         run: python scripts/smoke_agent_windows.py
 
   windows:

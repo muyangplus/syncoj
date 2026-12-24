@@ -9,7 +9,8 @@ Operating systems for contestant machines:
 | NOI Linux 2.0 (Ubuntu 20.04) | The target system; every change is tested in a container of the same version |
 | Ubuntu 22.04 / 24.04 / 26.04 | Every change is tested in containers; not tested on real machines or with a desktop session |
 | Other Linux with systemd and Python 3.8+ | Not tested |
-| Systems that ship a Python older than 3.8, such as UOS 20, and Windows | Cannot be installed |
+| 64-bit Windows 10 / 11 | Every change is tested on Windows Server; not tested on real machines → see "Windows contestant machines" |
+| Systems that ship a Python older than 3.8, such as UOS 20 | Cannot be installed |
 
 ## Enrolment and pairing
 
@@ -140,6 +141,51 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh \
 3. Make the image.
 4. Deploy it to the machines.
 5. On first boot, `syncoj-agent-enroll.service` creates a separate credential and `machine_uuid` for each machine.
+
+## Windows contestant machines
+
+64-bit Windows 10 or 11. The agent brings its own Python; it is not registered, does not change PATH, and contestants do not see it.
+
+1. Sign in with the account contestants use in the exam (or note its name).
+2. Open `http://<server>/install` in a browser, choose 「Windows」 and copy the install command.
+3. Right-click Start, open PowerShell as administrator, paste and run:
+
+   ```powershell
+   $p = Join-Path $env:TEMP syncoj-agent.ps1; iwr -UseBasicParsing http://<server>/api/v1/agent/install/bootstrap.ps1 -OutFile $p; powershell -ExecutionPolicy Bypass -File $p
+   ```
+
+4. Check that 「Agent 以 … 运行」 (the agent runs as …) in the output names the contestant account; if not, run it again with `-User <account>`. Expected: 「配对码.txt」 (pairing code) appears on the contestant's desktop.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `-User` | The account signed in at the console | The account contestants sign in with; it must already exist |
+| `-BootstrapKey` | — | Shared enrolment key; not needed when the release carries one |
+| `-ScanRoot` | `{desktop}/{player_no}` | Directory to scan, such as `'D:\{player_no}'`; after installation change it for all machines under 「机器配对」 (Machine pairing) → 「云控配置」 (Remote configuration) |
+| `-DeployRoot` | `{desktop}` | Root directory for delivered files |
+| `-Server` | The server that sent the script | — |
+| `-Bundle` / `-Installer` / `-PythonZip` | — | Offline installation: give all three files, the bundle, `install.py` and `python-3.13.7-embed-amd64.zip` |
+| `-Uninstall` / `-Yes` / `-KeepState` | off | Uninstall / skip the confirmation / keep the credential and logs |
+
+The server downloads Python the first time a machine asks for it and then passes it on. If the server has no internet access, put `python-3.13.7-embed-amd64.zip` (the Windows embeddable package from python.org) into `<data directory>/cache/python/` on the server.
+
+| Location (under `C:\Program Files\SyncOJ\agent\`) | Contents |
+|---|---|
+| `state\agent.log`, `state\crash.log` | Agent log; the reason when it fails to start |
+| `log\enroll.log`, `log\admin.log`, `log\guard.log` | Last enrolment; upgrade and uninstall; rollback |
+| `etc\` | `agent.ini` and the shared enrolment key (readable by administrators only) |
+
+| Symptom | What to do |
+|---|---|
+| No pairing code on the desktop | The contestant account must be signed in; read `state\agent.log` and `state\crash.log` |
+| The machine is not listed under 「机器配对」 | Read `log\enroll.log`; it retries every 5 minutes, or run `schtasks /run /tn "SyncOJ Agent Enroll"` as administrator |
+| `agent.ini` was edited by hand | Run `schtasks /end /tn "SyncOJ Agent"` as administrator; the agent starts again within a minute |
+| Antivirus software blocks it | Add `C:\Program Files\SyncOJ` to the trusted locations |
+
+⚠️ A contestant signed in as an administrator can change or stop the agent. Use a standard account for the exam.
+
+⚠️ Before making an image, delete `state\credential.json`, `state\machine_uuid` and `etc\machine_uuid` as administrator; otherwise all clones share one identity. After deployment, run the install command once on every machine.
+
+Installation, upgrade, rollback of a broken version and uninstallation are tested on Windows Server for every change. Real machines, starting at desktop sign-in and lab restore software have not been tested.
 
 ## Enrolment unit and service
 

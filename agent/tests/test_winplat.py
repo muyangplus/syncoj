@@ -57,7 +57,7 @@ def test_目录联接不跟随(tmp_path: Path) -> None:
     os.chmod(str(root / "a.cpp"), 0o444)
     junction(root / "link", outside)
 
-    outcome = scan_directory(root, ScanPolicy(extensions=(".cpp",)))
+    outcome = scan_directory(root, ScanPolicy.from_mapping({"extensions": [".cpp"]}))
     assert [entry.path for entry in outcome.entries] == ["a.cpp"] and outcome.complete
     with pytest.raises(PathError):
         resolve_within(root, "link/x.cpp")

@@ -50,6 +50,8 @@ AGENT_TASK = "SyncOJ Agent"
 ENROLL_TASK = "SyncOJ Agent Enroll"
 ADMIN_TASK = "SyncOJ Agent Admin"
 
+FIREWALL_RULE = "SyncOJ Agent"
+
 LAUNCHER_FILENAME = "launch.py"
 #: 占位文件：让目录非空，且运行账号删不掉
 KEEP_FILENAME = ".syncoj-keep"
@@ -411,7 +413,22 @@ class WindowsInstaller(Installer):
             return
         self._install_admin_script()
         _write_binary_file(self.admin_dir / LAUNCHER_FILENAME, LAUNCHER.encode("utf-8"), 0o644)
+        self._allow_firewall()
         self._register_task(AGENT_TASK, self.agent_task_xml(self._user_sid()))
+
+    def _allow_firewall(self) -> None:
+        """放行 Agent 收服务端的 UDP 通告（§11）。没有这条规则，Windows 会在选手桌面上弹
+        防火墙询问框 —— 考试中途弹出来，谁点什么都不对。"""
+        self._drop_firewall()
+        code = run(["netsh", "advfirewall", "firewall", "add", "rule", "name=" + FIREWALL_RULE, "dir=in",
+                    "action=allow", "protocol=UDP", "program=%s" % Path(self._python).with_name("pythonw.exe")],
+                   check=False)
+        if code != 0:
+            self.report.warn("没能放行防火墙：服务端换地址时机器要多等一会儿才能找到它")
+
+    @staticmethod
+    def _drop_firewall() -> None:
+        run(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + FIREWALL_RULE], check=False)
 
     def install_enroll_unit(self, has_bootstrap_key: bool) -> None:
         self.report.section("注册")
@@ -591,6 +608,7 @@ class WindowsInstaller(Installer):
             self.report.action("已删除计划任务「%s」" % name)
         # 管理任务不在这里删：多半正由它执行，收尾也靠它（见 cleanup_commands）
         if removed and not self.report.dry_run:
+            self._drop_firewall()
             time.sleep(2)
         return removed, False
 

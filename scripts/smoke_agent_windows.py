@@ -188,6 +188,8 @@ def smoke(work: Path) -> None:
         expect(current() == base_version, "current 指向 %s" % base_version)
         for name in TASKS:
             expect(task_exists(name), "计划任务「%s」注册好了" % name)
+        expect("SyncOJ Agent" in run(["netsh", "advfirewall", "firewall", "show", "rule", "name=SyncOJ Agent"], check=False),
+               "防火墙放行了（选手桌面不会弹询问框）")
         expect((STATE / "credential.json").is_file(), "装机时就注册上了")
         machine_uuid = read(ROOT / "etc" / "machine_uuid").strip()
         machine = admin.pending_by_uuid(machine_uuid)

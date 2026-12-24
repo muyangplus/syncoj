@@ -37,7 +37,7 @@
 | `GET /releases/{release_id}` | 任意有效凭据 | 升级包下载；只给已铺开且未撤回的版本 |
 | `GET /me` | 能干活的凭据 | 自检：身份、场次、在线状态、`config` |
 | `GET /whoami?nonce=` | 无 | 9.1 |
-| `GET /install.json`、`/install/bundle`、`/install/installer`、`/install/bootstrap.sh` | 无 | 装机入口 |
+| `GET /install.json`、`/install/bundle`、`/install/installer`、`/install/bootstrap.sh`、`/install/bootstrap.ps1`、`/install/python-embed.zip` | 无 | 装机入口（后两个给 Windows 考试机） |
 
 “任意有效凭据” = 未配对 / 无场次的机器也可调用；“能干活的凭据” = 已解析出场次与选手，否则 `403`。
 

@@ -4,7 +4,7 @@
 
 | 项 | 决策 | 备注 |
 |---|---|---|
-| 目标环境 | NOI Linux 2.0（Ubuntu 20.04 / glibc 2.31 / systemd 245 / Python 3.8.10） | v1 仅 Linux，平台层预留 Windows（[`ADR-0001`](../decisions/ADR-0001-tech-stack-and-dependencies.md)） |
+| 目标环境 | NOI Linux 2.0（Ubuntu 20.04 / glibc 2.31 / systemd 245 / Python 3.8.10） | 另支持更新的 Ubuntu 与 Windows 10+ 64 位：见 [07-ops-and-install.md §7.10](07-ops-and-install.md)（[`ADR-0001`](../decisions/ADR-0001-tech-stack-and-dependencies.md)、[`ADR-0023`](../decisions/ADR-0023-windows-contestant-machines.md)） |
 | Agent 技术栈 | Python 3.8 + **零第三方依赖**，`python3 -E -s` 启动 | 理由见 [03-agent.md §3.1](03-agent.md)（[`ADR-0001`](../decisions/ADR-0001-tech-stack-and-dependencies.md)） |
 | 通信模型 | **HTTP 自适应轮询**（空闲 30s / 有活 2s），无 WebSocket；三个节奏值在「机器配对」→「运行参数」修改 | 同步延迟容忍 20s（[`ADR-0002`](../decisions/ADR-0002-communication-and-identity.md)） |
 | 服务端 | FastAPI + uvicorn + SQLAlchemy 2.0 + SQLite(WAL)，单机 | [`ADR-0001`](../decisions/ADR-0001-tech-stack-and-dependencies.md) |

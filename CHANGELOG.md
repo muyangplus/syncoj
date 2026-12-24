@@ -11,6 +11,12 @@
 - **报告 Bug 的说明**：`docs/report-bug.md` 写明各处日志在哪、贴出去之前去掉什么，有英文版；GitHub 上的 Bug 表单加了出问题的位置与复现步骤，另有提建议的表单。
 - **考试机可以用 Ubuntu 22.04 / 24.04 / 26.04**：安装、升级、回滚、换服务端地址、卸载在这几个版本的容器里都测过，以后每次改动都测；真机与桌面环境没有实测。
 
+- **考试机可以用 Windows 10 / 11（64 位）**：装机页选「Windows」，在管理员 PowerShell 里运行那条命令。自带一份 Python，不影响选手的环境；Agent 以选手账号在登录后静默运行，升级、坏版本自动退回、管理端卸载都和 Linux 一样。云控里的回收目录可以写 `D:\{player_no}` 这样的盘符路径。每次改动都在 Windows Server 上自动测，真机与机房还原软件没有实测。
+
+### 对外接口
+
+- 装机台账 `GET /api/v1/agent/install.json` 多了 `bootstrap_ps1`；新增 `GET /api/v1/agent/install/bootstrap.ps1` 与 `GET /api/v1/agent/install/python-embed.zip`（不鉴权）。
+
 ### 修复
 
 - **新版 Ubuntu 上坏版本不自动退回**：在 Ubuntu 24.04、26.04 上，5 分钟内装机又升级好几次、又碰上起不来的版本时，Agent 会停住而不是退回上一版。NOI Linux 2.0 不受影响。已经装好的 Ubuntu 24.04 / 26.04 考试机要重跑一次安装命令才生效。

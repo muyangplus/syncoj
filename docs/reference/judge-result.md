@@ -254,7 +254,8 @@ curl -H "Authorization: Bearer <管理员令牌>" \
 | `io_mode` | `stdio` / `file`（读输入文件、写输出文件）/ `auto`（输入同时是 stdin 与输入文件，输出优先取输出文件、否则取标准输出） | `stdio` |
 | `compare_mode` | 默认比较器的空白处理：`strict` / `trailing_spaces` / `trailing_newlines` / `both`；不传 = 不改；有 checker、交互题时不适用（§12.16） | `both` |
 | `input_file` / `output_file` | 文件 IO 的文件名，≤64 字符：字母或数字开头，只含字母、数字、`.` `_` `-`；不能用评测机自己的文件名（`prog`、`main.cpp`、`main.py`、`chk`、`in.txt` 等）；两者生效名不能相同；空 = `<题目>.in` / `<题目>.out`。`PUT` 整体覆盖，不传即回到默认名 | 空 |
-| `compile_flags` | ≤200 字符；只收 `-std=` / `-O` / `-D` / `-W` / `-f…`（不含 `-fplugin`）/ `-g` / `-static` / `-m…` | 空 |
+| `time_factors` | `{python, java, kotlin}`，各 1–10：这种语言的时限是 `time_limit_ms` 的几倍；C / C++ 固定 1 倍；不传 = 不改（§12.21） | 各 2 |
+| `compile_flags` | ≤200 字符；只收 `-std=` / `-O` / `-D` / `-W` / `-f…`（不含 `-fplugin`）/ `-g` / `-static` / `-m…`；界面的「C++ 标准」「优化级别」就是其中的 `-std=` 与 `-O` | 空 = `-std=c++14 -O2` |
 
 数据包：`POST /api/v1/admin/problems/{id}/testdata` 上传，`DELETE` 同路径删除。上传按题目的题型校验；`config.json` 的 `type` 与题型不一致 `422 testdata_type_mismatch`（`details`：`problem_type` / `declared`）；带 `?problem_type=X` = 按 X 校验、通过后把题目改成 X（界面「改为 X 并上传」）。题目返回的 `testdata` 多带 `declared_type` / `detected_type` / `checker_protocol` / `checker_points` / `has_interactor` / `grader_files` / `answer_count` / `answer_exts` / `warnings[{code, message}]`。
 

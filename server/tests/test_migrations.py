@@ -170,6 +170,8 @@ MIGRATION_ADDED_COLUMNS = {
         "problem_type", "compare_mode", "stack_limit_mb",
         #: 标程（迁移 032）
         "std_sha256", "std_name", "std_size",
+        #: 各语言的时限倍数（迁移 034）
+        "time_factors",
     },
     #: 单独延时的分钟数（迁移 028），NULL = 不延时
     "player": {"extra_minutes"},
@@ -906,6 +908,19 @@ def test_029_老库的题目加上栈限制_默认不限(workdir: Path) -> None:
     engine.dispose()
     assert any(step.startswith("029 ") for step in applied)
     assert columns["stack_limit_mb"]["nullable"] and columns["stack_limit_mb"]["default"] is None
+
+
+def test_034_老库的题目加上时限倍数_默认为空(workdir: Path) -> None:
+    engine = make_engine(workdir / "v33.db")
+    migrations.migrate(engine)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE problem DROP COLUMN time_factors"))
+        conn.execute(text("PRAGMA user_version = 33"))
+    applied = migrations.migrate(engine)
+    columns = {c["name"]: c for c in inspect(engine).get_columns("problem")}
+    engine.dispose()
+    assert [step.split()[0] for step in applied] == ["034"]
+    assert columns["time_factors"]["nullable"] and columns["time_factors"]["default"] is None
 
 
 def test_行数会涨的子表_外键列都有索引() -> None:

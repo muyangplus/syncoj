@@ -23,9 +23,10 @@ from ..schemas import (
     ProblemTestdataOut,
     ProblemUpsert,
     SimpleAck,
+    TimeFactors,
     slice_page,
 )
-from ..services import matching, problem_rules, std_verify
+from ..services import matching, problem_rules, std_verify, time_factors
 from .admin import (
     AdminIdentity,
     _problem_blob_hashes,
@@ -342,6 +343,7 @@ def _problem_out(row: Problem, settings: Settings) -> ProblemOut:
         testdata=_testdata_out(row),
         problem_type=row.problem_type or "traditional",
         compare_mode=row.compare_mode or "both",
+        time_factors=TimeFactors(**time_factors.load(row.time_factors)),
         std=ProblemStdOut(name=row.std_name or "", size=int(row.std_size or 0), sha256=row.std_sha256)
         if row.std_sha256 else None,
     )

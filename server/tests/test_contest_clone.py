@@ -42,7 +42,7 @@ def seed(app, contest_id: int) -> str:
                 memory_limit_mb=256, io_mode="file", input_file="a.in", output_file="a.out",
                 compile_flags="-O2", testdata_sha256=sha, testdata_name="a.zip",
                 testdata_size=size, testdata_info="{}", problem_type="traditional",
-                compare_mode="strict", stack_limit_mb=64,
+                compare_mode="strict", stack_limit_mb=64, time_factors='{"python": 3.0}',
             )
         )
     return sha

@@ -124,7 +124,7 @@ def _stale(problem: Problem, task: JudgeTask) -> bool:
 
 
 def _result(problem: Problem, task: Optional[JudgeTask], abilities) -> StdVerifyOut:
-    config = builtin_judge.problem_config(problem)
+    config = builtin_judge.problem_config(problem, problem.std_name)
     out = StdVerifyOut(
         problem_id=problem.id,
         ident=problem.ident,

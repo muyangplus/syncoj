@@ -564,6 +564,14 @@ def io_file_names(config: ProblemConfig) -> List[str]:
     return names
 
 
+def _extra_flags(config: ProblemConfig, language: str) -> List[str]:
+    """题目配置的编译参数。``-std=`` 只给对应的语言：一道题可以同时收 C 与 C++，标准是分开的。"""
+    other = ("-std=c++", "-std=gnu++") if language == "c" else ("-std=c", "-std=gnu", "-std=iso")
+    own = () if language == "c" else ("-std=c++", "-std=gnu++")
+    return [flag for flag in (config.compile_flags or "").split()
+            if flag.startswith(own) or not flag.startswith(other)]
+
+
 def _compile_failed(result: sb.RunResult, message: str) -> str:
     reason = {"TLE": "编译超时", "MLE": "编译超内存", "OLE": "编译输出过大"}.get(result.status, "")
     return (reason + "\n" + message).strip()
@@ -617,9 +625,9 @@ def _pch_for(box: sb.Sandbox, argv: List[str], builds: buildcache.BuildCache) ->
 def _compile(box, source: Path, suffix: str, config: ProblemConfig,
              builds: Optional[buildcache.BuildCache] = None) -> Union[Program, str]:
     """编译 C / C++：成功返回 :class:`Program`，失败返回编译信息（CE）。"""
-    _, main_name, compile_argv = NATIVE[suffix]
+    language, main_name, compile_argv = NATIVE[suffix]
     argv = platform_compile_argv(
-        list(compile_argv) + (config.compile_flags.split() if config.compile_flags else []),
+        list(compile_argv) + _extra_flags(config, language),
         stack_bytes=config.windows_stack_bytes,
     )
     code = source.read_bytes()
@@ -656,7 +664,7 @@ def _compile_grader(box, trusted: _Trusted, data: Testdata, source: Path, suffix
         return "这道题的 grader 不支持 %s（只有 %s）" % (language, " / ".join(sorted(data.grader)))
     _, main_name, compile_argv = NATIVE[suffix]
     compiler, standard = compile_argv[0], compile_argv[2]
-    flags = config.compile_flags.split() if config.compile_flags else []
+    flags = _extra_flags(config, language)
     headers = [m for m in data.grader_files if m.lower().endswith((".h", ".hpp"))]
     extra_sources = [m for m in data.grader_files if m not in headers]
 

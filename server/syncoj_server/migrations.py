@@ -963,6 +963,13 @@ def _migration_033_judge_task_indexes(engine: Engine) -> None:
                 conn.execute(text("CREATE INDEX %s ON judge_task (%s)" % (name, ", ".join(columns))))
 
 
+def _migration_034_time_factors(engine: Engine) -> None:
+    """题目加各语言的时限倍数。NULL = 用默认倍数。"""
+    if "problem" not in _tables(engine):
+        return
+    _add_column(engine, "problem", "time_factors", "VARCHAR(200)")
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     (1, "统一密钥注册 + 名单库所需的结构", _migration_001_enrollment),
     (2, "机器永久绑定名单条目；去掉注册码链路", _migration_002_roster_binding),
@@ -1112,6 +1119,11 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
         33,
         "评测任务的索引：领任务与任务列表不随历史变慢",
         _migration_033_judge_task_indexes,
+    ),
+    (
+        34,
+        "题目加各语言的时限倍数",
+        _migration_034_time_factors,
     ),
 ]
 

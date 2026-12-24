@@ -27,7 +27,7 @@
 
 1. 真实 NOI Linux 机器上的探测输出：`python3 -V`、`fs.inotify.max_user_watches`、权限模型、`cat /sys/class/dmi/id/product_uuid` 是否可读（决定硬件指纹认回在目标机上是否可用）。
 2. LemonLime / Arbiter 的结果输出路径与格式样例（阻塞 M4 精确解析）。
-3. 浏览器里的实际界面验收：前端只经过 `vue-tsc` 与 `vite build`，没人真正点过。
+3. 真考试机上的旧 Firefox：全部页面与主要操作（建名单、建场次、下发、补交、评测设置、结束、公布成绩、删除）在 Chromium 里点过（2026-12，1440 与 1024 宽、浅色与深色），Firefox 没试过。
 
 选手代码目录的规范位置是产品决定（默认运行账号的 `~/Desktop` 下），见 [`00-decisions.md`](00-decisions.md) 与 [`04-server.md`](04-server.md) §4.5。
 

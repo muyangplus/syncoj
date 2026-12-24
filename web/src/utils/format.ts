@@ -120,7 +120,7 @@ export function percent(done: number, total: number): number {
  *
  * 这份表覆盖**服务端实际会写的全部 category**（扫 `server/` 与 `agent/` 里
  * 所有 `category=` 字面量得到）。漏一个的后果不是报错，而是界面上一列里
- * 突然出现几个英文单词 —— 那种东西没人会去补，只会一直留在那里。
+ * 突然出现几个英文单词；`server/tests/test_frontend_contract.py` 守着。
  */
 const EVENT_CATEGORY_LABELS: Record<string, string> = {
   // 注册与配对
@@ -140,6 +140,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   identity_changed: '身份变更',
   server_address_changed: '服务端地址变更',
   uninstall_handoff: '卸载已交接',
+  uninstall_accepted: '卸载已接受',
   uninstall_failed: '卸载失败',
   // 机器配置
   machine_config: '修改云控配置',
@@ -171,6 +172,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   file_deleted: '文件消失',
   file_restored: '文件恢复',
   code_restore: '恢复代码',
+  code_manual: '补交代码',
   machine_cleanup: '考后清理',
   // 下发与题目
   deploy_created: '下发创建',
@@ -225,6 +227,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   release_yank: '发布撤回',
   upgrade_staged: '升级已下载',
   upgrade_handoff: '升级已交接',
+  upgrade_applied: '升级已执行',
   upgrade_activated: '升级已切换',
   upgrade_failed: '升级失败',
   upgrade_activate_failed: '升级切换失败',
@@ -234,6 +237,9 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   upgrade_rollback_failed: '升级回滚失败',
   upgrade_skipped_rolled_back: '跳过回滚过的版本',
 }
+
+/** 审计日志可以筛选的分类：就是上面那张表，不另抄一份（抄的那份漏过二十几个）。 */
+export const EVENT_CATEGORIES = Object.keys(EVENT_CATEGORY_LABELS)
 
 export function eventCategoryLabel(category: string): string {
   return EVENT_CATEGORY_LABELS[category] ?? category

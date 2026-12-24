@@ -31,6 +31,13 @@ $Marker = Join-Path $InstallDir 'cache\.uninstall-requested'
 function Say([string]$Message) { Write-Host "==> $Message" }
 function Warn([string]$Message) { Write-Host "!!  $Message" -ForegroundColor Yellow }
 
+# 评测机自己重启过（环境管理、改并发、重新检测）之后已脱离计划任务，停任务停不掉它：按命令行里的程序路径找出来结束
+function Stop-Leftover([string]$Program) {
+    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($Program, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
 if ($IfRequested -and -not (Test-Path -LiteralPath $Marker)) { exit 0 }
 
 # 只删真正的评测机安装目录：脚本被复制到别处（下载目录、仓库检出）运行时，这里的整目录删除
@@ -66,6 +73,7 @@ if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
     Say "已删除计划任务「$TaskName」"
 }
+Stop-Leftover (Join-Path $InstallDir 'syncoj-judge.pyz')
 Start-Sleep -Seconds 2
 
 # ---- 安装目录：rmdir /s 不跟随目录联接（junction），Remove-Item -Recurse 在 PowerShell 5.1 上会 ----

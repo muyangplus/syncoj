@@ -15,10 +15,16 @@ Deployment, updates, backups and troubleshooting. Installing the agent → see [
 ## Deployment
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e server
+python3 -m venv .venv && .venv/bin/pip install -e server
 .venv/bin/syncoj-server init                    # database, admin account, keys in .key/
 .venv/bin/syncoj-server serve --host 0.0.0.0    # admin on :8000, public port on :80
 ```
+
+- Run these in the directory unpacked from `syncoj-<version>.tar.gz`. The release package includes the built web interface.
+- From source: `git clone` the repository and run the same commands, then build the web interface with `.venv/bin/syncoj-server build-web` (needs npm). If the build is out of date after you update the code, the server says so at startup.
+- `-e` is required: the server finds `web/dist` and `agent/` by directory.
+- `init` generates and prints a random admin password. To choose your own, add `--admin-password <password>`.
+- On Windows, use `.venv/Scripts/` instead of `.venv/bin/` and `python` instead of `python3`.
 
 | `serve` option | Default | Description |
 |---|---|---|
@@ -233,7 +239,7 @@ The avatar at the top right → 「系统更新」 (System update). A dot on the
 | It keeps saying 「自动更新已暂停」 (automatic updates paused) | A finished contest was never ended: end it under 「场次管理」 (Contests), or give it an end time |
 | The server does not start after an update | Move the directories in `.syncoj-update/old/` back into the program directory and run `pip install -e server`. If the database was migrated, also put back the pre-migration backup from the data directory |
 
-To report a problem: avatar → 「复制诊断信息」 (Copy diagnostics), and paste it into the issue.
+To report a problem, see [`report-bug.md`](report-bug.md).
 
 An update replaces only the server. To upgrade the machines, roll out a version as described under “Releasing an agent version”.
 

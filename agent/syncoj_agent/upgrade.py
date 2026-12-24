@@ -306,7 +306,8 @@ def current_release(install_root: Path) -> Optional[str]:
     try:
         if not link.is_symlink():
             return None
-        return os.readlink(str(link)).rstrip("/").split("/")[-1]
+        # Windows 上读出来带 \\?\ 前缀，分隔符是反斜杠
+        return os.readlink(str(link)).replace("\\", "/").rstrip("/").split("/")[-1]
     except OSError:
         return None
 
@@ -504,6 +505,8 @@ def activate_release(install_root: Path, version: str) -> Optional[str]:
         if tmp_link.is_symlink() or tmp_link.exists():
             tmp_link.unlink()
         os.symlink(str(target), str(tmp_link))
+        if os.name == "nt" and link.is_symlink():
+            link.unlink()  # Windows 的改名不能覆盖目录链接
         os.replace(str(tmp_link), str(link))
     except OSError as exc:
         try:

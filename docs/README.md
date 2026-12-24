@@ -10,7 +10,8 @@
 | 装机人员 | 给考试机装 Agent、做镜像、卸载、排障 | [`install-agent.md`](install-agent.md) |
 | 运维 | 部署服务端、更新、备份、排障 | [`operate.md`](operate.md) |
 | 对接程序的人 | 稳定接口、成绩文件格式、题目包格式 | [`reference/`](reference/) |
-| 参与开发 | 起开发环境、跑检查、硬规则、提交约定 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) |
+| 遇到问题的人 | 报告 Bug：取诊断信息与日志、报到哪 | [`report-bug.md`](report-bug.md) |
+| 参与开发 | 提 PR、起开发环境、跑检查、硬规则、提交约定 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) |
 | 改设计 | 现状与已否决的方案 | [`design/`](design/)、[`decisions/`](decisions/) |
 | 维护者 | 发布新版本 | [`release.md`](release.md) |
 | 写文档 | 放哪、怎么写、用什么词 | [`style.md`](style.md) |
@@ -29,7 +30,8 @@
 | [`judge.md`](judge.md) | 自带评测：第一次评测、标程验题、自动评测与版本、评测机管理、风险筛选、题型与数据包、评测状态、导入导出、OI 工作台 |
 | [`install-agent.md`](install-agent.md) | 安装入口与参数、注册单元、运行身份、目录与下发、打包、卸载、排障 |
 | [`operate.md`](operate.md) | 服务端部署与环境变量、`.key/`、对外地址与通告、发 Agent 版本、系统更新、备份与恢复、磁盘、异常通知、命令行、心跳排障 |
-| [`release.md`](release.md) | 发布 SyncOJ 到 GitHub Release、更新的签名密钥、systemd 245 冒烟 |
+| [`report-bug.md`](report-bug.md) | 报告 Bug：报到哪、报之前查什么、各处日志、贴出去之前去掉什么 |
+| [`release.md`](release.md) | 发布 SyncOJ 到 GitHub Release、更新的签名密钥、systemd 冒烟 |
 | [`style.md`](style.md) | 文档规范：放哪、结构、用词、标点、自动检查 |
 
 ### 英文版（`docs/en/`）
@@ -44,6 +46,7 @@
 | [`en/judge.md`](en/judge.md) | 自带评测 |
 | [`en/install-agent.md`](en/install-agent.md) | 装 Agent |
 | [`en/operate.md`](en/operate.md) | 服务端运维 |
+| [`en/report-bug.md`](en/report-bug.md) | 报告 Bug |
 | [`en/reference/integration-api.md`](en/reference/integration-api.md) | 对外接口 |
 
 ### 参考
@@ -104,6 +107,7 @@
 | [`decisions/ADR-0020-server-self-update.md`](decisions/ADR-0020-server-self-update.md) | 服务端自更新：默认开启、比赛过程中暂停、来源与代理源 |
 | [`decisions/ADR-0021-native-format-v3.md`](decisions/ADR-0021-native-format-v3.md) | 原生格式版本 3：子任务依赖、计分方式、栈限制与题面附件 |
 | [`decisions/ADR-0022-site-backup.md`](decisions/ADR-0022-site-backup.md) | 整站备份：内容共用一份、含密钥、恢复只走命令行 |
+| [`decisions/ADR-0023-windows-contestant-machines.md`](decisions/ADR-0023-windows-contestant-machines.md) | Windows 考试机：自带 Python、选手账号运行、计划任务代替 systemd |
 
 ## 文档之间的关系
 
@@ -117,6 +121,7 @@ docs/README.md            本页
 ├── judge.md              自带评测
 ├── install-agent.md      装机
 ├── operate.md            运维
+├── report-bug.md         报告 Bug
 ├── release.md            维护者：发布
 ├── style.md              文档规范
 ├── en/                   英文版（根目录另有 README.en.md）
@@ -138,7 +143,7 @@ SyncOJ/
 │   └── tests/
 ├── agent/                    Agent（Python 3.8 零依赖）
 │   ├── syncoj_agent/
-│   ├── packaging/            install.py（入口）/ syncoj_install/（安装器）/ build_bundle.py / bootstrap.sh
+│   ├── packaging/            install.py（入口）/ syncoj_install/（安装器）/ build_bundle.py / bootstrap.sh / bootstrap.ps1
 │   ├── tools/                py38 门禁、协议 fixture 生成
 │   └── tests/
 ├── scripts/                  check.py（检查步骤）、check.sh / check.ps1、release.py、rehearse_update.py（升级演练）、collect_licenses.py、smoke_systemd245.py

@@ -135,7 +135,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 1. **版本号对账**（`scripts/release.py versions --tag`）：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json` 四处一致，标签恰为 `v<版本号>`；带 `-alpha1` / `-beta1` / `-rc1` 后缀的发成预发布（后缀里不能有点）。日常 `check.py` 也跑“四处一致”。
 2. **全量检查**：以 `workflow_call` 复用 `check.yml`（py38 / 最新 Python + 前端 / root / systemd 245 冒烟），任一路不过不发。
-3. **构建**（`scripts/release.py build`）：`syncoj-<版本>.tar.gz`（`git archive` + 预构建 `web/dist`，解开后 `pip install -e server`）、`syncoj-agent-<版本>.tar.gz`（可复现的 Agent 离线包）、独立的 `install.py` 与 `bootstrap.sh`、`SHA256SUMS`。产物 mtime 取提交时间，同一提交逐字节相同。
+3. **构建**（`scripts/release.py build`）：`syncoj-<版本>.tar.gz`（`git archive` + 预构建 `web/dist`，解开后 `pip install -e server`）、`syncoj-agent-<版本>.tar.gz`（可复现的 Agent 离线包）、独立的 `install.py`、`bootstrap.sh` 与 `bootstrap.ps1`、`SHA256SUMS`。产物 mtime 取提交时间，同一提交逐字节相同。
 4. **升级演练**（`scripts/rehearse_update.py`）：装上一个正式版，建库、写数据，用它自己的「系统更新」升到刚打好的包，再确认版本号与数据。上一版没有自更新时把新包改成 0.0.1 当旧版本。`check.yml` 里也自己升自己跑一次。
 5. **签名清单**（`scripts/release.py sign`）：`release.signed.json`，私钥取自 secret `SYNCOJ_UPDATE_SIGNING_KEY`，公钥在 `server/syncoj_server/release_keys.json`。仓库里有公钥而没给私钥、或两者对不上时不发。
 6. **发布**：`gh release create`；说明 = `CHANGELOG.md` 里这一版的一节 + 分界线 `<!-- syncoj:deploy -->` + 部署命令 + 自动生成的变更列表。对账时没有这一节就不发。
@@ -196,3 +196,27 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 - 在自己的线程里排队发送，失败后隔 5 秒、30 秒、2 分钟各重试一次，仍不行记审计（`notify`），不影响心跳、备份与维护循环。
 - 已通知过什么只在内存里：服务端重启后问题还在，会再发一次。整间机房断网时服务端多半也出不去，这种情况发不出来。
 - 没有对真实的企业微信 / 钉钉群实测；报文与加签按官方文档写，测试里用假的应答。
+
+## 7.10 Windows 考试机
+
+取舍见 [ADR-0023](../decisions/ADR-0023-windows-contestant-machines.md)；操作见 [`../install-agent.md`](../install-agent.md)「Windows 考试机」。
+
+`bootstrap.ps1` 只做一件 `bootstrap.sh` 不用做的事：放一份官方嵌入版 Python。其余仍是同一个 `install.py`，和操作系统打交道的步骤由 `syncoj_install/windows.py` 覆盖。
+
+| Linux | Windows |
+|---|---|
+| `/opt/syncoj`、`/etc/syncoj`、`/var/lib/syncoj`、`/usr/lib/syncoj` | `%ProgramFiles%\SyncOJ\agent` 下的 `app`、`etc`、`state`、`admin`；另有 `python`、`log` |
+| `syncoj-agent.service` | 计划任务「SyncOJ Agent」：选手账号、登录后运行；每分钟触发一次，已在跑就忽略，崩了由此补起 |
+| `syncoj-agent-enroll.service` | 「SyncOJ Agent Enroll」：SYSTEM，开机与每 5 分钟，没有凭据才注册 |
+| `syncoj-agent-admin.path` / `.service` | 「SyncOJ Agent Admin」：SYSTEM，每分钟由 `cmd.exe` 看一眼请求在不在，在才起 Python |
+| 单元的 `ExecStartPre=+` 启动守卫 | `admin\launch.py` 在回滚期内每次启动记一行，管理任务数到第 3 次就切回上一版 |
+| 属主与权限位 | icacls 按 SID 授权 |
+
+- **Python 从哪来**：先问服务端 `/install/python-embed.zip`（服务端第一次被问到时下载、缓存），再试国内镜像与 python.org，都核对 sha256。服务端下载失败后 5 分钟内不再试：接口不鉴权，不能让外人催着它反复连外网。
+- **SYSTEM 会进选手可写的目录，而建目录联接不需要特权**：`state`、`state\handoff`、`state\upgrade` 各放一个选手删不掉的占位文件（非空目录变不成联接），选手也没有这三个目录本身的删除权。请求与升级包读之前再查一遍不是链接、限长，验签照旧由 SYSTEM 自己做。
+- **放 Program Files 而不是 ProgramData**：后者允许普通用户建目录，选手可以在装机之前先建好 `SyncOJ` 目录当它的主人。
+- **选手用管理员账号登录时**：他能改任何东西，上面几条挡不住；升级、回滚仍走 SYSTEM 任务（启动器设 `SYNCOJ_HANDOFF_ONLY`），行为一致。
+- **目录链接换不成原子的**：Windows 的改名不能覆盖目录链接，切换是“先删旧的、再改名”；断电断在中间时管理任务下一分钟接着做完。
+- **卸载**：正在运行的 Python 删不掉自己，由管理任务的最后一步（`cmd.exe`）删目录、再删掉管理任务自己。
+- **防火墙**：放行 `pythonw.exe` 收 UDP。不放行的话，Windows 会在选手桌面上弹询问框。
+- `scripts/smoke_agent_windows.py` 在 CI 的 Windows Server 上走一遍装机、越权尝试、升级、坏版本回滚、两种卸载。真机、“登录后才运行”这一条、机房还原软件没有实测。

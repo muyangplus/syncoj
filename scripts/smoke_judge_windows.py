@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Windows 评测机冒烟：install.ps1 → 环境管理装 g++ / JDK / Kotlin → 自检 → 卸载。
+"""Windows 评测机冒烟：install.ps1 → 环境管理装 g++ / JDK / Kotlin → 自检 → 换 Python 重装 → 卸载。
 
     python scripts/smoke_judge_windows.py        # 管理员；要先 pip install -e server
 
@@ -160,9 +160,9 @@ def smoke(work: Path) -> None:
         env = dict(os.environ, PATH=BARE_PATH)
         # 从 pwsh 继承来的会让 Windows PowerShell 5.1 加载错模块（os.environ 的键在 Windows 上全是大写）
         env.pop("PSMODULEPATH", None)
-        subprocess.run([SYSTEM_ROOT + r"\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile",
-                        "-ExecutionPolicy", "Bypass", "-File", str(script), "-Token", token, "-InstallPython"],
-                       env=env, check=True, timeout=1200)
+        install = [SYSTEM_ROOT + r"\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile",
+                   "-ExecutionPolicy", "Bypass", "-File", str(script), "-Token", token]
+        subprocess.run(install + ["-InstallPython"], env=env, check=True, timeout=1200)
         wait_for("评测机上线", lambda: bool(admin.worker().get("online")), 60)
         row = admin.worker()
         expect(row["setup_control"] is True, "评测机报了环境管理能力")
@@ -178,10 +178,28 @@ def smoke(work: Path) -> None:
         expect(row["environment"]["setup"] == "idle", "没有失败")
         expect(sorted(row["languages"]) == ["java", "kotlin", "python"], "三种语言都通过自检（%s）" % row["languages"])
 
-        print("==> 卸载 Kotlin，再卸载评测机", flush=True)
+        print("==> 卸载 Kotlin", flush=True)
         admin.environment("remove", "kotlin")
         wait_for("卸载完", lambda: admin.settled() and "kotlin" not in admin.worker()["environment"]["components"], 300)
         expect(sorted(admin.worker()["languages"]) == ["java", "python"], "其余照常能评")
+
+        print("==> 换成不在 Program Files 下的 Python 重装，再装 Kotlin", flush=True)
+        expect(not sys.executable.startswith(os.environ["ProgramFiles"] + os.sep), "本机 Python：%s" % sys.executable)
+        subprocess.run(install + ["-Python", sys.executable], env=env, check=True, timeout=600)
+        wait_for("评测机重新上线", admin.settled, 60)
+        count = subprocess.run(
+            install[:4] + ["-Command", "@(Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
+                           "Where-Object { $_.CommandLine -like '*syncoj-judge.pyz*--server*' }).Count"],
+            env=env, stdout=subprocess.PIPE, check=True).stdout.decode().strip()
+        expect(count == "1", "只有一个评测机进程（%s）" % count)
+        expect((INSTALL_DIR / "python" / "python.exe").is_file(), "安装目录里有一份 Python")
+        subprocess.run(["icacls.exe", str(INSTALL_DIR / "python" / "python.exe")], check=False)
+        admin.environment("install", "kotlin")
+        wait_for("装完并重启自检", lambda: admin.settled() and (
+            "kotlin" in admin.worker()["languages"] or admin.worker()["environment"]["setup"] == "failed"), 300)
+        expect(sorted(admin.worker()["languages"]) == ["java", "kotlin", "python"], "Kotlin 装上了")
+
+        print("==> 卸载评测机", flush=True)
         admin.call("POST", "/judge-workers/%d/uninstall?confirm=%s" % (admin.worker()["id"], quote(NAME)))
         wait_for("评测机告别", lambda: not admin.worker(), 60)
         wait_for("安装目录被删", lambda: not INSTALL_DIR.exists(), 240)

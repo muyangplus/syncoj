@@ -14,6 +14,7 @@ import JudgeFlagTags from '@/components/JudgeFlagTags.vue'
 import FormDialog from '@/components/FormDialog.vue'
 import PageShell from '@/components/PageShell.vue'
 import ScoreCell from '@/components/ScoreCell.vue'
+import ScoreImportDialog from '@/components/ScoreImportDialog.vue'
 import ScorePublishDialog from '@/components/ScorePublishDialog.vue'
 import ScoreTabs from '@/components/ScoreTabs.vue'
 import SectionCard from '@/components/SectionCard.vue'
@@ -142,6 +143,11 @@ const runs = useList<JudgeRunOut>({
 })
 
 const publishOpen = ref(false)
+const importOpen = ref(false)
+
+async function imported(): Promise<void> {
+  await Promise.all([reloadMatrix(), runs.reload()])
+}
 
 const scanReport = ref<JudgeScanOut | null>(null)
 const scanErrors = computed(() => scanReport.value?.errors ?? [])
@@ -443,6 +449,9 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
       <el-button type="primary" :loading="rescan.pending.value" @click="rescan.run(undefined)">
         <el-icon><Refresh /></el-icon>立即重扫
       </el-button>
+      <el-button :disabled="!contest.currentId" @click="importOpen = true">
+        <el-icon><Upload /></el-icon>导入成绩
+      </el-button>
       <el-button :disabled="!view?.rows.length" @click="exportCsv">
         <el-icon><Download /></el-icon>导出 CSV
       </el-button>
@@ -728,6 +737,8 @@ async function rejudge(run: JudgeRunDetailOut, force = false): Promise<void> {
         title="手工录入的分数将一并删除，重扫无法恢复。"
       />
     </ConfirmByNameDialog>
+
+    <ScoreImportDialog v-model="importOpen" :contest-id="contest.currentId" @done="imported" />
 
     <ScorePublishDialog v-model="publishOpen" :contest-id="contest.currentId" />
 

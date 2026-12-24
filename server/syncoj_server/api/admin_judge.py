@@ -126,10 +126,10 @@ def set_problem_judge(
     ctx: AppContext = Depends(get_ctx),
     admin: AdminIdentity = Depends(require_admin),
 ) -> ProblemOut:
-    """题目的评测方式：外部评测器 / 自带评测，以及题型、时限与各语言的倍数、内存、栈、IO 方式与文件名、编译参数、比较方式。
+    """题目的评测方式：外部评测器 / 自带评测，以及题型、时限与各语言的倍数、略微超时重测、内存、栈、IO 方式与文件名、编译参数、比较方式。
 
     改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用
-    标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。"""
+    标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、重测幅度、内存与编译参数。"""
     flags = _validate_flags(payload.compile_flags)
     input_file = _validate_io_name(payload.input_file, "输入文件名")
     output_file = _validate_io_name(payload.output_file, "输出文件名")
@@ -154,9 +154,11 @@ def set_problem_judge(
         row.memory_limit_mb = None if answer_only else payload.memory_limit_mb
         row.stack_limit_mb = None if answer_only else payload.stack_limit_mb
         if answer_only:
-            row.time_factors = None
+            row.time_factors = row.retest_percent = None
         elif payload.time_factors is not None:
             row.time_factors = time_factors.dump(payload.time_factors.model_dump())
+        if payload.retest_percent is not None and not answer_only:
+            row.retest_percent = builtin_judge.store_retest_percent(payload.retest_percent)
         row.io_mode = payload.io_mode
         row.input_file = input_file
         row.output_file = output_file
@@ -256,7 +258,7 @@ def upload_testdata(
             row.problem_type = None if kind == builtin_judge.TRADITIONAL else kind
             if kind == "answer_only":
                 row.time_limit_ms = row.memory_limit_mb = row.stack_limit_mb = None
-                row.compile_flags = row.time_factors = None
+                row.compile_flags = row.time_factors = row.retest_percent = None
         old = row.testdata_sha256
         row.testdata_sha256 = sha256
         row.testdata_name = (file.filename or "testdata.zip")[:255]

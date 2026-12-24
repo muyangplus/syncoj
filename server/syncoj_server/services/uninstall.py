@@ -96,7 +96,7 @@ def fallback_uninstall_command(base_url: str) -> str:
     ``--yes`` 不是可选项：管道里 stdin 不是终端，安装器在非交互时会拒绝执行
     卸载（它删的是统一注册密钥与升级信任锚，不看一眼就删掉只能重新注册）。
     与装机页 ``web/src/api/install.ts`` 里那条命令逐字一致 —— 两边写得不一样
-    的话，教师抄的是哪一条就得靠运气。
+    的话，教师抄的是哪一条就得靠运气。Windows 考试机的命令在装机页上。
     """
     base = (base_url or "").rstrip("/") or "<服务端>"
     return "curl -fsSL %s%s | sudo sh -s -- --uninstall --yes" % (

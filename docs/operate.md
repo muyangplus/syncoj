@@ -15,10 +15,16 @@
 ## 部署
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e server
+python3 -m venv .venv && .venv/bin/pip install -e server
 .venv/bin/syncoj-server init                    # 建库 + 管理员 + .key/ 下的密钥
 .venv/bin/syncoj-server serve --host 0.0.0.0    # 管理端 :8000，公开端口 :80
 ```
+
+- 在解压 `syncoj-<版本>.tar.gz` 得到的目录里执行。发布包自带前端。
+- 从源码装：`git clone` 仓库后同样执行，另外要用 `.venv/bin/syncoj-server build-web` 构建前端（需要 npm）。以后更新了代码而前端过期时，启动会提示。
+- `-e` 不能省：服务端按目录找 `web/dist` 与 `agent/`。
+- `init` 随机生成并打印管理员密码；要自己定就加 `--admin-password <密码>`。
+- Windows 上把 `.venv/bin/` 换成 `.venv/Scripts/`，`python3` 换成 `python`。
 
 | `serve` 参数 | 默认 | 说明 |
 |---|---|---|
@@ -233,7 +239,7 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 | 一直「自动更新已暂停」 | 考完的场次没有结束：在「场次管理」结束它，或填结束时间 |
 | 更新后起不来 | 把 `.syncoj-update/old/` 里的目录换回程序目录，`pip install -e server`；库有迁移时一并换回数据目录里迁移前的备份 |
 
-报问题：右上角头像 →「复制诊断信息」，贴进 issue。
+报问题 → 见 [`report-bug.md`](report-bug.md)。
 
 更新只换服务端；机器要升级时照「发一个 Agent 版本」铺开。
 

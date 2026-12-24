@@ -24,13 +24,13 @@
 
 预期：Actions 里「release」全绿，Releases 页出现 `v<版本号>`，说明是 `CHANGELOG.md` 里这一版的一节。
 
-`.github/workflows/release.yml` 依次：`release.py versions --tag` 对账 → 复用 `check.yml` 全量检查（含 systemd 245 冒烟）→ `release.py build` → 从上一个正式版升级一次（`rehearse_update.py`）→ `release.py sign` → `gh release create`。版本号带 `-alpha1` / `-beta1` / `-rc1` 后缀发为预发布，只有选了测试版通道的服务端会收到。
+`.github/workflows/release.yml` 依次：`release.py versions --tag` 对账 → 复用 `check.yml` 全量检查（含 systemd 冒烟）→ `release.py build` → 从上一个正式版升级一次（`rehearse_update.py`）→ `release.py sign` → `gh release create`。版本号带 `-alpha1` / `-beta1` / `-rc1` 后缀发为预发布，只有选了测试版通道的服务端会收到。
 
 | 产物 | 内容 |
 |---|---|
 | `syncoj-<版本>.tar.gz` | 源码 + 预构建 `web/dist`，解开后 `pip install -e server`；第三方许可证：根目录 `THIRD-PARTY-LICENSES.md`、`web/dist/assets/third-party-licenses.txt`（打包进前端产物的全部第三方包） |
 | `syncoj-agent-<版本>.tar.gz` | Agent 离线包，不带公钥、不带服务端地址 |
-| `install.py`、`bootstrap.sh` | 独立安装器 |
+| `install.py`、`bootstrap.sh`、`bootstrap.ps1` | 独立安装器 |
 | `SHA256SUMS` | 校验和 |
 | `release.signed.json` | 服务端自更新认的签名清单 |
 
@@ -45,11 +45,12 @@ gh secret set SYNCOJ_UPDATE_SIGNING_KEY < ~/syncoj-update-signing-key.pem
 
 没有 `gh`：仓库 Settings → Secrets and variables → Actions → New repository secret，把整个 PEM 文件的内容贴进去。提交 `server/syncoj_server/release_keys.json`；私钥另存一份离线备份。从带公钥的版本起，服务端只装签过名的官方发布。
 
-## systemd 245 冒烟
+## systemd 冒烟
 
 ```bash
-python scripts/smoke_systemd245.py          # 需要 docker 与已安装的服务端（pip install -e server）
-python scripts/smoke_systemd245.py --keep   # 失败后保留容器与临时目录
+python scripts/smoke_systemd245.py                  # Ubuntu 20.04；需要 docker 与已安装的服务端（pip install -e server）
+python scripts/smoke_systemd245.py --ubuntu 24.04   # 换一个 Ubuntu 版本
+python scripts/smoke_systemd245.py --keep           # 失败后保留容器与临时目录
 ```
 
-覆盖：umask 0 安装、日志与配对码、注册单元不跟随符号链接、升级切换、启动守卫回滚、主动通告切换、授权卸载、评测机一键安装与远程卸载（`ExecStopPost=+` 经 `systemd-run` 卸干净）。CI 同样运行。
+覆盖：umask 0 安装、日志与配对码、注册单元不跟随符号链接、升级切换、启动守卫回滚、主动通告切换、授权卸载、评测机一键安装与远程卸载（`ExecStopPost=+` 经 `systemd-run` 卸干净）。CI 在 Ubuntu 20.04 / 22.04 / 24.04 / 26.04 上各跑一遍。

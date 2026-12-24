@@ -1,10 +1,11 @@
 # 评测器对接：成绩怎么进 SyncOJ
 
-两条路，同一场内可按题混用：
+三条路，同一场内可按题混用：
 
 | 方式 | 触发 | 结果来源 |
 |---|---|---|
 | 外部评测器（默认） | 教师在 LemonLime / Arbiter 界面里评测 | 评测器写入 `judge_result/` 的文件（第 1–5 节） |
+| 导入成绩表 | 教师在别的评测系统里评完，导出成绩表，在「成绩」→「导入成绩」上传 | CSV / Excel / HTML / LemonLime `.cdf`（第 9 节） |
 | 自带评测 | 题目设为“自带评测”并上传数据包 | SyncOJ 评测机写入同一目录的 `result.json`，走同一套扫描（第 6 节） |
 
 → 不接管外部评测器的触发：见 `docs/design/00-decisions.md`；自带评测设计：见 `docs/design/10-builtin-judge.md`、[ADR-0016](../decisions/ADR-0016-builtin-judge.md)。
@@ -193,7 +194,7 @@ PARSERS = (
 )
 ```
 
-- 待补：LemonLime / Arbiter 真实输出样例与对应精确解析器。
+- 评测系统能导出整场成绩表时，用第 9 节的导入，不用写解析器。
 - 私有二进制格式只能手工录入。
 
 ## 5. 成绩矩阵怎么看
@@ -255,6 +256,7 @@ curl -H "Authorization: Bearer <管理员令牌>" \
 | `compare_mode` | 默认比较器的空白处理：`strict` / `trailing_spaces` / `trailing_newlines` / `both`；不传 = 不改；有 checker、交互题时不适用（§12.16） | `both` |
 | `input_file` / `output_file` | 文件 IO 的文件名，≤64 字符：字母或数字开头，只含字母、数字、`.` `_` `-`；不能用评测机自己的文件名（`prog`、`main.cpp`、`main.py`、`chk`、`in.txt` 等）；两者生效名不能相同；空 = `<题目>.in` / `<题目>.out`。`PUT` 整体覆盖，不传即回到默认名 | 空 |
 | `time_factors` | `{python, java, kotlin}`，各 1–10：这种语言的时限是 `time_limit_ms` 的几倍；C / C++ 固定 1 倍；不传 = 不改（§12.21） | 各 2 |
+| `retest_percent` | 0–50：测试点用时超过时限不到百分之几时自动重测，最多 10 次；0 = 不重测；不传 = 不改（§12.23） | 10 |
 | `compile_flags` | ≤200 字符；只收 `-std=` / `-O` / `-D` / `-W` / `-f…`（不含 `-fplugin`）/ `-g` / `-static` / `-m…`；界面的「C++ 标准」「优化级别」就是其中的 `-std=` 与 `-O` | 空 = `-std=c++14 -O2` |
 
 数据包：`POST /api/v1/admin/problems/{id}/testdata` 上传，`DELETE` 同路径删除。上传按题目的题型校验；`config.json` 的 `type` 与题型不一致 `422 testdata_type_mismatch`（`details`：`problem_type` / `declared`）；带 `?problem_type=X` = 按 X 校验、通过后把题目改成 X（界面「改为 X 并上传」）。题目返回的 `testdata` 多带 `declared_type` / `detected_type` / `checker_protocol` / `checker_points` / `has_interactor` / `grader_files` / `answer_count` / `answer_exts` / `warnings[{code, message}]`。
@@ -332,7 +334,7 @@ $p = Join-Path $env:TEMP syncoj-judge-install.ps1; iwr -UseBasicParsing http://1
 | 安装脚本 | 装到 | 后端 | 可选参数 |
 |---|---|---|---|
 | `install.sh` | `/opt/syncoj-judge/syncoj-judge.pyz`、`/opt/syncoj-judge/uninstall.sh`（root 所有，0755）、`/opt/syncoj-judge/install.json`、`/etc/syncoj-judge/token`（0600）、systemd 单元 `syncoj-judge`（`ExecStopPost=+/opt/syncoj-judge/uninstall.sh --if-requested`）、`syncoj-judge-setup.path` / `.service`（root，环境管理） | 有 isolate 用 isolate（服务以账号 `syncoj-judge` 运行）；没有则询问后用 rlimit（服务以 root 运行，选手程序用账号 `syncoj-judge-run`） | `--server` / `--backend` / `--run-as` / `--slots` / `--yes`（没有 isolate 不询问） |
-| `install.ps1` | `%ProgramData%\SyncOJ\judge\`（`syncoj-judge.pyz`、`token`、`cache\`、`boxes\`、`judge.log`、`install.json`、`uninstall.ps1`（只有 SYSTEM / Administrators 可改）；目录不继承上级权限，令牌与 `cache\` 标 `NO_READ_UP`）、计划任务「SyncOJ Judge」（开机启动、以 LOCAL SERVICE 运行、失败每分钟重启）、计划任务「SyncOJ Judge Cleanup」（以 SYSTEM 运行，开机与每 2 分钟：`cache\.uninstall-requested` 在才执行 `uninstall.ps1 -IfRequested`）、计划任务「SyncOJ Judge Setup」（SYSTEM，每分钟：`cache\.setup-requested` 在才执行环境操作；Python 不在 `Program Files` 时不建） | `winjob` | `-Server` / `-Backend` / `-Slots` / `-Python` / `-InstallPython`（没有 Python 时不询问，直接装官方安装包）/ `-InstallDir` |
+| `install.ps1` | `%ProgramData%\SyncOJ\judge\`（`syncoj-judge.pyz`、`token`、`cache\`、`boxes\`、`judge.log`、`install.json`、`uninstall.ps1`（只有 SYSTEM / Administrators 可改）；目录不继承上级权限，令牌与 `cache\` 标 `NO_READ_UP`）、计划任务「SyncOJ Judge」（开机启动、以 LOCAL SERVICE 运行、失败每分钟重启）、计划任务「SyncOJ Judge Cleanup」（以 SYSTEM 运行，开机与每 2 分钟：`cache\.uninstall-requested` 在才执行 `uninstall.ps1 -IfRequested`）、计划任务「SyncOJ Judge Setup」（SYSTEM，每分钟：`cache\.setup-requested` 在才执行环境操作；Python 不在 `Program Files` 下时用复制到 `python\` 的一份） | `winjob` | `-Server` / `-Backend` / `-Slots` / `-Python` / `-InstallPython`（没有 Python 时不询问，直接装官方安装包）/ `-InstallDir` |
 
 - 两个脚本都幂等：重跑 = 换令牌 / 换参数 / 升级评测机程序并重启（并清掉上次没卸完留下的卸载标记）。
 - 手动卸载（幂等）：Linux `sudo /opt/syncoj-judge/uninstall.sh`；Windows 以管理员运行 `%ProgramData%\SyncOJ\judge\uninstall.ps1`。
@@ -451,7 +453,7 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 |---|---|
 | 编译 | `.cpp` / `.cc` / `.cxx`：`g++ -O2 -std=c++14 -lm`（可按题改）；`.c`：`gcc -O2 -std=c99 -lm`；编译在沙箱内；`.py` / `.java` / `.kt` 见 §12.19 |
 | 语言 | 结果的 `language`：`cpp` / `c` / `python` / `java` / `kotlin`。后三种要题目的代码路径里有写明后缀的模式，且评测机报了 `lang:<语言>` |
-| 运行 | 每个测试点前清空工作目录；TLE 按 CPU 时间判 |
+| 运行 | 每个测试点前清空工作目录；TLE 按 CPU 时间判；只超时限一点点的自动重测，有一次没超时就用那次，测试点带 `retests` 与 `first_time_ms`（§12.23） |
 | 比对 | 默认逐行比较，按 `compare_mode` 忽略行末空白与 / 或文末空行（默认都忽略，`\r\n` 一律当 `\n`）；不相等但按空白切词后相同 → PE；有 checker 时用 checker |
 | checker | 在评测侧工作目录编译（`g++ -O2 -std=gnu++17 -lm`）运行；stderr 首行 `ok` AC、`wrong answer` / `unexpected eof` WA、`wrong output format` PE、`FAIL` SE、`points X` / `partially correct (k)` 按比例；无前缀按退出码 0 / 1 / 2 / 其余 = AC / WA / PE / SE |
 | 部分分 | 每点 floor(比例 × 分值)；比例在 0 与 1 之间记 `PA`，结果里带 `ratio` 与 `max_score` |
@@ -631,3 +633,45 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 | `GET /api/v1/admin/contests/{id}/judge/tasks?flag=` | 同上 |
 
 明细（`GET …/judge/runs/{run_id}`、`GET …/judge/tasks/{task_id}`）：`precheck_warnings[]` 多 `level`；`risk_events[]` 为 `{code, case, line, message, rule, excerpt, level}`。
+
+## 9. 导入成绩表
+
+操作步骤 → 见 [`../exam-day.md`](../exam-day.md)「导入其他评测系统的成绩」；设计 → 见 [`../design/04-server.md`](../design/04-server.md) §4.19。
+
+表的样子：一人一行、一题一列，有一列是考号（或姓名）。前面有标题行、中间有总分、排名、用时等列都不影响。
+
+| 文件 | 说明 |
+|---|---|
+| CSV / TSV | 逗号、制表符、分号分隔；UTF-8、UTF-16、GB18030 |
+| `.xlsx` | 每张工作表都看，取对得上考号最多的 |
+| HTML | 含扩展名是 `.xls`、内容是网页的；同上，取对得上最多的表格。合并单元格按占位展开 |
+| LemonLime `.cdf` | 比赛文件本身，评完保存即可。每个测试点取各文件对的最低分再求和，满分取 `fullScore` 之和；没评过的题留空 |
+
+真正的旧版 `.xls`（二进制）读不了，另存为 `.xlsx` 或 CSV。上限 16 MiB、5000 行、300 列。
+
+| 评测系统 | 交过去的代码 | 拿回来的成绩 |
+|---|---|---|
+| LemonLime | `source/<场次>/` 下的内容放进比赛目录的 `source/` | `.cdf`，或导出的 CSV / HTML |
+| Arbiter | 放进比赛目录的 `players/day1/` | 「导出成绩」的 CSV |
+| CCR-Plus | 放进比赛目录的 `src/` | 成绩表的 CSV |
+| Hydro | 选手在 Hydro 上提交 | 比赛成绩表导出的 CSV / HTML；赛制要有分数（OI、IOI） |
+| HUSTOJ、QDUOJ、HOJ 等 | 选手在该系统上提交 | 排名导出的 Excel / HTML / CSV；题目列要是分数，是用时或提交次数的读不出 |
+
+以上按各系统的公开资料整理，没有拿真实导出的文件逐个测过；对不上的列在导入时可以改选。
+
+格子怎么读：
+
+| 写法 | 读作 |
+|---|---|
+| `80`、`80.0`、`80 分` | 80 |
+| `80/100` | 80，满分 100 |
+| 空、`-`、`—`、`/`、`无`、`未提交`、`无效`、`Invalid`、`N/A` | 没有成绩，不写，也不当作 0 分 |
+| `33.5`、`-5`、`1:20:33`、`80(-2)` | 读不出，列在回执里 |
+
+| 接口 | 说明 |
+|---|---|
+| `POST /api/v1/admin/contests/{id}/scores/import/preview` | 表单 `file`、`key_column?`（不传 = 自动认考号列）。只读；返回 `format`、`key_column`、`key_kind`（`no` / `name`）、`matched`、`unmatched[]`、`duplicated[]`、`columns[]`、`problems[]` |
+| `POST /api/v1/admin/contests/{id}/scores/import` | 表单 `file`、`key_column`、`mapping`（JSON 数组 `[{"column": 3, "problem": "p1", "max_score": 100}]`，列号从 0 起）。返回 `imported`、`empty`、`manual`（手工录入、保留的）、`unreadable[]` |
+
+- 写成 `judge_result/<场次>/<选手编号>/<题目标识>/result.json` 并立即扫描；`judge` 记「导入：<格式>」。同一格再导一次会覆盖。
+- 错误码：`400 score_table_invalid`（读不了，原因在 `detail`）、`400 score_table_mapping`（列与题目对应不对，或有分数高于满分；一条都不写）、`409 contest_archived`、`413 payload_too_large`。

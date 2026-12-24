@@ -26,7 +26,7 @@ from ..schemas import (
     TimeFactors,
     slice_page,
 )
-from ..services import matching, problem_rules, std_verify, time_factors
+from ..services import builtin_judge, matching, problem_rules, std_verify, time_factors
 from .admin import (
     AdminIdentity,
     _problem_blob_hashes,
@@ -344,6 +344,7 @@ def _problem_out(row: Problem, settings: Settings) -> ProblemOut:
         problem_type=row.problem_type or "traditional",
         compare_mode=row.compare_mode or "both",
         time_factors=TimeFactors(**time_factors.load(row.time_factors)),
+        retest_percent=builtin_judge.retest_percent_of(row),
         std=ProblemStdOut(name=row.std_name or "", size=int(row.std_size or 0), sha256=row.std_sha256)
         if row.std_sha256 else None,
     )

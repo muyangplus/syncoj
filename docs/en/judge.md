@@ -2,7 +2,7 @@
 
 [中文](../judge.md) | **English**
 
-Producing scores with SyncOJ's own judge worker, `syncoj-judge`. For an external judge such as LemonLime or Arbiter → see sections 1–5 of [`../reference/judge-result.md`](../reference/judge-result.md) (Chinese).
+Producing scores with SyncOJ's own judge worker, `syncoj-judge`. For another system such as LemonLime, Arbiter or Hydro → see [Importing scores from another judge](exam-day.md#importing-scores-from-another-judge).
 
 ⚠️ Judging during the exam scores unfinished code.
 
@@ -57,6 +57,17 @@ C and C++ need no setup on the worker. The other three need two things:
 - Function-style problems support only C and C++.
 - Only the standard library is guaranteed. A worker checks itself when it starts and judges a language only if the check passes.
 
+## Automatic retests of slight timeouts
+
+On by default: when a test case exceeds the time limit by less than 10%, it is run again, up to 10 times. The first run within the limit becomes the result. Infinite loops and larger overruns are not retested.
+
+To turn it off or change the margin: 「评测」 → 「题目」 card → 「设置」 of the problem → 「略超时重测」 (Retest slight timeouts) → 「保存」. Expected: code judged from now on follows the new setting.
+
+- For retested cases, the 「重测」 (Retests) column of the details shows the number of retests and the time of the first run.
+- Each slightly slow case runs up to 10 more times, so judging takes longer. Turn it off when time is short.
+- Workers must be updated to the same version. Older workers still run each case once.
+- To judge earlier code by the new rule, tick 「不复用已有结果」 (Do not reuse results) in 「评测 / 重测」.
+
 ## Managing judging environments
 
 「评测」 → 「环境管理」 (Environments) lists g++, Python 3, JDK and Kotlin, with versions, for all workers on one page.
@@ -69,6 +80,8 @@ C and C++ need no setup on the worker. The other three need two things:
 - Environments cannot be changed while a contest is running or due to start within 2 hours.
 - A worker without g++ takes no tasks at all.
 - Python cannot be removed, because the worker itself runs on it.
+- On Windows, Python may be installed outside `C:\Program Files`: the install command copies it into the worker's directory, and only environment installs use that copy. After changing Python, run the install command again.
+- On Windows with several JDKs, the worker uses the one whose `javac` comes first on the system PATH.
 
 | Status | What to do |
 |---|---|

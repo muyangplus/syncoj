@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import shutil
 import tarfile
 import time
 from pathlib import Path
@@ -17,6 +16,7 @@ from .constants import (
     RELEASES_DIR, REPLACED_KEY_PREFIX,
 )
 from .policy import InstallPolicy, parse_install_policy
+from .system import restrict_to_root
 
 
 class KeySteps:
@@ -32,6 +32,8 @@ class KeySteps:
             # 先建成 0600 再写内容，避免有一瞬间是宽权限
             target.touch(mode=0o600, exist_ok=True)
             os.chmod(str(target), 0o600)
+            if os.name == "nt":
+                restrict_to_root(target)  # Windows 上 0600 不起作用：同样要先收紧再写内容
             with target.open("w", encoding="utf-8", newline="\n") as _handle:
                 _handle.write(raw + "\n")
         except OSError as exc:
@@ -41,7 +43,7 @@ class KeySteps:
         # 明确把属主钉成 root：安装器可能以普通用户加 sudo 跑，
         # 而这份文件必须只有 root 读得到
         try:
-            shutil.chown(str(target), user="root", group="root")
+            restrict_to_root(target)
         except (OSError, LookupError) as exc:
             # 用户不存在（非 Linux 上测试）不算致命，但要说出来：
             # 静默留一份属主不对的密钥，等于把"能注册整间机房"的钥匙交出去
@@ -350,7 +352,7 @@ class KeySteps:
             finally:
                 os.close(fd)
             try:
-                shutil.chown(str(backup), user="root", group="root")
+                restrict_to_root(backup)
             except (OSError, LookupError):
                 pass
         except OSError as exc:

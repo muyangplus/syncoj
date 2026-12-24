@@ -192,6 +192,10 @@ class ServiceSteps:
             self.report.note("手工改过 agent.ini 要生效：systemctl restart %s" % SERVICE_NAME)
             return
         action = "restart" if stale else "start"
+        # 先清掉启动计数，这一次启动从零数起。计数不清的话，5 分钟内装机、升级几次就会撞上
+        # StartLimitBurst：systemd 不再拉起，启动守卫数不到第 3 次，坏版本也就回滚不了。
+        # 245 / 249 在 daemon-reload 时会顺带清零，255 起不会（Ubuntu 24.04 / 26.04 实测）。
+        run(["systemctl", "reset-failed", SERVICE_NAME], check=False)
         result = run(["systemctl", action, SERVICE_NAME], check=False)
         if result == 0:
             self.report.action("已 %s %s" % (action, SERVICE_NAME))

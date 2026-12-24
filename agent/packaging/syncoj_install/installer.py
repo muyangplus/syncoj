@@ -25,7 +25,7 @@ from .service import ServiceSteps
 from .source import SourceSteps
 from .system import (
     _is_posix_platform, _is_root, _posix, _python_ok, _user_exists, _write_text_file,
-    default_run_user, run,
+    default_run_user, own_by_root, run,
 )
 
 
@@ -230,7 +230,9 @@ class Installer(
                 continue
             path.mkdir(parents=True, exist_ok=True)
             self.report.action("已创建目录 %s" % path)
+        self._give_state_dir()
 
+    def _give_state_dir(self) -> None:
         # 状态目录只给**运行 Agent 的那个账号**读写 —— 里面有凭据、日志、哈希缓存。
         # **绝不能留给 root**：Agent 以运行账号启动，写不进去的表现是"服务能起来，
         # 但一写状态就 Permission denied"（token 存不下、日志也写不了）。
@@ -326,7 +328,7 @@ class Installer(
         except OSError as exc:
             raise InstallError("写入机器身份失败 %s: %s" % (target, exc))
         try:
-            shutil.chown(str(target), user="root", group="root")
+            own_by_root(target)
         except (OSError, LookupError) as exc:
             self.report.warn("无法把 %s 的属主改为 root:root：%s" % (target, exc))
         self.report.action("已写入机器身份 %s（0644 root:root）" % target)
@@ -356,9 +358,9 @@ class Installer(
             "状态目录里已经有身份文件：\n"
             + "\n".join("    %s" % name for name in found)
             + "\n  如果这是**在母机上建镜像**，请务必在克隆之前删掉它们，"
-            "否则每一台克隆机都会带着同一个身份开机、互相覆盖。\n"
-            "  命令：rm -f %s/credential.json %s/machine_uuid"
-            % (_posix(self.state_dir), _posix(self.state_dir))
+            "否则每一台克隆机都会带着同一个身份开机、互相覆盖。"
+            + ("" if os.name == "nt" else "\n  命令：rm -f %s/credential.json %s/machine_uuid"
+               % (_posix(self.state_dir), _posix(self.state_dir)))
         )
 
     # ---------------------------------------------------------------- #
@@ -417,8 +419,8 @@ class Installer(
             self.report.note("以上为计划，未做任何改动（--dry-run）")
         else:
             self.report.note("共 %d 处改动" % self.report.changes)
-            self.report.note("查看状态: systemctl status %s" % SERVICE_NAME)
-            self.report.note("查看日志: journalctl -u %s -n 30" % SERVICE_NAME)
+            for line in self._status_hints():
+                self.report.note(line)
         if self.install_policy.bootstrap_key_policy:
             self.report.note("生效的安装策略：%s" % self.install_policy.describe())
         mode, mode_origin = self.resolve_upgrade_mode()
@@ -437,6 +439,10 @@ class Installer(
         if self.bootstrap_key_conflict:
             self._note_conflict_in_receipt()
         return EXIT_OK
+
+    def _status_hints(self) -> List[str]:
+        return ["查看状态: systemctl status %s" % SERVICE_NAME,
+                "查看日志: journalctl -u %s -n 30" % SERVICE_NAME]
 
     def _note_conflict_in_receipt(self) -> None:
         """完成回执里再留一句"密钥冲突"。

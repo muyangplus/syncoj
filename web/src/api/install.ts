@@ -62,6 +62,21 @@ export function uninstallCommand(origin: string): string {
   return `curl -fsSL ${base}${paths.installBootstrap()} | sudo sh -s -- --uninstall --yes`
 }
 
+/**
+ * Windows 考试机的安装 / 卸载命令（在「以管理员身份运行」的 PowerShell 里）。
+ *
+ * 默认的执行策略不让直接跑下载来的脚本，所以另起一个带 `-ExecutionPolicy Bypass` 的进程。
+ */
+export function windowsCommand(origin: string, action: 'install' | 'uninstall'): string {
+  const base = origin.replace(/\/+$/, '')
+  return (
+    '$p = Join-Path $env:TEMP syncoj-agent.ps1; ' +
+    `iwr -UseBasicParsing ${base}${paths.installBootstrapPs1()} -OutFile $p; ` +
+    `powershell -ExecutionPolicy Bypass -File $p` +
+    (action === 'uninstall' ? ' -Uninstall -Yes' : ` -Server ${base}`)
+  )
+}
+
 export const installApi = {
   /**
    * 当前可装机版本的台账。

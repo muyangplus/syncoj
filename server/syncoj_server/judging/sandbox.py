@@ -75,6 +75,8 @@ class Limits:
     threads: int = 1
     #: 按地址空间限内存时多给的余量（动态库、栈）；JVM 预留得多，要给大得多
     address_slack: int = 64 * 1024 * 1024
+    #: 超过 ``cpu_seconds`` 后再让它跑这么久才杀：判超时照旧，只为量出"超了多少"（§12.23）
+    cpu_grace: float = 0.0
 
 
 @dataclass
@@ -88,6 +90,8 @@ class RunResult:
     message: str = ""
     #: 运行结束后清掉的、逃出进程组的进程数（rlimit 后端 ``kill_strays`` 时；其余后端为 0）
     escaped: int = 0
+    #: 自己跑完、退出码为 0（不是被时限或墙钟杀掉的）。判了 TLE 也可以为真：跑完了，只是超了时限
+    finished: bool = False
 
 
 def create_fresh(path: Path, mode: int, owner: Optional[Tuple[int, int]] = None) -> int:
@@ -346,7 +350,7 @@ class RlimitSandbox(Sandbox):
         uid, gid = self._uid, self._gid
 
         def apply_limits() -> None:  # 在子进程里、exec 之前
-            cpu = int(limits.cpu_seconds) + 1
+            cpu = int(limits.cpu_seconds + limits.cpu_grace) + 1
             resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
             memory = limits.memory_bytes + limits.address_slack  # 动态库、栈的余量；判 MLE 看峰值
             resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
@@ -519,7 +523,8 @@ class _RlimitRun(Running):
             killed_by_wall=self.killed.is_set(), cpu=cpu, limits=limits, memory=memory,
             exit_code=code, sig=sig,
         )
-        self._result = RunResult(verdict, code, sig, cpu, wall, memory, escaped=escaped)
+        self._result = RunResult(verdict, code, sig, cpu, wall, memory, escaped=escaped,
+                                 finished=code == 0 and not self.killed.is_set())
         return self._result
 
 
@@ -655,7 +660,8 @@ class IsolateSandbox(Sandbox):
             "--meta=%s" % meta,
             "--time=%.3f" % limits.cpu_seconds,
             "--wall-time=%.3f" % limits.wall_seconds,
-            "--extra-time=0.5",
+            # 手册说是"超时之后再给多久"，实际各版本都拿它与**总用时**比，所以要加上时限
+            "--extra-time=%.3f" % (limits.cpu_seconds + limits.cpu_grace),
             "--fsize=%d" % max(1, limits.output_bytes // 1024),
             "--env=PATH=" + ":".join(SANDBOX_PATH),
         ]
@@ -710,7 +716,9 @@ class IsolateSandbox(Sandbox):
             killed_by_wall=(status == "TO"), cpu=cpu, limits=limits, memory=memory_kb * 1024,
             exit_code=exit_code, sig=sig,
         )
-        return RunResult(verdict, exit_code, sig, cpu, wall, memory_kb * 1024, message)
+        # 超了时限但自己跑完的，isolate 也报 TO、不写 exitcode；被它杀掉的才有 killed
+        finished = "killed" not in meta and sig is None and not exit_code
+        return RunResult(verdict, exit_code, sig, cpu, wall, memory_kb * 1024, message, finished=finished)
 
     def peer(self) -> "IsolateSandbox":
         if self.trusted_box_id == self.box_id:

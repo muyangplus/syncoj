@@ -18,6 +18,7 @@ from typing import List, Optional, Tuple
 from .client import AgentClient, NetworkError
 from .safepath import PathError, resolve_within
 from .state import sha256_file
+from .winplat import is_link
 
 __all__ = ["RestoreError", "locate", "restore_file"]
 
@@ -97,7 +98,7 @@ def _current_sha(dest: Path) -> Optional[str]:
     """目标现在的内容；不存在为 ``None``。不是普通文件就没法恢复。"""
     if not os.path.lexists(str(dest)):
         return None
-    if dest.is_symlink() or not dest.is_file():
+    if is_link(dest) or not dest.is_file():
         raise RestoreError("目标位置被同名目录或链接占着")
     try:
         return sha256_file(dest)

@@ -10,11 +10,20 @@ import type {
   ManualScoreIn,
   PlayerProgressOut,
   RosterScoresOut,
+  ScoreImportOut,
+  ScoreImportPreviewOut,
   ScoreMatrixOut,
   ScorePublicationOut,
   ScoreStatsOut,
   SimpleAck,
 } from './types'
+
+/** 成绩表的一列对应哪道题。它放在表单的 JSON 字段里，OpenAPI 描述不到，所以在这里写。 */
+export interface ScoreImportMapping {
+  column: number
+  problem: string
+  max_score: number
+}
 
 export const scoreApi = {
   matrix: (contestId: number) => request<ScoreMatrixOut>(paths.contestScores(contestId)),
@@ -50,6 +59,22 @@ export const scoreApi = {
 
   rescan: (contestId: number) =>
     request<JudgeScanOut>(paths.contestJudgeRescan(contestId), { method: 'POST' }),
+
+  /** 读一份其他评测系统的成绩表，只认列不写成绩。`keyColumn` 不给 = 自动认考号列。 */
+  importPreview: (contestId: number, file: File, keyColumn?: number) => {
+    const form = new FormData()
+    form.append('file', file)
+    if (keyColumn !== undefined) form.append('key_column', String(keyColumn))
+    return request<ScoreImportPreviewOut>(paths.contestScoreImportPreview(contestId), { method: 'POST', form })
+  },
+
+  importTable: (contestId: number, file: File, keyColumn: number, mapping: ScoreImportMapping[]) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('key_column', String(keyColumn))
+    form.append('mapping', JSON.stringify(mapping))
+    return request<ScoreImportOut>(paths.contestScoreImport(contestId), { method: 'POST', form })
+  },
 
   setManual: (contestId: number, payload: ManualScoreIn) =>
     request<JudgeRunOut>(paths.contestJudgeScore(contestId), {

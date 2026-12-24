@@ -1615,6 +1615,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/contests/{contest_id}/scores/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Scores
+         * @description 按核对过的对应关系把成绩写进 ``judge_result/``，并立即扫描一次。
+         *
+         *     已有的成绩被这份表覆盖，手工录入的不会。空格子不写；读不出的格子列在回执里。有分数高于满分时
+         *     400 ``score_table_mapping``，一条都不写。
+         */
+        post: operations["import_scores_api_v1_admin_contests__contest_id__scores_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/scores/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Score Import
+         * @description 读一份成绩表：认出考号列、每列像哪道题、哪些人和哪些格子对不上。只读，不写成绩。
+         */
+        post: operations["preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/contests/{contest_id}/scores/progress": {
         parameters: {
             query?: never;
@@ -2662,10 +2705,10 @@ export interface paths {
         get?: never;
         /**
          * Set Problem Judge
-         * @description 题目的评测方式：外部评测器 / 自带评测，以及题型、时限与各语言的倍数、内存、栈、IO 方式与文件名、编译参数、比较方式。
+         * @description 题目的评测方式：外部评测器 / 自带评测，以及题型、时限与各语言的倍数、略微超时重测、内存、栈、IO 方式与文件名、编译参数、比较方式。
          *
          *     改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用
-         *     标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。
+         *     标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、重测幅度、内存与编译参数。
          */
         put: operations["set_problem_judge_api_v1_admin_problems__problem_id__judge_put"];
         post?: never;
@@ -3538,6 +3581,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/install/bootstrap.ps1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Install Bootstrap Ps1
+         * @description Windows 考试机的自举脚本（``bootstrap.ps1``）。**不鉴权。**
+         *
+         *     比 ``bootstrap.sh`` 多做一件事：Windows 没有自带的 Python，它先放一份官方嵌入版。
+         */
+        get: operations["install_bootstrap_ps1_api_v1_agent_install_bootstrap_ps1_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/install/bootstrap.sh": {
         parameters: {
             query?: never;
@@ -3603,6 +3668,28 @@ export interface paths {
          *     一条 curl 拿到它，之后就全是 Python 的事了（shell 写错难查，能少写就少写）。
          */
         get: operations["install_installer_api_v1_agent_install_installer_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/install/python-embed.zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Install Python Embed
+         * @description Windows 考试机用的官方嵌入版 Python。**不鉴权。**
+         *
+         *     考场常常不通外网，所以由服务端下载一次、缓存后转发。
+         */
+        get: operations["install_python_embed_api_v1_agent_install_python_embed_zip_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4650,6 +4737,24 @@ export interface components {
              */
             source: string;
         };
+        /** Body_import_scores_api_v1_admin_contests__contest_id__scores_import_post */
+        Body_import_scores_api_v1_admin_contests__contest_id__scores_import_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Key Column
+             * @description 预览返回的考号列
+             */
+            key_column: number;
+            /**
+             * Mapping
+             * @description JSON 数组：[{column, problem, max_score}]
+             */
+            mapping: string;
+        };
         /** Body_judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post */
         Body_judge_import_preview_api_v1_admin_contests__contest_id__judge_import_preview_post: {
             /**
@@ -4657,6 +4762,19 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** Body_preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post */
+        Body_preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Key Column
+             * @description 哪一列是考号；不传 = 自动认
+             */
+            key_column?: number | null;
         };
         /** Body_submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post */
         Body_submit_manual_code_api_v1_admin_contests__contest_id__manual_submit_post: {
@@ -5897,6 +6015,8 @@ export interface components {
              * @default keep
              */
             bootstrap_key_policy: string;
+            /** Bootstrap Ps1 */
+            bootstrap_ps1: string;
             /** Bundle */
             bundle: string;
             /** Installer */
@@ -5989,6 +6109,8 @@ export interface components {
         JudgeCaseOut: {
             /** File */
             file?: string | null;
+            /** First Time Ms */
+            first_time_ms?: number | null;
             /** Interactor Time Ms */
             interactor_time_ms?: number | null;
             /** Max Score */
@@ -6004,6 +6126,8 @@ export interface components {
             name: string;
             /** Ratio */
             ratio?: number | null;
+            /** Retests */
+            retests?: number | null;
             /**
              * Score
              * @default 0
@@ -6420,6 +6544,11 @@ export interface components {
              * @default traditional
              */
             problem_type: string;
+            /**
+             * Retest Percent
+             * @default 0
+             */
+            retest_percent: number;
             /** Stack Limit Mb */
             stack_limit_mb?: number | null;
             /** Time Limit Ms */
@@ -8393,6 +8522,8 @@ export interface components {
             output_file?: string | null;
             /** Problem Type */
             problem_type?: ("traditional" | "grader" | "answer_only" | "interactive") | null;
+            /** Retest Percent */
+            retest_percent?: number | null;
             /** Stack Limit Mb */
             stack_limit_mb?: number | null;
             time_factors?: components["schemas"]["TimeFactors"] | null;
@@ -8469,6 +8600,11 @@ export interface components {
              * @enum {string}
              */
             problem_type: "traditional" | "grader" | "answer_only" | "interactive";
+            /**
+             * Retest Percent
+             * @default 10
+             */
+            retest_percent: number;
             /** Stack Limit Mb */
             stack_limit_mb?: number | null;
             std?: components["schemas"]["ProblemStdOut"] | null;
@@ -9208,6 +9344,113 @@ export interface components {
              * @default 0
              */
             warning_count: number;
+        };
+        /** ScoreImportColumn */
+        ScoreImportColumn: {
+            /** Header */
+            header: string;
+            /** Highest */
+            highest?: number | null;
+            /** Index */
+            index: number;
+            /**
+             * Matched
+             * @default 0
+             */
+            matched: number;
+            /** Max Score */
+            max_score?: number | null;
+            /** Problem */
+            problem?: string | null;
+            /**
+             * Readable
+             * @default 0
+             */
+            readable: number;
+            /** Samples */
+            samples?: string[];
+            /**
+             * Unreadable
+             * @default 0
+             */
+            unreadable: number;
+            /** Unreadable Samples */
+            unreadable_samples?: string[];
+        };
+        /** ScoreImportOut */
+        ScoreImportOut: {
+            /**
+             * Empty
+             * @default 0
+             */
+            empty: number;
+            /**
+             * Imported
+             * @default 0
+             */
+            imported: number;
+            /**
+             * Manual
+             * @default 0
+             */
+            manual: number;
+            /** Unreadable */
+            unreadable?: components["schemas"]["ScoreImportUnreadable"][];
+        };
+        /** ScoreImportPreviewOut */
+        ScoreImportPreviewOut: {
+            /** Columns */
+            columns?: components["schemas"]["ScoreImportColumn"][];
+            /** Duplicated */
+            duplicated?: string[];
+            /** Format */
+            format: string;
+            /** Key Column */
+            key_column: number;
+            /**
+             * Key Kind
+             * @enum {string}
+             */
+            key_kind: "no" | "name";
+            /** Matched */
+            matched: number;
+            /** Players */
+            players: number;
+            /** Problems */
+            problems?: components["schemas"]["ScoreImportProblem"][];
+            /** Unmatched */
+            unmatched?: string[];
+        };
+        /** ScoreImportProblem */
+        ScoreImportProblem: {
+            /**
+             * Builtin
+             * @default false
+             */
+            builtin: boolean;
+            /**
+             * Existing
+             * @default 0
+             */
+            existing: number;
+            /** Ident */
+            ident: string;
+            /**
+             * Manual
+             * @default 0
+             */
+            manual: number;
+            /** Title */
+            title?: string | null;
+        };
+        /** ScoreImportUnreadable */
+        ScoreImportUnreadable: {
+            /** Player No */
+            player_no: string;
+            /** Problem */
+            problem: string;
+            /** Value */
+            value: string;
         };
         /** ScoreMatrixOut */
         ScoreMatrixOut: {
@@ -12820,6 +13063,76 @@ export interface operations {
             };
         };
     };
+    import_scores_api_v1_admin_contests__contest_id__scores_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_scores_api_v1_admin_contests__contest_id__scores_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreImportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_preview_score_import_api_v1_admin_contests__contest_id__scores_import_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreImportPreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     score_progress_api_v1_admin_contests__contest_id__scores_progress_get: {
         parameters: {
             query?: {
@@ -16016,6 +16329,26 @@ export interface operations {
             };
         };
     };
+    install_bootstrap_ps1_api_v1_agent_install_bootstrap_ps1_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     install_bootstrap_api_v1_agent_install_bootstrap_sh_get: {
         parameters: {
             query?: never;
@@ -16057,6 +16390,26 @@ export interface operations {
         };
     };
     install_installer_api_v1_agent_install_installer_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    install_python_embed_api_v1_agent_install_python_embed_zip_get: {
         parameters: {
             query?: never;
             header?: never;

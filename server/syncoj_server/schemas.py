@@ -1122,6 +1122,8 @@ class ProblemOut(_Base):
     stack_limit_mb: Optional[int] = None
     #: 各语言的时限倍数（服务端把默认值补上）；C / C++ 固定 1 倍（§12.21）
     time_factors: TimeFactors = Field(default_factory=TimeFactors)
+    #: 用时超过时限不到百分之几就自动重测，最多 10 次；0 = 不重测（§12.23）
+    retest_percent: int = 10
     #: 标程；空 = 没有
     std: Optional[ProblemStdOut] = None
 
@@ -1196,6 +1198,8 @@ class ProblemJudgeIn(_Base):
     compare_mode: Optional[Literal["strict", "trailing_spaces", "trailing_newlines", "both"]] = None
     #: 各语言的时限倍数；不传 = 不改
     time_factors: Optional[TimeFactors] = None
+    #: 用时超过时限不到百分之几就自动重测；0 = 不重测；不传 = 不改（§12.23）
+    retest_percent: Optional[int] = Field(default=None, ge=0, le=50)
 
 
 class BuiltinJudgeIn(_Base):
@@ -1599,6 +1603,8 @@ class JudgeProblemConfigOut(_Base):
     problem_type: str = "traditional"
     compare_mode: str = "both"
     stack_limit_mb: Optional[int] = None
+    #: 旧评测机不认，照旧只评一次
+    retest_percent: int = 0
 
 
 class ProblemFileOut(BaseModel):
@@ -2655,6 +2661,9 @@ class JudgeCaseOut(_Base):
     file: Optional[str] = None
     #: 交互题：interactor 用的 CPU 时间
     interactor_time_ms: Optional[int] = None
+    #: 略微超时而重测的次数与第一次的用时；没重测为空（§12.23）
+    retests: Optional[int] = None
+    first_time_ms: Optional[int] = None
 
 
 class JudgeSubtaskOut(_Base):
@@ -2718,6 +2727,70 @@ class JudgeRunDetailOut(JudgeRunOut):
     task_id: Optional[int] = None
     #: 题型（§12.13）；传统题与外部评测器的结果为空
     problem_type: Optional[str] = None
+
+
+class ScoreImportColumn(_Base):
+    index: int
+    header: str
+    #: 对得上本场次考号（或姓名）的格数；大于 0 才能当考号列
+    matched: int = 0
+    #: 读得出分数的格数
+    readable: int = 0
+    #: 读不出分数的格数与几个例子（空格子不算）
+    unreadable: int = 0
+    unreadable_samples: List[str] = Field(default_factory=list)
+    samples: List[str] = Field(default_factory=list)
+    highest: Optional[int] = None
+    #: 表里写明的满分；没写为 null
+    max_score: Optional[int] = None
+    #: 列名正好是这道题；对不上为 null，由教师选
+    problem: Optional[str] = None
+
+
+class ScoreImportProblem(_Base):
+    ident: str
+    title: Optional[str] = None
+    #: 自带评测的题不能导入
+    builtin: bool = False
+    #: 已有成绩的条数（会被覆盖），与其中手工录入的（不会）
+    existing: int = 0
+    manual: int = 0
+
+
+class ScoreImportPreviewOut(_Base):
+    format: str
+    key_column: int
+    #: no = 按考号对人，name = 按姓名
+    key_kind: Literal["no", "name"]
+    #: 对上的选手数 / 本场次选手数
+    matched: int
+    players: int
+    unmatched: List[str] = Field(default_factory=list)
+    duplicated: List[str] = Field(default_factory=list)
+    columns: List[ScoreImportColumn] = Field(default_factory=list)
+    problems: List[ScoreImportProblem] = Field(default_factory=list)
+
+
+class ScoreImportMapping(_Base):
+    column: int = Field(ge=0)
+    problem: str = Field(min_length=1, max_length=64)
+    #: 这道题的满分；格子里写了「80/100」的以格子为准
+    max_score: int = Field(ge=1, le=10 ** 9)
+
+
+class ScoreImportUnreadable(_Base):
+    player_no: str
+    problem: str
+    value: str
+
+
+class ScoreImportOut(_Base):
+    imported: int = 0
+    #: 空格子：没有成绩，不当作 0 分
+    empty: int = 0
+    #: 手工录入过、保留原样的
+    manual: int = 0
+    unreadable: List[ScoreImportUnreadable] = Field(default_factory=list)
 
 
 class JudgeScanOut(_Base):
@@ -2795,6 +2868,8 @@ class InstallLedgerOut(_Base):
     installer: str
     #: 那条"一条 curl 就能起头"的自举脚本。空机器上只有 shell 时用它。
     bootstrap: str
+    #: Windows 考试机用的自举脚本
+    bootstrap_ps1: str
     #: 随这个包带下去的安装策略。空机器装机器时就要按它行动，所以它必须在这里 ——
     #: 机器不会去翻发布记录，而且装机入口刻意不鉴权，不能只给发布列表里的那份。
     #: 与包内 ``install_policy.json`` 里那两条**是同一份真相**

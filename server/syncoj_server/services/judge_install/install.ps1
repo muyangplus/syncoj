@@ -24,6 +24,7 @@ SyncOJ 评测机一键安装（Windows，§12.10）。服务端 GET /judge/insta
     <安装目录>\uninstall.ps1      卸载脚本（只有 SYSTEM、Administrators 能改）：管理员运行即卸载
     <安装目录>\install.json       安装方式（评测机远程卸载时据此清理自己）
     <安装目录>\env                「环境管理」装的 JDK、Kotlin、MinGW-w64（只有 SYSTEM、Administrators 能改）
+    <安装目录>\python             Python 不在 Program Files 下时，给「环境管理」用的一份副本（只有 SYSTEM、Administrators 能改）
     计划任务「SyncOJ Judge」：开机启动、以 LOCAL SERVICE 运行（不是 SYSTEM）、失败后每分钟重启
     计划任务「SyncOJ Judge Cleanup」：以 SYSTEM 运行，开机与每 2 分钟看一眼 cache\.uninstall-requested，
         在（评测机收到远程卸载、告别服务端后写的）才执行 uninstall.ps1；标记只看在不在，不读内容
@@ -69,6 +70,13 @@ function Fail([string]$Message) {
 }
 function Say([string]$Message) { Write-Host "==> $Message" }
 function Warn([string]$Message) { Write-Host "!!  $Message" -ForegroundColor Yellow }
+
+# 评测机自己重启过（环境管理、改并发、重新检测）之后已脱离计划任务，停任务停不掉它：按命令行里的程序路径找出来结束
+function Stop-Leftover([string]$Program) {
+    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($Program, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
 
 # LOCAL SERVICE 能不能读这个文件：看 ACL 里有没有给 LOCAL SERVICE / Users / Authenticated Users / Everyone 读与执行
 function Test-LocalServiceCanRead([string]$Path) {
@@ -243,6 +251,8 @@ if ($existing) {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 1
 }
+Stop-Leftover $Pyz
+Start-Sleep -Seconds 1
 Move-Item -Force -Path $Tmp -Destination $Pyz
 
 # ---- 卸载脚本与安装清单 ----
@@ -266,15 +276,53 @@ $Marker = Join-Path $CacheDir '.uninstall-requested'
 if (Test-Path -LiteralPath $Marker) { Remove-Item -LiteralPath $Marker -Force }
 $SetupMarker = Join-Path $CacheDir '.setup-requested'
 if (Test-Path -LiteralPath $SetupMarker) { Remove-Item -LiteralPath $SetupMarker -Force }
-# 环境管理以 SYSTEM 运行这份 python.exe：只有装在 Program Files 下（普通用户改不了）才开
-$SetupAllowed = $PythonExe.StartsWith($env:ProgramFiles + '\', [StringComparison]::OrdinalIgnoreCase)
+
+# ---- 环境管理用的 Python ----
+# 环境管理以 SYSTEM 运行 python.exe，它和标准库必须是普通用户改不了的。装在 Program Files 下的直接用；
+# 别处的不保证（盘符根下新建的目录默认谁都能改），
+# 复制一份到安装目录，那里只有 SYSTEM 与 Administrators 能改
+function Copy-Python([string]$Target) {
+    $base = "$(& $PythonExe -c 'import sys; print(sys.base_prefix)')".Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $base -or -not (Test-Path -LiteralPath (Join-Path $base 'python.exe'))) { return $null }
+    # 不带第三方包，也不带用不到的大目录；默认不复制权限，新文件继承安装目录的
+    & robocopy.exe $base $Target python.exe *.dll /XJ /R:1 /W:1 | Out-Null
+    if ($LASTEXITCODE -ge 8) { return $null }
+    foreach ($name in @('DLLs', 'Lib')) {
+        & robocopy.exe (Join-Path $base $name) (Join-Path $Target $name) /E /XJ /R:1 /W:1 `
+            /XD site-packages __pycache__ test idlelib tkinter turtledemo ensurepip | Out-Null
+        if ($LASTEXITCODE -ge 8) { return $null }
+    }
+    $exe = Join-Path $Target 'python.exe'
+    $tag = "$(& $PythonExe -c 'import sys; print(sys.version_info[0], sys.version_info[1], sep=str())')".Trim()
+    # 有 ._pth 时只从这几处装载模块，不看注册表与环境变量
+    [IO.File]::WriteAllText((Join-Path $Target "python$tag._pth"), "Lib`r`nDLLs`r`n.`r`n")
+    $probe = 'import sys, os, ssl, zipfile, hashlib, winreg; root = os.path.normcase(os.path.dirname(sys.executable)); ' +
+        'print(all(os.path.normcase(p).startswith(root) for p in sys.path + [ssl.__file__]))'
+    if ("$(& $exe -I -c $probe)".Trim() -ne 'True') { return $null }
+    return $exe
+}
+# 正在装环境的先停：它占着要换掉的文件
+if (Get-ScheduledTask -TaskName $SetupTaskName -ErrorAction SilentlyContinue) {
+    Stop-ScheduledTask -TaskName $SetupTaskName -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName $SetupTaskName -Confirm:$false -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 1
+}
+$PrivatePython = Join-Path $InstallDir 'python'
+if (Test-Path -LiteralPath $PrivatePython) { & cmd.exe /d /c "rmdir /s /q `"$PrivatePython`"" | Out-Null }
+$SetupPython = $PythonExe
+if (-not $PythonExe.StartsWith($env:ProgramFiles + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    Say "Python 不在 $env:ProgramFiles 下：复制一份到 $PrivatePython 给「环境管理」用"
+    $SetupPython = $null
+    if (-not (Test-Path -LiteralPath $PrivatePython)) { $SetupPython = Copy-Python $PrivatePython }
+}
+$SetupAllowed = [bool]$SetupPython
 $Manifest = Join-Path $InstallDir 'install.json'
 $manifestData = [ordered]@{
     kind = 'schtask'; service = $TaskName; marker = $Marker
     paths = @($InstallDir); tasks = @($TaskName, $CleanupTaskName, $SetupTaskName); accounts = @()
 }
 if ($SetupAllowed) { $manifestData.setup_marker = $SetupMarker }
-else { Warn "Python 不在 $env:ProgramFiles 下，管理端的「环境管理」不能在这台机器上安装。为所有用户重装 Python 后再运行一次安装命令" }
+else { Warn "没能复制 Python：管理端的「环境管理」不能在这台机器上安装。把 Python 装到 $env:ProgramFiles 下（安装时选「为所有用户安装」），再运行一次安装命令，末尾加 -Python <那份 python.exe>" }
 $manifestJson = $manifestData | ConvertTo-Json -Compress
 [IO.File]::WriteAllText($Manifest, $manifestJson, (New-Object Text.UTF8Encoding $false))
 
@@ -330,11 +378,8 @@ Register-ScheduledTask -TaskName $CleanupTaskName -Action $cleanupAction -Trigge
     -Settings $cleanupSettings -Principal $cleanupPrincipal -Description 'SyncOJ judge remote uninstall' -Force | Out-Null
 
 # ---- 环境管理任务（SYSTEM）：同样只看标记在不在，每分钟一次（§12.22）----
-if (Get-ScheduledTask -TaskName $SetupTaskName -ErrorAction SilentlyContinue) {
-    Unregister-ScheduledTask -TaskName $SetupTaskName -Confirm:$false -ErrorAction SilentlyContinue
-}
 if ($SetupAllowed) {
-    $setupArgs = "/d /c if exist `"$SetupMarker`" `"$PythonExe`" -I `"$Pyz`" setup-env --requested `"$SetupMarker`" " +
+    $setupArgs = "/d /c if exist `"$SetupMarker`" `"$SetupPython`" -I `"$Pyz`" setup-env --requested `"$SetupMarker`" " +
         "--log-file `"$(Join-Path $InstallDir 'setup.log')`""
     $setupAction = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\cmd.exe" -Argument $setupArgs
     $everyMinute = New-ScheduledTaskTrigger -Daily -At '00:00'

@@ -2,6 +2,16 @@
 
 **中文** | [English](en/install-agent.md)
 
+考试机的系统：
+
+| 系统 | 情况 |
+|---|---|
+| NOI Linux 2.0（Ubuntu 20.04） | 目标系统，每次改动都在同版本容器里测 |
+| Ubuntu 22.04 / 24.04 / 26.04 | 每次改动都在容器里测；真机与桌面环境没有实测 |
+| 其他带 systemd 与 Python 3.8+ 的 Linux | 没有实测 |
+| Windows 10 / 11（64 位） | 每次改动都在 Windows Server 上测；真机没有实测 → 见「Windows 考试机」 |
+| 统信 UOS 20 等自带 Python 低于 3.8 的系统 | 装不上 |
+
 ## 机器注册与配对
 
 ```text
@@ -131,6 +141,51 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh \
 3. 做镜像。
 4. 部署到各机器。
 5. 首次开机，`syncoj-agent-enroll.service` 为每台生成各自的凭据与 `machine_uuid`。
+
+## Windows 考试机
+
+Windows 10 / 11 的 64 位版。自带一份 Python，不登记、不改 PATH，选手看不到它。
+
+1. 用选手考试时的账号登录（或者记下它的名字）。
+2. 用浏览器打开 `http://<服务端>/install`，选「Windows」，复制安装命令。
+3. 右键「开始」→ 以管理员身份打开 PowerShell，粘贴运行：
+
+   ```powershell
+   $p = Join-Path $env:TEMP syncoj-agent.ps1; iwr -UseBasicParsing http://<服务端>/api/v1/agent/install/bootstrap.ps1 -OutFile $p; powershell -ExecutionPolicy Bypass -File $p
+   ```
+
+4. 核对输出里的「Agent 以 … 运行」是选手的账号；不对就加 `-User <账号>` 重跑。预期：选手桌面出现「配对码.txt」。
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `-User` | 控制台上登录着的账号 | 选手登录用的账号，必须已经存在 |
+| `-BootstrapKey` | — | 统一注册密钥；发布时附带了就不用给 |
+| `-ScanRoot` | `{desktop}/{player_no}` | 扫描目录，如 `'D:\{player_no}'`；装好后在「机器配对」→「云控配置」里统一改 |
+| `-DeployRoot` | `{desktop}` | 下发落地根目录 |
+| `-Server` | 发脚本的那台服务端 | — |
+| `-Bundle` / `-Installer` / `-PythonZip` | — | 离线安装：安装包、`install.py`、`python-3.13.7-embed-amd64.zip` 三个文件都给 |
+| `-Uninstall` / `-Yes` / `-KeepState` | 关 | 卸载 / 不再确认 / 保留凭据与日志 |
+
+Python 由服务端第一次被问到时下载，之后转发给每台机器。服务端不通外网时，把 `python-3.13.7-embed-amd64.zip`（python.org 的 Windows embeddable package）放到服务端的 `<数据目录>/cache/python/`。
+
+| 位置（`C:\Program Files\SyncOJ\agent\` 下） | 内容 |
+|---|---|
+| `state\agent.log`、`state\crash.log` | Agent 日志；起不来时的原因 |
+| `log\enroll.log`、`log\admin.log`、`log\guard.log` | 最近一次注册；升级与卸载；回滚 |
+| `etc\` | `agent.ini`、统一注册密钥（只有管理员读得到） |
+
+| 现象 | 处理 |
+|---|---|
+| 桌面没有配对码 | 选手账号要登录着；看 `state\agent.log`、`state\crash.log` |
+| 机器不出现在「机器配对」 | 看 `log\enroll.log`；每 5 分钟自动再试，或以管理员运行 `schtasks /run /tn "SyncOJ Agent Enroll"` |
+| 手工改过 `agent.ini` | 以管理员运行 `schtasks /end /tn "SyncOJ Agent"`，一分钟内自动重新起来 |
+| 杀毒软件拦截 | 把 `C:\Program Files\SyncOJ` 加进信任 |
+
+⚠️ 选手用管理员账号登录时，拦不住他改动或结束 Agent。考试账号用普通用户。
+
+⚠️ 做镜像前以管理员删除 `state\credential.json`、`state\machine_uuid` 与 `etc\machine_uuid`，否则克隆出来的机器共用同一身份；部署后每台重跑一次安装命令。
+
+每次改动都在 Windows Server 上自动测装机、升级、坏版本退回与卸载；真机、桌面登录后自动运行、机房还原软件没有实测。
 
 ## 注册单元与服务
 

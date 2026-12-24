@@ -157,6 +157,9 @@ ERROR_CODES = {
     "internal_error": "服务端出错了，请看服务端日志",
     "unavailable": "服务暂时不可用",
     # 业务
+    #: 导入其他评测系统的成绩表（§4.19）
+    "score_table_invalid": "这份成绩表读不了",
+    "score_table_mapping": "列与题目的对应关系不对",
     "name_mismatch": "两次输入的确认名称不一致",
     "path_invalid": "路径不合法",
     #: 在线改正文的两个闸门。分开而不是共用一个"改不了"：教师该做的下一步完全不同 ——
@@ -200,6 +203,7 @@ ERROR_CODES = {
     "install_unavailable": "这台服务端还没有铺开任何可装机的 Agent 版本",
     "agent_outdated": "这台机器上的 Agent 协议太旧，要重新装机",
     "installer_unavailable": "这台服务端不提供安装器（它不在源码仓库里运行）",
+    "python_unavailable": "服务端下载不到 Windows 考试机要用的 Python",
     #: 机器不在台账里。**不是** ``not_found`` 的重复：这个码能让人一眼看出
     #: "那条记录已经不在了"，而这在机器相关的接口上是最常见的失败原因
     #: （列表是几秒前拉的，机器已经被别人作废/删掉了）。

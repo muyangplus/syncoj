@@ -9,6 +9,7 @@
 | A teacher | Score with the built-in judge, import problem packages | [`judge.md`](judge.md) |
 | Setting up machines | Install the agent, build an image, uninstall, troubleshoot | [`install-agent.md`](install-agent.md) |
 | Running the server | Deploy, update, back up, troubleshoot | [`operate.md`](operate.md) |
+| Anyone with a problem | Report a bug: what to collect and where to send it | [`report-bug.md`](report-bug.md) |
 | Connecting a program | Use the stable API with an access token | [`reference/integration-api.md`](reference/integration-api.md) |
 
 The Chinese documents are the source; the English ones follow them section by section. If the two disagree, the Chinese one is right. Please report it.

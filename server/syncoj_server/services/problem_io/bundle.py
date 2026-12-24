@@ -99,6 +99,8 @@ class ProblemBundle:
     stack_limit_mb: Optional[int] = None
     #: 各语言的时限倍数里与默认不同的（§12.21）；只有原生格式带
     time_factors: Dict[str, float] = field(default_factory=dict)
+    #: 略微超时自动重测的幅度（§12.23）；None = 默认。只有原生格式带
+    retest_percent: Optional[int] = None
     #: "stdio" | "file" | "auto"
     io_mode: str = "stdio"
     #: 文件 IO 的文件名；None = <ident>.in / <ident>.out。框架会把等于默认名的值规整成 None
@@ -203,6 +205,8 @@ class ExportProblem:
     stack_limit_mb: Optional[int] = None
     #: 各语言的时限倍数里与默认不同的；没有就不写进包
     time_factors: Dict[str, float] = field(default_factory=dict)
+    #: 略微超时自动重测的幅度（§12.23）；None = 默认。只有原生格式带
+    retest_percent: Optional[int] = None
     io_mode: str = "stdio"
     input_file: Optional[str] = None
     output_file: Optional[str] = None

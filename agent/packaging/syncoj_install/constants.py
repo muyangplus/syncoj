@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 
@@ -19,9 +20,19 @@ def _repo_root() -> Path:
 
 REPO_ROOT = _repo_root()
 
-DEFAULT_PREFIX = Path("/opt/syncoj")
-DEFAULT_CONFIG_DIR = Path("/etc/syncoj")
-DEFAULT_STATE_DIR = Path("/var/lib/syncoj")
+if os.name == "nt":
+    # 放在 Program Files 下而不是 ProgramData：后者允许普通用户建目录，选手可以在装机之前
+    # 先建好 SyncOJ 目录、从此当它的主人；Program Files 默认就只有管理员能写
+    WINDOWS_ROOT = Path(
+        os.environ.get("ProgramW6432") or os.environ.get("ProgramFiles") or r"C:\Program Files"
+    ) / "SyncOJ" / "agent"
+    DEFAULT_PREFIX = WINDOWS_ROOT / "app"
+    DEFAULT_CONFIG_DIR = WINDOWS_ROOT / "etc"
+    DEFAULT_STATE_DIR = WINDOWS_ROOT / "state"
+else:
+    DEFAULT_PREFIX = Path("/opt/syncoj")
+    DEFAULT_CONFIG_DIR = Path("/etc/syncoj")
+    DEFAULT_STATE_DIR = Path("/var/lib/syncoj")
 DEFAULT_DEPLOY_ROOT = "{desktop}"
 DEFAULT_SCAN_ROOT = "{desktop}/{player_no}"
 DEFAULT_SCAN_PREFIX = "none"
@@ -39,7 +50,7 @@ ADMIN_UNIT_FILENAME = SERVICE_NAME + "-admin.service"
 ADMIN_PATH_UNIT_FILENAME = SERVICE_NAME + "-admin.path"
 #: 管理单元执行的代码放这里：安装器把**自己**拷过去，升级**不替换**它
 #: （升级包里只有 Agent，没有安装器）。只用标准库。
-DEFAULT_ADMIN_DIR = Path("/usr/lib/syncoj")
+DEFAULT_ADMIN_DIR = WINDOWS_ROOT / "admin" if os.name == "nt" else Path("/usr/lib/syncoj")
 ADMIN_SCRIPT_NAME = "install.py"
 #: 状态目录下的交接目录与请求 / 回执文件名（Agent 那边有一份同名常量）
 HANDOFF_DIRNAME = "handoff"

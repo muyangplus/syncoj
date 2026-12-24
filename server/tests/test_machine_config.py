@@ -61,6 +61,9 @@ def test_保存后下一次心跳就带上_清掉就不再带(app, client: TestC
     {"scan_roots": ["{desktop}/a", "{desktop}/a/"]},
     {"scan_roots": ["/a/x", "/b/x"], "scan_prefix": "auto"},
     {"scan_prefix": "../x"},
+    {"scan_roots": ["D:/"]},
+    {"scan_roots": ["D:\\..\\x"]},
+    {"deploy_root": "D:/考试"},
     {"deploy_root": "/etc"},
     {"deploy_root": "{desktop}/{player_no}"},
     {"pairing_file_name": "a/b.txt"},
@@ -70,6 +73,12 @@ def test_不合法的值被拒_原值不动(client: TestClient, admin_headers: d
     response = client.put(URL, json=bad, headers=admin_headers)
     assert response.status_code == 400, response.text
     assert client.get(URL, headers=admin_headers).json()["log_level"] == "DEBUG"
+
+
+def test_回收目录可以在别的盘_统一存成正斜杠(client: TestClient, admin_headers: dict) -> None:
+    response = client.put(URL, json={"scan_roots": ["D:\\{player_no}"]}, headers=admin_headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["scan_roots"] == ["D:/{player_no}"]
 
 
 def test_改动记审计_没变不记(app, client: TestClient, admin_headers: dict) -> None:

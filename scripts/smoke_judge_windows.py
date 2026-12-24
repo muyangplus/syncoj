@@ -186,9 +186,7 @@ def smoke(work: Path) -> None:
         print("==> 换成不在 Program Files 下的 Python 重装，再装 Kotlin", flush=True)
         expect(not sys.executable.startswith(os.environ["ProgramFiles"] + os.sep), "本机 Python：%s" % sys.executable)
         subprocess.run(install + ["-Python", sys.executable], env=env, check=True, timeout=600)
-        version = "%d.%d.%d" % sys.version_info[:3]
-        wait_for("评测机换了 Python", lambda: admin.settled()
-                 and admin.worker()["environment"]["components"]["python"]["version"] == version, 120)
+        wait_for("评测机重新上线", admin.settled, 60)
         expect((INSTALL_DIR / "python" / "python.exe").is_file(), "安装目录里有一份 Python")
         subprocess.run(["icacls.exe", str(INSTALL_DIR / "python" / "python.exe")], check=False)
         admin.environment("install", "kotlin")

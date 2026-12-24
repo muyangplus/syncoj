@@ -111,7 +111,7 @@ web/src/api/schema.d.ts                ← 生成物，不要手改
 - **库里没有密码字段**：密码只在自动生成/更新的 `password.txt` 文本资产里，可读回、可下发。审计事件**不写密码**。
 - **在子进程里算**（`services/zip_process.py`）：纯 Python 加密约 1.9 MB/s、全程占 GIL，留在服务端进程里会拖慢所有心跳。请求仍等到算完才返回；期间不占数据库会话，写库前核对文件没被改过，改过回 `409 asset_changed`。密码经标准输入传给子进程，不进命令行。
 - `password.txt` **单件语义**：更新同一条，不每次新建。
-- 决定 **ZipCrypto**；否决 AES：学生用的 **Archive Manager**（GNOME file-roller）打不开 AES 包。口径：挡随手翻看，不挡有心人（`password.txt` 本身是明文），不称“安全加密”。密码按 UTF-8；不支持 ZIP64（>4GB / >65535 条目回 400）。
+- 决定 **ZipCrypto**；否决 AES：选手用的 **Archive Manager**（GNOME file-roller）打不开 AES 包。口径：挡随手翻看，不挡有心人（`password.txt` 本身是明文），不称“安全加密”。密码按 UTF-8；不支持 ZIP64（>4GB / >65535 条目回 400）。
 
 ## 5.6 两个免登录页面
 
@@ -157,7 +157,7 @@ web/src/api/schema.d.ts                ← 生成物，不要手改
 | `SYNCOJ_PUBLIC_PORT`（默认 80） | 只有 `/install` 与 `/player`；管理端、`/docs`、`/openapi.json`、`/healthz` 一律 404 |
 
 - `SYNCOJ_PUBLIC_PORT=0` 关掉第二个监听；`0` 是哨兵（留空 = 未设，退回 80；见 `config._env_opt_int`）。
-- 否决同一端口按路径分：学生访问的原点上会有登录框，`/docs` 可免登录列出全部管理接口。
+- 否决同一端口按路径分：选手访问的原点上会有登录框，`/docs` 可免登录列出全部管理接口。
 - 门禁用**黑名单**（挡 `/api/v1/admin`、`/docs`、`/redoc`、`/openapi.json`、`/healthz`）。否决白名单：漏一条即两页静默失效（白屏、转圈）；黑名单漏一条只多暴露一个仍有 `require_admin` 兜底的接口。
 - 被挡接口回 **404**。否决 403：等于提示“去别的端口试”。
 - **“是否来自公开端口”由服务端启动时写进 `app.state.public_port`**，判据是实际在该端口监听，不是配置数字：

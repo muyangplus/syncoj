@@ -303,7 +303,7 @@ curl -fsSL http://<服务端>/api/v1/agent/install/bootstrap.sh \
 
 ### 协议不兼容升级后全部重装
 
-服务端协议变更（如 tick 新增 `scanned_for`、`scan_complete` 必填、下发进度改为 `deploy_progress` / `deploy_done` / `deploy_failed` 按 `target_id`）后，旧 Agent 每次 tick 返回 422，不收代码、不收下发、收不到升级 → 见 [`design/08-milestones-and-open.md`](design/08-milestones-and-open.md) §10.5。
+服务端协议变更（如 tick 新增 `scanned_for`、`scan_complete` 必填、下发进度改为 `deploy_progress` / `deploy_done` / `deploy_failed` 按 `target_id`）后，旧 Agent 每次 tick 返回 422，不收代码、不收下发、收不到升级。这样的版本会在 `CHANGELOG.md` 的「升级须知」里写明。
 
 1. 「Agent 发布」构建并铺开新版本。
 2. 每台考试机运行上面的重装命令。

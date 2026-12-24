@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from sqlalchemy import func, select
+from sqlalchemy.orm import defer
 
 from ..context import AppContext
 from ..errors import ApiError
@@ -424,11 +425,14 @@ def _matrix_task_ids(session, contest_id: int, player_ids=None) -> Dict[Tuple[in
     return found
 
 
-def _task_out(task: JudgeTask, player_no: str, matrix: Dict[Tuple[int, str], int]) -> JudgeTaskOut:
-    return JudgeTaskOut(**_task_fields(task, player_no, matrix))
+def _task_out(task: JudgeTask, player_no: str, matrix: Dict[Tuple[int, str], int],
+              has_result: Optional[bool] = None) -> JudgeTaskOut:
+    return JudgeTaskOut(**_task_fields(task, player_no, matrix, has_result))
 
 
-def _task_fields(task: JudgeTask, player_no: str, matrix: Dict[Tuple[int, str], int]) -> Dict[str, Any]:
+def _task_fields(task: JudgeTask, player_no: str, matrix: Dict[Tuple[int, str], int],
+                 has_result: Optional[bool] = None) -> Dict[str, Any]:
+    """``has_result``：列表不取 ``result_json``（一份可达 2 MB），由查询直接给出；不给就看任务本身。"""
     return dict(
         id=task.id,
         player_id=task.player_id,
@@ -451,7 +455,7 @@ def _task_fields(task: JudgeTask, player_no: str, matrix: Dict[Tuple[int, str], 
         rerun=bool(task.rerun),
         applied=task.applied_at is not None,
         in_matrix=matrix.get((task.player_id, task.problem)) == task.id,
-        has_result=bool(task.result_json),
+        has_result=bool(task.result_json) if has_result is None else has_result,
         created_at=_iso(task.created_at) or "",
         finished_at=_iso(task.finished_at),
         not_before=_iso(task.not_before),
@@ -498,15 +502,16 @@ def list_judge_tasks(
     with ctx.db.session() as session:
         total = session.execute(select(func.count(JudgeTask.id)).where(*conditions)).scalar_one()
         rows = session.execute(
-            select(JudgeTask, Player.player_no)
+            select(JudgeTask, Player.player_no, JudgeTask.result_json.isnot(None))
+            .options(defer(JudgeTask.result_json))
             .join(Player, JudgeTask.player_id == Player.id)
             .where(*conditions)
             .order_by(JudgeTask.id.desc())
             .limit(page.limit)
             .offset(page.offset)
         ).all()
-        matrix = _matrix_task_ids(session, contest_id, {task.player_id for task, _ in rows})
-        items = [_task_out(task, player_no, matrix) for task, player_no in rows]
+        matrix = _matrix_task_ids(session, contest_id, {task.player_id for task, _, _ in rows})
+        items = [_task_out(task, player_no, matrix, has_result) for task, player_no, has_result in rows]
     return page_of(items, total, page)
 
 
@@ -651,13 +656,17 @@ def list_source_versions(
         for version in versions:
             newest[version.rel_path] = version.id
         tasks: Dict[int, List[JudgeTask]] = {}
+        with_result = set()
         ids = [v.id for v in chunk]
         for start in range(0, len(ids), 500):
-            for task in session.execute(
-                select(JudgeTask)
+            for task, has_result in session.execute(
+                select(JudgeTask, JudgeTask.result_json.isnot(None))
+                .options(defer(JudgeTask.result_json))
                 .where(JudgeTask.source_version_id.in_(ids[start:start + 500]))
                 .order_by(JudgeTask.id)
-            ).scalars():
+            ):
+                if has_result:
+                    with_result.add(task.id)
                 tasks.setdefault(task.source_version_id, []).append(task)
         matrix = _matrix_task_ids(session, contest_id, [player_id])
         matrix_ids = set(matrix.values())
@@ -669,7 +678,7 @@ def list_source_versions(
         for version in chunk:
             ident = idents.get(version.rel_path)
             mine = [task for task in tasks.get(version.id, []) if ident is None or task.problem == ident]
-            judged = [task for task in mine if task.status == builtin_judge.DONE and task.result_json]
+            judged = [task for task in mine if task.status == builtin_judge.DONE and task.id in with_result]
             chosen = (judged or mine or [None])[-1]
             items.append(SourceVersionOut(
                 id=version.id,

@@ -59,6 +59,8 @@ def _discard(session, contest_id: int, idents: Iterable[str], keep: Sequence[int
     旧任务的结果就会交到新任务头上。"""
     old = (
         JudgeTask.contest_id == contest_id,
+        # 验题任务没有选手：写出来才用得上 (contest_id, player_id, problem) 索引，不扫全场的任务
+        JudgeTask.player_id.is_(None),
         JudgeTask.problem.in_(list(idents)),
         JudgeTask.trigger == builtin_judge.VERIFY,
         JudgeTask.id.notin_(list(keep)),
@@ -107,11 +109,12 @@ def results(
 def _latest(session, contest_id: int) -> Dict[str, JudgeTask]:
     rows = session.execute(
         select(JudgeTask)
-        .where(JudgeTask.contest_id == contest_id, JudgeTask.trigger == builtin_judge.VERIFY,
+        .where(JudgeTask.contest_id == contest_id, JudgeTask.player_id.is_(None),
+               JudgeTask.trigger == builtin_judge.VERIFY,
                JudgeTask.status != builtin_judge.CANCELLED)
-        .order_by(JudgeTask.id)
+        # 不在库里排序：带 ORDER BY id 时规划器会为了省这次排序去扫全场的任务
     ).scalars()
-    return {row.problem: row for row in rows}
+    return {row.problem: row for row in sorted(rows, key=lambda row: row.id)}
 
 
 def _stale(problem: Problem, task: JudgeTask) -> bool:

@@ -12,7 +12,7 @@ from conftest import sha256_of
 from test_builtin_judge import AB, set_builtin, submit, upload
 
 from syncoj_server import migrations
-from syncoj_server.models import Contest, ContestStatus, JudgeTask, JudgeWorker, utcnow
+from syncoj_server.models import Contest, ContestStatus, JudgeTask, JudgeWorker, SourceVersion, utcnow
 from syncoj_server.services import builtin_judge, smart_judge
 from syncoj_server.services.smart_judge import (
     CONTEST_END,
@@ -431,3 +431,41 @@ def test_迁移025_加列_按触发方式回填优先级(workdir: Path) -> None:
     with engine.begin() as conn:
         assert conn.execute(text("SELECT priority FROM judge_task WHERE id = 1")).scalar() == 7
     engine.dispose()
+
+
+def test_取输入_取消的不算评过_重测不算排队_同一文件取最新一版(client, admin_headers, contest, problems, enrolled) -> None:
+    ctx = client.app.state.ctx
+    submit(client, enrolled, {"ab/ab.cpp": AB, "cd/cd.cpp": WA})
+    submit(client, enrolled, {"ab/ab.cpp": WA})
+    base = utcnow().replace(microsecond=0)
+
+    def add(problem, status, trigger, reason=None, target=None, minutes=0):
+        with ctx.db.session() as session:
+            player_id = session.get(Contest, contest["id"]).players[0].id
+            session.add(JudgeTask(
+                contest_id=contest["id"], player_id=player_id, problem=problem, status=status, trigger=trigger,
+                reason=reason, target_version_id=target, created_at=base + timedelta(minutes=minutes),
+            ))
+
+    def states():
+        with ctx.db.session() as session:
+            pairs, _ = smart_judge.contest_inputs(session, session.get(Contest, contest["id"]), ctx.settings)
+        return {pair.problem: pair for pair in pairs}
+
+    first = states()
+    with ctx.db.session() as session:
+        versions = [v.id for v in session.query(SourceVersion).filter(SourceVersion.rel_path == "ab/ab.cpp")]
+    assert first["ab"].version_id == max(versions) and len(versions) == 2
+    assert not first["ab"].covered and first["ab"].last_smart_at is None
+
+    add("ab", builtin_judge.CANCELLED, "smart", NEAR_END, target=max(versions), minutes=9)
+    add("ab", builtin_judge.QUEUED, "rejudge")
+    add("ab", builtin_judge.DONE, "smart", LONG_STABLE, target=min(versions), minutes=2)
+    add("ab", builtin_judge.DONE, "smart", NEAR_END, target=min(versions), minutes=1)
+    state = states()["ab"]
+    assert not state.covered and state.near_end_done and state.last_smart_at == base + timedelta(minutes=2)
+
+    add("ab", builtin_judge.FAILED, "smart", LONG_STABLE, target=max(versions))
+    add("cd", builtin_judge.QUEUED, None)  # 迁移前的老任务没有 trigger，也是评最新版
+    after = states()
+    assert after["ab"].covered and after["cd"].covered

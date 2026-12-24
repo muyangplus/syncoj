@@ -272,8 +272,8 @@ def canonical(nonce: str, url: str) -> str:
 class FakeDiscovery:
     """一个只会应答的假服务端：从探测里取 nonce，回一条**签过名**的应答。
 
-    安装器在 ``--from-server`` 这条路里是**广播**（客户端没有端口开关，
-    ``--discover-address`` 在那条路上不生效），所以这里绑 ``0.0.0.0`` 收广播。
+    安装器在 ``--from-server`` 这条路里默认是**广播**（客户端没有端口开关），
+    所以这里绑 ``0.0.0.0`` 收广播。
     """
 
     def __init__(self, signing_key, url: str, port: int = DISCOVERY_PORT) -> None:

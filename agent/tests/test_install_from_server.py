@@ -431,3 +431,31 @@ def test_来源只能指定一个(make_installer) -> None:
 
     assert "只能指定一个来源" in str(exc.value)
     assert "--from-server" in str(exc.value), "报错要把新加的来源列出来"
+
+
+def test_安装器的子网广播地址按小端还原(installer_module, tmp_path) -> None:
+    route = tmp_path / "route"
+    route.write_text(
+        "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"
+        "eth0\t000200C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n",
+        encoding="ascii",
+    )
+    assert installer_module.broadcast_targets(str(route)) == ["255.255.255.255", "192.0.2.255"]
+
+
+def test_从服务端安装时也认_discover_address(installer_module, monkeypatch, tmp_path) -> None:
+    from syncoj_install import source
+
+    asked = []
+
+    def fake_discover(key, **kwargs):
+        asked.append(kwargs.get("targets"))
+        return SimpleNamespace(url="http://192.0.2.5:8000", explain=lambda: "")
+
+    monkeypatch.setattr(source, "load_public_key", lambda path: object())
+    monkeypatch.setattr(source, "discover", fake_discover)
+    mixin = next(item for item in vars(source).values() if isinstance(item, type) and "_fetch_base_url" in vars(item))
+    for address, expected in (("192.0.2.5", ["192.0.2.5"]), (None, None)):
+        options = SimpleNamespace(server=None, public_key="k", discover_timeout=1.0, discover_address=address)
+        assert mixin._fetch_base_url(SimpleNamespace(options=options)) == "http://192.0.2.5:8000"
+        assert asked[-1] == expected

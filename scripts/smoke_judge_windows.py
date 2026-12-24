@@ -3,8 +3,8 @@
 
     python scripts/smoke_judge_windows.py        # 管理员；要先 pip install -e server
 
-**只在用完就扔的机器上跑**（CI）：会把系统 PATH 改成只剩 Windows 自带的目录、把 py.exe 改名、卸掉预装的
-Python 3.13，好造出一台什么都没装的评测机，并且会装一份 Python。所以要设了环境变量 CI 才肯跑。
+**只在用完就扔的机器上跑**（CI）：会把系统 PATH 改成只剩 Windows 自带的目录、把 py.exe 改名、抹掉预装的
+Python 3.13 的安装登记，好造出一台什么都没装的评测机，并且会装一份 Python。所以要设了环境变量 CI 才肯跑。
 """
 
 from __future__ import annotations
@@ -96,39 +96,29 @@ def bare_machine() -> None:
     launcher = Path(SYSTEM_ROOT) / "py.exe"
     if launcher.exists():
         launcher.rename(launcher.with_name("py-hidden.exe"))
-    # runner 镜像预装了更新的 3.13.x，安装包拒绝降级（1603）
-    for attempt in range(6):
-        left = installed_products("Python 3.13.")
-        if not left:
-            break
-        time.sleep(5 if attempt else 0)  # 上一个还没收尾时 msiexec 直接回 1618
-        for code in left:
-            log = Path(tempfile.gettempdir()) / ("msi-%s-%d.log" % (code, attempt))
-            done = subprocess.run([SYSTEM_ROOT + r"\System32\msiexec.exe", "/x", code, "/qn", "/norestart",
-                                   "/l*v", str(log)], check=False)
-            print("    卸载 %s：退出码 %d" % (code, done.returncode), flush=True)
-            if done.returncode not in (0, 3010, 1618) and log.exists():
-                lines = log.read_text(encoding="utf-16", errors="replace").splitlines()
-                print("\n".join(line for line in lines if "rror" in line or "value 3" in line)[-1500:], flush=True)
-    expect(not installed_products("Python 3.13."), "预装的 Python 3.13 卸干净了")
+    # runner 镜像预装了更新的 3.13.x，安装包拒绝降级（1603）；镜像里那份又用 msiexec 卸不干净，
+    # 所以只抹掉 Windows Installer 的登记
+    for code in installed_products("Python 3.13."):
+        for parent in (r"HKLM\SOFTWARE\Classes\Installer\Products",
+                       r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData\S-1-5-18\Products"):
+            subprocess.run(["reg.exe", "delete", parent + "\\" + code, "/f"], check=False, stdout=subprocess.DEVNULL)
+    expect(not installed_products("Python 3.13."), "预装的 Python 3.13 不再登记")
 
 
 def installed_products(prefix: str) -> List[str]:
-    """按显示名找 MSI 产品代码。"""
+    """按产品名找 Windows Installer 登记的产品（键名是压缩过的产品代码）。"""
     import winreg
 
     found = []
-    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
-                        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall") as root:
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Classes\Installer\Products") as root:
         for index in range(winreg.QueryInfoKey(root)[0]):
             code = winreg.EnumKey(root, index)
             try:
                 with winreg.OpenKey(root, code) as handle:
-                    name = str(winreg.QueryValueEx(handle, "DisplayName")[0])
-                    is_msi = winreg.QueryValueEx(handle, "WindowsInstaller")[0] == 1
+                    name = str(winreg.QueryValueEx(handle, "ProductName")[0])
             except OSError:
                 continue
-            if is_msi and name.startswith(prefix):
+            if name.startswith(prefix):
                 found.append(code)
     return found
 

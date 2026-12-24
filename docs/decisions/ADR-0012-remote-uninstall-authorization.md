@@ -5,7 +5,7 @@
 ## 背景
 
 - Agent 以选手账号运行（[ADR-0010](ADR-0010-run-user-owns-path-templates.md)）；卸载要删的 `/opt/syncoj`、`/etc/syncoj`（含统一注册密钥）、systemd 单元**都属 root**。
-- 机器与管理端之间是**不可信链路**（局域网，以及机器上的该账号本人）；未签名的"卸载"指令可被任何人伪造。
+- 机器与管理端之间是**不可信链路**（局域网，以及机器上的该账号本人）；未签名的“卸载”指令可被任何人伪造。
 
 ## 决定
 
@@ -18,7 +18,7 @@
 | **不会一直有效** | **15 分钟**（`TOKEN_TTL_SECONDS = 900`）；`kind` / `v` 防止被当成别的用途的令牌 |
 
 - 令牌 = `b64url(payload) + "." + b64url(签名)`，签名覆盖**第一段 ASCII 字符串**。
-- "选手不能自行卸载"由**令牌只在教师点过之后才存在**保证。
+- “选手不能自行卸载”由**令牌只在教师点过之后才存在**保证。
 - 实现：服务端 `server/syncoj_server/services/uninstall.py`。
 
 **执行**：root 管理单元。Agent（选手账号、`NoNewPrivileges=yes`）收到令牌后把 `{"kind": "uninstall", "token": …}` 写进 `<状态目录>/handoff/request.json`（目录 0700、属运行账号）；`syncoj-agent-admin.path`（`PathExists=`）触发 root oneshot `syncoj-agent-admin.service`，执行 `/usr/lib/syncoj/install.py --admin-handoff`：
@@ -33,19 +33,19 @@
 ## 后果
 
 - **待卸载登记表只在内存**；代价：服务端重启后请求消失，教师重点一次。
-- **审计不写令牌**（同"审计不写 zip 密码"，[ADR-0011](ADR-0011-zipcrypto-not-aes.md)）。
+- **审计不写令牌**（同“审计不写 zip 密码”，[ADR-0011](ADR-0011-zipcrypto-not-aes.md)）。
 - **服务端两道当场拒绝**：服务端无发布私钥；机器最近一次心跳未报本机有公钥（心跳上报 `release_public_key` 即为此）。两者 `detail` 都指向到机器前运行装机页的 `--uninstall` 命令。
 - 不需要 sudoers、`/usr/local/lib/syncoj` 自卸载脚本，Agent 单元不为卸载放开任何系统目录（[ADR-0007](ADR-0007-unit-path-whitelist.md)），并恢复 `NoNewPrivileges=yes`（[ADR-0008](ADR-0008-systemd-unit-hardening.md)）。安装器重跑时会清掉老安装留下的 sudoers 与脚本。
 - 令牌在 0700、属运行账号的目录里落盘至 root 单元取走（秒级）；绑本机、15 分钟过期、只在教师点过后存在。
 - systemd 245 容器冒烟（`scripts/smoke_systemd245.py`，CI 每次跑）验证：未配对机器收到令牌 → 交接 → root 验签 → 卸干净，运行账号与家目录不动。
 
-## 被否掉的替代方案
+## 被否决的替代方案
 
-* **待卸载登记落库**：等于把一枚 root 删除凭据留在 `syncoj.db`（备份、误传都会带走）。
-* **sudo 自卸载**（v1：`/etc/sudoers.d/syncoj-uninstall` 允许运行账号无参执行 `/usr/local/lib/syncoj/self_uninstall.sh`，令牌走 stdin）：同单元的 `RestrictAddressFamilies=` / `RestrictNamespaces=` / `PrivateDevices=` 等在非 root `User=` 下让 systemd **隐式打开 `NoNewPrivileges`**，setuid 的 sudo 无法提权；且须放开配置 / 单元 / sudoers / 辅助目录四条 `ReadWritePaths`。
-* **新增第二套信任链**（卸载专用密钥）：多一把需铺设、轮换的密钥；升级信任锚已在机器上。
-* **`nsenter` 进 PID 1 的 mount namespace**：往沙箱开逃逸通道，还依赖 util-linux。
-* **令牌长有效期 / 不过期**：令牌可换一次 root 删除；15 分钟足够完成操作。
-* **签名覆盖原始 JSON**：两端键序与空白不保证相同。
-* **两种拒绝分两个错误码**：两者下一步相同，前端分支无价值。
-* **卸载时连选手桌面一起清**：桌面上有学生代码。
+- **待卸载登记落库**：等于把一枚 root 删除凭据留在 `syncoj.db`（备份、误传都会带走）。
+- **sudo 自卸载**（v1：`/etc/sudoers.d/syncoj-uninstall` 允许运行账号无参执行 `/usr/local/lib/syncoj/self_uninstall.sh`，令牌走 stdin）：同单元的 `RestrictAddressFamilies=` / `RestrictNamespaces=` / `PrivateDevices=` 等在非 root `User=` 下让 systemd **隐式打开 `NoNewPrivileges`**，setuid 的 sudo 无法提权；且须放开配置 / 单元 / sudoers / 辅助目录四条 `ReadWritePaths`。
+- **新增第二套信任链**（卸载专用密钥）：多一把需铺设、轮换的密钥；升级信任锚已在机器上。
+- **`nsenter` 进 PID 1 的 mount namespace**：往沙箱开逃逸通道，还依赖 util-linux。
+- **令牌长有效期 / 不过期**：令牌可换一次 root 删除；15 分钟足够完成操作。
+- **签名覆盖原始 JSON**：两端键序与空白不保证相同。
+- **两种拒绝分两个错误码**：两者下一步相同，前端分支无价值。
+- **卸载时连选手桌面一起清**：桌面上有学生代码。

@@ -85,7 +85,7 @@
 
 ## 文档之间的关系
 
-```
+```text
 README.md                 入口 + 三条命令
 DESIGN.md                 § 编号 -> docs/design/*.md 映射表
 docs/README.md            本页
@@ -100,7 +100,7 @@ docs/README.md            本页
 
 ## 仓库结构
 
-```
+```text
 SyncOJ/
 ├── DESIGN.md                 § 编号映射表
 ├── CHANGELOG.md              各版本更新内容（Release 说明与「系统更新」界面都用它）

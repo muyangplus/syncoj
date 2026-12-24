@@ -31,7 +31,7 @@
 | §3.1 零第三方依赖 | [`docs/design/03-agent.md`](docs/design/03-agent.md) |
 | §3.2 主循环 | [`docs/design/03-agent.md`](docs/design/03-agent.md) |
 | §3.3 扫描与上传 | [`docs/design/03-agent.md`](docs/design/03-agent.md) |
-| §3.4 注册、"永久配对"与"快照还原自愈" | [`docs/design/03-agent.md`](docs/design/03-agent.md) |
+| §3.4 注册、“永久配对”与“快照还原自愈” | [`docs/design/03-agent.md`](docs/design/03-agent.md) |
 | §3.5 systemd unit | [`docs/design/03-agent.md`](docs/design/03-agent.md) |
 | §3.6 Python 3.8 兼容清单 | [`docs/design/03-agent.md`](docs/design/03-agent.md) |
 | §4.1 目录布局 / §4.2 数据模型 / §4.3 写入策略 / §4.4 评测结果回写 | [`docs/design/04-server.md`](docs/design/04-server.md) |
@@ -42,7 +42,7 @@
 | §7.1 密钥从哪来 / §7.2 发布当前版本 / §7.2.1 安装策略 | [`docs/design/07-ops-and-install.md`](docs/design/07-ops-and-install.md) |
 | §7.3 机器怎么知道服务端在哪 / §7.4 远程卸载 / §7.5 发布（CD） / §7.6 服务端自更新 / §7.7 整站备份与恢复 / §7.8 服务端磁盘余量 / §7.9 异常通知 | [`docs/design/07-ops-and-install.md`](docs/design/07-ops-and-install.md) |
 | §10.5 重构遗留 | [`docs/design/08-milestones-and-open.md`](docs/design/08-milestones-and-open.md) |
-| §12.5 评测语义 / §12.8 题目配置导入导出 / §12.9 版本历史、自动评测与分数 timeline / §12.10 评测机管理 / §12.11 风险标注与筛选 / §12.12 智能自动评测 / §12.13 题型 / §12.14 部分分与 checker 协议 / §12.15 评测侧工作目录与双进程交互 / §12.16 评测状态 / §12.17 代码版本对比 / §12.18 标程验题 | [`docs/design/10-builtin-judge.md`](docs/design/10-builtin-judge.md) |
+| §12.5 评测语义 / §12.8 题目配置导入导出 / §12.9 版本历史、自动评测与分数变化 / §12.10 评测机管理 / §12.11 风险标注与筛选 / §12.12 智能自动评测 / §12.13 题型 / §12.14 部分分与 checker 协议 / §12.15 评测侧工作目录与双进程交互 / §12.16 评测状态 / §12.17 代码版本对比 / §12.18 标程验题 | [`docs/design/10-builtin-judge.md`](docs/design/10-builtin-judge.md) |
 | §13.1 成绩统计与排名 / §13.2 代码相似度比对 / §13.3 考生查成绩 / §13.4 跨场次汇总 / §13.5 打印成绩单 | [`docs/design/11-score-analysis.md`](docs/design/11-score-analysis.md) |
 
 `design/` 记现状，ADR 记否决的方案与代价；§0 每行指向对应 ADR。

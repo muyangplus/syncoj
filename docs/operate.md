@@ -61,7 +61,7 @@ Agent 装机 → 见 [`install-agent.md`](install-agent.md)；自带评测与评
 
 ## 密钥从哪来：`.key/`
 
-```
+```text
 .key/                         ← 不进版本库（目录内 .gitignore + 根 .gitignore）
 ├── release-key.pem           发布签名私钥  0600
 ├── release-key.pub.json      对应公钥（打包 Agent 时内嵌）

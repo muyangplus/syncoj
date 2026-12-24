@@ -22,14 +22,14 @@
 | `GET /problems/{id}/judge-export?format=…` | 单题导出 |
 | `GET /problems/{id}/testdata/file` | 原样下载数据包 |
 
-* 预览默认动作：有错误 → `skip`；ident 已存在 → `update`；否则 `create`。有错误的题只能 `skip`（否则 400）。界面改 ident 后按 `existing_idents` 在 `create` / `update` 间切换（手选的 `skip` 不动）。
-* 试构建：预览只算摘要，不写出完整数据包（测试点写成空文件的骨架包回读自检，测试数据按成员各解压一遍查损坏，同一成员每次请求只读一遍）；apply 把数据包写到暂存目录下的临时文件再流式入库，原生包的内层 zip 直接从导入包流式入库。
-* apply：token 不存在 / 过期 / 属于别的场次 → 404 `import_token_expired`；同一 token 的 apply 串行，后到的在前一个完成后得 404；本批 ident 重复、`create` 撞已有 ident 或写库时撞唯一约束（别处同时建了同名题）→ 409 `ident_conflict`。
-* 场次进行中（状态进行中 / 封榜，或在考试时间窗内）覆盖已有题目：没带 `confirm_overwrite: true` → 409 `contest_in_progress`，整批不落库；只新建不拦。
-* preview 与 apply 是对外稳定接口，访问令牌也能调 → 见 [`integration-api.md`](integration-api.md)。
-* 新建题目 `judge_mode=builtin`；覆盖已有题目时 `set_builtin=true`（默认）才改成 builtin。覆盖时 `title` 只在包里有值、且不等于来源名或 ident（不分大小写）时覆盖，`file_patterns` 不动（原生格式除外）。
-* 导出不传 `problem_id`：`syncoj` 取全部题目；其他格式取全部带数据包的自带评测题。非原生格式跳过没有数据包或 blob 丢失的题（`included=false`）。
-* 整包级错误：400 `validation_error`，`details.code_detail` = 下表代码；`too_many_problems` 为 413。
+- 预览默认动作：有错误 → `skip`；ident 已存在 → `update`；否则 `create`。有错误的题只能 `skip`（否则 400）。界面改 ident 后按 `existing_idents` 在 `create` / `update` 间切换（手选的 `skip` 不动）。
+- 试构建：预览只算摘要，不写出完整数据包（测试点写成空文件的骨架包回读自检，测试数据按成员各解压一遍查损坏，同一成员每次请求只读一遍）；apply 把数据包写到暂存目录下的临时文件再流式入库，原生包的内层 zip 直接从导入包流式入库。
+- apply：token 不存在 / 过期 / 属于别的场次 → 404 `import_token_expired`；同一 token 的 apply 串行，后到的在前一个完成后得 404；本批 ident 重复、`create` 撞已有 ident 或写库时撞唯一约束（别处同时建了同名题）→ 409 `ident_conflict`。
+- 场次进行中（状态进行中 / 封榜，或在考试时间窗内）覆盖已有题目：没带 `confirm_overwrite: true` → 409 `contest_in_progress`，整批不落库；只新建不拦。
+- preview 与 apply 是对外稳定接口，访问令牌也能调 → 见 [`integration-api.md`](integration-api.md)。
+- 新建题目 `judge_mode=builtin`；覆盖已有题目时 `set_builtin=true`（默认）才改成 builtin。覆盖时 `title` 只在包里有值、且不等于来源名或 ident（不分大小写）时覆盖，`file_patterns` 不动（原生格式除外）。
+- 导出不传 `problem_id`：`syncoj` 取全部题目；其他格式取全部带数据包的自带评测题。非原生格式跳过没有数据包或 blob 丢失的题（`included=false`）。
+- 整包级错误：400 `validation_error`，`details.code_detail` = 下表代码；`too_many_problems` 为 413。
 
 ## 2. 公共规则（导入）
 
@@ -173,7 +173,7 @@ XML：拒绝 DOCTYPE / ENTITY（`xml_unsafe`）；按 1 MB 一块流式解析，
 
 ## 5. 原生格式 `syncoj-judge/1`、`/2`、`/3`
 
-```
+```text
 syncoj-problems.json
 <ident>/testdata.zip          # 原样的 blob 字节
 ```
@@ -206,32 +206,32 @@ syncoj-problems.json
 
 ### HOJ
 
-* `problem_<k>.json` + `problem_<k>/<i>.in|.out`，k、i 从 1 起。
-* `problemId = ident.upper()`，`type=1`，`stackLimit` = 栈限制（没设就等于 `memoryLimit`），`ioScore` = 满分，`isRemoveEndBlank=true`，题面字段空串。
-* 有 checker：`judgeMode=spj`（顶层与 `problem` 内各一份）、`spjCode`、`spjLanguage="C++"`；testlib.h 以外的 `.h` 写进 `judgeExtraFile`（`hoj_extra_headers`）。
-* 有子任务：`judgeCaseMode=subtask_lowest`，组内每点 score = 子任务分，`groupNum` = 子任务序号；散点各自成组。
-* `languages`：`C`、`C With O2`、`C++`、`C++ With O2`；编译参数带 `-std=c++17`、`-std=c++2a` 或 `-std=c++20` 时加 `C++ 17` 两项，`-std=c++2a` / `-std=c++20` 再加 `C++ 20` 两项。其余参数（含 `-O2`、`-std=c++14`）→ `flags_dropped`。
-* checker 没用 testlib → `checker_not_testlib`。
-* 题型：交互题 `judgeMode=interactive`，interactor 写进 `spjCode`；函数交互、提交答案题 HOJ 没有对应 → 跳过（`type_not_exportable`）。`compare_mode: strict` → `isRemoveEndBlank=false`；`io_mode: auto` 按文件 IO 写出（`io_auto_as_file`）；checker 协议不是 testlib → `checker_protocol_approx`。
+- `problem_<k>.json` + `problem_<k>/<i>.in|.out`，k、i 从 1 起。
+- `problemId = ident.upper()`，`type=1`，`stackLimit` = 栈限制（没设就等于 `memoryLimit`），`ioScore` = 满分，`isRemoveEndBlank=true`，题面字段空串。
+- 有 checker：`judgeMode=spj`（顶层与 `problem` 内各一份）、`spjCode`、`spjLanguage="C++"`；testlib.h 以外的 `.h` 写进 `judgeExtraFile`（`hoj_extra_headers`）。
+- 有子任务：`judgeCaseMode=subtask_lowest`，组内每点 score = 子任务分，`groupNum` = 子任务序号；散点各自成组。
+- `languages`：`C`、`C With O2`、`C++`、`C++ With O2`；编译参数带 `-std=c++17`、`-std=c++2a` 或 `-std=c++20` 时加 `C++ 17` 两项，`-std=c++2a` / `-std=c++20` 再加 `C++ 20` 两项。其余参数（含 `-O2`、`-std=c++14`）→ `flags_dropped`。
+- checker 没用 testlib → `checker_not_testlib`。
+- 题型：交互题 `judgeMode=interactive`，interactor 写进 `spjCode`；函数交互、提交答案题 HOJ 没有对应 → 跳过（`type_not_exportable`）。`compare_mode: strict` → `isRemoveEndBlank=false`；`io_mode: auto` 按文件 IO 写出（`io_auto_as_file`）；checker 协议不是 testlib → `checker_protocol_approx`。
 
 ### LemonLime
 
-* `contest/contest.cdf`（紧凑 JSON，`version "1.0"`）+ `contest/data/<ident>/`。
-* 散点一个 testCase，子任务一个 testCase（含全部文件对），都带整题时限与内存。
-* `subFolderCheck`：按收代码时生效的代码路径模式（没配时是服务端的 `default_file_pattern`）判断：展开后全是 `<ident>.<扩展名>` → false；全是 `<ident>/<ident>.<扩展名>` → true；其他写法按有无子目录取值并给 `lemon_layout_mismatch`。
-* 有 checker：`comparisonMode=5`、`specialJudge="<ident>/checker"`，源码写成 `data/<ident>/checker.cpp`（`checker_needs_build`）；没用 testlib → `checker_not_testlib`。
-* 编译参数 → `flags_dropped`。
-* 题型：提交答案 `taskType=1`（输出文件名取答案文件名）；函数交互 `taskType=2`，grader 写成 `data/<ident>/grader.cpp`，第一个头文件作 `interactor` / `interactorName`（其余 `extra_files_dropped`）；交互题 LemonLime 没有对应 → 跳过（`type_not_exportable`）。Lemon 协议 checker → `comparisonMode=4`；`compare_mode: strict` → `comparisonMode=0`，只忽略其中一种空白 → `compare_mode_approx`；`io_mode: auto` 按文件 IO 写出（`io_auto_as_file`）。
+- `contest/contest.cdf`（紧凑 JSON，`version "1.0"`）+ `contest/data/<ident>/`。
+- 散点一个 testCase，子任务一个 testCase（含全部文件对），都带整题时限与内存。
+- `subFolderCheck`：按收代码时生效的代码路径模式（没配时是服务端的 `default_file_pattern`）判断：展开后全是 `<ident>.<扩展名>` → false；全是 `<ident>/<ident>.<扩展名>` → true；其他写法按有无子目录取值并给 `lemon_layout_mismatch`。
+- 有 checker：`comparisonMode=5`、`specialJudge="<ident>/checker"`，源码写成 `data/<ident>/checker.cpp`（`checker_needs_build`）；没用 testlib → `checker_not_testlib`。
+- 编译参数 → `flags_dropped`。
+- 题型：提交答案 `taskType=1`（输出文件名取答案文件名）；函数交互 `taskType=2`，grader 写成 `data/<ident>/grader.cpp`，第一个头文件作 `interactor` / `interactorName`（其余 `extra_files_dropped`）；交互题 LemonLime 没有对应 → 跳过（`type_not_exportable`）。Lemon 协议 checker → `comparisonMode=4`；`compare_mode: strict` → `comparisonMode=0`，只忽略其中一种空白 → `compare_mode_approx`；`io_mode: auto` 按文件 IO 写出（`io_auto_as_file`）。
 
 ### Hydro
 
-* `<ident>/problem.yaml`（`pid`、`title`、`tag: []`）+ `<ident>/testdata/config.yaml` 与扁平化数据。
-* `pid` 不满足 `^[a-z][0-9a-z]*$`（不分大小写）→ 省略（`pid_omitted`）。
-* `time: <n>ms`、`memory: <n>m`；文件 IO 且输入输出主名相同、扩展名为 `.in/.out` 时写 `filename`，否则写 ident（`io_names_lost`）。
-* checker → `checker_type: testlib`、`checker: checker.cpp`，`.h` 写进 `judge_extra_files`（testlib.h 不写）。
-* 子任务与散点都写成 `{id, score, type: min, cases}`。
-* 题型：交互 `type: interactive` + `interactor: interactor.cpp`；提交答案 `type: submit_answer`；函数交互 `user_extra_files: [grader.cpp, 附带文件…]`。`compare_mode: strict` → `checker_type: strict`；Lemon 协议 checker → `checker_type: lemon`。
-* 提示：`hydro_zero_score_filled`（满分 < 100 且有 0 分单元）、`hydro_total_not_100`（其余满分 ≠ 100）、`hydro_case_limit`（> 100 点）、`hydro_total_time`（点数 × 时限 > 60 s）、`flags_dropped`。
+- `<ident>/problem.yaml`（`pid`、`title`、`tag: []`）+ `<ident>/testdata/config.yaml` 与扁平化数据。
+- `pid` 不满足 `^[a-z][0-9a-z]*$`（不分大小写）→ 省略（`pid_omitted`）。
+- `time: <n>ms`、`memory: <n>m`；文件 IO 且输入输出主名相同、扩展名为 `.in/.out` 时写 `filename`，否则写 ident（`io_names_lost`）。
+- checker → `checker_type: testlib`、`checker: checker.cpp`，`.h` 写进 `judge_extra_files`（testlib.h 不写）。
+- 子任务与散点都写成 `{id, score, type: min, cases}`。
+- 题型：交互 `type: interactive` + `interactor: interactor.cpp`；提交答案 `type: submit_answer`；函数交互 `user_extra_files: [grader.cpp, 附带文件…]`。`compare_mode: strict` → `checker_type: strict`；Lemon 协议 checker → `checker_type: lemon`。
+- 提示：`hydro_zero_score_filled`（满分 < 100 且有 0 分单元）、`hydro_total_not_100`（其余满分 ≠ 100）、`hydro_case_limit`（> 100 点）、`hydro_total_time`（点数 × 时限 > 60 s）、`flags_dropped`。
 
 往返：HOJ 文件 IO 题导回后 ident 取输入文件主名；Hydro 文件 IO 题导回后 ident 取 `filename`。文件名不变，ident 与原题不同时默认动作是新建。
 

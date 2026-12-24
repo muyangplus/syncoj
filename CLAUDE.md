@@ -49,15 +49,15 @@ python scripts/release.py versions                               # 四处版本�
 - **核心只有一个接口 `POST /api/v1/agent/tick`**：Agent 每次上报全量扫描索引（路径/sha256/size/mtime）与下载进度，
   服务端回 `need_upload`、`deploy_jobs`、`upgrade`、下一次 tick 间隔等。服务端持有全部状态，Agent 近乎无状态；
   通信是 HTTP 自适应轮询（有活 2s / 空闲 30s），刻意没有 WebSocket。字段规范在 `docs/reference/protocol.md`。
-- **服务端分层**：`api/`（`admin.py` 管理端的登录与公共部分、`admin_*.py` 按功能分的管理端接口、`agent.py` 机器端、`player.py` 免登录选手页、`meta.py`）→ `services/`（业务逻辑）
+- **服务端分层**：`api/`（`admin.py` 管理端的登录与公共部分、`admin_*.py` 按功能分的管理端接口、`agent.py` 机器端、`player.py` 免登录考生页、`meta.py`）→ `services/`（业务逻辑）
   → `models.py` / `db.py`。`main.py:create_app()` 是工厂（不在模块级建 app，避免 import 时建目录）。
   在线状态放内存 `registry.py`，`tasks/flush.py` 批量落库，`tasks/judge.py` 扫描结果目录回写成绩。
   自带评测（§12）：`judging/` 是只用标准库的评测机（`syncoj-judge`，沙箱 isolate / rlimit），经 `api/judge.py`
   领任务，结果写进 `judge_result/` 走同一套扫描；服务端主动通告（§11）在 `services/announce.py`。
   上传内容按内容寻址存 `blobs/`，再落到 `source/`。库结构演进用 `PRAGMA user_version` + `migrations.py` 有序迁移。
-- **两个端口**：管理端端口提供全部 API 与 `/docs`；公开端口（默认 80）只暴露装机页与选手页，管理端在那里不存在。
+- **两个端口**：管理端端口提供全部 API 与 `/docs`；公开端口（默认 80）只暴露装机页与考生页，管理端在那里不存在。
 - **管理端 API 形状统一**：列表信封 `{items,total,limit,offset}`、错误体 `{detail,code,details}`；
-  结构性数据硬删 + 输入名称确认；产物性数据（代码/资产）教师删除也是硬删，只有扫描对账的"已消失"留墓碑（ADR-0003 修订）。见 `docs/reference/api-conventions.md`。
+  结构性数据硬删 + 输入名称确认；产物性数据（代码/资产）教师删除也是硬删，只有扫描对账的“已消失”留墓碑（ADR-0003 修订）。见 `docs/reference/api-conventions.md`。
 - **前端**：`src/api/` 声明资源，`schema.d.ts` 由 `web/openapi.json` 生成（`openapi.json` 由 `server/tools/dump_openapi.py` 导出并入库）；
   页面通过 `composables/useList` / `useMutation` 取数，只描述长相。`scripts/check-routes.mjs` 校验声明的接口都有界面入口。
 - **Agent**：扫描 → 上传 → tick → 下载（Range 续传）→ RSA 签名自更新（自实现 `rsa.py`，PKCS#1 v1.5 + SHA-256）。
@@ -83,5 +83,5 @@ python scripts/release.py versions                               # 四处版本�
 ## 文档在哪
 
 `DESIGN.md` 只是一张「§ 编号 → `docs/design/*.md`」映射表，代码注释里的 `DESIGN.md §X.Y` 引用按它找。
-`docs/design/` 记现状，`docs/decisions/`（ADR）记当初否掉了什么 —— 改已锁定决策（`docs/design/00-decisions.md`）之前先读对应 ADR。
+`docs/design/` 记现状，`docs/decisions/`（ADR）记当初否决了什么 —— 改已锁定决策（`docs/design/00-decisions.md`）之前先读对应 ADR。
 自带评测的操作说明在 `docs/judge.md`。配置项见 `docs/reference/config-keys.md`（也与代码对账），成绩格式见 `docs/reference/judge-result.md`。

@@ -1,4 +1,4 @@
-## 2. 核心协议：`tick`
+# 2. 核心协议：`tick`
 
 核心接口只有这一个。**服务端持有全部状态，Agent 近乎无状态。** 完整字段规范见 [`docs/reference/protocol.md`](../reference/protocol.md)。
 

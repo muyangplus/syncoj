@@ -21,6 +21,7 @@ import { describeError } from '@/api/crud'
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import { apiOrigin } from '@/publicMode'
 import { formatBytes } from '@/utils/format'
+import { writeClipboard } from '@/utils/clipboard'
 
 /**
  * 台账形状从接口签名推出来，不在这里手抄一份。
@@ -103,10 +104,9 @@ const installerUrl = computed(() =>
 async function copyText(value: string | undefined, what: string): Promise<void> {
   if (!value) return
   try {
-    await navigator.clipboard.writeText(value)
+    await writeClipboard(value)
     ElMessage.success(`已复制${what}`)
   } catch {
-    // 非 HTTPS 或浏览器策略下剪贴板不可用，提示手工复制而不是静默失败
     ElMessage.warning('复制失败，请手工选取')
   }
 }

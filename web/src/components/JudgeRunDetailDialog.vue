@@ -96,9 +96,13 @@ const detail = computed(() => {
   return null
 })
 
+/** 第几次打开：换了一条之后，前一条晚到的明细与源码要丢掉。 */
+let opened = 0
+
 watch(
   () => [props.modelValue, props.runId, props.taskId] as const,
   async ([open, runId, taskId]) => {
+    const mine = ++opened
     if (!open || !props.contestId || (!runId && !taskId)) return
     loading.value = true
     run.value = null
@@ -106,14 +110,20 @@ watch(
     source.value = null
     sourceError.value = null
     sourceOpen.value = []
+    sourceLoading.value = false
     focusLine.value = null
     try {
-      if (taskId) task.value = await judgingApi.task(props.contestId, taskId)
-      else if (runId) run.value = await judgingApi.run(props.contestId, runId)
+      if (taskId) {
+        const result = await judgingApi.task(props.contestId, taskId)
+        if (mine === opened) task.value = result
+      } else if (runId) {
+        const result = await judgingApi.run(props.contestId, runId)
+        if (mine === opened) run.value = result
+      }
     } catch (err) {
-      ElMessage.error((err as Error).message)
+      if (mine === opened) ElMessage.error((err as Error).message)
     } finally {
-      loading.value = false
+      if (mine === opened) loading.value = false
     }
   },
   { immediate: true },
@@ -209,14 +219,16 @@ const sourceLines = computed(() => (source.value ? source.value.content.replace(
 async function loadSource(): Promise<void> {
   const taskId = detail.value?.task_id
   if (source.value || sourceLoading.value || !props.contestId || !taskId) return
+  const mine = opened
   sourceLoading.value = true
   sourceError.value = null
   try {
-    source.value = await judgingApi.taskSource(props.contestId, taskId)
+    const result = await judgingApi.taskSource(props.contestId, taskId)
+    if (mine === opened) source.value = result
   } catch (err) {
-    sourceError.value = err instanceof ApiError && err.status === 404 ? '代码不在' : (err as Error).message
+    if (mine === opened) sourceError.value = err instanceof ApiError && err.status === 404 ? '代码不在' : (err as Error).message
   } finally {
-    sourceLoading.value = false
+    if (mine === opened) sourceLoading.value = false
   }
 }
 

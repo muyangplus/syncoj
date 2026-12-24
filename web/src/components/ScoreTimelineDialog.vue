@@ -46,8 +46,11 @@ const focus = ref<string | null>(null)
 const selectedId = ref<number | null>(null)
 
 async function load(): Promise<void> {
-  if (!props.contestId || !props.playerId) return
-  versions.value = await judgingApi.versions(props.contestId, props.playerId)
+  const { contestId, playerId } = props
+  if (!contestId || !playerId) return
+  const items = await judgingApi.versions(contestId, playerId)
+  // 换了人：前一位晚到的版本不能显示在这一位名下
+  if (props.playerId === playerId && props.contestId === contestId) versions.value = items
 }
 
 async function reload(): Promise<void> {

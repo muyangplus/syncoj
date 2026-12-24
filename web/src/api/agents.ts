@@ -1,14 +1,14 @@
 /** 某场次里的机器（已经配对到人的那些）。 */
 
 import { query, request } from './client'
-import { listPage, removeItem } from './crud'
-import type { ListParams } from './crud'
+import { listAll, removeItem } from './crud'
 import { paths } from './endpoints'
 import type { AgentRuntimeOut, SimpleAck } from './types'
 
 export const agentApi = {
-  list: (contestId: number, params: ListParams = {}, signal?: AbortSignal) =>
-    listPage<AgentRuntimeOut>(paths.contestAgents(contestId), { limit: 500, ...params }, signal),
+  /** 全场机器，不分页。 */
+  all: (contestId: number, signal?: AbortSignal) =>
+    listAll<AgentRuntimeOut>(paths.contestAgents(contestId), {}, signal),
 
   /** 改派给名单里的另一个人。机器不用重启，下一轮心跳就换身份。 */
   rebind: (agentId: number, rosterEntryId: number) =>

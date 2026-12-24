@@ -15,6 +15,7 @@ import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
 import { useContestStore } from '@/stores/contest'
 import { formatTime } from '@/utils/format'
+import { writeClipboard } from '@/utils/clipboard'
 
 const open = defineModel<boolean>({ required: true })
 const contests = useContestStore()
@@ -92,7 +93,7 @@ async function askRevoke(row: AccessTokenOut): Promise<void> {
 
 async function copy(text: string): Promise<void> {
   try {
-    await navigator.clipboard.writeText(text)
+    await writeClipboard(text)
     ElMessage.success('已复制')
   } catch {
     ElMessage.warning('复制失败，请手动选中复制')

@@ -1,7 +1,7 @@
 /** 场次内的选手。 */
 
 import { request } from './client'
-import { clearCollection, listPage, removeItem } from './crud'
+import { clearCollection, listAll, listPage, removeItem } from './crud'
 import type { ListParams } from './crud'
 import { paths } from './endpoints'
 import type { CodeRestoreOut, PlayerImportOut, PlayerOut, PlayerUpsert } from './types'
@@ -9,6 +9,10 @@ import type { CodeRestoreOut, PlayerImportOut, PlayerOut, PlayerUpsert } from '.
 export const playerApi = {
   list: (contestId: number, params: ListParams = {}, signal?: AbortSignal) =>
     listPage<PlayerOut>(paths.contestPlayers(contestId), params, signal),
+
+  /** 全场选手，不分页。 */
+  all: (contestId: number, signal?: AbortSignal) =>
+    listAll<PlayerOut>(paths.contestPlayers(contestId), {}, signal),
 
   /**
    * 批量导入/更新。按 `player_no` 幂等 upsert。

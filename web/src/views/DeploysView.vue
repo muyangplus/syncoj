@@ -82,10 +82,11 @@ async function loadOptions(): Promise<void> {
     return
   }
   try {
-    const playerPage = await playerApi.list(contestId, { limit: 500 })
-    players.value = playerPage.items
+    const items = await playerApi.all(contestId)
+    // 回来得晚、场次已经换掉：上一场的人不能出现在「下发给谁」里
+    if (contest.currentId === contestId) players.value = items
   } catch {
-    players.value = []
+    if (contest.currentId === contestId) players.value = []
   }
 }
 

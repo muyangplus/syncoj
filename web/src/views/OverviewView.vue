@@ -77,7 +77,7 @@ const list = useList<PlayerOut>({
     const contestId = contest.currentId
     // 还没选场次：列表空着但不报错 —— "没选场次"不是错误
     if (!contestId) return null
-    const [players, agentRows, progressPage, serverHealth] = await Promise.all([
+    const [players, agentRows, progressRows, serverHealth] = await Promise.all([
       playerApi.list(
         contestId,
         {
@@ -89,16 +89,15 @@ const list = useList<PlayerOut>({
         },
         signal,
       ),
-      // 机器列表也走信封；一个场次的机器数量天然有界，一次取满
-      agentApi.list(contestId, { limit: 500 }, signal),
+      agentApi.all(contestId, signal),
       // 交题进度只有几个计数，一次取全场：「已交齐」才数得对。整张成绩矩阵只在成绩页拉
-      scoreApi.progress(contestId, { limit: 500 }, signal),
+      scoreApi.progress(contestId, signal),
       // 服务端级的总览：它跨所有场次，与这一页的统计口径不同，所以要分开说
       authApi.health().catch(() => null),
     ])
-    agents.value = agentRows.items
-    progress.value = progressPage.items
-    playerTotal.value = progressPage.total
+    agents.value = agentRows
+    progress.value = progressRows
+    playerTotal.value = progressRows.length
     health.value = serverHealth
     return players
   },

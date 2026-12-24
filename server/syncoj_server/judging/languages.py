@@ -16,9 +16,10 @@ import sys
 import zipfile
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple, Union
+from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from . import sandbox as sb
+from .buildcache import BuildCache, fingerprint
 
 __all__ = [
     "LANGUAGES", "OPTIONAL_LANGUAGES", "FEATURE_PREFIX", "Program", "ToolchainMissing", "language_of",
@@ -141,19 +142,81 @@ def kotlin_home() -> Path:
 # --------------------------------------------------------------------------- #
 
 
-def compile_optional(box: sb.Sandbox, language: str, source: bytes) -> Union[Program, Tuple[sb.RunResult, str]]:
+def compile_optional(box: sb.Sandbox, language: str, source: bytes,
+                     builds: Optional[BuildCache] = None) -> Union[Program, Tuple[sb.RunResult, str]]:
     """在选手 box 里编译（Python 只查语法）。失败返回 ``(运行结果, 编译信息)``，由调用方记 CE。"""
     if language == "python":
         return _compile_python(box, source)
     if language == "java":
-        return _compile_java(box, source)
-    return _compile_kotlin(box, source)
+        return _compile_java(box, source, builds)
+    return _compile_kotlin(box, source, builds)
 
 
 def _build(box: sb.Sandbox, argv: Sequence[str], limits: sb.Limits) -> Tuple[sb.RunResult, str]:
     result = box.run(list(argv), limits, stdout="compile.out", stderr="compile.err")
     text = b"".join(sb.read_regular(box.workdir / name, 1 << 20) or b"" for name in ("compile.err", "compile.out"))
     return result, text.decode("utf-8", "replace")
+
+
+#: 编译器自己的类归档（JDK 13 起的动态 CDS）放进工作目录时的名字
+CLASS_ARCHIVE = "compiler.jsa"
+#: Kotlin 编译器的归档约 80 MB，做的时候要写得下
+_ARCHIVE_LIMITS = replace(JVM_LIMITS, output_bytes=512 * 1024 * 1024)
+#: 做归档时编译的样例：用到集合、字符串与 lambda，编译器常走的类大多会装载
+_WARMUP_JAVA = """import java.util.*;
+public class Main {
+    static int[][] g = new int[3][3];
+    public static void main(String[] args) {
+        Scanner in = new Scanner(System.in);
+        Map<String, List<Integer>> m = new TreeMap<>();
+        for (int i = in.nextInt(); i > 0; i--) m.computeIfAbsent("k" + i, k -> new ArrayList<>()).add(i * g[0][1]);
+        StringBuilder out = new StringBuilder();
+        for (List<Integer> v : m.values()) { Collections.sort(v, (a, b) -> b - a); out.append(v).append('\\n'); }
+        System.out.print(out);
+    }
+}
+"""
+_WARMUP_KOTLIN = """import java.util.*
+data class P(val a: Int, val b: Long)
+fun f(n: Int): Long = if (n < 2) 1L else f(n - 1) + f(n - 2)
+fun main() {
+    val br = System.`in`.bufferedReader()
+    val (n, k) = br.readLine().trim().split(" ").map { it.toInt() }
+    val g = Array(n) { IntArray(k) }
+    val list = ArrayList<P>()
+    for (i in 0 until n) { g[i][0] = i; list.add(P(i, f(i))) }
+    val m = HashMap<String, Int>()
+    list.sortedByDescending { it.b }.forEach { m["${it.a}"] = when { it.a > 1 -> 1; else -> 0 } }
+    println(m.values.sum() + g.sumOf { it.sum() })
+}
+"""
+
+
+def _class_archive(box: sb.Sandbox, builds: Optional[BuildCache], name: str, sample: str,
+                   command: Callable[[str, Sequence[str]], List[str]]) -> List[str]:
+    """把编译器的类归档放进工作目录，返回要加的 JVM 参数；没有缓存或 JDK 太旧时为空。
+
+    归档省的是编译器每次启动装载、校验几千个类的时间。JVM 发现归档与自己不符会照常启动。"""
+    if builds is None:
+        return []
+
+    def make() -> Optional[bytes]:
+        peer = box.peer()
+        try:
+            peer.put(name, sample.encode("utf-8"))
+            result, _ = _build(peer, command(name, ["-XX:ArchiveClassesAtExit=" + CLASS_ARCHIVE]), _ARCHIVE_LIMITS)
+            if result.status != sb.OK:
+                return None
+            return sb.read_regular(peer.workdir / CLASS_ARCHIVE, _ARCHIVE_LIMITS.output_bytes)
+        finally:
+            peer.close()
+
+    archive = builds.read(fingerprint("cds", command(name, [])), make)
+    if archive is None:
+        return []
+    box.put(CLASS_ARCHIVE, archive)
+    # 归档用不上时 JVM 会往标准输出写警告，混进给选手看的编译信息：关掉
+    return ["-XX:SharedArchiveFile=" + CLASS_ARCHIVE, "-Xshare:auto", "-Xlog:disable"]
 
 
 def _compile_python(box: sb.Sandbox, source: bytes):
@@ -237,16 +300,20 @@ def _failed(message: str) -> Tuple[sb.RunResult, str]:
     return sb.RunResult(sb.RE, 1), message
 
 
-def _compile_java(box: sb.Sandbox, source: bytes):
+def _compile_java(box: sb.Sandbox, source: bytes, builds: Optional[BuildCache] = None):
     javac = _java("javac")
     file_name, entry = java_entry(source.decode("utf-8", "replace"))
     if any(ord(ch) > 127 for ch in file_name):
         return _failed("类名只能用英文字母、数字和下划线：%s" % file_name[:-len(".java")])
     box.put(file_name, source)
-    argv = [javac] + ["-J" + flag for flag in _JVM_COMPILER_FLAGS]
-    # 不跑注解处理器：编译时不执行任何选手能影响的代码
-    argv += ["-J-Dstderr.encoding=UTF-8", "-proc:none", "-encoding", "UTF-8", "-d", "classes", file_name]
-    result, message = _build(box, argv, JVM_LIMITS)
+
+    def command(name: str, extra: Sequence[str]) -> List[str]:
+        # 不跑注解处理器：编译时不执行任何选手能影响的代码
+        return [javac] + ["-J" + flag for flag in _JVM_COMPILER_FLAGS + list(extra)] + [
+            "-J-Dstderr.encoding=UTF-8", "-proc:none", "-encoding", "UTF-8", "-d", "classes", name]
+
+    archive = _class_archive(box, builds, "Main.java", _WARMUP_JAVA, command)
+    result, message = _build(box, command(file_name, archive), JVM_LIMITS)
     if result.status != sb.OK:
         return result, message
     if entry is None:
@@ -266,16 +333,20 @@ def _manifest_main(jar: bytes) -> Optional[str]:
     return match.group(1) if match else None
 
 
-def _compile_kotlin(box: sb.Sandbox, source: bytes):
+def _compile_kotlin(box: sb.Sandbox, source: bytes, builds: Optional[BuildCache] = None):
     home = kotlin_home()
     lib = home / "lib"
     box.put("main.kt", source)
-    # 不用 kotlinc 脚本：它经 preloader 多装一层类加载器，慢约 0.7 秒
-    argv = [_java("java")] + _JVM_COMPILER_FLAGS + _UTF8_FLAGS + [
-        "-cp", str(lib / "kotlin-compiler.jar"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
-        "-kotlin-home", str(home), "-no-reflect", "main.kt", "-d", "prog.jar",
-    ]
-    result, message = _build(box, argv, JVM_LIMITS)
+
+    def command(name: str, extra: Sequence[str]) -> List[str]:
+        # 不用 kotlinc 脚本：它经 preloader 多装一层类加载器，慢约 0.7 秒
+        return [_java("java")] + _JVM_COMPILER_FLAGS + list(extra) + _UTF8_FLAGS + [
+            "-cp", str(lib / "kotlin-compiler.jar"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+            "-kotlin-home", str(home), "-no-reflect", name, "-d", "prog.jar",
+        ]
+
+    archive = _class_archive(box, builds, "main.kt", _WARMUP_KOTLIN, command)
+    result, message = _build(box, command("main.kt", archive), JVM_LIMITS)
     if result.status != sb.OK:
         return result, message
     jar = sb.read_regular(box.workdir / "prog.jar", MAX_CLASS_BYTES)

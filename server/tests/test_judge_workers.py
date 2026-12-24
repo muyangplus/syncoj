@@ -801,7 +801,7 @@ def test_数据包缓存超过上限先删最久没用的(tmp_path, monkeypatch)
     judge._testdata(1, first, 1)  # 第 1 位正在用它，而且刚用过
     judge._testdata(1, third, 0)
 
-    assert sorted(p.stem for p in (tmp_path / "cache").iterdir()) == sorted([first, third])
+    assert sorted(p.stem for p in (tmp_path / "cache").glob("*.zip")) == sorted([first, third])
 
 
 @pytest.mark.parametrize("old_server", [False, True])

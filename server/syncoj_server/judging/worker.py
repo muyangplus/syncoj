@@ -36,11 +36,12 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import runner
 from . import sandbox as sb
 from . import uninstall
+from .buildcache import BUILDS_DIR, BuildCache
 from .languages import FEATURE_PREFIX, OPTIONAL_LANGUAGES
 
 log = logging.getLogger("syncoj.judge")
@@ -181,6 +182,12 @@ class Worker:
         self._fetch_lock = threading.Lock()
         #: 并发位 → 正在用的数据包，清理缓存时不碰
         self._in_use: Dict[int, Path] = {}
+        #: 数据包 → 校验过时的 (inode, 大小, 修改时刻)：没变过就不再整个读一遍
+        self._verified: Dict[Path, Optional[Tuple[int, int, int]]] = {}
+        #: checker、预编译头等可以重复用的编译产物（§12.20）
+        self.builds = BuildCache(self.cache_dir / BUILDS_DIR)
+        #: 评完了、线程还没退干净的并发位
+        self._finished: Set[int] = set()
 
     def stop(self, *_args) -> None:
         self._stop = True
@@ -213,9 +220,12 @@ class Worker:
         """取数据包（按 sha256 缓存），并把缓存总量压回上限。"""
         target = self.cache_dir / ("%s.zip" % sha256)
         self._in_use[slot] = target
-        self._fetch(task_id, sha256, target)
+        stamp = _stamp(target)
+        if stamp is None or self._verified.get(target) != stamp:
+            self._fetch(task_id, sha256, target)
         with self._fetch_lock:
             os.utime(str(target), None)  # 记下"刚用过"，清理时先删最久没用的
+            self._verified[target] = _stamp(target)
             self._prune_cache()
         return target
 
@@ -239,6 +249,7 @@ class Worker:
             except OSError as exc:
                 log.warning("清理数据包缓存 %s 失败：%s", path.name, exc)
                 continue
+            self._verified.pop(path, None)
             total -= size
 
     def poll(self, want: int) -> Optional[Dict[str, Any]]:
@@ -393,10 +404,11 @@ class Worker:
                     if item.get("sha256"):
                         answers[case] = self._fetch(task_id, item["sha256"], work / ("answer-%d" % index))
                 return runner.judge_answers(answers, names, testdata, config, self._factory_for(slot),
-                                            on_phase=on_phase)
+                                            on_phase=on_phase, builds=self.builds)
             source_name = Path(task["source"]["path"] or "main.cpp").name
             source = self._fetch(task_id, task["source"]["sha256"], work / source_name)
-            return runner.judge(source, source_name, testdata, config, self._factory_for(slot), on_phase=on_phase)
+            return runner.judge(source, source_name, testdata, config, self._factory_for(slot), on_phase=on_phase,
+                                builds=self.builds)
         finally:
             import shutil
 
@@ -406,6 +418,7 @@ class Worker:
         try:
             self._run_task(task, slot)
         finally:
+            self._finished.add(slot)
             self._wake.set()
 
     def run_forever(self, poll_seconds: Optional[float] = None) -> int:
@@ -419,7 +432,10 @@ class Worker:
         failures = 0
         while True:
             for slot, thread in list(running.items()):
-                if not thread.is_alive():
+                # 只看 is_alive 会漏：主循环被叫醒时线程可能还差最后一步没退，那就要白等一个轮询间隔
+                if slot in self._finished or not thread.is_alive():
+                    thread.join()
+                    self._finished.discard(slot)
                     del running[slot]
                     self._active.pop(slot, None)
             if self._stop and not running:
@@ -502,6 +518,14 @@ def restart_self(slots: Optional[int] = None) -> None:
         subprocess.Popen(argv, close_fds=True, creationflags=flags)
         return
     os.execv(sys.executable, argv)
+
+
+def _stamp(path: Path) -> Optional[Tuple[int, int, int]]:
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return info.st_ino, info.st_size, info.st_mtime_ns
 
 
 def _sha256_of(path: Path) -> str:

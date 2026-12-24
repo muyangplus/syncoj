@@ -1209,6 +1209,7 @@ class BuiltinJudgeQueuedOut(_Base):
 
 
 class BuiltinJudgeFailureOut(_Base):
+    player_id: int
     player_no: str
     problem: str
     error: str

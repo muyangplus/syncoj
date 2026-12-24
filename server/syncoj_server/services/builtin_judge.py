@@ -891,7 +891,7 @@ def progress(session, contest_id: int, now: Optional[datetime] = None) -> Dict[s
         .group_by(JudgeTask.status)
     ).all()
     failed = session.execute(
-        select(JudgeTask.problem, JudgeTask.error, JudgeTask.outcome, Player.player_no)
+        select(JudgeTask.problem, JudgeTask.error, JudgeTask.outcome, JudgeTask.player_id, Player.player_no)
         .join(Player, JudgeTask.player_id == Player.id)
         .where(JudgeTask.id.in_(latest), JudgeTask.status == FAILED)
     ).all()
@@ -918,8 +918,8 @@ def progress(session, contest_id: int, now: Optional[datetime] = None) -> Dict[s
     for row in failed:
         code = SYSTEM_ERROR if row.outcome == SYSTEM_ERROR else SUBMIT_FAILED
         submit_failed += code == SUBMIT_FAILED
-        failures.append({"player_no": row.player_no, "problem": row.problem, "error": row.error or "",
-                         "code": code})
+        failures.append({"player_id": row.player_id, "player_no": row.player_no,
+                         "problem": row.problem, "error": row.error or "", "code": code})
     failures.sort(key=lambda item: (item["player_no"], item["problem"]))
     return {"total": sum(counts.values()), **counts, "delayed": delayed, "failures": failures[:50],
             "compiling": phases["compiling"], "judging": phases["judging"],

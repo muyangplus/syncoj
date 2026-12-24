@@ -21,7 +21,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Set, Tuple
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response, StreamingResponse
@@ -37,14 +37,13 @@ from ..schemas import (
     JudgeExportItemOut,
     JudgeExportPreviewOut,
     JudgeImportApplyIn,
-    JudgeImportErrorOut,
     JudgeImportFormat,
     JudgeImportItemOut,
     JudgeImportOut,
     JudgeImportPreviewOut,
     NoticeOut,
 )
-from ..services import problem_io, std_verify
+from ..services import disk, problem_io, std_verify
 from ..services.builtin_judge import needs_subtask_rules
 from ..services.problem_io.build import BuildBudget, try_build, try_summarize
 from ..services.problem_io.bundle import BundleFile, ExportFile, ExportProblem, Notice, ProblemBundle
@@ -251,6 +250,7 @@ def judge_import_preview(
     对外稳定接口：访问令牌也能调。"""
     with ctx.db.session() as session:
         _load_contest(session, contest_id)
+    disk.ensure_room(ctx, file.size)
     folder = _staging_dir(ctx)
     _sweep(folder)
     token = secrets.token_hex(16)
@@ -372,7 +372,12 @@ def _require_overwrite_confirm(contest: Contest, idents: List[str], confirmed: b
         )
 
 
+#: 要导入的一道题：(包里的题, 题目标识, 动作 create / update)
+_PlanItem = Tuple[ProblemBundle, str, str]
+
+
 def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext, actor: str) -> JudgeImportOut:
+    """定计划 → 写内容 → 落库。落库失败时回收刚写的内容，成功后回收换下来的旧内容。"""
     folder, meta = _load_staged(ctx, payload.token, contest_id)
     fmt = str(meta.get("format") or "auto")
     try:
@@ -382,146 +387,17 @@ def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext, actor:
 
     result = JudgeImportOut()
     new_blobs: List[str] = []
-    with parsed:
-        bundles = {bundle.key: bundle for bundle in parsed.result.problems}
-        chosen = {}
-        for item in payload.items:
-            if item.key not in bundles:
-                raise ApiError(400, "validation_error", "包里没有 %s" % item.key)
-            if item.key in chosen:
-                raise ApiError(400, "validation_error", "%s 重复" % item.key)
-            chosen[item.key] = item
-
-        with ctx.db.session() as session:
-            contest = _load_contest(session, contest_id)
-            existing = _existing(session, contest_id)
-            session.expunge(contest)
-
-        plan: List[Tuple[ProblemBundle, str, str]] = []  # (bundle, ident, action)
-        seen_idents: Dict[str, str] = {}
-        for key, bundle in bundles.items():
-            item = chosen.get(key)
-            if item is None or item.action == "skip":
-                result.skipped += 1
-                continue
-            try:
-                ident = _validate_problem_ident(item.ident)
-            except HTTPException as exc:
-                raise ApiError(400, "validation_error", str(exc.detail), details={"key": key})
-            if bundle.errors:
-                raise ApiError(
-                    400, "validation_error", "%s 有错误，只能跳过" % (bundle.source_name or key),
-                    details={"key": key},
-                )
-            if ident in seen_idents:
-                raise ApiError(409, "ident_conflict", "题目标识 %s 重复" % ident, details={"key": key, "ident": ident})
-            seen_idents[ident] = key
-            if item.action == "create" and ident in existing:
-                raise ApiError(409, "ident_conflict", "题目 %s 已存在" % ident, details={"key": key, "ident": ident})
-            if item.action == "update" and ident not in existing:
-                raise ApiError(400, "validation_error", "题目 %s 不存在，无法覆盖" % ident, details={"key": key})
-            plan.append((bundle, ident, item.action))
-        overwritten = [ident for _bundle, ident, action in plan if action == "update"]
-        _require_overwrite_confirm(contest, overwritten, payload.confirm_overwrite)
-
-        # 先写全部 blob，再在一个会话里建题 / 覆盖。数据包一题一题写临时文件（放在暂存目录，
-        # 与数据同盘，不占 /tmp 的内存盘）再流式入库，同一时刻只有一份在盘上
-        built: Dict[str, Tuple[str, int, dict]] = {}
-        budget = BuildBudget()
-        try:
-            for bundle, ident, _action in plan:
-                for item in bundle.files or []:
-                    with parsed.archive.open(item.ref.member) as source:
-                        new_blobs.append(ctx.blobs.put_stream(
-                            source, max_bytes=item.size, expected_sha256=item.sha256)[0])
-                if not bundle.has_testdata:
-                    continue
-                output = try_build(bundle, parsed.archive, budget, tmp_dir=folder)
-                if output is None:
-                    raise ApiError(
-                        400, "validation_error",
-                        "%s：%s" % (ident, bundle.errors[-1].message), details={"key": bundle.key},
-                    )
-                with output:
-                    try:
-                        sha256, size = ctx.blobs.put_stream(
-                            output.file, max_bytes=output.max_bytes, expected_sha256=output.sha256,
-                        )
-                    except (BlobTooLarge, HashMismatch) as exc:
-                        raise ApiError(400, "validation_error", "%s：%s" % (ident, exc), details={"key": bundle.key})
-                new_blobs.append(sha256)
-                built[bundle.key] = (sha256, size, output.summary)
-        except Exception:
-            _reclaim_blobs(ctx, new_blobs)
-            raise
-
-    is_native = parsed.result.format == "syncoj"
-    replaced: List[str] = []
     try:
-        with ctx.db.session() as session:
-            # 写数据包可能要几十秒，这期间可能开考了：落库前再看一次
-            _require_overwrite_confirm(_load_contest(session, contest_id), overwritten, payload.confirm_overwrite)
-            existing = _existing(session, contest_id)
-            order = session.execute(
-                select(func.max(Problem.order_index)).where(Problem.contest_id == contest_id)
-            ).scalar() or 0
-            for bundle, ident, action in plan:
-                row = existing.get(ident)
-                if action == "create":
-                    if row is not None:
-                        raise ApiError(409, "ident_conflict", "题目 %s 已存在" % ident, details={"key": bundle.key})
-                    order += 1
-                    row = Problem(contest_id=contest_id, ident=ident, order_index=order)
-                    if is_native:
-                        if bundle.order_index is not None:
-                            row.order_index = bundle.order_index
-                        row.note = bundle.note
-                        if bundle.file_patterns is not None:
-                            row.file_patterns = json.dumps(bundle.file_patterns, ensure_ascii=False)
-                    session.add(row)
-                    row.judge_mode = bundle.judge_mode if is_native else "builtin"
-                    result.created += 1
-                else:
-                    if row is None:
-                        raise ApiError(400, "validation_error", "题目 %s 不存在，无法覆盖" % ident)
-                    if is_native:
-                        row.judge_mode = bundle.judge_mode
-                    elif payload.set_builtin:
-                        row.judge_mode = "builtin"
-                    result.updated += 1
-                if bundle.title and (action == "create" or not _title_is_just_a_name(bundle, ident)):
-                    row.title = bundle.title
-                row.time_limit_ms = bundle.time_limit_ms
-                row.memory_limit_mb = bundle.memory_limit_mb
-                row.stack_limit_mb = bundle.stack_limit_mb
-                row.io_mode = bundle.io_mode
-                row.input_file, row.output_file = _effective_io(bundle, ident)
-                row.compile_flags = bundle.compile_flags
-                row.problem_type = None if bundle.problem_type == "traditional" else bundle.problem_type
-                row.compare_mode = None if (bundle.compare_mode or "both") == "both" else bundle.compare_mode
-                old = row.testdata_sha256
-                if bundle.key in built:
-                    sha256, size, summary = built[bundle.key]
-                    row.testdata_sha256 = sha256
-                    row.testdata_size = size
-                    row.testdata_name = (bundle.testdata_name or "%s.zip" % ident)[:255]
-                    row.testdata_info = json.dumps(summary)
-                else:
-                    row.testdata_sha256 = row.testdata_name = row.testdata_info = None
-                    row.testdata_size = None
-                if old and old != row.testdata_sha256:
-                    replaced.append(old)
-                session.flush()
-                if bundle.files is not None:
-                    replaced.extend(_replace_files(session, row.id, bundle.files))
-                std_verify.refresh(session, row, actor)
-                result.problems.append(_problem_out(row, ctx.settings))
-            session.add(EventLog(
-                level="info", category="judge_import", contest_id=contest_id,
-                message="%s 导入题目配置（%s）：新建 %d 道，覆盖 %d 道%s" % (
-                    actor, problem_io.FORMATS[parsed.result.format].label, result.created, result.updated,
-                    "（%s）" % "、".join(overwritten) if overwritten else ""),
-            ))
+        with parsed:
+            with ctx.db.session() as session:
+                contest = _load_contest(session, contest_id)
+                existing = _existing(session, contest_id)
+                session.expunge(contest)
+            plan = _import_plan(parsed.result.problems, payload, set(existing))
+            result.skipped = len(parsed.result.problems) - len(plan)
+            _require_overwrite_confirm(contest, _overwritten(plan), payload.confirm_overwrite)
+            built = _store_import(ctx, parsed.archive, plan, folder, new_blobs)
+        replaced = _save_import(ctx, contest_id, payload, plan, built, parsed.result.format, actor, result)
     except IntegrityError:
         # 别的请求（另一份导入包、手工建题）在我们查完已有题目之后抢先建了同名题
         _reclaim_blobs(ctx, new_blobs)
@@ -532,6 +408,169 @@ def _apply(contest_id: int, payload: JudgeImportApplyIn, ctx: AppContext, actor:
     _reclaim_blobs(ctx, replaced)
     _drop(folder, payload.token)
     return result
+
+
+def _overwritten(plan: List[_PlanItem]) -> List[str]:
+    return [ident for _bundle, ident, action in plan if action == "update"]
+
+
+def _import_plan(
+    problems: List[ProblemBundle], payload: JudgeImportApplyIn, existing: Set[str]
+) -> List[_PlanItem]:
+    """核对客户端选的 ident 与动作，按包里的顺序给出要导入的题；没选的与选了跳过的不在里面。"""
+    bundles = {bundle.key: bundle for bundle in problems}
+    chosen = {}
+    for item in payload.items:
+        if item.key not in bundles:
+            raise ApiError(400, "validation_error", "包里没有 %s" % item.key)
+        if item.key in chosen:
+            raise ApiError(400, "validation_error", "%s 重复" % item.key)
+        chosen[item.key] = item
+
+    plan: List[_PlanItem] = []
+    seen_idents: Set[str] = set()
+    for key, bundle in bundles.items():
+        item = chosen.get(key)
+        if item is None or item.action == "skip":
+            continue
+        try:
+            ident = _validate_problem_ident(item.ident)
+        except HTTPException as exc:
+            raise ApiError(400, "validation_error", str(exc.detail), details={"key": key})
+        if bundle.errors:
+            raise ApiError(
+                400, "validation_error", "%s 有错误，只能跳过" % (bundle.source_name or key),
+                details={"key": key},
+            )
+        if ident in seen_idents:
+            raise ApiError(409, "ident_conflict", "题目标识 %s 重复" % ident, details={"key": key, "ident": ident})
+        seen_idents.add(ident)
+        if item.action == "create" and ident in existing:
+            raise ApiError(409, "ident_conflict", "题目 %s 已存在" % ident, details={"key": key, "ident": ident})
+        if item.action == "update" and ident not in existing:
+            raise ApiError(400, "validation_error", "题目 %s 不存在，无法覆盖" % ident, details={"key": key})
+        plan.append((bundle, ident, item.action))
+    return plan
+
+
+def _store_import(
+    ctx: AppContext, archive, plan: List[_PlanItem], folder: Path, new_blobs: List[str]
+) -> Dict[str, Tuple[str, int, dict]]:
+    """把题面、附件与数据包写进内容存储，返回 ``{包里的题: (sha256, 大小, 摘要)}``（只含有数据的题）。
+
+    写进去的指纹随写随记进 ``new_blobs``，中途失败时调用方照着回收。数据包一题一题写临时文件
+    （放在暂存目录，与数据同盘，不占 /tmp 的内存盘）再流式入库，同一时刻只有一份在盘上。"""
+    built: Dict[str, Tuple[str, int, dict]] = {}
+    budget = BuildBudget()
+    for bundle, ident, _action in plan:
+        for item in bundle.files or []:
+            with archive.open(item.ref.member) as source:
+                new_blobs.append(ctx.blobs.put_stream(
+                    source, max_bytes=item.size, expected_sha256=item.sha256)[0])
+        if not bundle.has_testdata:
+            continue
+        output = try_build(bundle, archive, budget, tmp_dir=folder)
+        if output is None:
+            raise ApiError(
+                400, "validation_error",
+                "%s：%s" % (ident, bundle.errors[-1].message), details={"key": bundle.key},
+            )
+        with output:
+            try:
+                sha256, size = ctx.blobs.put_stream(
+                    output.file, max_bytes=output.max_bytes, expected_sha256=output.sha256,
+                )
+            except (BlobTooLarge, HashMismatch) as exc:
+                raise ApiError(400, "validation_error", "%s：%s" % (ident, exc), details={"key": bundle.key})
+        new_blobs.append(sha256)
+        built[bundle.key] = (sha256, size, output.summary)
+    return built
+
+
+def _save_import(
+    ctx: AppContext,
+    contest_id: int,
+    payload: JudgeImportApplyIn,
+    plan: List[_PlanItem],
+    built: Dict[str, Tuple[str, int, dict]],
+    fmt: str,
+    actor: str,
+    result: JudgeImportOut,
+) -> List[str]:
+    """在一个事务里建题 / 覆盖并写审计，把计数与题目填进 ``result``；返回换下来的旧内容。"""
+    is_native = fmt == "syncoj"
+    overwritten = _overwritten(plan)
+    replaced: List[str] = []
+    with ctx.db.session() as session:
+        # 写数据包可能要几十秒，这期间可能开考了：落库前再看一次
+        _require_overwrite_confirm(_load_contest(session, contest_id), overwritten, payload.confirm_overwrite)
+        existing = _existing(session, contest_id)
+        order = session.execute(
+            select(func.max(Problem.order_index)).where(Problem.contest_id == contest_id)
+        ).scalar() or 0
+        for bundle, ident, action in plan:
+            row = existing.get(ident)
+            if action == "create":
+                if row is not None:
+                    raise ApiError(409, "ident_conflict", "题目 %s 已存在" % ident, details={"key": bundle.key})
+                order += 1
+                row = Problem(contest_id=contest_id, ident=ident, order_index=order)
+                if is_native:
+                    if bundle.order_index is not None:
+                        row.order_index = bundle.order_index
+                    row.note = bundle.note
+                    if bundle.file_patterns is not None:
+                        row.file_patterns = json.dumps(bundle.file_patterns, ensure_ascii=False)
+                session.add(row)
+                row.judge_mode = bundle.judge_mode if is_native else "builtin"
+                result.created += 1
+            else:
+                if row is None:
+                    raise ApiError(400, "validation_error", "题目 %s 不存在，无法覆盖" % ident)
+                if is_native:
+                    row.judge_mode = bundle.judge_mode
+                elif payload.set_builtin:
+                    row.judge_mode = "builtin"
+                result.updated += 1
+            if bundle.title and (action == "create" or not _title_is_just_a_name(bundle, ident)):
+                row.title = bundle.title
+            old = row.testdata_sha256
+            _copy_judge_config(row, bundle, ident, built.get(bundle.key))
+            if old and old != row.testdata_sha256:
+                replaced.append(old)
+            session.flush()
+            if bundle.files is not None:
+                replaced.extend(_replace_files(session, row.id, bundle.files))
+            std_verify.refresh(session, row, actor)
+            result.problems.append(_problem_out(row, ctx.settings))
+        session.add(EventLog(
+            level="info", category="judge_import", contest_id=contest_id,
+            message="%s 导入题目配置（%s）：新建 %d 道，覆盖 %d 道%s" % (
+                actor, problem_io.FORMATS[fmt].label, result.created, result.updated,
+                "（%s）" % "、".join(overwritten) if overwritten else ""),
+        ))
+    return replaced
+
+
+def _copy_judge_config(
+    row: Problem, bundle: ProblemBundle, ident: str, testdata: Optional[Tuple[str, int, dict]]
+) -> None:
+    """把包里的限制、输入输出、题型与数据包写到题目上；包里没有数据就清掉原来的。"""
+    row.time_limit_ms = bundle.time_limit_ms
+    row.memory_limit_mb = bundle.memory_limit_mb
+    row.stack_limit_mb = bundle.stack_limit_mb
+    row.io_mode = bundle.io_mode
+    row.input_file, row.output_file = _effective_io(bundle, ident)
+    row.compile_flags = bundle.compile_flags
+    row.problem_type = None if bundle.problem_type == "traditional" else bundle.problem_type
+    row.compare_mode = None if (bundle.compare_mode or "both") == "both" else bundle.compare_mode
+    if testdata is None:
+        row.testdata_sha256 = row.testdata_name = row.testdata_info = None
+        row.testdata_size = None
+        return
+    row.testdata_sha256, row.testdata_size, summary = testdata
+    row.testdata_name = (bundle.testdata_name or "%s.zip" % ident)[:255]
+    row.testdata_info = json.dumps(summary)
 
 
 def _replace_files(session, problem_id: int, files: List[BundleFile]) -> List[str]:

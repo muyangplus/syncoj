@@ -3594,8 +3594,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whoami */
-        get: operations["whoami_api_v1_agent_me_get"];
+        /** Agent Me */
+        get: operations["agent_me_api_v1_agent_me_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4831,6 +4831,8 @@ export interface components {
             code: "SF" | "SE";
             /** Error */
             error: string;
+            /** Player Id */
+            player_id: number;
             /** Player No */
             player_no: string;
             /** Problem */
@@ -15919,7 +15921,7 @@ export interface operations {
             };
         };
     };
-    whoami_api_v1_agent_me_get: {
+    agent_me_api_v1_agent_me_get: {
         parameters: {
             query?: never;
             header?: never;

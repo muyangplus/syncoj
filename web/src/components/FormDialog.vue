@@ -9,6 +9,8 @@
  *
  * 提交时**只发一次**：`submitting` 期间按钮置灰并转圈，
  * 否则连续回车会建出两份一模一样的数据。
+ *
+ * 点遮罩不关：填到一半手滑点到外面，填的内容就没了。
  */
 defineProps<{
   modelValue: boolean
@@ -31,6 +33,7 @@ const emit = defineEmits<{
     :model-value="modelValue"
     :title="title"
     :width="width ?? '520px'"
+    :close-on-click-modal="false"
     @update:model-value="(value: boolean) => emit('update:modelValue', value)"
   >
     <slot />

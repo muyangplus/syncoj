@@ -16,7 +16,7 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from sqlalchemy import func, select
 
@@ -561,8 +561,7 @@ def _cmd_contest(args: argparse.Namespace) -> int:
     界面已经能做这些事，但脚本化部署（比如按名单批量建场次、从教务系统导出的
     CSV 直接灌进来）在命令行里更顺手，也不需要先起浏览器。
     """
-    from .models import Contest, ContestStatus, Player
-    from .paths import slugify
+    from .models import Contest, Player
 
     settings = _build_settings(args)
     ctx = AppContext.create(settings)

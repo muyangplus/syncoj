@@ -1,4 +1,4 @@
-import { ref, watch } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 import { storeToRefs } from 'pinia'
 
@@ -30,7 +30,8 @@ export function useContestData<T>(
   const contest = useContestStore()
   const { currentId } = storeToRefs(contest)
 
-  const data = ref<T | null>(null) as Ref<T | null>
+  // 只整份替换、从不改里面的字段：不做深层代理，几千格的矩阵读起来才不慢
+  const data: Ref<T | null> = shallowRef(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
 

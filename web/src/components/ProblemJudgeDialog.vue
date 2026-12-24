@@ -390,7 +390,7 @@ function formatSize(bytes: number): string {
               </el-button>
               <el-button v-if="current?.std" type="danger" plain @click="removeStd">删除</el-button>
             </div>
-            <input ref="stdInput" type="file" accept=".cpp,.cc,.cxx,.c" hidden @change="onPickStd" />
+            <input ref="stdInput" type="file" accept=".cpp,.cc,.cxx,.c,.py,.java,.kt" hidden @change="onPickStd" />
           </div>
         </el-form-item>
       </template>

@@ -78,6 +78,8 @@ PYTHON="$(command -v python3 || true)"
 if ! command -v g++ >/dev/null 2>&1; then
     warn "没有 g++：评测会全部记为系统错误。先装编译器（apt install g++）"
 fi
+command -v javac >/dev/null 2>&1 || say "没有 JDK：这台评测机不评 Java（要评就 apt install default-jdk-headless，再重启评测机）"
+command -v kotlinc >/dev/null 2>&1 || say "没有 kotlinc：这台评测机不评 Kotlin（装法见 docs/judge.md）"
 
 # ---- 沙箱后端 ----
 if [ -z "$BACKEND" ]; then

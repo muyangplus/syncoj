@@ -186,6 +186,26 @@ function openEdit(problem: ProblemOut): void {
   editOpen.value = true
 }
 
+/** 收哪种语言由代码路径决定：点一下加上或去掉那一行 */
+const LANGUAGE_PATTERNS = [
+  { label: 'C++', pattern: '{ident}/{ident}.cpp' },
+  { label: 'C', pattern: '{ident}/{ident}.c' },
+  { label: 'Python', pattern: '{ident}/{ident}.py' },
+  { label: 'Java', pattern: '{ident}/{ident}.java' },
+  { label: 'Kotlin', pattern: '{ident}/{ident}.kt' },
+]
+
+const editPatternLines = computed(() =>
+  editPatterns.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+)
+
+function togglePattern(pattern: string): void {
+  const lines = editPatternLines.value
+  editPatterns.value = (
+    lines.includes(pattern) ? lines.filter((line) => line !== pattern) : [...lines, pattern]
+  ).join('\n')
+}
+
 function closeEdit(): void {
   editOpen.value = false
   editTarget.value = null
@@ -197,10 +217,7 @@ const saveProblem = useMutation(
     if (!problem) throw new Error('没有选中题目')
     const ident = editIdent.value.trim()
     if (!ident) throw new Error('题目标识不能为空')
-    const patterns = editPatterns.value
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
+    const patterns = editPatternLines.value
     await problemApi.update(problem.id, {
       ident,
       title: editTitle.value.trim() || null,
@@ -509,6 +526,16 @@ function openJudge(row: ProblemOut): void {
             :rows="4"
             placeholder="每行一个，例如 {ident}/**"
           />
+          <div v-if="editTarget?.problem_type !== 'answer_only'" class="language-tags">
+            <el-check-tag
+              v-for="item in LANGUAGE_PATTERNS"
+              :key="item.label"
+              :checked="editPatternLines.includes(item.pattern)"
+              @change="togglePattern(item.pattern)"
+            >
+              {{ item.label }}
+            </el-check-tag>
+          </div>
         </el-form-item>
       </el-form>
     </FormDialog>
@@ -547,6 +574,13 @@ function openJudge(row: ProblemOut): void {
 
 .pattern-tag {
   margin: 2px 4px 2px 0;
+}
+
+.language-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .muted {

@@ -29,7 +29,7 @@ import { useContestStore } from '@/stores/contest'
 import { formatTime } from '@/utils/format'
 import { FLAG_FILTERS, flagParam, flagRowClass } from '@/utils/judgeFlags'
 import { TRIGGER_FILTERS, triggerLabel, triggerParams } from '@/utils/judgeTrigger'
-import { compareModeShort, judgeStatus, problemTypeLabel, taskStatusCode } from '@/utils/judgeStatus'
+import { LANGUAGE_LABEL, compareModeShort, judgeStatus, problemTypeLabel, taskStatusCode } from '@/utils/judgeStatus'
 import { STD_STATES } from '@/utils/stdVerify'
 import JudgeStatusTag from '@/components/JudgeStatusTag.vue'
 import WorkbenchDialog from '@/components/WorkbenchDialog.vue'
@@ -198,6 +198,7 @@ const UNSERVABLE_LABEL: Record<string, string> = {
   interactive: '交互',
   subtask_rules: '子任务依赖或计分方式',
   stack_limit: '栈限制',
+  ...Object.fromEntries(Object.entries(LANGUAGE_LABEL).map(([key, label]) => [`lang:${key}`, label])),
 }
 
 // ---- 导入 / 导出题目配置 ----

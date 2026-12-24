@@ -5,6 +5,7 @@
 
 NOI 惯例：
 
+* Python 3、Java、Kotlin 的编译与运行见 :mod:`.languages`；时限与内存限制和 C++ 相同，不加倍。
 * C++ ``g++ -O2 -std=c++14 -lm``（可按题改），C ``gcc -O2 -std=c99 -lm``；编译也在沙箱里跑。
 * 文件 IO（读 ``<题目>.in`` 写 ``<题目>.out``）或标准 IO，按题配置；文件 IO 没有输出文件判 WA
   并写清原因（多半是忘了 ``freopen``）。
@@ -28,19 +29,21 @@ import stat
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple, Union
 
 from . import interact
+from . import languages as lang
 from . import precheck as pc
 from . import sandbox as sb
 from . import verdict as vd
+from .languages import LANGUAGES, Program
 from .sandbox_win import describe_exit_code
 from .testdata import TESTLIB_NAME, Case, Testdata, builtin_testlib, parse_testdata, read_member, subtask_order
 
 __all__ = [
     "ProblemConfig", "judge", "judge_answers", "io_file_names", "compare_text", "compare_outputs",
     "STATUS_ORDER", "LANGUAGES", "COMPARE_MODES",
-    "exe_name", "platform_compile_argv",
+    "exe_name", "platform_compile_argv", "detect_languages",
 ]
 
 AC, WA, CE, PA, PE = "AC", "WA", "CE", "PA", "PE"
@@ -49,7 +52,8 @@ STATUS_ORDER = ["SE", "CE", "RE", "MLE", "TLE", "OLE", "WA", "PE", "PA", "AC"]
 #: io_mode = auto 时选手程序的标准输出写到这里（输出文件不存在时用它）
 AUTO_STDOUT = "stdout.txt"
 
-LANGUAGES = {
+#: C / C++ 的后缀 → (语言, 工作目录里的文件名, 编译命令)；其余语言见 :mod:`.languages`
+NATIVE = {
     ".cpp": ("cpp", "main.cpp", ["g++", "-O2", "-std=c++14", "-o", "prog", "main.cpp", "-lm"]),
     ".cc": ("cpp", "main.cpp", ["g++", "-O2", "-std=c++14", "-o", "prog", "main.cpp", "-lm"]),
     ".cxx": ("cpp", "main.cpp", ["g++", "-O2", "-std=c++14", "-o", "prog", "main.cpp", "-lm"]),
@@ -323,16 +327,7 @@ def _truncate(data: bytes) -> str:
 
 
 def _read(box: sb.Sandbox, name: str, limit: int = MAX_OUTPUT_COMPARE) -> Optional[bytes]:
-    # 不跟随符号链接，且只读普通文件：选手程序可能把输出文件换成指向别处的链接或 FIFO
-    try:
-        fd = sb.open_existing(box.workdir / name)
-    except OSError:
-        return None
-    with os.fdopen(fd, "rb") as handle:
-        info = os.fstat(handle.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
-            return None
-        return handle.read(limit + 1)[:limit]
+    return sb.read_regular(box.workdir / name, limit)
 
 
 def _ratio_score(ratio: float, full: int) -> int:
@@ -459,9 +454,9 @@ def judge(
     if config.problem_type == "answer_only":
         raise sb.SandboxError("提交答案题要用 judge_answers")
     if suffix not in LANGUAGES:
-        return JudgeOutcome(0, 0, CE, compile_message="不支持的语言：%s（支持 C++ / C）" % source_name,
+        return JudgeOutcome(0, 0, CE, compile_message="不支持的语言：%s（支持 C / C++ / Python / Java / Kotlin）" % source_name,
                             problem_type=config.problem_type)
-    language, main_name, compile_argv = LANGUAGES[suffix]
+    language = LANGUAGES[suffix]
 
     with zipfile.ZipFile(str(testdata_zip)) as archive:
         data = parse_testdata(archive, config.problem_type)
@@ -481,22 +476,23 @@ def judge(
         try:
             phase("compiling")
             if data.problem_type == "grader":
-                compiled = _compile_grader(box, trusted, data, source, main_name, compile_argv, language, config)
+                compiled = _compile_grader(box, trusted, data, source, suffix, config)
+            elif suffix in NATIVE:
+                compiled = _compile(box, source, suffix, config)
             else:
-                compiled = _compile(box, source, main_name, compile_argv, config)
+                compiled = _compile_optional(box, source, language)
             if isinstance(compiled, str):
                 outcome = JudgeOutcome(0, data.total_score, CE, language, compiled, isolated=box.isolated,
                                        problem_type=data.problem_type)
             else:
-                binary, message = compiled
                 trusted.prepare_checker()
                 if data.problem_type == "interactive":
                     trusted.interactor = trusted.build(data.interactor, data.interactor_support, "interactor",
                                                        "interactor")
                 phase("judging")
-                outcome = _run_cases(box, trusted, archive, data, binary, config)
+                outcome = _run_cases(box, trusted, archive, data, compiled, config)
                 outcome.language = language
-                outcome.compile_message = message
+                outcome.compile_message = compiled.message
         finally:
             trusted.close()
             box.close()
@@ -558,8 +554,24 @@ def _compile_failed(result: sb.RunResult, message: str) -> str:
     return (reason + "\n" + message).strip()
 
 
-def _compile(box, source: Path, main_name: str, compile_argv: List[str], config: ProblemConfig):
-    """编译选手代码：成功返回 (可执行文件字节, 编译信息)，失败返回编译信息（CE）。"""
+def _native_program(binary: bytes, message: str) -> Program:
+    prog = exe_name("prog")
+    return Program(binary, prog, ["./" + prog], message)
+
+
+def _compile_optional(box, source: Path, language: str) -> Union[Program, str]:
+    """编译 Python / Java / Kotlin：成功返回 :class:`Program`，失败返回编译信息（CE）。"""
+    compiled = lang.compile_optional(box, language, source.read_bytes())
+    if isinstance(compiled, Program):
+        compiled.message = _truncate(compiled.message.encode("utf-8"))
+        return compiled
+    result, message = compiled
+    return _compile_failed(result, _truncate(message.encode("utf-8")))
+
+
+def _compile(box, source: Path, suffix: str, config: ProblemConfig) -> Union[Program, str]:
+    """编译 C / C++：成功返回 :class:`Program`，失败返回编译信息（CE）。"""
+    _, main_name, compile_argv = NATIVE[suffix]
     argv = platform_compile_argv(
         list(compile_argv) + (config.compile_flags.split() if config.compile_flags else []),
         stack_bytes=config.windows_stack_bytes,
@@ -571,16 +583,18 @@ def _compile(box, source: Path, main_name: str, compile_argv: List[str], config:
     binary = _read(box, prog, 1 << 30) if result.status == sb.OK else None
     if binary is None:
         return _compile_failed(result, message)
-    return binary, message
+    return _native_program(binary, message)
 
 
-def _compile_grader(box, trusted: _Trusted, data: Testdata, source: Path, main_name: str,
-                    compile_argv: List[str], language: str, config: ProblemConfig):
+def _compile_grader(box, trusted: _Trusted, data: Testdata, source: Path, suffix: str,
+                    config: ProblemConfig) -> Union[Program, str]:
     """函数交互题（§12.13）：grader 在评测侧单独编成目标文件（失败记 SE），选手代码在选手 box
     里只和头文件一起编（看不到 grader 源码，失败记 CE），最后链接（grader 在前，失败记 CE）。"""
+    language = LANGUAGES[suffix]
     member = data.grader.get(language)
     if member is None:
         return "这道题的 grader 不支持 %s（只有 %s）" % (language, " / ".join(sorted(data.grader)))
+    _, main_name, compile_argv = NATIVE[suffix]
     compiler, standard = compile_argv[0], compile_argv[2]
     flags = config.compile_flags.split() if config.compile_flags else []
     headers = [m for m in data.grader_files if m.lower().endswith((".h", ".hpp"))]
@@ -622,7 +636,7 @@ def _compile_grader(box, trusted: _Trusted, data: Testdata, source: Path, main_n
     if binary is None:
         return _compile_failed(linked, ("链接失败（是不是自己写了 main，或者函数名、参数和题目要求的不一致？）\n"
                                         + link_message).strip())
-    return binary, (message + ("\n" + link_message if link_message else "")).strip()
+    return _native_program(binary, (message + ("\n" + link_message if link_message else "")).strip())
 
 
 def _user_limits(config: ProblemConfig) -> sb.Limits:
@@ -636,23 +650,23 @@ def _user_limits(config: ProblemConfig) -> sb.Limits:
     )
 
 
-def _run_cases(box, trusted: _Trusted, archive, data: Testdata, binary: bytes, config: ProblemConfig) -> JudgeOutcome:
+def _run_cases(box, trusted: _Trusted, archive, data: Testdata, program: Program, config: ProblemConfig) -> JudgeOutcome:
     # 编译产物在评测机内存里：选手程序能改写工作目录（换掉 checker 就能"永远 AC"），
     # 所以每次运行前清空工作目录、从这里重新放一份干净的，不在测试点之间留任何文件；
     # checker / interactor 在另一个工作目录（评测侧），选手 box 里只有 prog
-    prog = exe_name("prog")
-    prog_sha = hashlib.sha256(binary).hexdigest()
-    limits = _user_limits(config)
+    prog_sha = hashlib.sha256(program.data).hexdigest()
+    argv, limits = lang.run_limits(program, _user_limits(config))
     risks: List[RiskEvent] = []
     cases: List[CaseResult] = []
     for case in data.cases:
         box.clean()
-        box.put(prog, binary, 0o755)
+        box.put(program.file, program.data, 0o755)
         if data.problem_type == "interactive":
-            item = _interactive_case(box, trusted, archive, data, case, prog, prog_sha, limits)
+            item = _interactive_case(box, trusted, archive, data, case, program, argv, prog_sha, limits)
             run_escaped = item.extra.pop("escaped", 0)
         else:
-            item, run_escaped = _traditional_case(box, trusted, archive, data, case, prog, prog_sha, limits, config)
+            item, run_escaped = _traditional_case(box, trusted, archive, data, case, program, argv, prog_sha,
+                                                  limits, config)
         if run_escaped:
             risks.append(RiskEvent("escaped_process", "清掉 %d 个逃出进程组的进程" % run_escaped, case.name))
         risks.extend(item.extra.pop("risks", []))
@@ -660,8 +674,8 @@ def _run_cases(box, trusted: _Trusted, archive, data: Testdata, binary: bytes, c
     return _score(data, cases, box.isolated, risks)
 
 
-def _traditional_case(box, trusted: _Trusted, archive, data: Testdata, case: Case, prog: str, prog_sha: str,
-                      limits: sb.Limits, config: ProblemConfig):
+def _traditional_case(box, trusted: _Trusted, archive, data: Testdata, case: Case, program: Program,
+                      argv: List[str], prog_sha: str, limits: sb.Limits, config: ProblemConfig):
     io_mode = config.io_mode
     file_in = (config.input_file or "%s.in" % config.ident)
     file_out = (config.output_file or "%s.out" % config.ident)
@@ -673,12 +687,12 @@ def _traditional_case(box, trusted: _Trusted, archive, data: Testdata, case: Cas
     else:
         in_name, out_name, stdin, stdout = "input.txt", "output.txt", "input.txt", "output.txt"
     box.put(in_name, archive.read(case.input))
-    run = box.run(["./" + prog], limits, stdin=stdin, stdout=stdout)
+    run = box.run(argv, limits, stdin=stdin, stdout=stdout, stderr=program.stderr)
     item = CaseResult(case.name, run.status, 0, int(run.cpu_seconds * 1000), run.memory_bytes // 1024,
                       max_score=case.score)
     if run.status == sb.SE:
         raise sb.SandboxError("沙箱出错：%s" % run.message)
-    item.extra["risks"] = inspect_workdir(box.workdir, case.name, prog, prog_sha)
+    item.extra["risks"] = inspect_workdir(box.workdir, case.name, program.file, prog_sha)
     if run.status == sb.OK:
         output = _read(box, out_name)
         if io_mode == "auto" and output is None:
@@ -697,11 +711,22 @@ def _traditional_case(box, trusted: _Trusted, archive, data: Testdata, case: Cas
         item.message = "被信号 %d 终止" % run.signal
     elif run.status == "RE":
         item.message = describe_exit_code(run.exit_code)
+        _explain(box, program, item)
     return item, run.escaped
 
 
-def _interactive_case(box, trusted: _Trusted, archive, data: Testdata, case: Case, prog: str, prog_sha: str,
-                      limits: sb.Limits) -> CaseResult:
+def _explain(box, program: Program, item: CaseResult) -> None:
+    """Python / JVM 的运行错误退出码都是 1，看不出原因：换成标准错误里的那行异常。"""
+    if program.stderr is None:
+        return
+    status, message = lang.runtime_error(
+        program, (_read(box, program.stderr, 1 << 20) or b"").decode("utf-8", "replace"))
+    item.status = status or item.status
+    item.message = message or item.message
+
+
+def _interactive_case(box, trusted: _Trusted, archive, data: Testdata, case: Case, program: Program,
+                      argv: List[str], prog_sha: str, limits: sb.Limits) -> CaseResult:
     tbox = trusted.box
     tbox.clean()
     inter = exe_name("interactor")
@@ -717,8 +742,8 @@ def _interactive_case(box, trusted: _Trusted, archive, data: Testdata, case: Cas
         processes=1,
     )
     try:
-        pair = interact.run_pair(box, ["./" + prog], limits, tbox, ["./" + inter, "in.txt", "tout.txt", "ans.txt"],
-                                 inter_limits, inter_stderr="inter.err")
+        pair = interact.run_pair(box, argv, limits, tbox, ["./" + inter, "in.txt", "tout.txt", "ans.txt"],
+                                 inter_limits, inter_stderr="inter.err", user_stderr=program.stderr)
         stderr = (_read(tbox, "inter.err", 1 << 16) or b"").decode("utf-8", "replace")
         verdict = vd.parse_testlib(stderr, pair.interactor.exit_code, data.checker_points) if (
             stderr.strip() or pair.interactor.exit_code is not None) else None
@@ -730,9 +755,11 @@ def _interactive_case(box, trusted: _Trusted, archive, data: Testdata, case: Cas
                       max_score=case.score)
     item.extra["interactor_time_ms"] = int(pair.interactor.cpu_seconds * 1000)
     item.extra["escaped"] = pair.escaped
-    item.extra["risks"] = inspect_workdir(box.workdir, case.name, prog, prog_sha)
+    item.extra["risks"] = inspect_workdir(box.workdir, case.name, program.file, prog_sha)
     status, ratio, message, need_check = interact.decide(pair, verdict, bool(data.checker))
     item.status, item.ratio, item.message = status, ratio, _truncate(message.encode("utf-8"))[:500]
+    if item.status == "RE":
+        _explain(box, program, item)
     if need_check:
         status, ratio2, message = trusted.check(case, tout)
         item.status, item.message = status, message
@@ -790,3 +817,48 @@ def _score(data: Testdata, cases: List[CaseResult], isolated: bool, risks: List[
         risk_events=[event.to_dict() for event in risks[:MAX_RISK_EVENTS]],
         problem_type=data.problem_type,
     )
+
+
+# --------------------------------------------------------------------------- #
+# 自检
+# --------------------------------------------------------------------------- #
+
+#: 每种要另装环境的语言一份 A+B：编译、启动、读写标准输入输出都走到
+_SELF_TESTS = {
+    "python": "a, b = map(int, input().split())\nprint(a + b)\n",
+    "java": "public class Main { public static void main(String[] args) {\n"
+            "java.util.Scanner in = new java.util.Scanner(System.in);\n"
+            "System.out.println(in.nextInt() + in.nextInt()); } }\n",
+    "kotlin": "fun main() { println(readLine()!!.split(\" \").sumOf { it.toInt() }) }\n",
+}
+
+
+def detect_languages(sandbox_factory: Callable[[], sb.Sandbox]) -> Dict[str, str]:
+    """评测机启动时把每种语言真编译、真运行一遍：语言 → 不能评的原因，能评的为空串。
+
+    只看命令在不在不够：沙箱里看不见 ``/etc``、别的账号读不了某个目录，都要跑起来才知道。"""
+    result = {}
+    for language, code in _SELF_TESTS.items():
+        box = None
+        try:
+            if language == "kotlin" and result.get("java"):
+                raise lang.ToolchainMissing("Kotlin 要用 Java：%s" % result["java"])
+            box = sandbox_factory()
+            compiled = lang.compile_optional(box, language, code.encode("utf-8"))
+            if not isinstance(compiled, Program):
+                raise sb.SandboxError("自检编译失败（%s）：%s" % (compiled[0].status, compiled[1].strip()[:500]))
+            argv, limits = lang.run_limits(compiled, sb.Limits(10.0, 20.0, 256 * 1024 * 1024))
+            box.clean()
+            box.put(compiled.file, compiled.data, 0o755)
+            box.put("input.txt", b"1 2\n")
+            run = box.run(argv, limits, stdin="input.txt", stdout="output.txt", stderr=compiled.stderr)
+            if run.status != sb.OK or (_read(box, "output.txt", 1 << 16) or b"").split() != [b"3"]:
+                detail = (_read(box, lang.RUN_STDERR, 1 << 16) or b"").decode("utf-8", "replace").strip()
+                raise sb.SandboxError("自检运行失败（%s）：%s" % (run.status, detail[:500]))
+            result[language] = ""
+        except (sb.SandboxError, OSError) as exc:
+            result[language] = str(exc) or type(exc).__name__
+        finally:
+            if box is not None:
+                box.close()
+    return result

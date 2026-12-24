@@ -2682,7 +2682,7 @@ export interface paths {
         put?: never;
         /**
          * Upload Std
-         * @description 上传标程（C / C++ 源文件，≤ 1 MB），替换原来的。题目有数据包、比赛没在进行时马上排一次验题。
+         * @description 上传标程（C / C++ / Python / Java / Kotlin 源文件，≤ 1 MB），替换原来的。题目有数据包、比赛没在进行时马上排一次验题。
          */
         post: operations["upload_std_api_v1_admin_problems__problem_id__std_post"];
         /**
@@ -6847,6 +6847,8 @@ export interface components {
             id: number;
             /** Isolated */
             isolated?: boolean | null;
+            /** Languages */
+            languages?: string[];
             /** Last Seen At */
             last_seen_at?: string | null;
             /** Last Seen Ip */
@@ -6927,6 +6929,8 @@ export interface components {
             id: number;
             /** Isolated */
             isolated?: boolean | null;
+            /** Languages */
+            languages?: string[];
             /** Last Seen At */
             last_seen_at?: string | null;
             /** Last Seen Ip */

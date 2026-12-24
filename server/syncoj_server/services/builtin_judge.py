@@ -26,8 +26,8 @@ from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Tup
 
 from sqlalchemy import delete, func, select, update
 
+from ..judging.languages import FEATURE_PREFIX, LANGUAGES, OPTIONAL_LANGUAGES, optional_language_of, suffixes_of
 from ..judging.precheck import count_flags
-from ..judging.runner import LANGUAGES
 from ..models import Contest, ContestStatus, JudgeTask, Player, Problem, SourceFile, SourceVersion, utcnow
 from ..paths import safe_join
 from . import matching, problem_rules
@@ -39,6 +39,8 @@ LOST_LEASE_GRACE_SECONDS = 60
 MAX_ATTEMPTS = 3
 DEFAULT_TIME_LIMIT_MS = 1000
 DEFAULT_MEMORY_LIMIT_MB = 256
+#: 领到的评测机评不了这种语言时，过这么多秒再发
+LANGUAGE_RETRY_SECONDS = 30
 RESULT_FILE_NAME = "result.json"
 MAX_RESULT_BYTES = 2 * 1024 * 1024
 
@@ -125,11 +127,12 @@ def problem_config(row: Problem) -> Dict[str, Any]:
 CHECKER_REVISION = 2
 
 
-def judge_key(problem: Problem, source_sha256: str) -> str:
+def judge_key(problem: Problem, source_sha256: str, source_name: Optional[str] = None) -> str:
     """(数据包 sha, 评测配置, 代码 sha) 的指纹：三者都相同的两次评测，结果没有理由不同。
 
     题型、比较方式与栈限制是默认值（传统题、两种空白都忽略、不限）时不进指纹，老题目的指纹与以前相同；
-    有 checker 的题带上判定口径的版本。"""
+    有 checker 的题带上判定口径的版本。``source_name`` 是 Python / Java / Kotlin 时带上语言：
+    先存成 ``a.py`` 再改名 ``a.cpp`` 的同一份内容，不能复用按 Python 评出来的编译错误。"""
     config = problem_config(problem)
     if config["problem_type"] == TRADITIONAL:
         config.pop("problem_type")
@@ -139,6 +142,9 @@ def judge_key(problem: Problem, source_sha256: str) -> str:
         config.pop("stack_limit_mb")
     if testdata_info(problem).get("has_checker"):
         config["checker_revision"] = CHECKER_REVISION
+    language = optional_language_of(source_name or "")
+    if language:
+        config["language"] = language
     raw = json.dumps(
         {"config": config, "testdata": problem.testdata_sha256, "source": source_sha256},
         sort_keys=True,
@@ -146,14 +152,32 @@ def judge_key(problem: Problem, source_sha256: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def judgeable_path(problem: Problem, rel_path: str) -> bool:
-    """归到这道题的这个文件能不能当评测对象：提交答案题是答案文件，其余是 C / C++ 源文件。"""
+def judgeable_path(problem: Problem, rel_path: str, settings) -> bool:
+    """归到这道题的这个文件能不能当评测对象：提交答案题是答案文件，其余是认得的源文件。"""
     name = PurePosixPath(rel_path).name
     if problem_type_of(problem) == "answer_only":
         return name in set(answer_names(problem).values())
+    if name in grader_names(problem):
+        return False
+    return accepts_source(rel_path, problem_rules.rules_of([problem], settings)[0])
+
+
+def accepts_source(rel_path: str, rule: matching.ProblemRule) -> bool:
+    """这个文件的语言这道题收不收。C / C++ 一直收；Python / Java / Kotlin 要代码路径里有一条
+    **写明了后缀**的模式命中它（``{ident}/{ident}.py``）。
+
+    只靠 ``{ident}/**`` 不算：那种题的目录里常有选手自己的 ``.py`` 对拍脚本，与 ``.cpp`` 同名时
+    会变成"分不清评哪一份"，而教师并没有打算收 Python。"""
     if PurePosixPath(rel_path).suffix.lower() not in LANGUAGES:
         return False
-    return name not in grader_names(problem)
+    language = optional_language_of(rel_path)
+    if language is None:
+        return True
+    explicit = [pattern for pattern in rule.patterns if pattern.lower().endswith(suffixes_of(language))]
+    if not explicit:
+        return False
+    narrowed = matching.ProblemRule(ident=rule.ident, title=rule.title, patterns=explicit)
+    return matching.match_problem(rel_path, [narrowed]) == rule.ident
 
 
 def grader_names(problem: Problem) -> set:
@@ -287,7 +311,7 @@ def judgeable_ident(session, contest_id: int, rel_path: str, settings) -> Option
     ).scalar_one_or_none()
     if problem is None or not is_builtin(problem) or not problem.testdata_sha256:
         return None
-    if not judgeable_path(problem, rel_path):
+    if not judgeable_path(problem, rel_path, settings):
         return None
     return ident
 
@@ -405,10 +429,13 @@ def pick_source(
     不猜 —— 评错一份代码比"请教师看一眼"代价大得多。
     """
     excluded = grader_names(problem) if problem is not None else set()
+    rule = next((item for item in rules if item.ident == ident), None)
+    if rule is None:
+        return None, None
     candidates = [
         row for row in _live_files(session, player_id)
         if matching.match_problem(row.rel_path, rules) == ident
-        and PurePosixPath(row.rel_path).suffix.lower() in LANGUAGES
+        and accepts_source(row.rel_path, rule)
         and PurePosixPath(row.rel_path).name not in excluded
     ]
     if len(candidates) > 1:
@@ -469,6 +496,12 @@ def worker_types(features: Optional[Iterable[str]]) -> Tuple[str, ...]:
     return tuple(types)
 
 
+def worker_languages(features: Optional[Iterable[str]]) -> List[str]:
+    """评测机报的能力 → C / C++ 之外它能评的语言。"""
+    reported = set(features or ())
+    return [name for name in OPTIONAL_LANGUAGES if FEATURE_PREFIX + name in reported]
+
+
 def needs_subtask_rules(problem: Problem) -> bool:
     return bool(testdata_info(problem).get(SUBTASK_RULES))
 
@@ -476,7 +509,20 @@ def needs_subtask_rules(problem: Problem) -> bool:
 def needed_features(problem: Problem) -> List[str]:
     """题型之外，评测机要报哪些能力才能评这道题（与 ``_lease_one`` 的筛选一致）。"""
     needed = [SUBTASK_RULES] if needs_subtask_rules(problem) else []
-    return needed + [STACK_LIMIT] if problem.stack_limit_mb else needed
+    if problem.stack_limit_mb:
+        needed.append(STACK_LIMIT)
+    return needed + [FEATURE_PREFIX + name for name in needed_languages(problem)]
+
+
+def needed_languages(problem: Problem) -> List[str]:
+    """这道题收的、要评测机另装环境的语言（代码路径写明了后缀，或标程是这种语言）。
+
+    按题算而不是按选手交的语言算：领任务时才选代码，评到一半才发现评不了就得退回队列。"""
+    if problem_type_of(problem) == "answer_only":
+        return []
+    patterns, std = (problem.file_patterns or "").lower(), (problem.std_name or "").lower()
+    return [name for name in OPTIONAL_LANGUAGES
+            if any('%s"' % suffix in patterns or std.endswith(suffix) for suffix in suffixes_of(name))]
 
 
 def lease_next(ctx, worker_id: int, now: Optional[datetime] = None,
@@ -545,6 +591,12 @@ def _lease_one(ctx, worker_id: int, now: datetime, types: Tuple[str, ...],
         able = able & (func.instr(func.coalesce(Problem.testdata_info, ""), '"%s"' % SUBTASK_RULES) == 0)
     if STACK_LIMIT not in features:
         able = able & Problem.stack_limit_mb.is_(None)
+    missing = [name for name in OPTIONAL_LANGUAGES if FEATURE_PREFIX + name not in features]
+    for suffix in (suffix for name in missing for suffix in suffixes_of(name)):
+        # 与 needed_languages 同一口径：file_patterns 是 JSON 数组，以这个后缀结尾的模式后面紧跟引号
+        able = able & ((func.coalesce(Problem.problem_type, TRADITIONAL) == "answer_only") | (
+            (func.instr(func.lower(func.coalesce(Problem.file_patterns, "")), '%s"' % suffix) == 0)
+            & ~func.lower(func.coalesce(Problem.std_name, "")).endswith(suffix)))
     with ctx.db.session() as session:
         task = session.execute(
             select(JudgeTask)
@@ -632,7 +684,15 @@ def _lease_one(ctx, worker_id: int, now: datetime, types: Tuple[str, ...],
             task.source_version_id = version_for(session, source).id
             task.source_path = source.rel_path
             task.source_sha256 = source.sha256
-        task.judge_key = judge_key(problem, task.source_sha256)
+        language = optional_language_of(task.source_path or "")
+        if language and FEATURE_PREFIX + language not in features:
+            # 题目现在不收这种语言、评的是以前收的版本（或默认模式就是它）：上面按题筛不出来。
+            # 交给这台只会得到"不支持的语言"，放回去等能评的来领
+            task.attempt -= 1
+            task.status, task.worker_id, task.lease_until = QUEUED, None, None
+            task.not_before = now + timedelta(seconds=LANGUAGE_RETRY_SECONDS)
+            return None, True
+        task.judge_key = judge_key(problem, task.source_sha256, task.source_path)
         earlier = _reusable(session, task)
         if earlier is not None:
             # 同一 (数据包, 评测配置, 代码) 评过：抄结果，不占评测机

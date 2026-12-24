@@ -1,5 +1,7 @@
 # 对外接口：访问令牌与导入（工作台等外部程序）
 
+**中文** | [English](../en/reference/integration-api.md)
+
 给出题工作台这类**外部程序**用的稳定接口。实现：`server/syncoj_server/services/access_tokens.py`（令牌）、`server/syncoj_server/api/admin.py` 的 `integration_access`（鉴权）、`server/syncoj_server/api/admin_problem_io.py`（导入）。题目包格式见 [`problem-formats.md`](problem-formats.md) 第 5 节。
 
 ## 1. 稳定承诺

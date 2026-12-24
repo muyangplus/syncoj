@@ -1,5 +1,7 @@
 # 装 Agent
 
+**中文** | [English](en/install-agent.md)
+
 ## 机器注册与配对
 
 ```text

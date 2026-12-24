@@ -1,5 +1,7 @@
 # 自带评测
 
+**中文** | [English](en/judge.md)
+
 用 SyncOJ 自己的评测机（`syncoj-judge`）出成绩。用 LemonLime / Arbiter 等外部评测器 → 见 [`reference/judge-result.md`](reference/judge-result.md) 第 1–5 节。
 
 ⚠️ 考试进行中评测的是未完成的代码。

@@ -189,12 +189,12 @@
 
 - `DELETE /files/{id}`：删该行；提交后回收不再被任何记录引用的 blob（代码、资产、Agent 发布共用内容寻址存储）。
 - `DELETE /assets/{id}`：删资产，下发任务与逐选手进度外键级联；已落到机器上的文件不撤回。
-- `source/<场次>/<考号>/` 下已落盘的文件不随任何删除改动（独立副本）。
+- `source/<场次>/<考号>/` 下已落盘的文件不随管理端的任何删除改动（独立副本）。
 - `POST /contests/{id}/players/clear` 不回收 blob。
 
 扫描对账墓碑：
 
-- 选手机器上删除 / 改名的文件，在 `scan_complete=true` 的一轮被置 `deleted_at`（界面"已消失"），行与内容保留；文件重新出现时自动复原。
+- 选手机器上删除 / 改名的文件，在 `scan_complete=true` 的一轮被置 `deleted_at`（界面"已消失"），行与内容保留，`source/` 里的那份移到 `source_removed/`；文件重新出现时自动复原。
 - 列表接口 `?include_deleted=` 默认 `false`。
 - 导出 `GET /contests/{id}/files/export` 的 `include_deleted` 默认 `true`。
 

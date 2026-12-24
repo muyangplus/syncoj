@@ -27,7 +27,7 @@
 
 1. 真实 NOI Linux 机器上的探测输出：`python3 -V`、`fs.inotify.max_user_watches`、权限模型、`cat /sys/class/dmi/id/product_uuid` 是否可读（决定硬件指纹认回在目标机上是否可用）。
 2. LemonLime / Arbiter 的结果输出路径与格式样例（阻塞 M4 精确解析）。
-3. 浏览器里的实际界面验收：前端只经过 `vue-tsc` 与 `vite build`，没人真正点过。
+3. 真考试机上的旧 Firefox：全部页面与主要操作（建名单、建场次、下发、补交、评测设置、结束、公布成绩、删除）在 Chromium 里点过（2026-12，1440 与 1024 宽、浅色与深色），Firefox 没试过。
 
 选手代码目录的规范位置是产品决定（默认运行账号的 `~/Desktop` 下），见 [`00-decisions.md`](00-decisions.md) 与 [`04-server.md`](04-server.md) §4.5。
 
@@ -96,9 +96,5 @@
 * **结构与安装器小项**：`api/agent.py` 拆出 `services/tick.py`（返回 `TickOutcome`）与 `services/upload.py`；root 对状态目录递归 chown 改为 `fwalk` + `dir_fd` + 不跟随链接（硬链接跳过）；在线安装的临时目录装完即删；安装器拆成 `syncoj_install/` 包，tar 安全解包、RSA 验签、版本号解析各只有一份源码（`agent/tools/vendor_installer.py` 逐字节拷给安装器；路径校验仍是两份独立实现）。
 * **安装器先验包、后动机器**：下载、校验和、归档内容、版本号、安装策略都在建账号和目录之前定下来，包有问题时机器上什么都不改；`--dry-run` 报本地包的真实版本与「跳过 / 覆盖」。没有再做一套计划对象：各步骤本来就幂等，中途失败重跑即可。测试宿主沙箱（`conftest._installer_never_touches_the_host`）留作安全网。
 * **按 uuid 认回要求原机离线**：在线时拒绝注册（`409 machine_online`）并记 `enroll_conflict`；否决"出示旧 token 可立即认回"：手上有有效 token 的机器本来就不会重新注册。
-
-**还没做**：
-
-* 小项：选手删掉的文件在 `source/` 里仍留着、照样被评测（要不要清待定）。
 
 **推迟（本轮不做）**：TLS + pinning；全局 person 表。

@@ -11,7 +11,7 @@ import SectionCard from '@/components/SectionCard.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
 import { useContestStore } from '@/stores/contest'
-import { eventCategoryLabel, eventLevelLabel, formatTime } from '@/utils/format'
+import { EVENT_CATEGORIES, eventCategoryLabel, eventLevelLabel, formatTime } from '@/utils/format'
 
 const contest = useContestStore()
 
@@ -32,78 +32,6 @@ const category = ref<string>('')
 const keyword = ref('')
 
 const LEVELS = ['info', 'warning', 'error']
-
-/**
- * 可以用来筛选/清空的分类。
- *
- * 这里列的是**服务端真的会写进 `EventLog.category` 的那些值**（对着
- * `api/`、`services/`、`tasks/` 里的 `category=` 抄的），不是凭印象编的 ——
- * 下拉里给一个永远不会出现的分类，看起来像功能，实际是误导。
- */
-const CATEGORIES = [
-  // 注册与配对（发生在配对之前，只有「全部」范围看得到）
-  'enroll',
-  'enroll_conflict',
-  'enroll_ambiguous',
-  'bind',
-  'bootstrap_key',
-  'machines_clear',
-  // 机器配置
-  'machine_config',
-  'cloud_config_applied',
-  'cloud_config_rejected',
-  'runtime_settings',
-  'self_update',
-  'self_update_settings',
-  'backup',
-  'backup_settings',
-  'notify',
-  'notify_settings',
-  'disk_space',
-  // 回收与代码
-  'file_deleted',
-  'file_restored',
-  'bulk_rewrite',
-  'scan_rejected',
-  'scan_incomplete',
-  'files_clear',
-  // 机器与场次
-  'offline',
-  'agent_rebind',
-  'agent_unbind',
-  'agent_revoke',
-  'contest_delete',
-  'roster_apply',
-  'player_delete',
-  'player_extension',
-  'players_clear',
-  // 下发
-  'deploy_created',
-  'deploy_reissued',
-  'machine_cleanup',
-  'deploy_cancelled',
-  'deploy_scheduled',
-  'deploy_schedule_cancelled',
-  'deploy_schedule_expired',
-  'deploy_schedule_held',
-  'deploy_delete',
-  // 题目与成绩
-  'problem_import',
-  'problem_copy',
-  'judge_verify',
-  'judge_import',
-  'access_token',
-  'problem_clear',
-  'judge_manual',
-  'scores_clear',
-  // 发布
-  'release_uploaded',
-  'release_built',
-  'release_rollout',
-  'release_yank',
-  // 日志自身：清空日志会留下这一条，它可以作为"上次是谁清的"的入口
-  'events_clear',
-]
 
 const list = useList<EventOut>({
   rowKey: (row) => row.id,
@@ -305,7 +233,7 @@ const clearCountHint = computed(() => {
         </el-select>
         <el-select v-model="category" placeholder="全部分类" filterable clearable style="width: 150px">
           <el-option
-            v-for="item in CATEGORIES"
+            v-for="item in EVENT_CATEGORIES"
             :key="item"
             :label="eventCategoryLabel(item)"
             :value="item"

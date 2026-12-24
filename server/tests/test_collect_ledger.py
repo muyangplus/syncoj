@@ -353,3 +353,66 @@ def test_一轮最多直接用存档二十个(client, enrolled) -> None:
     copies = [entry("p1/c%02d.cpp" % i, V1) for i in range(25)]
     body = tick(client, token, [entry(PATH, V1)] + copies, machine_id=mid)
     assert len(body["need_upload"]) == 5
+
+
+# --------------------------------------------------------------------------- #
+# 选手删掉的文件移出 source/（§4.18）
+# --------------------------------------------------------------------------- #
+
+
+def removed_file(settings, path: str = PATH) -> Path:
+    return Path(settings.source_removed_root) / "mock-1" / "S001" / path
+
+
+def test_消失的文件移出_source_重新出现时放回(client, enrolled, settings, app) -> None:
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    tick(client, token, [entry(PATH, V1)], machine_id=mid)
+    assert upload(client, token, PATH, V1).status_code == 200
+
+    tick(client, token, [], machine_id=mid, scan_complete=False)
+    assert source_file(settings).exists(), "扫描不完整时说明不了文件没了"
+
+    tick(client, token, [], machine_id=mid)
+    assert not source_file(settings).exists(), "外部评测器会照评留下的旧文件"
+    assert removed_file(settings).read_bytes() == V1
+
+    body = tick(client, token, [entry(PATH, V1)], machine_id=mid)
+    assert body["need_upload"] == [], "内容有存档，不用再传"
+    assert source_file(settings).read_bytes() == V1
+    assert not removed_file(settings).exists()
+
+
+def test_改名后_source_里只剩新名字(client, enrolled, settings, app) -> None:
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    tick(client, token, [entry(PATH, V1)], machine_id=mid)
+    assert upload(client, token, PATH, V1).status_code == 200
+
+    tick(client, token, [entry("p1/new.cpp", V1)], machine_id=mid)
+
+    assert not source_file(settings).exists()
+    assert source_file(settings, "p1/new.cpp").read_bytes() == V1
+
+
+def test_存档坏了就让机器重传(client, enrolled, settings, app) -> None:
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    tick(client, token, [entry(PATH, V1)], machine_id=mid)
+    assert upload(client, token, PATH, V1).status_code == 200
+    tick(client, token, [], machine_id=mid)
+    app.state.ctx.blobs.path_for(sha256_of(V1)).write_bytes(b"broken")
+
+    assert tick(client, token, [entry(PATH, V1)], machine_id=mid)["need_upload"] == [PATH]
+    assert upload(client, token, PATH, V1).status_code == 200
+    assert source_file(settings).read_bytes() == V1
+
+
+def test_挪不动时心跳照常(client, enrolled, settings, app) -> None:
+    token, mid = enrolled["token"], enrolled["machine_id"]
+    tick(client, token, [entry(PATH, V1)], machine_id=mid)
+    assert upload(client, token, PATH, V1).status_code == 200
+    # 目标位置被一个同名目录占着
+    (removed_file(settings) / "x").mkdir(parents=True)
+
+    tick(client, token, [], machine_id=mid)
+
+    assert ledger_row(app).deleted_at is not None
+    assert source_file(settings).exists()

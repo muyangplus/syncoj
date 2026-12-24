@@ -455,6 +455,8 @@ body {
 }
 
 .el-dialog {
+  /* 各对话框写的是固定宽度：小屏幕上缩到视口以内，否则右侧的按钮在屏幕外点不到 */
+  max-width: calc(100vw - 32px);
   --el-dialog-border-radius: 18px;
   --el-dialog-padding-primary: 22px;
   --el-dialog-box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08), 0 24px 64px rgba(15, 23, 42, 0.22);

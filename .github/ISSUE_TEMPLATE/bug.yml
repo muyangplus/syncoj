@@ -1,19 +1,49 @@
-name: 报告问题
+name: 报告 Bug
 description: 某个功能不工作，或者结果不对
 labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        日志在哪、贴之前要去掉什么：[报告 Bug](https://github.com/muyangplus/syncoj/blob/main/docs/report-bug.md)（[English](https://github.com/muyangplus/syncoj/blob/main/docs/en/report-bug.md)）。
+        安全问题不要在这里报，走[私密报告](https://github.com/muyangplus/syncoj/security/advisories/new)。
+  - type: dropdown
+    id: component
+    attributes:
+      label: 哪里出问题
+      options:
+        - 管理端
+        - 服务端（启动、更新、备份）
+        - 考试机 Agent（安装、注册、收代码、下发）
+        - 自带评测与评测机
+        - 考生页
+        - 文档
+        - 不确定
+    validations:
+      required: true
   - type: textarea
     id: what
     attributes:
       label: 发生了什么
-      description: 做了什么、期望什么、实际看到什么。截图里请遮住选手姓名。
+      description: 期望什么、实际看到什么。这里是公开的，截图请遮住选手姓名、考号与成绩。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎么复现
+      description: 从哪个页面开始、依次点了什么；每次都有还是偶尔有。复现不出来就写当时在做什么。
+      placeholder: |
+        1. 打开「场次管理」……
+        2. 点……
+        3. 看到……
     validations:
       required: true
   - type: textarea
     id: support-info
     attributes:
       label: 诊断信息
-      description: 管理端右上角头像 →「复制诊断信息」。打不开管理端时填 SyncOJ 版本与操作系统。
+      description: 管理端右上角头像 →「复制诊断信息」。打不开管理端时填 SyncOJ 版本、操作系统与 Python 版本。
       render: text
     validations:
       required: true
@@ -21,5 +51,5 @@ body:
     id: logs
     attributes:
       label: 日志
-      description: 服务端控制台或考试机 journalctl -u syncoj-agent 里相关的几行，去掉令牌与密码。
+      description: 出事前后的几十行，去掉密码、令牌、配对码与密钥。
       render: text

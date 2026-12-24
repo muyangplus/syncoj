@@ -233,7 +233,7 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 | 一直「自动更新已暂停」 | 考完的场次没有结束：在「场次管理」结束它，或填结束时间 |
 | 更新后起不来 | 把 `.syncoj-update/old/` 里的目录换回程序目录，`pip install -e server`；库有迁移时一并换回数据目录里迁移前的备份 |
 
-报问题：右上角头像 →「复制诊断信息」，贴进 issue。
+报问题 → 见 [`report-bug.md`](report-bug.md)。
 
 更新只换服务端；机器要升级时照「发一个 Agent 版本」铺开。
 

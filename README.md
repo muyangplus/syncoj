@@ -37,4 +37,4 @@ Python 3.8.10）；服务端：内网单机 Python 3.8+，管理端口 8000，�
 | 部署、更新、备份、排障 | [`docs/operate.md`](docs/operate.md) |
 | 协议、接口、配置项 | [`docs/reference/`](docs/reference/) · 设计 [`docs/design/`](docs/design/) · 决策 [`docs/decisions/`](docs/decisions/) |
 
-全部文档清单：[`docs/README.md`](docs/README.md)。开发：[`CONTRIBUTING.md`](CONTRIBUTING.md)。安全：[`SECURITY.md`](SECURITY.md)。
+全部文档清单：[`docs/README.md`](docs/README.md)。报告 Bug：[`docs/report-bug.md`](docs/report-bug.md)。参与开发：[`CONTRIBUTING.md`](CONTRIBUTING.md)。安全：[`SECURITY.md`](SECURITY.md)。

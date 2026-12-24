@@ -8,6 +8,7 @@
 |---|---|
 | 教师怎么操作 | 第一次用的流程进 `quickstart.md`；考前、考中、考后的单项操作进 `exam-day.md`；评测进 `judge.md` |
 | 装机、运维、发布怎么操作 | `install-agent.md`、`operate.md`、`release.md` |
+| 怎么报告 Bug、日志在哪 / 怎么提 PR | `report-bug.md` / 根目录 `CONTRIBUTING.md` |
 | 字段、格式、错误码、参数 | `reference/`，与代码同一次提交 |
 | 现在是怎么做的、为什么 | `design/` 对应的一节 |
 | 否决了什么方案、代价是什么 | `decisions/` 的 ADR（写法见 [`decisions/README.md`](decisions/README.md)） |

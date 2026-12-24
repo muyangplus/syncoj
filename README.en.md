@@ -42,6 +42,7 @@ The user interface is in Chinese only. These docs quote each label as it appears
 | Install the agent on contestant machines | [`docs/en/install-agent.md`](docs/en/install-agent.md) |
 | Built-in judge, judge workers, importing problem packages | [`docs/en/judge.md`](docs/en/judge.md) |
 | Deploy, update, back up, troubleshoot | [`docs/en/operate.md`](docs/en/operate.md) |
+| Report a bug | [`docs/en/report-bug.md`](docs/en/report-bug.md) |
 | Connect another program | [`docs/en/reference/integration-api.md`](docs/en/reference/integration-api.md) |
 
 The remaining documents are in Chinese: protocol and formats in [`docs/reference/`](docs/reference/), design in [`docs/design/`](docs/design/), decisions in [`docs/decisions/`](docs/decisions/), [contributing](CONTRIBUTING.md) and [security](SECURITY.md).

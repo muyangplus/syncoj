@@ -91,6 +91,14 @@ _RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 _RANGE_CHUNK = 256 * 1024
 
 
+class _BlobResponse(FileResponse):
+    """整份下载。框架默认 64 KB 一块，每块都要经线程池往返一次，全场同时下发时大半时间花在
+    往返上；与续传用同样大的块，同样的 CPU 能多发约一倍。
+    """
+
+    chunk_size = _RANGE_CHUNK
+
+
 def _require_protocol(reported: int) -> None:
     """协议太旧的 Agent 回 426 ``agent_outdated``（见 ``syncoj_server.protocol``）。"""
     if reported < MIN_AGENT_PROTOCOL_VERSION:
@@ -598,7 +606,7 @@ def _range_response(file_path: Path, request: Request) -> Response:
     range_header = request.headers.get("range")
 
     if not range_header:
-        return FileResponse(
+        return _BlobResponse(
             file_path,
             media_type="application/octet-stream",
             headers={"Accept-Ranges": "bytes", "Content-Length": str(file_size)},

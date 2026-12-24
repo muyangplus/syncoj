@@ -225,21 +225,21 @@ def _classify(
 #: （一个几十上百 MB 的 Python 进程）fork 出来再 exec，选手程序的"峰值内存"就是 worker 的
 #: 大小 —— A+B 都会被判超内存。从这个小进程再 fork 一次，孙进程的峰值只会被抬高到 shim
 #: 自己的几 MB。管道在 exec 之前关掉，选手程序写不到它。
+#: 每个测试点都要起一次，所以不导入 ``json`` / ``signal``：光这两个就占去一半启动时间。
 _SHIM = r"""
-import json, os, sys
-argv = json.loads(sys.argv[1])
-report = int(sys.argv[2])
+import os, sys, _signal
+report = int(sys.argv[1])
+argv = sys.argv[2:]
 pid = os.fork()
 if pid == 0:
     os.close(report)
-    import signal
-    signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # Python 启动时忽略了 SIGPIPE，exec 前恢复
+    _signal.signal(_signal.SIGPIPE, _signal.SIG_DFL)  # Python 启动时忽略了 SIGPIPE，exec 前恢复
     try:
         os.execvp(argv[0], argv)
     except OSError:
         os._exit(127)
 _, status, usage = os.wait4(pid, 0)
-os.write(report, json.dumps([status, usage.ru_utime + usage.ru_stime, usage.ru_maxrss]).encode())
+os.write(report, b"%d %.6f %d" % (status, usage.ru_utime + usage.ru_stime, usage.ru_maxrss))
 """
 
 
@@ -340,7 +340,6 @@ class RlimitSandbox(Sandbox):
 
     def spawn(self, argv, limits, *, stdin=None, stdout=None, stderr=None, stdin_fd=None, stdout_fd=None,
               kill_strays: Optional[bool] = None) -> "Running":
-        import json
         import resource
         import sys
 
@@ -383,7 +382,7 @@ class RlimitSandbox(Sandbox):
         started = time.monotonic()
         try:
             proc = subprocess.Popen(
-                [sys.executable, "-I", "-S", "-c", _SHIM, json.dumps(list(argv)), str(report_write)],
+                [sys.executable, "-I", "-S", "-c", _SHIM, str(report_write)] + list(argv),
                 cwd=str(self.workdir),
                 stdin=stdin_fd if stdin_fd is not None else files[0],
                 stdout=stdout_fd if stdout_fd is not None else files[1],
@@ -492,8 +491,6 @@ class _RlimitRun(Running):
         return not self._thread.is_alive()
 
     def wait(self, timeout: Optional[float] = None) -> RunResult:
-        import json
-
         if self._result is not None:
             return self._result
         self._thread.join()
@@ -507,14 +504,15 @@ class _RlimitRun(Running):
         wall = (self.finished_at or time.monotonic()) - self.started
         limits = self.limits
         try:
-            status, cpu, maxrss = json.loads(self.report.decode("ascii"))
-        except (ValueError, UnicodeDecodeError):
+            fields = self.report.split()
+            status, cpu, maxrss = int(fields[0]), float(fields[1]), int(fields[2])
+        except (ValueError, IndexError):
             if self.killed.is_set():
                 cpu = limits.cpu_seconds if self.cpu_at_kill is None else self.cpu_at_kill
                 self._result = RunResult(TLE, None, signal.SIGKILL, cpu, wall, 0, escaped=escaped)
                 return self._result
             raise SandboxError("沙箱中间层没有报回结果（退出码 %s）" % self.proc.returncode)
-        memory = int(maxrss) * 1024
+        memory = maxrss * 1024
         sig = os.WTERMSIG(status) if os.WIFSIGNALED(status) else None
         code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else None
         verdict = _classify(

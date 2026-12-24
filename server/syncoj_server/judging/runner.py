@@ -25,12 +25,14 @@ import hashlib
 import math
 import sys
 import os
+import re
 import stat
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple, Union
 
+from . import buildcache
 from . import interact
 from . import languages as lang
 from . import precheck as pc
@@ -314,7 +316,8 @@ def compare_text(output: bytes, answer: bytes, mode: str = "both") -> bool:
 
 def compare_outputs(output: bytes, answer: bytes, mode: str = "both") -> str:
     """默认比较器的结论：相等 AC；不相等但按空白切词后相同 PE；否则 WA。"""
-    if compare_text(output, answer, mode):
+    # 逐字节相同在哪种方式下都算对；几 MB 的输出省掉切行，快上百倍
+    if output == answer or compare_text(output, answer, mode):
         return AC
     if output.split() == answer.split():
         return PE
@@ -343,8 +346,10 @@ class _Trusted:
     """评测侧工作目录（§12.15）：用到时才建。出题人的程序在这里编译与运行，编译产物读进内存，
     每次运行前清空、重新放入，运行完再清空 —— 选手程序运行时这里什么都没有。"""
 
-    def __init__(self, owner: sb.Sandbox, archive: zipfile.ZipFile, data: Testdata) -> None:
+    def __init__(self, owner: sb.Sandbox, archive: zipfile.ZipFile, data: Testdata,
+                 builds: Optional[buildcache.BuildCache] = None) -> None:
         self.owner = owner
+        self.builds = builds
         self.archive = archive
         self.data = data
         self._box: Optional[sb.Sandbox] = None
@@ -362,28 +367,35 @@ class _Trusted:
             self._box.close()
             self._box = None
 
-    def put_testlib(self, bundled: Optional[str]) -> None:
-        if self.data.testlib_mode == "builtin" or not bundled:
-            self.box.put(TESTLIB_NAME, builtin_testlib())
-
     def build(self, member: str, support: List[str], stem: str, what: str) -> bytes:
         """编译 checker / interactor（``g++ -O2 -std=gnu++17``），返回可执行文件的字节。"""
-        box = self.box
-        box.clean()
-        for item in support:
-            box.put(Path(item).name, self.archive.read(item))
-        bundled = next((n for n in support if Path(n).name == TESTLIB_NAME), None)
-        self.put_testlib(bundled)
+        bundled = any(Path(item).name == TESTLIB_NAME for item in support)
         name = Path(member).name
-        box.put(name, self.archive.read(member))
-        built = box.run(platform_compile_argv(["g++", "-O2", "-std=gnu++17", "-o", stem, name, "-lm"]),
-                        TRUSTED_COMPILE_LIMITS, stderr="checker.err")
-        binary = exe_name(stem)
-        data = _read(box, binary, 1 << 30) if built.status == sb.OK else None
-        if data is None:
-            raise sb.SandboxError("%s 编译失败：%s" % (what, _truncate(_read(box, "checker.err", 1 << 20) or b"")))
-        box.clean()
-        return data
+        return self.compile(platform_compile_argv(["g++", "-O2", "-std=gnu++17", "-o", stem, name, "-lm"]),
+                            support + [member], exe_name(stem), what, bundled)
+
+    def compile(self, argv: List[str], members: List[str], product: str, what: str, bundled: bool = False) -> bytes:
+        """在评测侧编译包里的 ``members``，返回 ``product`` 的字节。同样的命令与文件只编一次。"""
+        files = {Path(item).name: self.archive.read(item) for item in members}
+        if self.data.testlib_mode == "builtin" or not bundled:
+            files[TESTLIB_NAME] = builtin_testlib()
+
+        def make() -> bytes:
+            box = self.box
+            box.clean()
+            for name, content in files.items():
+                box.put(name, content)
+            built = box.run(argv, TRUSTED_COMPILE_LIMITS, stderr="checker.err")
+            data = _read(box, product, 1 << 30) if built.status == sb.OK else None
+            if data is None:
+                raise sb.SandboxError("%s 编译失败：%s" % (what, _truncate(_read(box, "checker.err", 1 << 20) or b"")))
+            box.clean()
+            return data
+
+        if self.builds is None:
+            return make()
+        key = buildcache.fingerprint("trusted", argv, *[part for name in sorted(files) for part in (name, files[name])])
+        return self.builds.read(key, make) or b""
 
     def prepare_checker(self) -> None:
         if self.data.checker and self.checker is None:
@@ -446,9 +458,11 @@ def judge(
     config: ProblemConfig,
     sandbox_factory: Callable[[], sb.Sandbox],
     on_phase: Optional[Callable[[str], None]] = None,
+    builds: Optional[buildcache.BuildCache] = None,
 ) -> JudgeOutcome:
     """评一份代码（传统 / 函数交互 / 交互题）。沙箱自己的问题抛 :class:`sandbox.SandboxError`
-    （调用方记 SE、可重试）。``on_phase`` 在开始编译（``compiling``）与开始跑测试点（``judging``）时调用。"""
+    （调用方记 SE、可重试）。``on_phase`` 在开始编译（``compiling``）与开始跑测试点（``judging``）时调用。
+    ``builds`` 给了就在多次评测之间重复用编译产物（§12.20）。"""
     phase = on_phase or (lambda _name: None)
     suffix = Path(source_name).suffix.lower()
     if config.problem_type == "answer_only":
@@ -472,15 +486,15 @@ def judge(
             return JudgeOutcome(0, data.total_score, CE, language, _truncate(report.blocked_message().encode("utf-8")),
                                 precheck_warnings=warnings, risk_events=risks, problem_type=data.problem_type)
         box = sandbox_factory()
-        trusted = _Trusted(box, archive, data)
+        trusted = _Trusted(box, archive, data, builds)
         try:
             phase("compiling")
             if data.problem_type == "grader":
                 compiled = _compile_grader(box, trusted, data, source, suffix, config)
             elif suffix in NATIVE:
-                compiled = _compile(box, source, suffix, config)
+                compiled = _compile(box, source, suffix, config, builds)
             else:
-                compiled = _compile_optional(box, source, language)
+                compiled = _compile_optional(box, source, language, builds)
             if isinstance(compiled, str):
                 outcome = JudgeOutcome(0, data.total_score, CE, language, compiled, isolated=box.isolated,
                                        problem_type=data.problem_type)
@@ -507,6 +521,7 @@ def judge_answers(
     config: ProblemConfig,
     sandbox_factory: Callable[[], sb.Sandbox],
     on_phase: Optional[Callable[[str], None]] = None,
+    builds: Optional[buildcache.BuildCache] = None,
 ) -> JudgeOutcome:
     """评提交答案题：``answers`` 是 测试点 → 选手的答案文件（没交为 None），``names`` 是答案文件名。
 
@@ -515,7 +530,7 @@ def judge_answers(
     with zipfile.ZipFile(str(testdata_zip)) as archive:
         data = parse_testdata(archive, "answer_only")
         box = sandbox_factory()
-        trusted = _Trusted(box, archive, data)
+        trusted = _Trusted(box, archive, data, builds)
         try:
             phase("judging")
             trusted.prepare_checker()
@@ -559,9 +574,10 @@ def _native_program(binary: bytes, message: str) -> Program:
     return Program(binary, prog, ["./" + prog], message)
 
 
-def _compile_optional(box, source: Path, language: str) -> Union[Program, str]:
+def _compile_optional(box, source: Path, language: str,
+                      builds: Optional[buildcache.BuildCache] = None) -> Union[Program, str]:
     """编译 Python / Java / Kotlin：成功返回 :class:`Program`，失败返回编译信息（CE）。"""
-    compiled = lang.compile_optional(box, language, source.read_bytes())
+    compiled = lang.compile_optional(box, language, source.read_bytes(), builds)
     if isinstance(compiled, Program):
         compiled.message = _truncate(compiled.message.encode("utf-8"))
         return compiled
@@ -569,15 +585,59 @@ def _compile_optional(box, source: Path, language: str) -> Union[Program, str]:
     return _compile_failed(result, _truncate(message.encode("utf-8")))
 
 
-def _compile(box, source: Path, suffix: str, config: ProblemConfig) -> Union[Program, str]:
+#: 放进工作目录的预编译头：``-I .`` 时先于系统的 ``bits/stdc++.h`` 被找到
+PCH_NAME = "stdc++.h.gch"
+PCH_DIR = "bits"
+#: 预编译头约 80 MB，超过编译产物平时的上限
+PCH_LIMITS = replace(TRUSTED_COMPILE_LIMITS, output_bytes=512 * 1024 * 1024)
+#: 开头（只隔着空白与注释）就是 ``#include <bits/stdc++.h>`` 的源码才用预编译头：前面有
+#: ``#pragma GCC optimize`` 或宏定义时，用了可能编出不一样的程序
+_STARTS_WITH_BITS = re.compile(rb"\s*(?:(?://[^\n]*\n|/\*[^*]*\*+(?:[^/*][^*]*\*+)*/)\s*)*"
+                               rb"#[ \t]*include[ \t]*<bits/stdc\+\+\.h>[ \t\r]*(?:\n|//|\Z)")
+
+
+def _pch_for(box: sb.Sandbox, argv: List[str], builds: buildcache.BuildCache) -> Optional[bytes]:
+    """这组编译参数下的 ``bits/stdc++.h`` 预编译头；这台评测机上用不了时为 None。"""
+    # 链接参数不影响预编译头；Windows 上 ``-Wl,--stack`` 随题目内存限制变，留着会每题做一份
+    flags = [item for item in argv
+             if item not in ("-o", exe_name("prog"), "main.cpp", "-lm", "-static") and not item.startswith("-Wl,")]
+
+    def make() -> Optional[bytes]:
+        tbox = box.peer()
+        try:
+            tbox.put("all.hpp", b"#include <bits/stdc++.h>\n")
+            built = tbox.run(flags[:1] + ["-x", "c++-header"] + flags[1:] + ["all.hpp", "-o", PCH_NAME], PCH_LIMITS)
+            return _read(tbox, PCH_NAME, PCH_LIMITS.output_bytes) if built.status == sb.OK else None
+        finally:
+            tbox.close()
+
+    return builds.read(buildcache.fingerprint("pch", flags), make)
+
+
+def _compile(box, source: Path, suffix: str, config: ProblemConfig,
+             builds: Optional[buildcache.BuildCache] = None) -> Union[Program, str]:
     """编译 C / C++：成功返回 :class:`Program`，失败返回编译信息（CE）。"""
     _, main_name, compile_argv = NATIVE[suffix]
     argv = platform_compile_argv(
         list(compile_argv) + (config.compile_flags.split() if config.compile_flags else []),
         stack_bytes=config.windows_stack_bytes,
     )
-    box.put(main_name, source.read_bytes())
-    result = box.run(argv, COMPILE_LIMITS, stdout="compile.out", stderr="compile.err")
+    code = source.read_bytes()
+    pch = None
+    if builds is not None and main_name == "main.cpp" and _STARTS_WITH_BITS.match(code):
+        pch = _pch_for(box, argv, builds)
+    result = None
+    if pch is not None:
+        (box.workdir / PCH_DIR).mkdir()
+        box.put("%s/%s" % (PCH_DIR, PCH_NAME), pch)
+        box.put(main_name, code)
+        result = box.run(argv + ["-I."], COMPILE_LIMITS, stdout="compile.out", stderr="compile.err")
+        if result.status != sb.OK:
+            box.clean()  # 没编过就不带预编译头重来：判 CE 与给选手看的信息都以平常的编译为准
+            result = None
+    if result is None:
+        box.put(main_name, code)
+        result = box.run(argv, COMPILE_LIMITS, stdout="compile.out", stderr="compile.err")
     message = _truncate((_read(box, "compile.err", 1 << 20) or b"") + (_read(box, "compile.out", 1 << 20) or b""))
     prog = exe_name("prog")
     binary = _read(box, prog, 1 << 30) if result.status == sb.OK else None
@@ -600,22 +660,12 @@ def _compile_grader(box, trusted: _Trusted, data: Testdata, source: Path, suffix
     headers = [m for m in data.grader_files if m.lower().endswith((".h", ".hpp"))]
     extra_sources = [m for m in data.grader_files if m not in headers]
 
-    tbox = trusted.box
-    tbox.clean()
-    for item in data.grader_files + [member]:
-        tbox.put(Path(item).name, trusted.archive.read(item))
-    trusted.put_testlib(None)
     objects: Dict[str, bytes] = {}
     for index, item in enumerate([member] + extra_sources):
         obj = "grader.o" if index == 0 else "grader%d.o" % index
-        built = tbox.run(platform_compile_argv([compiler, "-c", "-O2", standard, "-DEVAL"] + flags
-                                               + [Path(item).name, "-o", obj], link=False),
-                         TRUSTED_COMPILE_LIMITS, stderr="checker.err")
-        data_obj = _read(tbox, obj, 1 << 30) if built.status == sb.OK else None
-        if data_obj is None:
-            raise sb.SandboxError("grader 编译失败：%s" % _truncate(_read(tbox, "checker.err", 1 << 20) or b""))
-        objects[obj] = data_obj
-    tbox.clean()
+        argv = platform_compile_argv([compiler, "-c", "-O2", standard, "-DEVAL"] + flags
+                                     + [Path(item).name, "-o", obj], link=False)
+        objects[obj] = trusted.compile(argv, data.grader_files + [member], obj, "grader")
 
     box.put(main_name, source.read_bytes())
     for item in headers:

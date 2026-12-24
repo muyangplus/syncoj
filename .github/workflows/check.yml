@@ -190,7 +190,7 @@ jobs:
         env:
           SYNCOJ_REQUIRE_ISOLATE: "1"
           SYNCOJ_ISOLATE_CGROUPS: "1"
-        run: python -m pytest -v -rs tests/test_sandbox_isolate.py
+        run: python -m pytest -v -rsP tests/test_sandbox_isolate.py
 
   windows:
     name: Windows 评测沙箱（winjob）
@@ -225,4 +225,4 @@ jobs:
         working-directory: server
         env:
           SYNCOJ_REQUIRE_WINJOB: "1"
-        run: python -m pytest -v -rs tests/test_sandbox_win.py
+        run: python -m pytest -v -rsP tests/test_sandbox_win.py

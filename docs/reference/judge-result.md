@@ -256,6 +256,7 @@ curl -H "Authorization: Bearer <管理员令牌>" \
 | `compare_mode` | 默认比较器的空白处理：`strict` / `trailing_spaces` / `trailing_newlines` / `both`；不传 = 不改；有 checker、交互题时不适用（§12.16） | `both` |
 | `input_file` / `output_file` | 文件 IO 的文件名，≤64 字符：字母或数字开头，只含字母、数字、`.` `_` `-`；不能用评测机自己的文件名（`prog`、`main.cpp`、`main.py`、`chk`、`in.txt` 等）；两者生效名不能相同；空 = `<题目>.in` / `<题目>.out`。`PUT` 整体覆盖，不传即回到默认名 | 空 |
 | `time_factors` | `{python, java, kotlin}`，各 1–10：这种语言的时限是 `time_limit_ms` 的几倍；C / C++ 固定 1 倍；不传 = 不改（§12.21） | 各 2 |
+| `retest_percent` | 0–50：测试点用时超过时限不到百分之几时自动重测，最多 10 次；0 = 不重测；不传 = 不改（§12.23） | 10 |
 | `compile_flags` | ≤200 字符；只收 `-std=` / `-O` / `-D` / `-W` / `-f…`（不含 `-fplugin`）/ `-g` / `-static` / `-m…`；界面的「C++ 标准」「优化级别」就是其中的 `-std=` 与 `-O` | 空 = `-std=c++14 -O2` |
 
 数据包：`POST /api/v1/admin/problems/{id}/testdata` 上传，`DELETE` 同路径删除。上传按题目的题型校验；`config.json` 的 `type` 与题型不一致 `422 testdata_type_mismatch`（`details`：`problem_type` / `declared`）；带 `?problem_type=X` = 按 X 校验、通过后把题目改成 X（界面「改为 X 并上传」）。题目返回的 `testdata` 多带 `declared_type` / `detected_type` / `checker_protocol` / `checker_points` / `has_interactor` / `grader_files` / `answer_count` / `answer_exts` / `warnings[{code, message}]`。
@@ -452,7 +453,7 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 |---|---|
 | 编译 | `.cpp` / `.cc` / `.cxx`：`g++ -O2 -std=c++14 -lm`（可按题改）；`.c`：`gcc -O2 -std=c99 -lm`；编译在沙箱内；`.py` / `.java` / `.kt` 见 §12.19 |
 | 语言 | 结果的 `language`：`cpp` / `c` / `python` / `java` / `kotlin`。后三种要题目的代码路径里有写明后缀的模式，且评测机报了 `lang:<语言>` |
-| 运行 | 每个测试点前清空工作目录；TLE 按 CPU 时间判 |
+| 运行 | 每个测试点前清空工作目录；TLE 按 CPU 时间判；只超时限一点点的自动重测，有一次没超时就用那次，测试点带 `retests` 与 `first_time_ms`（§12.23） |
 | 比对 | 默认逐行比较，按 `compare_mode` 忽略行末空白与 / 或文末空行（默认都忽略，`\r\n` 一律当 `\n`）；不相等但按空白切词后相同 → PE；有 checker 时用 checker |
 | checker | 在评测侧工作目录编译（`g++ -O2 -std=gnu++17 -lm`）运行；stderr 首行 `ok` AC、`wrong answer` / `unexpected eof` WA、`wrong output format` PE、`FAIL` SE、`points X` / `partially correct (k)` 按比例；无前缀按退出码 0 / 1 / 2 / 其余 = AC / WA / PE / SE |
 | 部分分 | 每点 floor(比例 × 分值)；比例在 0 与 1 之间记 `PA`，结果里带 `ratio` 与 `max_score` |

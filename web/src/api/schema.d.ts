@@ -2705,10 +2705,10 @@ export interface paths {
         get?: never;
         /**
          * Set Problem Judge
-         * @description 题目的评测方式：外部评测器 / 自带评测，以及题型、时限与各语言的倍数、内存、栈、IO 方式与文件名、编译参数、比较方式。
+         * @description 题目的评测方式：外部评测器 / 自带评测，以及题型、时限与各语言的倍数、略微超时重测、内存、栈、IO 方式与文件名、编译参数、比较方式。
          *
          *     改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用
-         *     标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。
+         *     标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、重测幅度、内存与编译参数。
          */
         put: operations["set_problem_judge_api_v1_admin_problems__problem_id__judge_put"];
         post?: never;
@@ -6063,6 +6063,8 @@ export interface components {
         JudgeCaseOut: {
             /** File */
             file?: string | null;
+            /** First Time Ms */
+            first_time_ms?: number | null;
             /** Interactor Time Ms */
             interactor_time_ms?: number | null;
             /** Max Score */
@@ -6078,6 +6080,8 @@ export interface components {
             name: string;
             /** Ratio */
             ratio?: number | null;
+            /** Retests */
+            retests?: number | null;
             /**
              * Score
              * @default 0
@@ -6494,6 +6498,11 @@ export interface components {
              * @default traditional
              */
             problem_type: string;
+            /**
+             * Retest Percent
+             * @default 0
+             */
+            retest_percent: number;
             /** Stack Limit Mb */
             stack_limit_mb?: number | null;
             /** Time Limit Ms */
@@ -8467,6 +8476,8 @@ export interface components {
             output_file?: string | null;
             /** Problem Type */
             problem_type?: ("traditional" | "grader" | "answer_only" | "interactive") | null;
+            /** Retest Percent */
+            retest_percent?: number | null;
             /** Stack Limit Mb */
             stack_limit_mb?: number | null;
             time_factors?: components["schemas"]["TimeFactors"] | null;
@@ -8543,6 +8554,11 @@ export interface components {
              * @enum {string}
              */
             problem_type: "traditional" | "grader" | "answer_only" | "interactive";
+            /**
+             * Retest Percent
+             * @default 10
+             */
+            retest_percent: number;
             /** Stack Limit Mb */
             stack_limit_mb?: number | null;
             std?: components["schemas"]["ProblemStdOut"] | null;

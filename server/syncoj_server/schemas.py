@@ -1122,6 +1122,8 @@ class ProblemOut(_Base):
     stack_limit_mb: Optional[int] = None
     #: 各语言的时限倍数（服务端把默认值补上）；C / C++ 固定 1 倍（§12.21）
     time_factors: TimeFactors = Field(default_factory=TimeFactors)
+    #: 用时超过时限不到百分之几就自动重测，最多 10 次；0 = 不重测（§12.23）
+    retest_percent: int = 10
     #: 标程；空 = 没有
     std: Optional[ProblemStdOut] = None
 
@@ -1196,6 +1198,8 @@ class ProblemJudgeIn(_Base):
     compare_mode: Optional[Literal["strict", "trailing_spaces", "trailing_newlines", "both"]] = None
     #: 各语言的时限倍数；不传 = 不改
     time_factors: Optional[TimeFactors] = None
+    #: 用时超过时限不到百分之几就自动重测；0 = 不重测；不传 = 不改（§12.23）
+    retest_percent: Optional[int] = Field(default=None, ge=0, le=50)
 
 
 class BuiltinJudgeIn(_Base):
@@ -1599,6 +1603,8 @@ class JudgeProblemConfigOut(_Base):
     problem_type: str = "traditional"
     compare_mode: str = "both"
     stack_limit_mb: Optional[int] = None
+    #: 旧评测机不认，照旧只评一次
+    retest_percent: int = 0
 
 
 class ProblemFileOut(BaseModel):
@@ -2655,6 +2661,9 @@ class JudgeCaseOut(_Base):
     file: Optional[str] = None
     #: 交互题：interactor 用的 CPU 时间
     interactor_time_ms: Optional[int] = None
+    #: 略微超时而重测的次数与第一次的用时；没重测为空（§12.23）
+    retests: Optional[int] = None
+    first_time_ms: Optional[int] = None
 
 
 class JudgeSubtaskOut(_Base):

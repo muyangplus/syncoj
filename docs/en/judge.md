@@ -57,6 +57,17 @@ C and C++ need no setup on the worker. The other three need two things:
 - Function-style problems support only C and C++.
 - Only the standard library is guaranteed. A worker checks itself when it starts and judges a language only if the check passes.
 
+## Automatic retests of slight timeouts
+
+On by default: when a test case exceeds the time limit by less than 10%, it is run again, up to 10 times. The first run within the limit becomes the result. Infinite loops and larger overruns are not retested.
+
+To turn it off or change the margin: 「评测」 → 「题目」 card → 「设置」 of the problem → 「略超时重测」 (Retest slight timeouts) → 「保存」. Expected: code judged from now on follows the new setting.
+
+- For retested cases, the 「重测」 (Retests) column of the details shows the number of retests and the time of the first run.
+- Each slightly slow case runs up to 10 more times, so judging takes longer. Turn it off when time is short.
+- Workers must be updated to the same version. Older workers still run each case once.
+- To judge earlier code by the new rule, tick 「不复用已有结果」 (Do not reuse results) in 「评测 / 重测」.
+
 ## Managing judging environments
 
 「评测」 → 「环境管理」 (Environments) lists g++, Python 3, JDK and Kotlin, with versions, for all workers on one page.

@@ -32,6 +32,7 @@ from typing import IO, Any, Dict, List, Optional, Tuple
 from ...judging.testdata import TestdataError, parse_testdata
 from ...paths import PathValidationError, validate_relpath
 from .. import time_factors
+from ..builtin_judge import MAX_RETEST_PERCENT
 from .archive import CORRUPT_ERRORS, ArchiveView, human_size, load_json
 from .build import MAX_TESTDATA_BYTES
 from .bundle import BundleFile, ExportProblem, FileRef, ImportResult, Notice, ProblemBundle
@@ -149,6 +150,8 @@ def export(problems: List[ExportProblem], open_blob: OpenBlob, zf: Any) -> Dict[
             entry["stack_limit_mb"] = problem.stack_limit_mb
         if problem.time_factors:
             entry["time_factors"] = problem.time_factors
+        if problem.retest_percent is not None:
+            entry["retest_percent"] = problem.retest_percent
         if problem.files:
             entry.update(_export_files(problem, open_blob, zf, notices[problem.id]))
         entries.append(entry)
@@ -387,6 +390,12 @@ def parse(view: ArchiveView) -> ImportResult:
         bundle.time_factors, changed = time_factors.clean(item.get("time_factors"))
         if changed:
             bundle.warn(notice("time_factors_adjusted"))
+        retest = item.get("retest_percent")
+        if retest is not None:
+            if type(retest) is int and 0 <= retest <= MAX_RETEST_PERCENT:
+                bundle.retest_percent = retest
+            else:
+                bundle.warn(notice("retest_percent_ignored"))
         if item.get("testdata") is not None:
             _check_testdata(view, bundle, item["testdata"], checked)
         if version >= 3:

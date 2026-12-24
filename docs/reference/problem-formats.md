@@ -197,6 +197,7 @@ syncoj-problems.json
 | `judge_mode`、`time_limit_ms`、`memory_limit_mb`、`io_mode`、`input_file`、`output_file`、`compile_flags` | 题目列原值 |
 | `stack_limit_mb` | 栈限制（版本 3 起；没有就不写） |
 | `time_factors` | 各语言的时限倍数里改过的，如 `{"python": 3}`；没改过就不写 |
+| `retest_percent` | 略微超时自动重测的幅度（0–50，0 = 关闭）；没改过就不写 |
 | `statement`、`attachments` | 题面与附件（版本 3 起）：`[{path, size, sha256}]`，`path` 必须在 `<ident>/statement/` 或 `<ident>/attachments/` 下，可以有子目录。每题合计 ≤ 200 个、≤ 256 MB。两个键都没写时，覆盖已有题目不动它原来的文件；写了（空数组也算）就整批换成包里的 |
 | `problem_type`、`compare_mode` | 题型与比较方式（版本 2 起；缺省 `traditional` / `both`）；内层 zip 按题型过 `parse_testdata` |
 | `testdata` | `{path, name, sha256, size}`；没有数据包时省略。导入时 `name` 只取基本名、去掉控制字符、截到 255 字符，为空用 `<ident>.zip` |
@@ -330,6 +331,7 @@ syncoj-problems.json
 | `files_not_exported` | 题面与附件 {count} 个未导出（导出到 HOJ、LemonLime、Hydro 时） |
 | `stack_limit_clamped` | 栈限制超出范围，已改为 {mb} MB |
 | `time_factors_adjusted` | 时限倍数有不认识的语言或超出 1–10，已忽略或改到范围内 |
+| `retest_percent_ignored` | 略微超时重测的幅度不是 0–50 的整数，已按默认 10 |
 | `stack_limit_dropped` | 栈限制 {mb} MB 已丢弃（导出到 LemonLime、Hydro 时也用） |
 | `judge_mode_mismatch` | 两处评测方式不一致，按 {mode} 导入 |
 | `checker_not_testlib` | checker 未使用 testlib，退出码 0 以外均判 WA |

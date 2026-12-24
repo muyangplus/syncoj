@@ -310,6 +310,8 @@ def _result_details(raw: Optional[str]) -> Dict[str, Any]:
                 "max_score": _int_or_none(item.get("max_score")),
                 "file": str(item["file"])[:255] if item.get("file") else None,
                 "interactor_time_ms": _int_or_none(item.get("interactor_time_ms")),
+                "retests": _int_or_none(item.get("retests")),
+                "first_time_ms": _int_or_none(item.get("first_time_ms")),
             }
         )
     subtasks = []

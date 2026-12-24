@@ -118,7 +118,8 @@ def smoke(work: Path) -> None:
         with urllib.request.urlopen(url + "/judge/install.ps1", timeout=30) as response:
             script.write_bytes(response.read())
         env = dict(os.environ, PATH=BARE_PATH)
-        env.pop("PSModulePath", None)  # 从 pwsh 继承来的会让 Windows PowerShell 5.1 装错模块
+        # 从 pwsh 继承来的会让 Windows PowerShell 5.1 加载错模块（os.environ 的键在 Windows 上全是大写）
+        env.pop("PSMODULEPATH", None)
         subprocess.run([SYSTEM_ROOT + r"\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile",
                         "-ExecutionPolicy", "Bypass", "-File", str(script), "-Token", token, "-InstallPython"],
                        env=env, check=True, timeout=1200)

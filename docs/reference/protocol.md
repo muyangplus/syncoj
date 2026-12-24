@@ -794,6 +794,7 @@ GET <url>/api/v1/agent/whoami?nonce=<32 位十六进制，机器现生成>&v=2
 ├── syncoj.db
 ├── blobs/<sha[:2]>/<sha>                              # 内容寻址
 ├── source/<contest_slug>/<player_no>/<前缀>/<路径>     # 评测器读取
+├── source_removed/<contest_slug>/<player_no>/...      # 选手删掉的代码，评测器不读
 ├── judge_result/<contest_slug>/<player_no>/<题目>/     # 成绩回写扫描源
 ├── server-id                                          # 服务端实例 ID，0600
 └── logs/

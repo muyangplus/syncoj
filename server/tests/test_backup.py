@@ -133,6 +133,19 @@ def test_恢复后就地改写代码与成绩不会改坏备份(site, settings) 
     assert backup.verify(snapshot)[1] == []
 
 
+def test_没有_source_removed_的老备份照样能恢复(site, settings) -> None:
+    snapshot = make(settings)
+    path = snapshot / "manifest.json"
+    old = json.loads(path.read_text(encoding="utf-8"))
+    del old["trees"]["source_removed"]
+    path.write_text(json.dumps(old), encoding="utf-8")
+    manifest, damaged = backup.verify(snapshot)
+    assert damaged == []
+    site.db.dispose()
+    backup.restore(settings, snapshot, manifest)
+    assert (settings.source_root / "mock-1" / "S001" / "a" / "a.cpp").read_bytes() == CODE
+
+
 def test_同盘备份不重复占空间_第二份只加新内容(site, settings) -> None:
     make(settings)
     blob = next(p for p in settings.blob_root.rglob("*") if p.is_file())

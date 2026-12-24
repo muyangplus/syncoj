@@ -28,6 +28,7 @@ from . import (
     problem_rules,
     runtime_settings,
     scan_missing,
+    source_tree,
     uninstall,
     upload,
 )
@@ -172,6 +173,12 @@ def run(
                 held=restore.held | manual.held,
                 oversize=payload.stats.scan_oversize,
             )
+            # 先挪走消失的、再落新的：只改了大小写的文件名在 Windows 上是同一个文件
+            again = source_tree.sync(
+                ctx, session, identity.player_id, identity.contest_slug, identity.player_no,
+                deleted=collect.deleted, restored=collect.restored,
+            )
+            collect.need_upload.extend(path for path in again if path not in collect.need_upload)
             collect.need_upload = upload.reuse_stored(ctx, session, identity, collect.need_upload, now)
             collect.events.extend(manual.events)
         runtime = ctx.registry.get(identity.agent_id)

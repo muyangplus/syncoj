@@ -1,5 +1,7 @@
 # SyncOJ 文档地图
 
+**中文** | [English](en/README.md)
+
 | 我是 | 想做的 | 看这里 |
 |---|---|---|
 | 教师 | 第一次用：建场次、导名单、配对机器、下发、开考 | [`quickstart.md`](quickstart.md) |
@@ -30,6 +32,20 @@
 | [`release.md`](release.md) | 发布 SyncOJ 到 GitHub Release、更新的签名密钥、systemd 245 冒烟 |
 | [`style.md`](style.md) | 文档规范：放哪、结构、用词、标点、自动检查 |
 
+### 英文版（`docs/en/`）
+
+与同名中文版逐节对应，中文为准；其余文档只有中文。
+
+| 文件 | 内容 |
+|---|---|
+| [`en/README.md`](en/README.md) | 英文文档入口、术语、界面文字对照 |
+| [`en/quickstart.md`](en/quickstart.md) | 快速上手 |
+| [`en/exam-day.md`](en/exam-day.md) | 考前、考中、考后 |
+| [`en/judge.md`](en/judge.md) | 自带评测 |
+| [`en/install-agent.md`](en/install-agent.md) | 装 Agent |
+| [`en/operate.md`](en/operate.md) | 服务端运维 |
+| [`en/reference/integration-api.md`](en/reference/integration-api.md) | 对外接口 |
+
 ### 参考
 
 | 文件 | 内容 |
@@ -56,7 +72,7 @@
 | [`design/07-ops-and-install.md`](design/07-ops-and-install.md) | 运维与装机：`.key/`、发布、安装策略、服务端发现、远程卸载、服务端自更新、整站备份、磁盘余量、异常通知（原 §7） |
 | [`design/08-milestones-and-open.md`](design/08-milestones-and-open.md) | 里程碑、待补信息、已知限制、否决的想法、推迟的事（原 §8 / §9 / §10） |
 | [`design/09-server-announce.md`](design/09-server-announce.md) | 服务端主动通告与挑战应答（§11） |
-| [`design/10-builtin-judge.md`](design/10-builtin-judge.md) | 自带沙箱评测、题目配置导入导出、自动评测、题型、代码版本对比、标程验题（§12） |
+| [`design/10-builtin-judge.md`](design/10-builtin-judge.md) | 自带沙箱评测、题目配置导入导出、自动评测、题型、代码版本对比、标程验题、支持的语言（§12） |
 | [`design/11-score-analysis.md`](design/11-score-analysis.md) | 成绩分析：统计与排名、代码相似度比对、考生查成绩、跨场次汇总、打印（§13） |
 
 ### 决策记录（ADR）
@@ -103,6 +119,7 @@ docs/README.md            本页
 ├── operate.md            运维
 ├── release.md            维护者：发布
 ├── style.md              文档规范
+├── en/                   英文版（根目录另有 README.en.md）
 ├── reference/            字段与约定（改代码同步改）
 ├── design/               现状设计
 └── decisions/            ADR

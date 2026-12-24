@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from sqlalchemy.orm import Session
 
@@ -141,13 +141,20 @@ def _check_prefix_conflict(values: Dict[str, Any]) -> None:
     raise MachineConfigError("这个上报前缀会让多个回收目录重名，请用 none，或用 auto 且目录名各不相同")
 
 
-def load(session: Session) -> Dict[str, Any]:
-    """当前设过的键。坏掉的键当作没设，**不让心跳 500**。"""
-    row = session.get(RuntimeSetting, SETTING_KEY)
-    if row is None:
+def load(session: Session, settings: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
+    """当前设过的键。坏掉的键当作没设，**不让心跳 500**。
+
+    ``settings`` 是同一轮里刚取回的 ``runtime_settings.stored_values``，给了就不再查。
+    """
+    if settings is None:
+        row = session.get(RuntimeSetting, SETTING_KEY)
+        raw = row.value if row is not None else None
+    else:
+        raw = settings.get(SETTING_KEY)
+    if raw is None:
         return {}
     try:
-        stored = json.loads(row.value)
+        stored = json.loads(raw)
     except ValueError:
         return {}
     if not isinstance(stored, dict):

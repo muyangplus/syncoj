@@ -10,12 +10,14 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
 import pytest
 
 from syncoj_server.judging import runner, sandbox, sandbox_win as sw
+from syncoj_server.judging.buildcache import BuildCache
 
 MB = 1024 * 1024
 LIMITS = sandbox.Limits(cpu_seconds=1.0, wall_seconds=3.0, memory_bytes=256 * MB, output_bytes=64 * MB)
@@ -391,6 +393,27 @@ def test_win_testlib_checker给部分分(tmp_path: Path) -> None:
     source.write_text(AB.replace("a+b", "a+b+1"), encoding="utf-8")
     outcome = runner.judge(source, "ab.cpp", data, runner.ProblemConfig(ident="ab"), _boxes(tmp_path))
     assert outcome.status == "PA" and outcome.score == 50, outcome
+
+
+@windows
+@needs_windows_gxx
+def test_win_重复用编译产物_判分不变(tmp_path: Path) -> None:
+    """checker 与预编译头（§12.20）；每种评两遍，打印耗时供对照。"""
+    builds = BuildCache(tmp_path / "builds")
+    checker = ('#include "testlib.h"\nint main(int argc,char**argv){registerTestlibCmd(argc,argv);'
+               'if(ouf.readLong()!=ans.readLong())quitf(_wa,"no");quitf(_ok,"ok");}\n')
+    data = _data(tmp_path, {"1.in": "1 2\n", "1.ans": "3\n", "checker.cpp": checker})
+    source = tmp_path / "ab.cpp"
+    source.write_text("#include <bits/stdc++.h>\nint main(){long long a,b;std::cin>>a>>b;std::cout<<a+b;}\n",
+                      encoding="utf-8")
+    seconds = []
+    for cache in (None, builds, builds):
+        started = time.monotonic()
+        outcome = runner.judge(source, "ab.cpp", data, runner.ProblemConfig(ident="ab"), _boxes(tmp_path), builds=cache)
+        seconds.append(time.monotonic() - started)
+        assert outcome.status == "AC", outcome
+    print("不用缓存 %.2f 秒，第一次 %.2f 秒，之后 %.2f 秒；产物 %s" % (*seconds, list(builds._entries.values())))
+    assert len(builds._entries) == 2 and all(builds._entries.values()), builds._entries
 
 
 @windows

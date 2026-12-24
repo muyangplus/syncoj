@@ -28,6 +28,8 @@ import zipfile
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from .buildcache import BUILDS_DIR
+
 log = logging.getLogger("syncoj.judge")
 
 KINDS = ("systemd", "schtask", "local", "manual")
@@ -132,7 +134,7 @@ def request_cleanup(marker: Path) -> bool:
 
 def _remove_cache(cache_dir: Path) -> None:
     """只删评测机自己写进缓存目录的东西（数据包 ``<sha256>.zip``、下载中的 ``.part``、评测时的
-    源码目录），删空了再删目录 —— ``--cache-dir`` 是用户给的，不能整个 rmtree。"""
+    源码目录、编译产物 ``builds``），删空了再删目录 —— ``--cache-dir`` 是用户给的，不能整个 rmtree。"""
     cache_dir = Path(cache_dir)
     if not cache_dir.is_dir():
         return
@@ -141,7 +143,7 @@ def _remove_cache(cache_dir: Path) -> None:
         try:
             if entry.is_symlink():
                 continue
-            if entry.is_dir() and name.startswith("syncoj-judge-src-"):
+            if entry.is_dir() and (name.startswith("syncoj-judge-src-") or name == BUILDS_DIR):
                 shutil.rmtree(str(entry), ignore_errors=True)
             elif entry.is_file() and (name.endswith(".zip") or name.endswith(".part")) and len(name.split(".")[0]) == 64:
                 entry.unlink()

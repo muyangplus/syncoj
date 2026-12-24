@@ -60,7 +60,7 @@ from ..schemas import (
 )
 from ..security import hash_token, new_token
 from ..storage import BlobTooLarge
-from ..services import builtin_judge, disk, judge_dist, judge_workers, smart_judge, std_verify
+from ..services import builtin_judge, disk, judge_dist, judge_workers, smart_judge, std_verify, time_factors
 from ..services.judge import SCAN_LOCK, scan_contest_results
 from .admin import AdminIdentity, _iso, _reclaim_blobs, require_admin, require_confirm
 from .admin_problems import _problem_out
@@ -91,7 +91,7 @@ _IO_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 #: 沙箱工作目录里 runner 自己要用的文件名（见 judging/runner.py），选手的输入/输出不能占用。
 #: input.txt / output.txt 只在标准 IO 时由 runner 使用，文件 IO 时可以当文件名
 _RESERVED_IO_NAMES = frozenset({
-    "prog", "main.c", "main.cpp", "compile.out", "compile.err",
+    "prog", "main.c", "main.cpp", "main.py", "main.kt", "prog.jar", "run.err", "compile.out", "compile.err",
     "chk", "checker.err", "chk.out", "chk.err",
     "in.txt", "out.txt", "ans.txt",
 })
@@ -123,7 +123,7 @@ def set_problem_judge(
     ctx: AppContext = Depends(get_ctx),
     admin: AdminIdentity = Depends(require_admin),
 ) -> ProblemOut:
-    """题目的评测方式：外部评测器 / 自带评测，以及题型、时限、内存、栈、IO 方式与文件名、编译参数、比较方式。
+    """题目的评测方式：外部评测器 / 自带评测，以及题型、时限与各语言的倍数、内存、栈、IO 方式与文件名、编译参数、比较方式。
 
     改题型时已有数据包按新题型重新校验，不合格 422 ``testdata_invalid_for_type``；交互题只能用
     标准输入输出（422 ``io_mode_conflict``）；提交答案题不存时限、内存与编译参数。"""
@@ -150,6 +150,10 @@ def set_problem_judge(
         row.time_limit_ms = None if answer_only else payload.time_limit_ms
         row.memory_limit_mb = None if answer_only else payload.memory_limit_mb
         row.stack_limit_mb = None if answer_only else payload.stack_limit_mb
+        if answer_only:
+            row.time_factors = None
+        elif payload.time_factors is not None:
+            row.time_factors = time_factors.dump(payload.time_factors.model_dump())
         row.io_mode = payload.io_mode
         row.input_file = input_file
         row.output_file = output_file
@@ -249,7 +253,7 @@ def upload_testdata(
             row.problem_type = None if kind == builtin_judge.TRADITIONAL else kind
             if kind == "answer_only":
                 row.time_limit_ms = row.memory_limit_mb = row.stack_limit_mb = None
-                row.compile_flags = None
+                row.compile_flags = row.time_factors = None
         old = row.testdata_sha256
         row.testdata_sha256 = sha256
         row.testdata_name = (file.filename or "testdata.zip")[:255]

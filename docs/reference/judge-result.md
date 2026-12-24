@@ -253,8 +253,9 @@ curl -H "Authorization: Bearer <管理员令牌>" \
 | `problem_type` | `traditional` / `grader`（函数交互）/ `answer_only`（提交答案）/ `interactive`（交互）；不传 = 不改。已有数据包按新题型重新校验，不合格 `422 testdata_invalid_for_type`；交互题配 `file` / `auto` `422 io_mode_conflict`；提交答案题不存时限、内存与编译参数（§12.13） | `traditional` |
 | `io_mode` | `stdio` / `file`（读输入文件、写输出文件）/ `auto`（输入同时是 stdin 与输入文件，输出优先取输出文件、否则取标准输出） | `stdio` |
 | `compare_mode` | 默认比较器的空白处理：`strict` / `trailing_spaces` / `trailing_newlines` / `both`；不传 = 不改；有 checker、交互题时不适用（§12.16） | `both` |
-| `input_file` / `output_file` | 文件 IO 的文件名，≤64 字符：字母或数字开头，只含字母、数字、`.` `_` `-`；不能用评测机自己的文件名（`prog`、`main.cpp`、`chk`、`in.txt` 等）；两者生效名不能相同；空 = `<题目>.in` / `<题目>.out`。`PUT` 整体覆盖，不传即回到默认名 | 空 |
-| `compile_flags` | ≤200 字符；只收 `-std=` / `-O` / `-D` / `-W` / `-f…`（不含 `-fplugin`）/ `-g` / `-static` / `-m…` | 空 |
+| `input_file` / `output_file` | 文件 IO 的文件名，≤64 字符：字母或数字开头，只含字母、数字、`.` `_` `-`；不能用评测机自己的文件名（`prog`、`main.cpp`、`main.py`、`chk`、`in.txt` 等）；两者生效名不能相同；空 = `<题目>.in` / `<题目>.out`。`PUT` 整体覆盖，不传即回到默认名 | 空 |
+| `time_factors` | `{python, java, kotlin}`，各 1–10：这种语言的时限是 `time_limit_ms` 的几倍；C / C++ 固定 1 倍；不传 = 不改（§12.21） | 各 2 |
+| `compile_flags` | ≤200 字符；只收 `-std=` / `-O` / `-D` / `-W` / `-f…`（不含 `-fplugin`）/ `-g` / `-static` / `-m…`；界面的「C++ 标准」「优化级别」就是其中的 `-std=` 与 `-O` | 空 = `-std=c++14 -O2` |
 
 数据包：`POST /api/v1/admin/problems/{id}/testdata` 上传，`DELETE` 同路径删除。上传按题目的题型校验；`config.json` 的 `type` 与题型不一致 `422 testdata_type_mismatch`（`details`：`problem_type` / `declared`）；带 `?problem_type=X` = 按 X 校验、通过后把题目改成 X（界面「改为 X 并上传」）。题目返回的 `testdata` 多带 `declared_type` / `detected_type` / `checker_protocol` / `checker_points` / `has_interactor` / `grader_files` / `answer_count` / `answer_exts` / `warnings[{code, message}]`。
 
@@ -343,6 +344,7 @@ $p = Join-Path $env:TEMP syncoj-judge-install.ps1; iwr -UseBasicParsing http://1
 
 - `uninstall.sh --if-requested`（单元的 `ExecStopPost=+`，root）：`/var/cache/syncoj-judge/.uninstall-requested` 不在时直接退出；在时 `systemd-run --unit=syncoj-judge-uninstall --on-active=2 … uninstall.sh --now` 脱离本单元再卸。
 - 标记文件只判断在不在，内容不被读取或执行。
+- 评 Java / Kotlin 另要 JDK / Kotlin 编译器（见 [`../judge.md`](../judge.md)「收 Python、Java、Kotlin」）。
 - 前提：Python ≥ 3.8、g++（Windows 上是 MinGW-w64，且在**系统** PATH 里）；脚本检查并提示。
 - `GET /judge/worker.pyz`：评测机程序（zipapp，只用标准库），`python3 syncoj-judge.pyz --server … --token-file …` 直接运行；装了 `server/` 包的机器上等价命令是 `syncoj-judge`。
 
@@ -447,7 +449,8 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 
 | 项 | 规则 |
 |---|---|
-| 编译 | `.cpp` / `.cc` / `.cxx`：`g++ -O2 -std=c++14 -lm`（可按题改）；`.c`：`gcc -O2 -std=c99 -lm`；编译在沙箱内 |
+| 编译 | `.cpp` / `.cc` / `.cxx`：`g++ -O2 -std=c++14 -lm`（可按题改）；`.c`：`gcc -O2 -std=c99 -lm`；编译在沙箱内；`.py` / `.java` / `.kt` 见 §12.19 |
+| 语言 | 结果的 `language`：`cpp` / `c` / `python` / `java` / `kotlin`。后三种要题目的代码路径里有写明后缀的模式，且评测机报了 `lang:<语言>` |
 | 运行 | 每个测试点前清空工作目录；TLE 按 CPU 时间判 |
 | 比对 | 默认逐行比较，按 `compare_mode` 忽略行末空白与 / 或文末空行（默认都忽略，`\r\n` 一律当 `\n`）；不相等但按空白切词后相同 → PE；有 checker 时用 checker |
 | checker | 在评测侧工作目录编译（`g++ -O2 -std=gnu++17 -lm`）运行；stderr 首行 `ok` AC、`wrong answer` / `unexpected eof` WA、`wrong output format` PE、`FAIL` SE、`points X` / `partially correct (k)` 按比例；无前缀按退出码 0 / 1 / 2 / 其余 = AC / WA / PE / SE |
@@ -570,6 +573,17 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 | `file_dynamic` | 打开文件的文件名不是字面量 |
 
 每条规则最多报 20 处。
+
+### Python、Java、Kotlin
+
+`server/syncoj_server/judging/precheck_script.py`；先去注释、把字符串换成占位符，f-string 与 `"${…}"` 里的代码照查。
+
+| code | 拦截或预警 |
+|---|---|
+| `syscall` | Python：导入 `subprocess` `multiprocessing` `pty` `socket` `socketserver` `ssl` `http` `urllib` `ftplib` `smtplib` `requests` `ctypes` `cffi` `importlib`，`os.system` / `popen` / `fork` / `exec*` / `spawn*` / `kill`，`__import__`。Java / Kotlin：`ProcessBuilder`、`Runtime.exec`、`java.net`、`Socket`、`Unsafe`、`System.load`、`Class.forName`、`ClassLoader`，Java 的 `native` |
+| `file_access` | `open`、`File`、`FileReader`、`PrintWriter`、`Paths.get` 等的文件名字面量，规则同上 |
+| `file_dynamic` | 上面这些的文件名不是字面量（`PrintWriter` / `PrintStream` 除外） |
+| `bidi` `long_line` `big_table` `encoded_blob` `huge_source` | 同上 |
 
 ### 配置
 

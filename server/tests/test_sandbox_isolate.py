@@ -12,12 +12,14 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+import time
 import zipfile
 from pathlib import Path
 
 import pytest
 
 from syncoj_server.judging import runner, sandbox
+from syncoj_server.judging.buildcache import BuildCache
 
 REQUIRED = os.environ.get("SYNCOJ_REQUIRE_ISOLATE") == "1"
 CGROUPS = os.environ.get("SYNCOJ_ISOLATE_CGROUPS") == "1"
@@ -44,7 +46,7 @@ int main(){int a,b;scanf("%d%d",&a,&b);printf("%d\n",add(a,b));}
 
 @pytest.fixture(params=[False, True] if CGROUPS else [False], ids=lambda on: "cg" if on else "plain")
 def judge(request, tmp_path: Path):
-    def run(code: str, extra: dict = None, name: str = "ab.cpp", **config) -> runner.JudgeOutcome:
+    def run(code: str, extra: dict = None, name: str = "ab.cpp", builds=None, **config) -> runner.JudgeOutcome:
         data = tmp_path / "data.zip"
         with zipfile.ZipFile(str(data), "w") as archive:
             for member, text in dict(CASES, **(extra or {})).items():
@@ -52,7 +54,7 @@ def judge(request, tmp_path: Path):
         source = tmp_path / name
         source.write_text(code, encoding="utf-8")
         return runner.judge(source, name, data, runner.ProblemConfig(ident="ab", **config),
-                            lambda: sandbox.IsolateSandbox(box_id=7, cgroups=request.param))
+                            lambda: sandbox.IsolateSandbox(box_id=7, cgroups=request.param), builds=builds)
 
     return run
 
@@ -135,3 +137,48 @@ def test_沙箱里看不到宿主目录(tmp_path) -> None:
         assert box.run(["ls", str(Path(__file__).resolve().parent)], limits).status == "RE"
     finally:
         box.close()
+
+
+LANGUAGE_PROGRAMS = {
+    "ab.py": "a, b = map(int, input().split())\nprint(a + b)\n",
+    "ab.java": "import java.util.*;\npublic class Solution { public static void main(String[] args) {\n"
+               "Scanner in = new Scanner(System.in); System.out.println(in.nextLong() + in.nextLong()); } }\n",
+    "ab.kt": "fun main() { val (a, b) = readLine()!!.split(\" \").map { it.toLong() }; println(a + b) }\n",
+}
+
+
+@pytest.mark.skipif(not REQUIRED and not (shutil.which("javac") and shutil.which("kotlinc")), reason="需要 JDK 与 kotlinc")
+def test_python_java_kotlin_在沙箱里能编译运行(judge) -> None:
+    for name, code in LANGUAGE_PROGRAMS.items():
+        outcome = judge(code, name=name)
+        assert (outcome.status, outcome.score) == ("AC", 100), (name, show(outcome))
+    found = runner.detect_languages(lambda: sandbox.IsolateSandbox(box_id=8, cgroups=CGROUPS))
+    assert found == {"python": "", "java": "", "kotlin": ""}
+
+
+@pytest.mark.skipif(not REQUIRED and not (shutil.which("javac") and shutil.which("kotlinc")), reason="需要 JDK 与 kotlinc")
+def test_重复用编译产物_判分不变(judge, tmp_path) -> None:
+    """checker、预编译头、JVM 类归档（§12.20）在真 isolate 下都用得上；每种评两遍，打印耗时供对照。"""
+    builds = BuildCache(tmp_path / "builds")
+    bits = "#include <bits/stdc++.h>\nint main(){long long a,b;std::cin>>a>>b;std::cout<<a+b;}\n"
+    programs = [("ab.cpp", bits, {"checker.cpp": CHECKER})] + [
+        (name, code, None) for name, code in LANGUAGE_PROGRAMS.items() if name != "ab.py"]
+    for name, code, extra in programs:
+        seconds = []
+        for cache in (None, builds, builds):
+            started = time.monotonic()
+            outcome = judge(code, extra, name=name, builds=cache)
+            seconds.append(time.monotonic() - started)
+            assert (outcome.status, outcome.score) == ("AC", 100), (name, show(outcome))
+        print("%s：不用缓存 %.2f 秒，第一次 %.2f 秒，之后 %.2f 秒" % ((name,) + tuple(seconds)))
+    # checker、预编译头、javac 与 kotlinc 的归档都真做出来了
+    assert len(builds._entries) == 4 and all(builds._entries.values()), builds._entries
+
+
+@pytest.mark.skipif(not REQUIRED and not shutil.which("javac"), reason="需要 JDK")
+def test_java内存超限与运行错误(judge) -> None:
+    code = "public class Main { public static void main(String[] a) { %s } }"
+    grow = "java.util.List<long[]> all = new java.util.ArrayList<>(); while (true) all.add(new long[1 << 17]);"
+    assert judge(code % grow, name="ab.java", time_limit_ms=5000).status == "MLE"
+    outcome = judge(code % "int z = 0; System.out.println(1 / z);", name="ab.java")
+    assert outcome.status == "RE" and "ArithmeticException" in outcome.cases[0].message, show(outcome)

@@ -1,5 +1,7 @@
 # 服务端运维
 
+**中文** | [English](en/operate.md)
+
 部署、更新、备份与排障。装 Agent → 见 [`install-agent.md`](install-agent.md)；评测机 → 见 [`judge.md`](judge.md)；考试当天的操作（换机器、补交、清理）→ 见 [`exam-day.md`](exam-day.md)；发布 SyncOJ 本身 → 见 [`release.md`](release.md)。
 
 | 要做的 | 章节 |

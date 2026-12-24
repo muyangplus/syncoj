@@ -16,6 +16,8 @@
 
 源码是选手给的，每一步都要与长度成线性：在循环里从头扫、往回扫到底的写法，几十 KB 的构造源码就能卡住评测机。
 
+以上是 C / C++；Python / Java / Kotlin 见 :mod:`.precheck_script`，配置、规则 code 与报告形状相同。
+
 规则 code 稳定，可在题目配置里逐条关闭（:class:`PrecheckConfig`）。
 """
 
@@ -836,15 +838,22 @@ def check_source(
     rules: Optional[PrecheckConfig] = None,
     allowed_files: Iterable[str] = (),
 ) -> PrecheckReport:
-    """检查一份 C / C++ 源码。``allowed_files`` 是可以用字面量打开的文件名（题目的输入输出文件）。"""
+    """检查一份选手源码。``allowed_files`` 是可以用字面量打开的文件名（题目的输入输出文件）。"""
     config = rules or PrecheckConfig()
     if config.mode == "off":
         return PrecheckReport()
-    source = _Source(_decode(data), language)
-    out = _Collector(source)
+    if language in ("c", "cpp"):
+        source = _Source(_decode(data), language)
+        out = _Collector(source)
+        _check_directives(source, out, config)
+        _check_code(source, out, frozenset(allowed_files))
+    else:
+        from .precheck_script import ScriptSource, check_script  # 它要用本模块的定义，放在这里避免循环导入
+
+        source = ScriptSource(_decode(data), language)
+        out = _Collector(source)
+        check_script(source, out, frozenset(allowed_files))
     _check_bidi(source, out)
-    _check_directives(source, out, config)
-    _check_code(source, out, frozenset(allowed_files))
     _check_shape(source, out, config, len(data))
 
     def keep(items: Sequence[Finding]) -> List[Finding]:

@@ -439,6 +439,8 @@ class Problem(Base, TimestampMixin):
     compare_mode = Column(String(16), nullable=True)
     #: 选手程序的栈上限（MB，迁移 029）；NULL = 不单独限制（只受内存限制）
     stack_limit_mb = Column(Integer, nullable=True)
+    #: 各语言的时限倍数里与默认不同的（迁移 034，§12.21），JSON；NULL = 全用默认
+    time_factors = Column(String(200), nullable=True)
     #: 标程（迁移 032，§12.18）：考前用它跑一遍数据。内容在 blobs/ 里，只有管理端能看到
     std_sha256 = Column(String(64), nullable=True)
     std_name = Column(String(255), nullable=True)

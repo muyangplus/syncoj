@@ -31,6 +31,7 @@ from typing import IO, Any, Dict, List, Optional, Tuple
 
 from ...judging.testdata import TestdataError, parse_testdata
 from ...paths import PathValidationError, validate_relpath
+from .. import time_factors
 from .archive import CORRUPT_ERRORS, ArchiveView, human_size, load_json
 from .build import MAX_TESTDATA_BYTES
 from .bundle import BundleFile, ExportProblem, FileRef, ImportResult, Notice, ProblemBundle
@@ -146,6 +147,8 @@ def export(problems: List[ExportProblem], open_blob: OpenBlob, zf: Any) -> Dict[
                 }
         if problem.stack_limit_mb:
             entry["stack_limit_mb"] = problem.stack_limit_mb
+        if problem.time_factors:
+            entry["time_factors"] = problem.time_factors
         if problem.files:
             entry.update(_export_files(problem, open_blob, zf, notices[problem.id]))
         entries.append(entry)
@@ -381,6 +384,9 @@ def parse(view: ArchiveView) -> ImportResult:
             problem_type=item.get("problem_type") if item.get("problem_type") in PROBLEM_TYPES else "traditional",
             compare_mode=item.get("compare_mode") if item.get("compare_mode") in COMPARE_MODES else None,
         )
+        bundle.time_factors, changed = time_factors.clean(item.get("time_factors"))
+        if changed:
+            bundle.warn(notice("time_factors_adjusted"))
         if item.get("testdata") is not None:
             _check_testdata(view, bundle, item["testdata"], checked)
         if version >= 3:

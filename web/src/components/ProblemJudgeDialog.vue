@@ -10,8 +10,9 @@ import { JUDGE_EXPORT_FORMATS, judgeIoApi, judgingApi } from '@/api'
 import type { JudgeExportFormat } from '@/api'
 import { ApiError } from '@/api/client'
 import type { ProblemFileOut, ProblemOut } from '@/api/types'
+import { CPP_STANDARDS, OPTIMIZATIONS, joinFlags, splitFlags, withCurrent } from '@/utils/compileFlags'
 import { useMutation } from '@/composables/useMutation'
-import { COMPARE_MODES, PROBLEM_TYPES, problemTypeLabel } from '@/utils/judgeStatus'
+import { LANGUAGE_LABEL, COMPARE_MODES, PROBLEM_TYPES, problemTypeLabel } from '@/utils/judgeStatus'
 import type { CompareMode, ProblemType } from '@/utils/judgeStatus'
 
 const props = defineProps<{ modelValue: boolean; problem: ProblemOut | null }>()
@@ -25,6 +26,9 @@ const visible = computed({
   set: (value: boolean) => emit('update:modelValue', value),
 })
 
+const DEFAULT_FACTORS = { python: 2, java: 2, kotlin: 2 }
+const FACTOR_LANGUAGES = ['python', 'java', 'kotlin'] as const
+
 const form = reactive({
   judge_mode: 'external' as 'external' | 'builtin',
   time_limit_ms: null as number | null,
@@ -33,7 +37,10 @@ const form = reactive({
   io_mode: 'stdio' as 'stdio' | 'file' | 'auto',
   input_file: '',
   output_file: '',
-  compile_flags: '',
+  cpp_std: '',
+  optimization: '',
+  other_flags: '',
+  time_factors: { ...DEFAULT_FACTORS },
   problem_type: 'traditional' as ProblemType,
   compare_mode: 'both' as CompareMode,
 })
@@ -102,7 +109,11 @@ watch(
     form.io_mode = (problem.io_mode as 'stdio' | 'file' | 'auto') || 'stdio'
     form.input_file = problem.input_file ?? ''
     form.output_file = problem.output_file ?? ''
-    form.compile_flags = problem.compile_flags ?? ''
+    const flags = splitFlags(problem.compile_flags ?? '')
+    form.cpp_std = flags.std
+    form.optimization = flags.optimization
+    form.other_flags = flags.other
+    form.time_factors = { ...DEFAULT_FACTORS, ...problem.time_factors }
     form.problem_type = (problem.problem_type as ProblemType) || 'traditional'
     form.compare_mode = (problem.compare_mode as CompareMode) || 'both'
     void loadFiles(problem.id)
@@ -125,7 +136,12 @@ const save = useMutation(
       io_mode: form.io_mode,
       input_file: (form.io_mode !== 'stdio' && form.input_file.trim()) || null,
       output_file: (form.io_mode !== 'stdio' && form.output_file.trim()) || null,
-      compile_flags: form.compile_flags.trim() || null,
+      compile_flags: joinFlags(form.cpp_std, form.optimization, form.other_flags) || null,
+      time_factors: {
+        python: form.time_factors.python || DEFAULT_FACTORS.python,
+        java: form.time_factors.java || DEFAULT_FACTORS.java,
+        kotlin: form.time_factors.kotlin || DEFAULT_FACTORS.kotlin,
+      },
       problem_type: form.problem_type,
       compare_mode: form.compare_mode,
     }),
@@ -288,6 +304,22 @@ function formatSize(bytes: number): string {
         <el-form-item label="时限（ms）">
           <el-input-number v-model="form.time_limit_ms" :min="100" :max="60000" :step="100" placeholder="例如 1000" />
         </el-form-item>
+        <el-form-item label="时限倍数">
+          <div class="factors">
+            <label v-for="name in FACTOR_LANGUAGES" :key="name" class="factor">
+              <span>{{ LANGUAGE_LABEL[name] }}</span>
+              <el-input-number
+                v-model="form.time_factors[name]"
+                :min="1"
+                :max="10"
+                :step="0.5"
+                :precision="1"
+                controls-position="right"
+                :aria-label="`${LANGUAGE_LABEL[name]} 时限倍数`"
+              />
+            </label>
+          </div>
+        </el-form-item>
         <el-form-item label="内存（MB）">
           <el-input-number v-model="form.memory_limit_mb" :min="16" :max="4096" :step="16" placeholder="例如 256" />
         </el-form-item>
@@ -309,8 +341,28 @@ function formatSize(bytes: number): string {
             <el-input v-model="form.output_file" :placeholder="`${current?.ident ?? ''}.out`" maxlength="64" clearable />
           </el-form-item>
         </template>
-        <el-form-item label="编译参数">
-          <el-input v-model="form.compile_flags" placeholder="例如 -std=c++14 -O2" clearable />
+        <el-form-item label="C++ 标准">
+          <el-select v-model="form.cpp_std" :empty-values="[null, undefined]" class="flag-select">
+            <el-option
+              v-for="item in withCurrent(CPP_STANDARDS, form.cpp_std)"
+              :key="item.value"
+              :value="item.value"
+              :label="item.label"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="优化级别">
+          <el-select v-model="form.optimization" :empty-values="[null, undefined]" class="flag-select">
+            <el-option
+              v-for="item in withCurrent(OPTIMIZATIONS, form.optimization)"
+              :key="item.value"
+              :value="item.value"
+              :label="item.label"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="其他参数">
+          <el-input v-model="form.other_flags" placeholder="例如 -DONLINE_JUDGE -Wall" clearable />
         </el-form-item>
         </template>
         <el-form-item v-if="usesCompare" label="比较方式">
@@ -390,7 +442,7 @@ function formatSize(bytes: number): string {
               </el-button>
               <el-button v-if="current?.std" type="danger" plain @click="removeStd">删除</el-button>
             </div>
-            <input ref="stdInput" type="file" accept=".cpp,.cc,.cxx,.c" hidden @change="onPickStd" />
+            <input ref="stdInput" type="file" accept=".cpp,.cc,.cxx,.c,.py,.java,.kt" hidden @change="onPickStd" />
           </div>
         </el-form-item>
       </template>
@@ -420,6 +472,22 @@ function formatSize(bytes: number): string {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+.factors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.factor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.factor :deep(.el-input-number) {
+  width: 76px;
+}
+.flag-select {
+  width: 180px;
 }
 .testdata-actions {
   display: flex;

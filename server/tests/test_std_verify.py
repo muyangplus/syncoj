@@ -175,7 +175,7 @@ def test_在评时改了题_旧任务的结果交不进来(client, admin_headers
 
 
 def test_标程只收源文件_删掉后内容回收(app, client, admin_headers, contest, ready) -> None:
-    assert upload_std(client, admin_headers, ready, name="std.py").status_code == 400
+    assert upload_std(client, admin_headers, ready, name="std.pas").status_code == 400
     assert upload_std(client, admin_headers, ready, code=b"").status_code == 400
     assert upload_std(client, admin_headers, ready, code=b"x" * (1024 * 1024 + 1)).status_code == 413
     first = upload_std(client, admin_headers, ready).json()["std"]["sha256"]

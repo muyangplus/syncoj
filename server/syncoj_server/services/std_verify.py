@@ -119,11 +119,12 @@ def _latest(session, contest_id: int) -> Dict[str, JudgeTask]:
 
 def _stale(problem: Problem, task: JudgeTask) -> bool:
     """任务评的不是当前这道题。还没领走的任务没有指纹，领的时候才取当前的内容。"""
-    return task.judge_key != builtin_judge.judge_key(problem, problem.std_sha256 or "")
+    return task.judge_key != builtin_judge.judge_key(
+        problem, problem.std_sha256 or "", problem.std_name)
 
 
 def _result(problem: Problem, task: Optional[JudgeTask], abilities) -> StdVerifyOut:
-    config = builtin_judge.problem_config(problem)
+    config = builtin_judge.problem_config(problem, problem.std_name)
     out = StdVerifyOut(
         problem_id=problem.id,
         ident=problem.ident,

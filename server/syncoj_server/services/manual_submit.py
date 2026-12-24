@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, BinaryIO, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
 from sqlalchemy.orm import Session
 
 from ..context import AppContext
@@ -194,14 +194,18 @@ class ManualView:
     events: List[Tuple[str, str, str, dict]] = field(default_factory=list)
 
 
+#: 心跳每轮都要跑的语句只构造一次：SQLAlchemy 拼一条语句比 SQLite 跑它还贵
+_UNSETTLED = (
+    select(ManualVersion, SourceVersion)
+    .join(SourceVersion, SourceVersion.id == ManualVersion.version_id)
+    .where(ManualVersion.player_id == bindparam("player_id"), ManualVersion.settled_at.is_(None))
+)
+
+
 def observe(session: Session, player_id: int, scan: Sequence[Any], now: datetime) -> ManualView:
     """一轮心跳：哪些补交过的路径这一轮不对账。必须在对账之前调用。"""
     view = ManualView()
-    pending = session.execute(
-        select(ManualVersion, SourceVersion)
-        .join(SourceVersion, SourceVersion.id == ManualVersion.version_id)
-        .where(ManualVersion.player_id == player_id, ManualVersion.settled_at.is_(None))
-    ).all()
+    pending = session.execute(_UNSETTLED, {"player_id": player_id}).all()
     if not pending:
         return view
     known: Dict[str, Set[str]] = {}

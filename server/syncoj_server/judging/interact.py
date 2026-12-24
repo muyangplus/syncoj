@@ -45,14 +45,15 @@ class PairResult:
 def run_pair(
     user_box: sb.Sandbox, user_argv: Sequence[str], user_limits: sb.Limits,
     trusted_box: sb.Sandbox, inter_argv: Sequence[str], inter_limits: sb.Limits,
-    *, inter_stderr: str, grace: float = GRACE_SECONDS,
+    *, inter_stderr: str, user_stderr: Optional[str] = None, grace: float = GRACE_SECONDS,
 ) -> PairResult:
     to_inter_r, to_inter_w = os.pipe()  # 选手 stdout → interactor stdin
     to_user_r, to_user_w = os.pipe()    # interactor stdout → 选手 stdin
     since = sb.boot_ticks()
     user = inter = None
     try:
-        user = user_box.spawn(user_argv, user_limits, stdin_fd=to_user_r, stdout_fd=to_inter_w, kill_strays=False)
+        user = user_box.spawn(user_argv, user_limits, stdin_fd=to_user_r, stdout_fd=to_inter_w,
+                              stderr=user_stderr, kill_strays=False)
         try:
             inter = trusted_box.spawn(inter_argv, inter_limits, stdin_fd=to_inter_r, stdout_fd=to_user_w,
                                       stderr=inter_stderr, kill_strays=False)

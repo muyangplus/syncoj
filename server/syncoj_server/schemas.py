@@ -1086,6 +1086,14 @@ class ProblemStdOut(_Base):
     sha256: str
 
 
+class TimeFactors(_Base):
+    """Python / Java / Kotlin 的时限是题目时限的几倍（§12.21）。"""
+
+    python: float = Field(default=2.0, ge=1, le=10)
+    java: float = Field(default=2.0, ge=1, le=10)
+    kotlin: float = Field(default=2.0, ge=1, le=10)
+
+
 class ProblemOut(_Base):
     id: int
     contest_id: int
@@ -1112,6 +1120,8 @@ class ProblemOut(_Base):
     compare_mode: Literal["strict", "trailing_spaces", "trailing_newlines", "both"] = "both"
     #: 栈空间限制；空 = 不单独限制（只受内存限制）
     stack_limit_mb: Optional[int] = None
+    #: 各语言的时限倍数（服务端把默认值补上）；C / C++ 固定 1 倍（§12.21）
+    time_factors: TimeFactors = Field(default_factory=TimeFactors)
     #: 标程；空 = 没有
     std: Optional[ProblemStdOut] = None
 
@@ -1184,6 +1194,8 @@ class ProblemJudgeIn(_Base):
     problem_type: Optional[Literal["traditional", "grader", "answer_only", "interactive"]] = None
     #: 默认比较器的空白处理；不传 = 不改
     compare_mode: Optional[Literal["strict", "trailing_spaces", "trailing_newlines", "both"]] = None
+    #: 各语言的时限倍数；不传 = 不改
+    time_factors: Optional[TimeFactors] = None
 
 
 class BuiltinJudgeIn(_Base):
@@ -1483,6 +1495,8 @@ class JudgeWorkerOut(_Base):
     uninstall_control: bool = False
     #: 能评的题型（评测机报的 ``type:*`` 能力；旧评测机只有 traditional）
     types: List[str] = Field(default_factory=lambda: ["traditional"])
+    #: C / C++ 之外能评的语言（评测机自检通过的：python / java / kotlin）
+    languages: List[str] = Field(default_factory=list)
     running: List[JudgeWorkerTaskOut] = Field(default_factory=list)
 
 
@@ -1510,7 +1524,7 @@ class JudgePollIn(_Base):
     #: 本进程的随机标识（每次启动换新）；不带 = 旧评测机，命令按一次性送达
     boot_id: Optional[str] = Field(default=None, max_length=32)
     #: 评测机的能力：``slots`` = 认响应里下发的并发数
-    features: Optional[List[str]] = Field(default=None, max_length=16)
+    features: Optional[List[str]] = Field(default=None, max_length=32)
     #: 手上还在评的任务 id：服务端据此续租，没报的退回队列。不带 = 旧评测机，租约到期照旧回队列
     running: Optional[List[int]] = Field(default=None, max_length=64)
 

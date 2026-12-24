@@ -40,6 +40,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import runner
 from . import sandbox as sb
+from . import toolchain
 from . import uninstall
 from .buildcache import BUILDS_DIR, BuildCache
 from .languages import FEATURE_PREFIX, OPTIONAL_LANGUAGES
@@ -61,6 +62,7 @@ BACKEND_ISOLATED = {"isolate": True, "rlimit": False, "winjob": False}
 #: ``uninstall`` = 认卸载命令（告别并清理自己）
 #: ``subtask_rules`` = 认子任务的依赖与计分方式（服务端不把用到它们的题派给没报的评测机）
 #: ``stack_limit`` = 认题目单独的栈限制
+#: 另有 ``setup``：能按管理端的要求安装、更新、卸载环境（§12.22）
 #: 另有 ``lang:<语言>``：启动时自检通过的 Python / Java / Kotlin（:func:`usable_languages`）
 FEATURES = ["slots", "uninstall", "subtask_rules", "stack_limit"]
 #: 能评的题型（§12.13），以 ``type:<题型>`` 报给服务端；服务端只派报了的题型，传统题人人能评。
@@ -149,8 +151,11 @@ class Worker:
         backend: Optional[str] = None,
         poll_seconds: float = DEFAULT_POLL_SECONDS,
         languages: Sequence[str] = (),
+        setup: Optional[Callable[[str, List[str]], toolchain.Request]] = None,
+        environment: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """``sandbox_factory``：无参调用给第 0 个并发位；``slots`` > 1 时其余位以 ``factory(slot)`` 调用。"""
+        """``sandbox_factory``：无参调用给第 0 个并发位；``slots`` > 1 时其余位以 ``factory(slot)`` 调用。
+        ``setup``：能远程装环境时给，以操作与组件名调用，返回一次请求。"""
         self.transport = transport
         self.sandbox_factory = sandbox_factory
         self.cache_dir = Path(cache_dir)
@@ -165,8 +170,14 @@ class Worker:
             "platform": sys.platform[:32],
             # 每个进程一个：服务端据此知道命令是否已经生效（换了进程才复位）
             "boot_id": uuid.uuid4().hex,
-            "features": features_for(backend, languages),
+            "features": features_for(backend, languages) + (["setup"] if setup else []),
         }
+        if environment is not None:
+            self.status["environment"] = environment
+        self._setup_factory = setup
+        #: 要做的环境操作（等手上的评完才开始）与正在进行的那次（§12.22）
+        self._setup_wanted: Optional[Tuple[str, List[str]]] = None
+        self._setup: Optional[toolchain.Request] = None
         self.backend = backend
         self._stop = False
         #: 服务端下的命令（``stop`` / ``restart`` / ``uninstall``）；``main`` 据此决定退出后重启自己
@@ -178,6 +189,8 @@ class Worker:
         self._active: Dict[int, int] = {}
         #: 服务端认不认 ``running``（旧服务端 422 后不再报）
         self._report_running = True
+        #: 这次环境操作失败的原因，重启后的新进程要接着报（None = 这个进程没做过）
+        self.setup_failure: Optional[str] = None
         self._wake = threading.Event()
         self._fetch_lock = threading.Lock()
         #: 并发位 → 正在用的数据包，清理缓存时不碰
@@ -262,15 +275,14 @@ class Worker:
             # 手上没有也报空表：服务端据此发现"派了、但响应丢在路上"的任务，尽快退回队列
             body["running"] = sorted(self._active.values())
         status, raw = self.transport.request("POST", "/api/v1/judge/poll", body)
-        # 服务端比评测机旧，不认 ``features`` / ``running``（请求体多一个键就 422，错误里点名这个
+        # 服务端比评测机旧，不认 ``features`` / ``running`` / ``environment``（请求体多一个键就 422，错误里点名这个
         # 字段）：去掉它点名的，照常 poll。别的 422 不是这个原因，不能因此丢掉能力
-        unknown = [key for key in ("features", "running")
+        unknown = [key for key in ("features", "running", "environment")
                    if status == 422 and key in body and b'"%s"' % key.encode() in raw]
         if unknown:
             for key in unknown:
                 body.pop(key)
-            if "features" in unknown:
-                self.status.pop("features")
+                self.status.pop(key, None)
             if "running" in unknown:
                 self._report_running = False
             status, raw = self.transport.request("POST", "/api/v1/judge/poll", body)
@@ -298,6 +310,10 @@ class Worker:
                      "退出" if command == "stop" else "重启")
             self.command = command
             self.stop()
+        elif command == "setup" and self.command == "run" and self._setup_factory and not self._setup_wanted:
+            wanted = reply.get("setup") or {}
+            self._setup_wanted = (str(wanted.get("action")), [str(name) for name in wanted.get("components") or []])
+            log.info("服务端要求管理环境（%s %s）：评完手上的任务后开始", self._setup_wanted[0], " ".join(self._setup_wanted[1]))
         self._apply_slots(reply.get("slots"))
         return reply.get("task")
 
@@ -313,6 +329,41 @@ class Worker:
         self.restart_slots = wanted
         self.command = "restart"
         self.stop()
+
+    def _advance_setup(self, idle: bool) -> None:
+        """环境操作走一步：手上的评完就开始，进行时照常 poll 报进度，做完（或失败）重启，重新自检。"""
+        if self._setup is None:
+            if not idle or self._stop:
+                return
+            assert self._setup_factory is not None and self._setup_wanted is not None
+            try:
+                self._setup = self._setup_factory(*self._setup_wanted)
+                self._setup.start()
+            except OSError as exc:
+                log.error("没法开始管理环境：%s", exc)
+                self._setup_done("failed", str(exc))
+                return
+        state, message = self._setup.poll()
+        if state != "running":
+            self._setup_done(state, message)
+            return
+        self._report_setup(state, message)
+
+    def _report_setup(self, state: str, message: str) -> None:
+        if "environment" in self.status:
+            self.status["environment"] = dict(self.status["environment"], setup=state, message=message[:300])
+
+    def _setup_done(self, state: str, message: str) -> None:
+        log.info("环境操作%s %s", "完成，重启自检" if state == "done" else "失败，重启：", message)
+        self._report_setup(state, message)
+        self.setup_failure = message if state == "failed" else ""
+        self.command = "restart"
+        self.stop()
+
+    def _ready(self) -> bool:
+        """能不能领新任务。没有 g++ 时不领：选手的 C++ 代码与 checker 都编译不了，领了只会记系统错误。"""
+        components = (self.status.get("environment") or {}).get("components")
+        return not self._stop and not self._setup_wanted and (components is None or "gxx" in components)
 
     def run_once(self) -> bool:
         """领一个任务并评完。没有任务返回 False。"""
@@ -438,13 +489,15 @@ class Worker:
                     self._finished.discard(slot)
                     del running[slot]
                     self._active.pop(slot, None)
+            if self._setup_wanted and self.command == "run":
+                self._advance_setup(idle=not running)
             if self._stop and not running:
                 break
             free = [slot for slot in range(self.slots) if slot not in running]
             self._wake.clear()
             task = None
             try:
-                task = self.poll(want=1 if free and not self._stop else 0)
+                task = self.poll(want=1 if free and self._ready() else 0)
                 failures = 0
             except Exception as exc:  # noqa: BLE001 - 服务端暂时连不上之类：退避后重试
                 failures += 1
@@ -578,7 +631,52 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def setup_factory(manifest: uninstall.Manifest, cache: Path
+                  ) -> Tuple[Path, Optional[Callable[[str, List[str]], toolchain.Request]]]:
+    """``(状态与安装记录所在的目录, 怎么请求环境操作)``；这台机器上做不了时后者为 None。
+
+    安装脚本装的：写标记，由 root / SYSTEM 去做。本机评测机与手动运行：自己是 root 才行。"""
+    if manifest.setup_marker is not None and manifest.source is not None:
+        state_dir, marker = manifest.source.parent, manifest.setup_marker  # type: Path, Optional[Path]
+    elif manifest.kind in ("local", "manual") and hasattr(os, "geteuid") and os.geteuid() == 0:
+        state_dir, marker = cache, None
+    else:
+        return (manifest.source.parent if manifest.source is not None else cache), None
+    return state_dir, lambda action, names: toolchain.Request(action, names, state_dir, marker)
+
+
+FAILURE_NAME = ".setup-failed"
+
+
+def describe_environment(state_dir: Path, cache: Path) -> Dict[str, Any]:
+    """报给服务端的环境现状；上一次操作失败过就带上原因，直到下一次操作。"""
+    root = toolchain.program_dir()
+    path = os.environ.get("PATH", "") if sys.platform == "win32" else toolchain.search_path(root)
+    failure = ""
+    try:
+        failure = (cache / FAILURE_NAME).read_text(encoding="utf-8").strip()
+    except OSError:
+        pass
+    return {"components": toolchain.inventory(path, state_dir),
+            "setup": "failed" if failure else "idle", "message": failure[:300]}
+
+
+def remember_failure(cache: Path, message: Optional[str]) -> None:
+    """重启后的新进程据此接着报失败原因。"""
+    target = cache / FAILURE_NAME
+    try:
+        if message:
+            target.write_text(message, encoding="utf-8")
+        elif message is not None and target.exists():
+            target.unlink()
+    except OSError as exc:
+        log.warning("记不下环境操作的结果：%s", exc)
+
+
 def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["setup-env"]:
+        return toolchain.main(argv[1:])
     args = build_parser().parse_args(argv)
     backend = args.backend or sb.default_backend(sys.platform)
     problem = sb.backend_problem(backend, sys.platform, run_as=args.run_as)
@@ -606,6 +704,8 @@ def main(argv=None) -> int:
         log.info("已告别服务端、等待清理（%s）：不再启动", manifest.marker_path(cache))
         return 0
     token = Path(args.token_file).read_text(encoding="utf-8").strip()
+    toolchain.activate(toolchain.program_dir())
+    state_dir, setup = setup_factory(manifest, cache)
 
     trusted_base = args.box_id + sb.TRUSTED_BOX_OFFSET if args.trusted_box_id is None else args.trusted_box_id
     if backend == "isolate":
@@ -635,12 +735,14 @@ def main(argv=None) -> int:
             return 2
     worker = Worker(Transport(args.server, token), factory, cache,
                     slots=args.slots, backend=backend, poll_seconds=args.poll,
-                    languages=usable_languages(factory))
+                    languages=usable_languages(factory), setup=setup,
+                    environment=describe_environment(state_dir, cache))
     signal.signal(signal.SIGTERM, worker.stop)
     signal.signal(signal.SIGINT, worker.stop)
     if args.once:
         return 0 if worker.run_once() else 1
     code = worker.run_forever()
+    remember_failure(cache, worker.setup_failure)
     if worker.command == "uninstall":
         return uninstall.finish(worker.transport, manifest, Path(args.token_file), cache,
                                 program=sys.argv[0] if sys.argv else None)

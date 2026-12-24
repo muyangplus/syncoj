@@ -4343,6 +4343,106 @@
         "title": "JudgeCaseOut",
         "type": "object"
       },
+      "JudgeComponentState": {
+        "additionalProperties": false,
+        "description": "一个已装的组件。",
+        "properties": {
+          "managed": {
+            "default": false,
+            "title": "Managed",
+            "type": "boolean"
+          },
+          "updatable": {
+            "default": false,
+            "title": "Updatable",
+            "type": "boolean"
+          },
+          "version": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "title": "JudgeComponentState",
+        "type": "object"
+      },
+      "JudgeEnvironment": {
+        "additionalProperties": false,
+        "description": "评测机的环境现状（§12.22）：``components`` 里没有的就是没装。",
+        "properties": {
+          "components": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JudgeComponentState"
+            },
+            "propertyNames": {
+              "enum": [
+                "gxx",
+                "python",
+                "java",
+                "kotlin"
+              ]
+            },
+            "title": "Components",
+            "type": "object"
+          },
+          "message": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Message",
+            "type": "string"
+          },
+          "setup": {
+            "default": "idle",
+            "enum": [
+              "idle",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Setup",
+            "type": "string"
+          }
+        },
+        "title": "JudgeEnvironment",
+        "type": "object"
+      },
+      "JudgeEnvironmentIn": {
+        "additionalProperties": false,
+        "description": "管理端：对一台评测机的环境做一次操作。",
+        "properties": {
+          "action": {
+            "enum": [
+              "install",
+              "update",
+              "remove"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "components": {
+            "items": {
+              "enum": [
+                "gxx",
+                "python",
+                "java",
+                "kotlin"
+              ],
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Components",
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "components"
+        ],
+        "title": "JudgeEnvironmentIn",
+        "type": "object"
+      },
       "JudgeExportItemOut": {
         "additionalProperties": false,
         "properties": {
@@ -4881,6 +4981,16 @@
             ],
             "title": "Boot Id"
           },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JudgeEnvironment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "features": {
             "anyOf": [
               {
@@ -4993,6 +5103,7 @@
               "run",
               "stop",
               "restart",
+              "setup",
               "uninstall"
             ],
             "title": "Command",
@@ -5007,6 +5118,16 @@
             "default": true,
             "title": "Service",
             "type": "boolean"
+          },
+          "setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JudgeEnvironmentIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "slots": {
             "anyOf": [
@@ -6368,6 +6489,7 @@
               "run",
               "stop",
               "restart",
+              "setup",
               "uninstall"
             ],
             "title": "Desired",
@@ -6388,6 +6510,16 @@
             "default": true,
             "title": "Enabled",
             "type": "boolean"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JudgeEnvironment"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "hostname": {
             "anyOf": [
@@ -6489,6 +6621,11 @@
             "title": "Running",
             "type": "array"
           },
+          "setup_control": {
+            "default": false,
+            "title": "Setup Control",
+            "type": "boolean"
+          },
           "slots": {
             "anyOf": [
               {
@@ -6589,6 +6726,7 @@
               "run",
               "stop",
               "restart",
+              "setup",
               "uninstall"
             ],
             "title": "Desired",
@@ -6609,6 +6747,16 @@
             "default": true,
             "title": "Enabled",
             "type": "boolean"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JudgeEnvironment"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "hostname": {
             "anyOf": [
@@ -6701,6 +6849,11 @@
             },
             "title": "Running",
             "type": "array"
+          },
+          "setup_control": {
+            "default": false,
+            "title": "Setup Control",
+            "type": "boolean"
           },
           "slots": {
             "anyOf": [
@@ -20042,6 +20195,59 @@
         ]
       }
     },
+    "/api/v1/admin/judge-workers/{worker_id}/environment": {
+      "post": {
+        "description": "环境管理（§12.22）：安装 / 更新 / 卸载 g++、Python 3、JDK、Kotlin。\n\n评测机评完手上的任务后开始，期间不领任务，做完自动重启、重新自检；进度与失败原因在\n``environment`` 里。更新、卸载只对由这里装的，系统里原有的 409 ``judge_environment_system``。\n有场次在进行或即将开始时 409 ``contest_in_progress``；上一次还没做完 409 ``judge_worker_setting_up``。",
+        "operationId": "manage_judge_environment_api_v1_admin_judge_workers__worker_id__environment_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "worker_id",
+            "required": true,
+            "schema": {
+              "title": "Worker Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JudgeEnvironmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JudgeWorkerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Manage Judge Environment",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/judge-workers/{worker_id}/restart": {
       "post": {
         "description": "重启：评完手上的任务后以同样的参数重新启动自己（换上磁盘上的新程序）。",
@@ -23478,7 +23684,7 @@
     },
     "/api/v1/judge/poll": {
       "post": {
-        "description": "自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。\n``running`` 里仍在它名下的任务续租 15 分钟；在它名下却没报的（派发的响应丢了）约 1 分钟后退回队列。\n\n有命令（``stop`` / ``restart``）时不发任务：评测机要做的是评完手上的然后退出。\n暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。",
+        "description": "自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。\n``running`` 里仍在它名下的任务续租 15 分钟；在它名下却没报的（派发的响应丢了）约 1 分钟后退回队列。\n\n有命令（``stop`` / ``restart`` / ``setup``）时不发任务：评测机要做的是评完手上的然后退出。\n暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。",
         "operationId": "poll_api_v1_judge_poll_post",
         "requestBody": {
           "content": {

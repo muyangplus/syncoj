@@ -9,8 +9,8 @@ SyncOJ 评测机卸载（Windows，§12.10）。install.ps1 把它写到安装�
 -IfRequested：计划任务「SyncOJ Judge Cleanup」（SYSTEM）用。评测机告别服务端后在 cache\ 里写了标记
 才动手；标记只看在不在，不读内容。
 
-删除：计划任务「SyncOJ Judge」与「SyncOJ Judge Cleanup」、整个安装目录（程序、令牌、缓存、工作目录、日志）。
-不动 Python 与 MinGW。
+删除：计划任务「SyncOJ Judge」「SyncOJ Judge Setup」「SyncOJ Judge Cleanup」、整个安装目录（程序、令牌、缓存、工作目录、日志，
+以及「环境管理」装的 JDK、Kotlin、MinGW-w64）。不动 Python 与自己装的编译器。
 
 本文件必须保存为 UTF-8 BOM（Windows PowerShell 5.1 没有 BOM 时按 ANSI 代码页读）。
 #>
@@ -23,6 +23,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $TaskName = 'SyncOJ Judge'
 $CleanupTaskName = 'SyncOJ Judge Cleanup'
+$SetupTaskName = 'SyncOJ Judge Setup'
 # 安装目录就是本脚本所在的目录：不收参数，免得调用方把它指到别处
 $InstallDir = $PSScriptRoot
 $Marker = Join-Path $InstallDir 'cache\.uninstall-requested'
@@ -50,6 +51,13 @@ $identity = New-Object Security.Principal.WindowsPrincipal([Security.Principal.W
 if (-not $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Host '错误：需要管理员权限：右键「以管理员身份运行」PowerShell 后重试' -ForegroundColor Red
     exit 1
+}
+
+# ---- 环境管理任务：先停，免得一边删一边装 ----
+if (Get-ScheduledTask -TaskName $SetupTaskName -ErrorAction SilentlyContinue) {
+    Stop-ScheduledTask -TaskName $SetupTaskName -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName $SetupTaskName -Confirm:$false -ErrorAction SilentlyContinue
+    Say "已删除计划任务「$SetupTaskName」"
 }
 
 # ---- 评测机计划任务：停掉（连同它的 python 进程）并删除 ----

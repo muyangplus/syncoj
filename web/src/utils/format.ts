@@ -196,6 +196,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   judge_verify: '标程验题',
   judge_adopt: '采用版本成绩',
   judge_worker_uninstall: '评测机卸载',
+  judge_environment: '评测环境',
   judge_service: '评测服务开关',
   judge_import: '导入题目配置',
   access_token: '访问令牌',

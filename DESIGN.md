@@ -42,7 +42,7 @@
 | §7.1 密钥从哪来 / §7.2 发布当前版本 / §7.2.1 安装策略 | [`docs/design/07-ops-and-install.md`](docs/design/07-ops-and-install.md) |
 | §7.3 机器怎么知道服务端在哪 / §7.4 远程卸载 / §7.5 发布（CD） / §7.6 服务端自更新 / §7.7 整站备份与恢复 / §7.8 服务端磁盘余量 / §7.9 异常通知 | [`docs/design/07-ops-and-install.md`](docs/design/07-ops-and-install.md) |
 | §10.5 推迟的事 | [`docs/design/08-milestones-and-open.md`](docs/design/08-milestones-and-open.md) |
-| §12.5 评测语义 / §12.8 题目配置导入导出 / §12.9 版本历史、自动评测与分数变化 / §12.10 评测机管理 / §12.11 风险标注与筛选 / §12.12 智能自动评测 / §12.13 题型 / §12.14 部分分与 checker 协议 / §12.15 评测侧工作目录与双进程交互 / §12.16 评测状态 / §12.17 代码版本对比 / §12.18 标程验题 / §12.19 Python 3、Java、Kotlin / §12.20 评测提速 / §12.21 按题调语言设置 | [`docs/design/10-builtin-judge.md`](docs/design/10-builtin-judge.md) |
+| §12.5 评测语义 / §12.8 题目配置导入导出 / §12.9 版本历史、自动评测与分数变化 / §12.10 评测机管理 / §12.11 风险标注与筛选 / §12.12 智能自动评测 / §12.13 题型 / §12.14 部分分与 checker 协议 / §12.15 评测侧工作目录与双进程交互 / §12.16 评测状态 / §12.17 代码版本对比 / §12.18 标程验题 / §12.19 Python 3、Java、Kotlin / §12.20 评测提速 / §12.21 按题调语言设置 / §12.22 评测环境管理 | [`docs/design/10-builtin-judge.md`](docs/design/10-builtin-judge.md) |
 | §13.1 成绩统计与排名 / §13.2 代码相似度比对 / §13.3 考生查成绩 / §13.4 跨场次汇总 / §13.5 打印成绩单 | [`docs/design/11-score-analysis.md`](docs/design/11-score-analysis.md) |
 
 `design/` 记现状，ADR 记否决的方案与代价；§0 每行指向对应 ADR。

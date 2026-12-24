@@ -16,6 +16,7 @@ from sqlalchemy.orm import defer
 
 from ..context import AppContext
 from ..errors import ApiError
+from ..judging import toolchain
 from ..judging.testdata import TestdataError, parse_testdata
 from ..models import (
     Contest,
@@ -39,6 +40,7 @@ from ..schemas import (
     BuiltinJudgeQueuedOut,
     JudgeAutoIn,
     JudgeAutoOut,
+    JudgeEnvironmentIn,
     JudgeServiceIn,
     JudgeServiceOut,
     JudgeSourceOut,
@@ -61,6 +63,7 @@ from ..schemas import (
 from ..security import hash_token, new_token
 from ..storage import BlobTooLarge
 from ..services import builtin_judge, disk, judge_dist, judge_workers, smart_judge, std_verify, time_factors
+from ..services.self_update import contest_reason
 from ..services.judge import SCAN_LOCK, scan_contest_results
 from .admin import AdminIdentity, _iso, _reclaim_blobs, require_admin, require_confirm
 from .admin_problems import _problem_out
@@ -888,6 +891,52 @@ def restart_judge_worker(
 ) -> JudgeWorkerOut:
     """重启：评完手上的任务后以同样的参数重新启动自己（换上磁盘上的新程序）。"""
     return _command(ctx, worker_id, "restart")
+
+
+@router.post("/judge-workers/{worker_id}/environment", response_model=JudgeWorkerOut)
+def manage_judge_environment(
+    worker_id: int,
+    payload: JudgeEnvironmentIn,
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> JudgeWorkerOut:
+    """环境管理（§12.22）：安装 / 更新 / 卸载 g++、Python 3、JDK、Kotlin。
+
+    评测机评完手上的任务后开始，期间不领任务，做完自动重启、重新自检；进度与失败原因在
+    ``environment`` 里。更新、卸载只对由这里装的，系统里原有的 409 ``judge_environment_system``。
+    有场次在进行或即将开始时 409 ``contest_in_progress``；上一次还没做完 409 ``judge_worker_setting_up``。"""
+    with ctx.db.session() as session:
+        row = _load_worker(session, worker_id)
+        if not judge_workers.remote_control(row) or not judge_workers.setup_control(row):
+            raise ApiError(409, "judge_worker_unsupported",
+                           "这台评测机不能远程管理环境：在那台机器上重新运行一次安装命令")
+        if not judge_workers.is_online(row, utcnow()):
+            raise ApiError(409, "judge_worker_offline", "评测机不在线")
+        if row.desired == "uninstall":
+            raise ApiError(409, "judge_worker_uninstalling", "评测机正在卸载")
+        environment = judge_workers.environment_of(row)
+        if row.desired == "setup" or (environment is not None and environment.setup == "running"):
+            raise ApiError(409, "judge_worker_setting_up", "上一次环境操作还没做完")
+        if payload.action != "install":
+            present = environment.components if environment is not None else {}
+            system = [name for name in payload.components if name not in present or not present[name].managed]
+            if system:
+                raise ApiError(409, "judge_environment_system", "系统里原有的环境不能在这里更新或卸载")
+            if payload.action == "remove" and "python" in payload.components:
+                raise ApiError(409, "judge_environment_system", "评测机自己要用 Python，不能卸载")
+        reason = contest_reason(session)
+        if reason is not None:
+            raise ApiError(409, "contest_in_progress", "%s，暂不能改评测环境" % reason)
+        judge_workers.issue_command(row, "setup")
+        row.desired_setup = payload.model_dump_json()
+        session.add(EventLog(
+            level="info", category="judge_environment",
+            message="评测机 %s：%s %s（%s 操作）" % (
+                row.name, toolchain.ACTIONS[payload.action],
+                "、".join(toolchain.COMPONENTS[name] for name in payload.components), admin.username),
+        ))
+        session.flush()
+        return _workers_out(session, [row])[0]
 
 
 @router.post("/judge-workers/{worker_id}/uninstall", response_model=SimpleAck)

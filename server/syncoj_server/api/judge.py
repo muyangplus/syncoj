@@ -71,7 +71,7 @@ def poll(
     """自报状态；``want`` = 1 时顺带领一个任务；响应带管理端下的命令（§12.10）。
     ``running`` 里仍在它名下的任务续租 15 分钟；在它名下却没报的（派发的响应丢了）约 1 分钟后退回队列。
 
-    有命令（``stop`` / ``restart``）时不发任务：评测机要做的是评完手上的然后退出。
+    有命令（``stop`` / ``restart`` / ``setup``）时不发任务：评测机要做的是评完手上的然后退出。
     暂停或评测服务关着时也不发任务，但命令照样送达。``slots`` 是管理端设定的并发数。
     """
     with ctx.db.session() as session:
@@ -83,6 +83,9 @@ def poll(
         if payload.running is not None:
             builtin_judge.release_lost_leases(session, worker_id, payload.running)
         command = judge_workers.take_command(row, payload.boot_id)
+        setup = judge_workers.setup_for_poll(session, row) if command == "setup" else None
+        if command == "setup" and setup is None:
+            command = "run"
         enabled = row.enabled is not False
         slots = judge_workers.slots_for_poll(row)
         service = judge_workers.service_enabled(session)
@@ -93,7 +96,7 @@ def poll(
         leased = builtin_judge.lease_next(ctx, worker_id, types=types, features=payload.features or ())
         if leased is not None:
             task = JudgeLeaseOut(**leased.to_payload())
-    return JudgePollOut(task=task, command=command, enabled=enabled, slots=slots, service=service)
+    return JudgePollOut(task=task, command=command, setup=setup, enabled=enabled, slots=slots, service=service)
 
 
 @router.post("/goodbye", response_model=SimpleAck)

@@ -919,7 +919,7 @@ def test_034_老库的题目加上时限倍数_默认为空(workdir: Path) -> No
     applied = migrations.migrate(engine)
     columns = {c["name"]: c for c in inspect(engine).get_columns("problem")}
     engine.dispose()
-    assert [step.split()[0] for step in applied] == ["034"]
+    assert [step.split()[0] for step in applied] [:1] == ["034"]
     assert columns["time_factors"]["nullable"] and columns["time_factors"]["default"] is None
 
 
@@ -1003,3 +1003,17 @@ def test_评测任务的热查询用得上索引(workdir: Path) -> None:
         }
     engine.dispose()
     assert {w: plan for w, plan in plans.items() if queries[w] not in plan} == {}
+
+
+def test_035_老评测机加环境两列_默认为空(workdir: Path) -> None:
+    engine = create_engine("sqlite:///%s" % (workdir / "v34.db"))
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE judge_worker (id INTEGER PRIMARY KEY, name VARCHAR(64) NOT NULL)"))
+        conn.execute(text("INSERT INTO judge_worker (id, name) VALUES (1, '老评测机')"))
+        conn.execute(text("PRAGMA user_version = 34"))
+    applied = migrations.migrate(engine)
+    with engine.connect() as conn:
+        row = conn.execute(text("SELECT environment, desired_setup FROM judge_worker WHERE id = 1")).one()
+    engine.dispose()
+    assert applied[0].startswith("035 ")
+    assert tuple(row) == (None, None)

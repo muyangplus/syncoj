@@ -232,6 +232,8 @@ ERROR_CODES = {
     "judge_worker_not_uninstalling": "没有要求这台评测机卸载",
     #: 评测机停止 / 重启：已经下令卸载（卸载命令一直保持到评测机告别），不能被盖掉
     "judge_worker_uninstalling": "评测机正在卸载",
+    "judge_worker_setting_up": "上一次环境操作还没做完",
+    "judge_environment_system": "系统里原有的环境不能更新或卸载",
     #: 改评测机并发数（§12.10）：后端不是 isolate 的只能单并发
     "judge_worker_slots": "这台评测机的沙箱后端只能单并发",
     #: 本机评测机（§12.10）只在 Linux 服务端上提供

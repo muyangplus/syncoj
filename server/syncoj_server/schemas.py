@@ -1463,6 +1463,36 @@ class JudgeWorkerTaskOut(_Base):
     problem: str
 
 
+#: 评测机环境里的组件（§12.22），与 ``judging/toolchain.py`` 的 ``COMPONENTS`` 一致
+EnvironmentComponent = Literal["gxx", "python", "java", "kotlin"]
+EnvironmentAction = Literal["install", "update", "remove"]
+
+
+class JudgeComponentState(_Base):
+    """一个已装的组件。"""
+
+    version: str = Field(default="", max_length=32)
+    #: 由「环境管理」装的才能更新、卸载；系统里原有的只显示
+    managed: bool = False
+    updatable: bool = False
+
+
+class JudgeEnvironment(_Base):
+    """评测机的环境现状（§12.22）：``components`` 里没有的就是没装。"""
+
+    components: Dict[EnvironmentComponent, JudgeComponentState] = Field(default_factory=dict)
+    #: ``running`` = 正在安装 / 更新 / 卸载；``failed`` = 上一次没做成，原因在 ``message``
+    setup: Literal["idle", "running", "done", "failed"] = "idle"
+    message: str = Field(default="", max_length=300)
+
+
+class JudgeEnvironmentIn(_Base):
+    """管理端：对一台评测机的环境做一次操作。"""
+
+    action: EnvironmentAction
+    components: List[EnvironmentComponent] = Field(min_length=1, max_length=8)
+
+
 class JudgeWorkerOut(_Base):
     id: int
     name: str
@@ -1473,9 +1503,9 @@ class JudgeWorkerOut(_Base):
     online: bool = False
     #: 暂停 = False：领不到新任务，照常心跳
     enabled: bool = True
-    #: ``run`` / ``stop`` / ``restart`` / ``uninstall``：后三者 = 已下令、等评测机取走；
+    #: ``run`` / ``stop`` / ``restart`` / ``setup``（环境操作）/ ``uninstall``：后几种 = 已下令、等评测机取走；
     #: ``uninstall`` 一直保持到评测机告别（这一行随之删除）
-    desired: Literal["run", "stop", "restart", "uninstall"] = "run"
+    desired: Literal["run", "stop", "restart", "setup", "uninstall"] = "run"
     #: 服务端拉起的本机评测机
     local: bool = False
     #: 以下为评测机自报；旧评测机不报，全为空
@@ -1493,6 +1523,10 @@ class JudgeWorkerOut(_Base):
     slots_control: bool = False
     #: 能远程卸载（评测机报了 ``uninstall`` 能力；本机评测机恒为 true）
     uninstall_control: bool = False
+    #: 能远程管理环境（评测机报了 ``setup`` 能力）
+    setup_control: bool = False
+    #: 环境现状；旧评测机不报，为 null
+    environment: Optional[JudgeEnvironment] = None
     #: 能评的题型（评测机报的 ``type:*`` 能力；旧评测机只有 traditional）
     types: List[str] = Field(default_factory=lambda: ["traditional"])
     #: C / C++ 之外能评的语言（评测机自检通过的：python / java / kotlin）
@@ -1527,6 +1561,8 @@ class JudgePollIn(_Base):
     features: Optional[List[str]] = Field(default=None, max_length=32)
     #: 手上还在评的任务 id：服务端据此续租，没报的退回队列。不带 = 旧评测机，租约到期照旧回队列
     running: Optional[List[int]] = Field(default=None, max_length=64)
+    #: 环境现状（§12.22）；不带 = 旧评测机
+    environment: Optional[JudgeEnvironment] = None
 
 
 class JudgeGoodbyeIn(_Base):
@@ -1616,7 +1652,9 @@ class JudgePollOut(_Base):
     """``task`` 为空 = 没领到（没有任务、已暂停或 ``want`` = 0）。``command`` 见 §12.10。"""
 
     task: Optional[JudgeLeaseOut] = None
-    command: Literal["run", "stop", "restart", "uninstall"] = "run"
+    command: Literal["run", "stop", "restart", "setup", "uninstall"] = "run"
+    #: ``command`` 为 ``setup`` 时要做的环境操作
+    setup: Optional[JudgeEnvironmentIn] = None
     enabled: bool = True
     #: 管理端设定的并发数；与评测机当前的不同时评测机评完手上的任务、以它重启。null = 没设
     slots: Optional[int] = None

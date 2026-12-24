@@ -19,6 +19,8 @@
 #   /etc/syncoj-judge/token                令牌（0600）
 #   /var/cache/syncoj-judge                数据包缓存
 #   /etc/systemd/system/syncoj-judge.service
+#   /etc/systemd/system/syncoj-judge-setup.{path,service}
+#                                          环境管理（§12.22）：评测机写了标记才以 root 安装 / 更新 / 卸载编译环境
 
 set -euo pipefail
 
@@ -34,6 +36,7 @@ INSTALL_DIR=/opt/syncoj-judge
 CONF_DIR=/etc/syncoj-judge
 UNIT=/etc/systemd/system/$SERVICE.service
 CACHE_DIR=/var/cache/$SERVICE
+SETUP_UNIT=/etc/systemd/system/$SERVICE-setup
 
 TOKEN=""
 SERVER="$EMBEDDED_SERVER"
@@ -76,10 +79,8 @@ PYTHON="$(command -v python3 || true)"
     || die "python3 版本太旧（$("$PYTHON" -V 2>&1)），需要 3.8 或更新"
 
 if ! command -v g++ >/dev/null 2>&1; then
-    warn "没有 g++：评测会全部记为系统错误。先装编译器（apt install g++）"
+    warn "没有 g++：装好之前不领任务。到管理端「评测」→「环境管理」里装"
 fi
-command -v javac >/dev/null 2>&1 || say "没有 JDK：这台评测机不评 Java（要评就 apt install default-jdk-headless，再重启评测机）"
-command -v kotlinc >/dev/null 2>&1 || say "没有 kotlinc：这台评测机不评 Kotlin（装法见 docs/judge.md）"
 
 # ---- 沙箱后端 ----
 if [ -z "$BACKEND" ]; then
@@ -178,15 +179,16 @@ chmod 0755 "$UNINSTALL_TMP"
 mv -f "$UNINSTALL_TMP" "$INSTALL_DIR/uninstall.sh"
 trap - EXIT
 MARKER="$CACHE_DIR/.uninstall-requested"
+SETUP_MARKER="$CACHE_DIR/.setup-requested"
 cat > "$INSTALL_DIR/install.json" <<EOF
-{"kind": "systemd", "service": "$SERVICE", "marker": "$MARKER",
- "paths": ["$INSTALL_DIR", "$CONF_DIR", "$CACHE_DIR", "$UNIT"],
+{"kind": "systemd", "service": "$SERVICE", "marker": "$MARKER", "setup_marker": "$SETUP_MARKER",
+ "paths": ["$INSTALL_DIR", "$CONF_DIR", "$CACHE_DIR", "$UNIT", "$SETUP_UNIT.path", "$SETUP_UNIT.service"],
  "accounts": ["$ACCOUNT", "syncoj-judge-run"]}
 EOF
 chown root:root "$INSTALL_DIR/install.json"
 chmod 0644 "$INSTALL_DIR/install.json"
 # 重装：上一次远程卸载没做完留下的标记会让新服务一起来就退出，清掉
-rm -f "$MARKER"
+rm -f "$MARKER" "$SETUP_MARKER"
 
 # ---- 令牌 ----
 umask 077
@@ -221,7 +223,29 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
+# 环境管理：评测机没有权限装软件，只写标记；装什么、从哪下载由这份 root 所有的程序决定，标记里只认几个固定的名字
+cat > "$SETUP_UNIT.service" <<EOF
+[Unit]
+Description=SyncOJ judge environment setup
+
+[Service]
+Type=oneshot
+ExecStart=$PYTHON -I $INSTALL_DIR/syncoj-judge.pyz setup-env --requested $SETUP_MARKER
+TimeoutStartSec=2h
+EOF
+cat > "$SETUP_UNIT.path" <<EOF
+[Unit]
+Description=SyncOJ judge environment setup request
+
+[Path]
+PathExists=$SETUP_MARKER
+
+[Install]
+WantedBy=multi-user.target
+EOF
 systemctl daemon-reload
+systemctl enable "$SERVICE-setup.path" >/dev/null 2>&1
+systemctl restart "$SERVICE-setup.path"
 systemctl enable "$SERVICE" >/dev/null 2>&1
 systemctl restart "$SERVICE"
 

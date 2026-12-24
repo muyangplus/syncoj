@@ -14,6 +14,7 @@ import type { BuiltinJudgeProgressOut, JudgeTaskOut, PlayerOut, ProblemOut, StdV
 import DataTable from '@/components/DataTable.vue'
 import JudgeFlagTags from '@/components/JudgeFlagTags.vue'
 import JudgeRunDetailDialog from '@/components/JudgeRunDetailDialog.vue'
+import JudgeTabs from '@/components/JudgeTabs.vue'
 import JudgeWorkersCard from '@/components/JudgeWorkersCard.vue'
 import ScoreTimelineDialog from '@/components/ScoreTimelineDialog.vue'
 import { useList } from '@/composables/useList'
@@ -403,6 +404,7 @@ useRouteAction(
 
 <template>
   <PageShell title="评测" :error="error" retryable @retry="reload">
+    <template #sub><JudgeTabs /></template>
     <template #toolbar>
       <el-button @click="router.push({ name: 'scores' })">
         <el-icon><Trophy /></el-icon>查看成绩

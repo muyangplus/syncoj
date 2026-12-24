@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -453,3 +454,37 @@ def test_win_自动IO与严格比较(tmp_path: Path) -> None:
     assert _judge(tmp_path, freopen, io_mode="auto").status == "AC"
     spaced = AB.replace("%lld\\n", "%lld \\n")
     assert _judge(tmp_path, spaced, compare_mode="strict").status == "PE"
+
+
+_SHIM = """#include <process.h>
+#include <stdio.h>
+int main(int, char **argv) {
+    argv[0] = (char *)"\\"%s\\"";
+    long long code = _spawnv(_P_WAIT, "%s", argv);
+    return code < 0 ? 1 : (int)code;
+}
+"""
+
+
+@windows
+@needs_windows_gxx
+def test_win_PATH里先是Java8的转发程序(tmp_path: Path, monkeypatch) -> None:
+    """装过 Oracle Java 8 又装了新 JDK：java 与 javac 都是另起进程的转发程序，java 还是旧的。"""
+    old, new = os.environ.get("JAVA_HOME_8_X64"), os.environ.get("JAVA_HOME_17_X64")
+    if not old or not new:
+        assert not REQUIRE_E2E, "runner 上应有 JDK 8 与 17"
+        pytest.skip("需要 JDK 8 与 17")
+    shims = Path(tempfile.mkdtemp(prefix="syncoj-shim-"))
+    for name, home in (("java", old), ("javac", new)):
+        target = (Path(home) / "bin" / (name + ".exe")).as_posix()
+        (shims / (name + ".cpp")).write_text(_SHIM % (target, target), encoding="utf-8")
+        subprocess.run(["g++", "-static", "-o", str(shims / (name + ".exe")), str(shims / (name + ".cpp"))], check=True)
+    monkeypatch.setenv("PATH", str(shims) + os.pathsep + os.environ["PATH"])
+    monkeypatch.setattr(runner, "_SELF_TESTS", {"java": runner._SELF_TESTS["java"]})
+
+    box = sw.WinJobSandbox(base=tmp_path)
+    try:
+        assert box.run(["java", "-version"], sandbox.Limits(10.0, 20.0, 256 * MB)).status == sandbox.RE
+    finally:
+        box.close()
+    assert runner.detect_languages(lambda: sw.WinJobSandbox(base=tmp_path)) == {"java": ""}

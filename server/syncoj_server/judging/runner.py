@@ -912,7 +912,7 @@ def detect_languages(sandbox_factory: Callable[[], sb.Sandbox]) -> Dict[str, str
             run = box.run(argv, limits, stdin="input.txt", stdout="output.txt", stderr=compiled.stderr)
             if run.status != sb.OK or (_read(box, "output.txt", 1 << 16) or b"").split() != [b"3"]:
                 detail = (_read(box, lang.RUN_STDERR, 1 << 16) or b"").decode("utf-8", "replace").strip()
-                raise sb.SandboxError("自检运行失败（%s）：%s" % (run.status, detail[:500]))
+                raise sb.SandboxError("自检运行失败（%s）：%s" % (run.status, detail[:500] or run.message or "输出不对"))
             result[language] = ""
         except (sb.SandboxError, OSError) as exc:
             result[language] = str(exc) or type(exc).__name__

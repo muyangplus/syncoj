@@ -46,6 +46,24 @@ def tmp_path():
 
 
 @needs_python
+def test_javac是转发程序时找到真正的JDK(tmp_path) -> None:
+    jdk = tmp_path / "jdk"
+    (jdk / "bin").mkdir(parents=True)
+    (jdk / "bin" / "javac").write_text("")
+    shim = tmp_path / "javapath" / "javac"
+    shim.parent.mkdir()
+    shim.write_text("#!/bin/sh\necho '    java.home = %s' >&2\n" % jdk)
+    shim.chmod(0o755)
+    assert languages.real_javac(str(shim)) == str(jdk / "bin" / "javac")
+    (jdk / "release").write_text("")
+    assert languages.real_javac(str(jdk / "bin" / "javac")) == str(jdk / "bin" / "javac")
+    broken = shim.with_name("broken")
+    broken.write_text("#!/bin/sh\nexit 1\n")
+    broken.chmod(0o755)
+    assert languages.real_javac(str(broken)) == str(broken)
+
+
+@needs_python
 def test_python_各种结局(tmp_path) -> None:
     data = ab_data(tmp_path)
 

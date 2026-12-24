@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, List, Optional, Tuple, Union
 
 from fastapi import Depends, Query, Request
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
 
 from ..context import AppContext
 from ..errors import ApiError
@@ -197,7 +197,7 @@ def resolve_machine(session, agent: Agent) -> Resolution:
     numbers = {person.player_no for person in persons}
 
     def entry_of(person) -> Optional[RosterEntry]:
-        return session.get(RosterEntry, person.entry_id)
+        return person.entry
 
     first_entry = entry_of(persons[0])
 
@@ -242,27 +242,17 @@ def resolve_machine(session, agent: Agent) -> Resolution:
             player=players[pick.person.player_no],
         )
 
-    contests = list(
-        session.execute(
-            select(Contest)
-            .where(
-                Contest.status.in_(
-                    (ContestStatus.RUNNING, ContestStatus.FROZEN, ContestStatus.CLOSED)
-                )
-            )
-            .order_by(Contest.id)
-        ).scalars()
+    contests = bindings.open_contests_with(
+        session, (ContestStatus.RUNNING, ContestStatus.FROZEN, ContestStatus.CLOSED), numbers
     )
-    players_by_contest = bindings.contest_player_nos(session, [c.id for c in contests], numbers)
     holders = (
         bindings.holder_counts(session, numbers)
-        if any(c.default_roster_id is None for c in contests)
+        if any(contest.default_roster_id is None for contest, _ in contests)
         else {}
     )
     candidates: List[Tuple[Contest, Player, RosterEntry]] = []
     finished: List[Contest] = []
-    for contest in contests:
-        players = players_by_contest.get(contest.id, {})
+    for contest, players in contests:
         pick = bindings.pick_binding(contest.default_roster_id, persons, set(players), holders)
         if not pick.ok or pick.person is None:
             continue
@@ -330,10 +320,12 @@ def resolve_machine(session, agent: Agent) -> Resolution:
     return Resolution(agent=agent, entry=entry, contest=contest, player=player)
 
 
+#: 每个带凭据的请求都要跑，只构造一次
+_AGENT_BY_TOKEN = select(Agent).where(Agent.token_hash == bindparam("token_hash"))
+
+
 def _load_agent(session, token_hash: str) -> Optional[Agent]:
-    return session.execute(
-        select(Agent).where(Agent.token_hash == token_hash)
-    ).scalar_one_or_none()
+    return session.execute(_AGENT_BY_TOKEN, {"token_hash": token_hash}).scalar_one_or_none()
 
 
 def require_agent(request: Request, ctx: AppContext = Depends(get_ctx)) -> AgentIdentity:

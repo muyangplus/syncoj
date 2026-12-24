@@ -10,9 +10,9 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
 from sqlalchemy.orm import Session
 
 from ..context import AppContext
@@ -98,6 +98,33 @@ def tick_before_end(base: int, ends_at: Optional[datetime], now: datetime, agent
     return min(base, max(FINAL_TICK_SECONDS, int(remaining - lead)))
 
 
+#: 心跳每轮都要跑的语句只构造一次：SQLAlchemy 拼一条语句比 SQLite 跑它还贵
+_SUBJECTS = (
+    select(Agent, Contest, Player)
+    .select_from(Player)
+    .join(Contest, Contest.id == Player.contest_id)
+    .join(Agent, Agent.id == bindparam("agent_id"))
+    .where(Player.id == bindparam("player_id"))
+)
+
+
+def _load_subjects(
+    session: Session, identity: "AgentIdentity"
+) -> Tuple[Optional[Agent], Optional[Contest], Optional[Player]]:
+    """这一轮的机器、场次、选手，一条查询取回；后面各步按主键取它们时不再查库。"""
+    row = session.execute(
+        _SUBJECTS, {"agent_id": identity.agent_id, "player_id": identity.player_id}
+    ).one_or_none()
+    if row is not None:
+        return row[0], row[1], row[2]
+    # 鉴权之后其中一个刚好被删了：分开取，剩下的照常处理
+    return (
+        session.get(Agent, identity.agent_id),
+        session.get(Contest, identity.contest_id),
+        session.get(Player, identity.player_id),
+    )
+
+
 def run(
     ctx: AppContext, payload: TickRequest, identity: "AgentIdentity", client_ip: Optional[str] = None
 ) -> TickOutcome:
@@ -122,17 +149,17 @@ def run(
         # 运行参数**这一轮只读一次**、就在这个会话里：节奏（next_tick_seconds）与
         # 下发给 Agent 的策略（config）用同一份。曾经两处各开一个会话各读一次，
         # 教师恰好在中间改了参数时，同一个响应里两个数对不上。
-        live = runtime_settings.load(session)
+        stored = runtime_settings.stored_values(session)
+        live = runtime_settings.load(session, stored)
         # 题目这一轮也只查一次：回收过滤与下发策略（答案文件的扩展名）用同一份
         problems = problem_rules.problems_of(session, identity.contest_id)
-        config = agent_config(ctx, live, session=session, problems=problems)
+        config = agent_config(ctx, live, session=session, problems=problems, stored=stored)
         # 时间窗之外不对账：不改写台账、不要求上传、走空闲节奏。曾经这里照常对账，
         # 只在上传端点 409 —— 于是开考前每台机器每 2 秒把全部文件整包传一遍再被
         # 拒（multipart 在进入处理函数前已经整包收下），结束之后的修改还会改写
         # 台账上的"最近一次扫描"。
         restore = code_restore.RestoreView()
-        contest = session.get(Contest, identity.contest_id)
-        player = session.get(Player, identity.player_id)
+        agent, contest, player = _load_subjects(session, identity)
         outside_window = upload.window_violation(contest, now, player)
         ends_at = player_ends_at(contest, player) if contest is not None else None
         if foreign_scan or outside_window is not None:
@@ -191,7 +218,6 @@ def run(
             events=events,
         )
 
-        agent = session.get(Agent, identity.agent_id)
         if agent is not None:
             # 考后清理（§4.17）：先收上一轮的回执，再作废没执行的 —— 选手目录又有人用了
             cleanup.apply_reports(ctx, session, agent, payload.cleanup_report, now)
@@ -334,8 +360,9 @@ def run_pending(
     cleanup_jobs: List[CleanupJob] = []
     cleaning = False
     with ctx.db.session() as session:
-        live = runtime_settings.load(session)  # 这一轮只读一次（同正常路径）
-        config = agent_config(ctx, live, session=session)
+        stored = runtime_settings.stored_values(session)  # 这一轮只读一次（同正常路径）
+        live = runtime_settings.load(session, stored)
+        config = agent_config(ctx, live, session=session, stored=stored)
         # 还没配对的机器也要能升级：装机后迟迟没配对的那批，正是最需要"先换上
         # 修好的版本再说"的（曾经只有配好的机器拿得到升级）
         upgrade = _pending_upgrade(session, ctx)
@@ -421,6 +448,7 @@ def agent_config(
     *,
     session: Optional[Session] = None,
     problems: Iterable[Problem] = (),
+    stored: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """下发给 Agent 的运行时策略。服务端是权威，客户端不得自行决定。
 
@@ -429,14 +457,15 @@ def agent_config(
     改完下一轮心跳就生效，所以这里每次都现读。
 
     已经开着会话的调用方把 ``session`` 传进来，不再另开一个。``problems`` 是这一场的
-    题目：里面有提交答案题时，答案文件（.out 之类）也要扫描（§12.13）。
+    题目：里面有提交答案题时，答案文件（.out 之类）也要扫描（§12.13）。``stored`` 是
+    同一轮里刚取回的 ``runtime_settings.stored_values``。
     """
     if session is None:
         with ctx.db.session() as own:
             return agent_config(ctx, settings, session=own, problems=problems)
     if settings is None:
         settings = runtime_settings.load(session)
-    machine = machine_config.load(session)
+    machine = machine_config.load(session, stored)
     extra = problem_rules.answer_extensions(problems)
     cfg = build_policy(
         max_file_size=ctx.settings.max_file_size,
@@ -641,17 +670,17 @@ def _pending_uninstall_token(ctx: AppContext, agent: Agent, now) -> Optional[str
     )
 
 
+_ROLLED_OUT = (
+    select(AgentRelease)
+    .where(AgentRelease.published_at.isnot(None), AgentRelease.yanked_at.is_(None))
+    .order_by(AgentRelease.id.desc())
+    .limit(1)
+)
+
+
 def rolled_out_release(session) -> Optional[AgentRelease]:
     """当前铺开的 Agent 版本（最近发布且未撤回）；没有则 ``None``。"""
-    return session.execute(
-        select(AgentRelease)
-        .where(
-            AgentRelease.published_at.isnot(None),
-            AgentRelease.yanked_at.is_(None),
-        )
-        .order_by(AgentRelease.id.desc())
-        .limit(1)
-    ).scalar_one_or_none()
+    return session.execute(_ROLLED_OUT).scalar_one_or_none()
 
 
 def _pending_upgrade(session, ctx: AppContext) -> Optional[UpgradeInfo]:

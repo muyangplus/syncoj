@@ -15,7 +15,7 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
 from sqlalchemy.orm import Session
 
 from ..context import AppContext
@@ -107,16 +107,20 @@ def remember(session: Session, player_id: int, agent_id: int) -> MachineCleanup:
 # --------------------------------------------------------------------------- #
 
 
+#: 心跳每轮都要跑的语句只构造一次：SQLAlchemy 拼一条语句比 SQLite 跑它还贵
+_PENDING_ROWS = (
+    select(MachineCleanup, Player, Contest)
+    .join(Player, MachineCleanup.player_id == Player.id)
+    .join(Contest, Player.contest_id == Contest.id)
+    .where(MachineCleanup.agent_id == bindparam("agent_id"), MachineCleanup.state == PENDING)
+    .order_by(MachineCleanup.id)
+)
+
+
 def _pending_rows(session: Session, agent_id: int) -> List[Tuple[MachineCleanup, Player, Contest]]:
     return [
         (row, player, contest)
-        for row, player, contest in session.execute(
-            select(MachineCleanup, Player, Contest)
-            .join(Player, MachineCleanup.player_id == Player.id)
-            .join(Contest, Player.contest_id == Contest.id)
-            .where(MachineCleanup.agent_id == agent_id, MachineCleanup.state == PENDING)
-            .order_by(MachineCleanup.id)
-        ).all()
+        for row, player, contest in session.execute(_PENDING_ROWS, {"agent_id": agent_id})
     ]
 
 

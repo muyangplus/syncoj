@@ -18,7 +18,7 @@ import logging
 import os
 from typing import Iterable, List
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
 
 from ..config import Settings
 from ..models import Problem
@@ -98,15 +98,17 @@ def rules_for(session, contest_id: int, settings: Settings) -> List[matching.Pro
     return rules_of(problems_of(session, contest_id), settings)
 
 
+#: 心跳每轮都要跑的语句只构造一次：SQLAlchemy 拼一条语句比 SQLite 跑它还贵
+_PROBLEMS_OF = (
+    select(Problem)
+    .where(Problem.contest_id == bindparam("contest_id"))
+    .order_by(Problem.order_index, Problem.ident)
+)
+
+
 def problems_of(session, contest_id: int) -> List[Problem]:
     """这一场的题目，按教师排的顺序。"""
-    return list(
-        session.execute(
-            select(Problem)
-            .where(Problem.contest_id == contest_id)
-            .order_by(Problem.order_index, Problem.ident)
-        ).scalars()
-    )
+    return list(session.execute(_PROBLEMS_OF, {"contest_id": contest_id}).scalars())
 
 
 def rules_of(rows: Iterable[Problem], settings: Settings) -> List[matching.ProblemRule]:

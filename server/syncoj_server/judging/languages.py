@@ -8,10 +8,12 @@ C / C++ 编成本机程序，流程在 :mod:`.runner`；这里的三种语言要
 
 from __future__ import annotations
 
+import functools
 import io
 import os
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from dataclasses import dataclass, replace
@@ -125,8 +127,37 @@ def _python() -> str:
 
 
 def _java(name: str) -> str:
-    path = find_tool(name)
-    return path if sys.platform == "win32" else name
+    if sys.platform != "win32":
+        find_tool(name)
+        return name
+    # java 与 javac 取自同一份 JDK：装过几个版本时，PATH 里先找到的 java 可能更旧，运行不了 javac 编出来的类
+    javac = Path(real_javac(find_tool("javac")))
+    program = javac.with_name(name + ".exe")
+    if not program.is_file():
+        raise ToolchainMissing("%s 下没有 %s" % (javac.parent, program.name))
+    return str(program)
+
+
+@functools.lru_cache(maxsize=None)
+def real_javac(path: str) -> str:
+    """JDK 里真正的 ``javac``。Windows 的 PATH 里可能只是转发程序（Oracle 安装包放在 ``javapath`` 下的那种）：
+    旁边没有别的 JDK 程序，自己也只是另起一个进程，而选手程序只许有一个进程。问不出来时原样返回。"""
+    program = Path(os.path.realpath(path))
+    if (program.parent.parent / "release").is_file():
+        return str(program)
+    try:
+        result = subprocess.run([path, "-J-XshowSettings:properties", "-version"], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return path
+    found = re.search(r"^\s*java\.home = (.+?)\s*$", result.stdout.decode(errors="replace"), re.M)
+    if found:
+        home = Path(found.group(1))
+        # JDK 8 的 java.home 是 JDK 里的 jre 目录
+        for folder in (home, home.parent):
+            if (folder / "bin" / program.name).is_file():
+                return str(folder / "bin" / program.name)
+    return path
 
 
 def kotlin_home() -> Path:

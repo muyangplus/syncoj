@@ -80,6 +80,8 @@ To turn it off or change the margin: 「评测」 → 「题目」 card → 「�
 - Environments cannot be changed while a contest is running or due to start within 2 hours.
 - A worker without g++ takes no tasks at all.
 - Python cannot be removed, because the worker itself runs on it.
+- On Windows, Python may be installed outside `C:\Program Files`: the install command copies it into the worker's directory, and only environment installs use that copy. After changing Python, run the install command again.
+- On Windows with several JDKs, the worker uses the one whose `javac` comes first on the system PATH.
 
 | Status | What to do |
 |---|---|

@@ -1,5 +1,7 @@
 # 考前、考中、考后
 
+**中文** | [English](en/exam-day.md)
+
 场次已经建好、机器已经配对之后，一场考试里会用到的操作。第一次用 → 先走一遍 [`quickstart.md`](quickstart.md)；出成绩 → 见 [`judge.md`](judge.md)。
 
 | 时间 | 要做的 |

@@ -1,0 +1,152 @@
+# External API: access tokens and import
+
+[中文](../../reference/integration-api.md) | **English**
+
+A stable API for **external programs** such as a problem-setting workbench. Implementation: `server/syncoj_server/services/access_tokens.py` (tokens), `integration_access` in `server/syncoj_server/api/admin.py` (authorisation), `server/syncoj_server/api/admin_problem_io.py` (import). Package format → see section 5 of [`problem-formats.md`](../../reference/problem-formats.md) (Chinese).
+
+## 1. What is stable
+
+| Endpoint | Token |
+|---|---|
+| `GET /healthz` | Not needed |
+| `GET /api/v1/admin/contests` | Needed |
+| `POST /api/v1/admin/contests/{id}/judge-import/preview` | Needed |
+| `POST /api/v1/admin/contests/{id}/judge-import/apply` | Needed |
+
+- The paths, parameters, fields and error codes **listed on this page** are stable. Any other field in a response may change at any time; ignore fields you do not know.
+- New fields, error codes and optional parameters may be added; that is not a breaking change. Removing, renaming, changing the meaning, or making an optional parameter required is breaking, and `integration_api` goes up by 1.
+- Every change is recorded under 「对外接口」 (External API) in `CHANGELOG.md`. `server/tests/test_integration_api.py` guards the list of fields.
+- The API exists only on the **admin port** (8000 by default). The public port (80 by default) returns 404 for all of it.
+- Traffic is plain HTTP ([`design/06-security.md`](../../design/06-security.md) §6.2, Chinese). Use tokens only on a trusted network, keep them short-lived and limit them to the contests they need.
+
+## 2. Access tokens
+
+**Issuing**: 「评测」 (Judging) → 「题目」 (Problems) card → 「访问令牌」 (Access tokens) → 「签发」 (Issue) → enter a name, the contests and how long it is valid. The token is shown only this once. It is `syncoj_` followed by 43 characters.
+
+「用 OI 工作台出题」 (Set problems with OI Workbench) is a shortcut for the same thing: the token covers only the current contest, is valid for 7 days by default and is named 「OI 工作台 · <contest name>」. It also shows the start command and the server address (admin port). The setter's computer must be able to reach the admin port. Do not put the token on a command line: it would stay in the shell history and the process list.
+
+An admin session can also issue tokens through the API. A token cannot issue tokens.
+
+```http
+POST /api/v1/admin/access-tokens
+Authorization: Bearer <admin session>
+Content-Type: application/json
+
+{"name": "Workbench for Zhang", "contest_ids": [2], "expires_days": 30}
+```
+
+- `contest_ids`: a list of contest ids, or `null` for all. `expires_days`: 1–3650, or `null` for no expiry. Both are required.
+- `token` in the response is the token itself. `GET /api/v1/admin/access-tokens` lists tokens without their value, and `POST /api/v1/admin/access-tokens/{id}/revoke` revokes one.
+
+**Using**:
+
+```http
+Authorization: Bearer syncoj_…
+```
+
+- A token works only for the endpoints in section 1. Every other admin endpoint returns 403 `forbidden`.
+- The server stores only the SHA-256. Issuing, revoking and every use, including refused ones and unknown strings, go to the audit log under 「访问令牌」 (Access token).
+- When a contest that a token is limited to is deleted, the token stops working for it. If all of them are deleted, the token can do nothing; it never widens to all contests.
+- A token stops working when the admin account that issued it is disabled.
+
+## 3. Endpoints
+
+### `GET /healthz`
+
+```json
+{"ok": true, "version": "0.8.2", "integration_api": 1}
+```
+
+If `integration_api` is missing, the server is too old to have access tokens. If `ok` is `false`, the database is unavailable.
+
+### `GET /api/v1/admin/contests?archived=false&limit=50&offset=0`
+
+Lists only the contests the token covers. `archived=false` leaves out archived ones; `limit` is 1–500.
+
+```json
+{
+  "items": [
+    {"id": 2, "slug": "noip-1", "name": "NOIP mock 1", "status": "draft",
+     "starts_at": "2026-12-26T00:30:00Z", "ends_at": "2026-12-26T05:00:00Z"}
+  ],
+  "total": 1, "limit": 50, "offset": 0
+}
+```
+
+- `status`: `draft`, `running`, `frozen`, `closed` (ended) or `archived`.
+- `starts_at`, `ends_at`: UTC; `null` means no limit.
+
+### `POST /api/v1/admin/contests/{id}/judge-import/preview?format=syncoj`
+
+`multipart/form-data` with a field named `file`, at most 512 MB. `format` defaults to `auto` (detect it). This only stores the package temporarily and checks it; no problem is changed.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -F "file=@contest.zip" \
+  "http://10.0.0.5:8000/api/v1/admin/contests/2/judge-import/preview?format=syncoj"
+```
+
+```json
+{
+  "token": "12d2136f8e70df0897697c5663f7b894",
+  "format": "syncoj",
+  "problems": [
+    {"key": "problems[0]", "source_name": "sum", "ident": "sum", "title": "Sum",
+     "exists": false, "action": "create", "judge_mode": "builtin", "problem_type": "traditional",
+     "time_limit_ms": 1000, "memory_limit_mb": 256, "io_mode": "file",
+     "cases": 3, "subtasks": 0, "total_score": 100, "has_checker": false,
+     "warnings": [], "errors": []}
+  ],
+  "warnings": [],
+  "existing_idents": [],
+  "contest_in_progress": false
+}
+```
+
+- `token`: the **upload handle**, not an access token. Valid for 2 hours; a contest keeps at most 5.
+- `action`: the suggested action. `create` makes a new problem, `update` overwrites (when `exists` is true), `skip` means there are errors and it can only be skipped.
+- `warnings` / `errors`: `{"code", "message"}`; the codes are in section 8 of [`problem-formats.md`](../../reference/problem-formats.md) (Chinese).
+- `stack_limit_mb`: stack limit; `null` means no separate limit. `statement_files` / `attachments`: how many statement and attachment files the package contains.
+- `existing_idents`: identifiers already used in the contest.
+- `contest_in_progress`: the contest is in progress, so overwriting needs `confirm_overwrite`.
+
+### `POST /api/v1/admin/contests/{id}/judge-import/apply`
+
+```json
+{
+  "token": "12d2136f8e70df0897697c5663f7b894",
+  "items": [{"key": "problems[0]", "ident": "sum", "action": "create"}],
+  "set_builtin": true,
+  "confirm_overwrite": false
+}
+```
+
+- `items`: take `key` unchanged from the preview. You may change `ident`. Set `action` to `create` or `update` depending on whether the final `ident` is in `existing_idents`, and to `skip` for problems you do not want. Problems you leave out are skipped.
+- `set_builtin`: defaults to `true`, which switches overwritten problems to the built-in judge. Native packages use the value in the package and ignore this.
+- `confirm_overwrite`: defaults to `false`. It must be `true` to overwrite existing problems while the contest is in progress (status running or frozen, or between the start and end times). Creating new problems does not need it.
+
+```json
+{"created": 1, "updated": 0, "skipped": 0,
+ "problems": [{"id": 1, "ident": "sum", "title": "Sum"}]}
+```
+
+Either the whole batch is saved or none of it. After success the upload handle is used up; after a failure you can send the request again with the same one.
+
+## 4. Errors
+
+Every error has the form `{"detail": "text for people, in Chinese", "code": "…", "details": {…}}`. Branch on `code`.
+
+| Status | `code` | Meaning and what to do |
+|---|---|---|
+| 401 | `access_token_invalid` | The token is wrong or revoked, or its issuer is disabled: issue a new one |
+| 401 | `access_token_expired` | The token has expired: issue a new one |
+| 401 | `unauthorized` | No `Authorization` header, or the server is too old to know tokens |
+| 403 | `access_token_scope` | The token does not cover this contest |
+| 403 | `forbidden` | The token may not use this endpoint |
+| 404 | `not_found` | No such contest |
+| 404 | `import_token_expired` | The upload handle has expired, was used, or belongs to another contest: preview again |
+| 409 | `contest_in_progress` | Overwriting during a contest was not confirmed. `details.idents` lists the problems that would be overwritten. Ask the setter, then send again with `confirm_overwrite: true` |
+| 409 | `ident_conflict` | The identifier is duplicated or taken; `details.key` says which problem |
+| 400 | `validation_error` | The package cannot be read, or a problem has errors; `details.code_detail` is the error code for the package, `details.key` says which problem |
+| 413 | `payload_too_large` / `too_many_problems` | The package is over 512 MB, or has more than 200 problems |
+| 507 | `disk_full` | The server is low on disk space and keeps the rest for contestants' code. Free some space and upload again |
+| 422 | `validation_error` | A field in the request is not valid |

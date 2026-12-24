@@ -720,7 +720,7 @@ STYLE_DOC = "docs/style.md"
 #: 除 `docs/**` 外也要守规范的说明。`CHANGELOG.md` 是历史记录、
 #: `THIRD-PARTY-LICENSES.md` 是生成的，都不在内。
 STYLED_ROOT_DOCS = (
-    "README.md", "DESIGN.md", "CONTRIBUTING.md", "SECURITY.md", "CLAUDE.md",
+    "README.md", "README.en.md", "DESIGN.md", "CONTRIBUTING.md", "SECURITY.md", "CLAUDE.md",
     "agent/packaging/README.md",
 )
 
@@ -889,12 +889,61 @@ def test_chapter_pointers_resolve(scanned: List[str]) -> None:
                     checked += 1
                     if not any(name in title for title in titles):
                         problems.append("%s:%d  %s 里没有「%s」" % (rel, lineno, target, name))
-            for anchor in re.findall(r"\]\(#([^)]+)\)", line):
+            for target, anchor in re.findall(r"\]\(([^)\s#]*\.md)?#([^)]+)\)", line):
+                path = (REPO_ROOT / rel).parent / target
+                if target and not path.is_file():
+                    continue
+                known = anchors if not target else {
+                    anchor_of(title)
+                    for _, _, title in headings_of(path.read_text(encoding="utf-8"))
+                }
                 checked += 1
-                if anchor not in anchors:
-                    problems.append("%s:%d  页内没有 #%s" % (rel, lineno, anchor))
+                if anchor not in known:
+                    problems.append("%s:%d  %s没有 #%s" % (
+                        rel, lineno, target + " 里" if target else "页内", anchor))
     assert checked, "一处指路都没检查到，说明这条检查自己失效了"
     assert not problems, "这些指路落不到地方：\n" + "\n".join("  %s" % p for p in problems)
+
+
+def doc_shape(text: str) -> Dict[str, object]:
+    """中英两版要一致的结构；文字内容比不了。"""
+    prose, openings = split_markdown(text)
+    lines = [line for _, line in prose]
+    return {
+        "标题层级": [level for _, level, _ in headings_of(text)],
+        "表格行数": sum(bool(re.match(r"\s*\|", line)) for line in lines),
+        "步骤数": sum(bool(re.match(r"\s*\d+\. ", line)) for line in lines),
+        "列表项数": sum(bool(re.match(r"\s*- ", line)) for line in lines),
+        "代码块": [language for _, language in openings],
+    }
+
+
+def test_english_docs_mirror_the_chinese_ones(scanned: List[str]) -> None:
+    """`docs/en/` 与同名中文版逐节对应。
+
+    只改中文忘了英文是最容易的坏法，而看英文的人不会知道少了什么。
+    入口页两边本来就不同，不比。
+    """
+    problems: List[str] = []
+    pairs = [
+        name for name in markdown_files(scanned)
+        if name.startswith("docs/en/") and name != "docs/en/README.md"
+    ]
+    for english in pairs:
+        chinese = "docs/" + english[len("docs/en/"):]
+        if not (REPO_ROOT / chinese).is_file():
+            problems.append("%s 没有对应的中文版" % english)
+            continue
+        want, got = doc_shape(read(chinese)), doc_shape(read(english))
+        for key in want:
+            if want[key] != got[key]:
+                problems.append("%s 的%s与中文版不同：中文 %s，英文 %s" % (
+                    english, key, want[key], got[key]))
+    assert pairs, "一份英文文档都没找到，说明这条检查自己失效了"
+    assert not problems, (
+        "改中文文档时把英文版一起改（见 docs/style.md「英文版」）：\n"
+        + "\n".join("  %s" % item for item in problems)
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -918,6 +967,8 @@ def test_guarded_files_all_exist() -> None:
         "docs/exam-day.md",
         "docs/release.md",
         "docs/style.md",
+        "README.en.md",
+        "docs/en/README.md",
         "docs/reference/protocol.md",
         "docs/reference/api-conventions.md",
         "docs/reference/judge-result.md",

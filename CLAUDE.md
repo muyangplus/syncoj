@@ -85,4 +85,5 @@ python scripts/release.py versions                               # 四处版本�
 `DESIGN.md` 只是一张「§ 编号 → `docs/design/*.md`」映射表，代码注释里的 `DESIGN.md §X.Y` 引用按它找。
 `docs/design/` 记现状，`docs/decisions/`（ADR）记当初否决了什么 —— 改已锁定决策（`docs/design/00-decisions.md`）之前先读对应 ADR。
 操作手册：教师 `docs/quickstart.md`、`docs/exam-day.md`，自带评测 `docs/judge.md`，装机 `docs/install-agent.md`，运维 `docs/operate.md`，发版 `docs/release.md`。
+使用者看的几份在 `docs/en/` 有逐节对应的英文版，改中文版时一起改（`test_docs.py` 比对结构）。
 写文档之前先读 `docs/style.md`（放哪、结构、用词；`server/tests/test_docs.py` 检查其中能检查的）。配置项见 `docs/reference/config-keys.md`（也与代码对账），成绩格式见 `docs/reference/judge-result.md`。

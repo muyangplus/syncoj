@@ -134,6 +134,8 @@ function Install-Python {
     & icacls.exe $dir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail "目录权限没有设上（icacls 失败）：$dir" }
     $setup = Join-Path $dir $file
+    $log = Join-Path $dir 'setup.log'
+    $keepLog = $false
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         foreach ($url in $urls) {
@@ -146,14 +148,21 @@ function Install-Python {
             }
             Say "安装 Python $PythonVersion"
             $process = Start-Process -FilePath $setup -Wait -PassThru `
-                -ArgumentList '/quiet', 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0', 'Include_doc=0'
-            if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) { Warn "安装失败（退出码 $($process.ExitCode)）"; return $null }
+                -ArgumentList '/quiet', '/log', $log, 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0', 'Include_doc=0'
+            if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) {
+                $keepLog = $true
+                Warn "安装失败（退出码 $($process.ExitCode)），日志在 $dir"
+                return $null
+            }
             $exe = Join-Path $env:ProgramFiles ('Python' + ($PythonVersion -split '\.')[0] + ($PythonVersion -split '\.')[1] + '\python.exe')
             if (Test-Path -LiteralPath $exe) { return $exe }
             Warn "装完找不到 $exe"
             return $null
         }
-    } finally { Remove-Item -Recurse -Force -LiteralPath $dir -ErrorAction SilentlyContinue }
+    } finally {
+        if ($keepLog) { Remove-Item -Force -LiteralPath $setup -ErrorAction SilentlyContinue }
+        else { Remove-Item -Recurse -Force -LiteralPath $dir -ErrorAction SilentlyContinue }
+    }
     return $null
 }
 

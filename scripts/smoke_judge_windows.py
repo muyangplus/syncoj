@@ -98,6 +98,21 @@ def bare_machine() -> None:
         launcher.rename(launcher.with_name("py-hidden.exe"))
 
 
+def python_setup_logs() -> None:
+    """Python 安装包失败时：本机登记了哪些 Python，以及日志里出错的那几行。"""
+    listing = subprocess.run(
+        ["reg.exe", "query", r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", "/s", "/f", "Python", "/d"],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    print(listing.stdout.decode("utf-8", errors="replace")[-6000:])
+    for path in sorted((Path(SYSTEM_ROOT) / "Temp").glob("syncoj-python-*/*.log")):
+        raw = path.read_bytes()
+        lines = raw.decode("utf-16" if raw[:2] == b"\xff\xfe" else "utf-8", errors="replace").splitlines()
+        hits = [i for i, line in enumerate(lines)
+                if "Return value 3" in line or "Error 0x" in line or "Detected related" in line or ": e0" in line]
+        print("\n--- %s（%d 行）---" % (path, len(lines)))
+        print("\n".join(lines[i] for i in sorted({j for i in hits for j in range(max(0, i - 12), i + 2)})[-150:]))
+
+
 def smoke(work: Path) -> None:
     os.environ["SYNCOJ_KEY_DIR"] = str(work / "key")
     with socket.socket() as sock:
@@ -161,6 +176,7 @@ def main() -> int:
         return 0
     except (SmokeFailed, subprocess.SubprocessError, OSError) as exc:
         print("\n✗ 冒烟失败：%s" % exc, flush=True)
+        python_setup_logs()
         for name in ("setup.log", "judge.log", "setup.json", "env.json", "install.json"):
             path = INSTALL_DIR / name
             if path.exists():

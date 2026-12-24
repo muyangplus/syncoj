@@ -8,10 +8,13 @@
 2. 反斜杠续行拼接（反斜杠与换行之间允许空白，同 GCC），行号仍记原始行；
 3. 去注释（块注释换成一个空格，可跨行并进指令），跳过字符串、字符字面量与 C++ 原始字符串
    ``R"x(...)x"``；原始字符串内部按标准撤销 1、2 两步，这里也直接从原文取；
+   ``#include`` 与 ``__has_include(`` 后面的 ``<...>`` 是一个记号，里面的 ``//``、``/*``、引号原样保留；
 4. 二合字母（``%:`` → ``#``、``%:%:`` → ``##``、``<: :> <% %>``）替换；代码里的 ``\\uXXXX`` 解码。
 
 字面量内容在规范化文本里换成占位符（``"\\x01"``），另存一份供文件名、编码串等规则单独检查 ——
 字符串、注释里出现 ``system(`` 不会误报。
+
+源码是选手给的，每一步都要与长度成线性：在循环里从头扫、往回扫到底的写法，几十 KB 的构造源码就能卡住评测机。
 
 规则 code 稳定，可在题目配置里逐条关闭（:class:`PrecheckConfig`）。
 """
@@ -198,6 +201,11 @@ TRIGRAPHS = {"=": "#", "/": "\\", "'": "^", "(": "[", ")": "]", "!": "|", "<": "
 _SPLICE_TAIL = re.compile(r"[ \t\f\v]*\n")
 _RAW_DELIM = re.compile(r"([^\s()\\]{0,16})\(")
 RAW_PREFIXES = ("R", "LR", "uR", "UR", "u8R")
+#: 判断原始字符串前缀要往回看几个字符：最长的前缀，再多一个来排除更长的标识符
+_RAW_LOOKBACK = max(len(prefix) for prefix in RAW_PREFIXES) + 1
+_INCLUDE_NAMES = ("include", "include_next", "import")
+_HAS_INCLUDE_NAMES = ("__has_include", "__has_include_next")
+_BLANK = frozenset(" \t\f\v")
 FILLER = "\x01"
 _IDENT_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
 _PPNUM_CHARS = _IDENT_CHARS | frozenset("'.")
@@ -213,6 +221,34 @@ class _Literal:
     value: str
     line: int
     pos: int  # 在规范化代码里开引号的位置
+
+
+def _expects_header(out: List[str]) -> bool:
+    """``out`` 之后的 ``<`` 是不是头文件名的开头：前面是 ``#include`` 或 ``__has_include(``。"""
+
+    def skip_blank(k: int) -> int:
+        while k > 0 and out[k - 1] in _BLANK:
+            k -= 1
+        return k
+
+    def word_before(k: int, names: Sequence[str]) -> int:
+        """``k`` 前面恰好是 ``names`` 里的一个词时返回词的起点，否则 -1。"""
+        start = k
+        while start > 0 and k - start <= len("__has_include_next") and out[start - 1] in _IDENT_CHARS:
+            start -= 1
+        return start if "".join(out[start:k]) in names else -1
+
+    k = skip_blank(len(out))
+    if k and out[k - 1] == "(":
+        return word_before(skip_blank(k - 1), _HAS_INCLUDE_NAMES) >= 0
+    k = word_before(k, _INCLUDE_NAMES)
+    if k < 0:
+        return False
+    k = skip_blank(k)
+    if not k or out[k - 1] != "#":
+        return False
+    k = skip_blank(k - 1)
+    return k == 0 or out[k - 1] == "\n"
 
 
 class _Source:
@@ -273,17 +309,23 @@ class _Source:
         src = self.text
         n = len(chars)
         cpp = self.language != "c"
+        unclosed = 0  # 到这里为止已经找过 ``>``，不再重复找
+        run_start = 0  # ``out`` 末尾那段 _PPNUM_CHARS 的起点
 
         def emit(text: str, line: int) -> None:
+            nonlocal run_start
             for ch in text:
                 out.append(ch)
                 out_lines.append(line)
+                if ch not in _PPNUM_CHARS:
+                    run_start = len(out)
 
-        def trailing_run(allowed) -> str:
+        def raw_prefix() -> bool:
             k = len(out)
-            while k > 0 and out[k - 1] in allowed:
+            floor = max(0, k - _RAW_LOOKBACK)
+            while k > floor and out[k - 1] in _IDENT_CHARS:
                 k -= 1
-            return "".join(out[k:])
+            return "".join(out[k:]) in RAW_PREFIXES
 
         k = 0
         while k < n:
@@ -304,15 +346,24 @@ class _Source:
                 k = k + 2 if k + 1 < n else n
                 emit(" ", line)
                 continue
+            if c == "<" and k >= unclosed and _expects_header(out):
+                end = k + 1
+                while end < n and chars[end] not in ">\n":
+                    end += 1
+                unclosed = end
+                if end < n and chars[end] == ">":
+                    for at in range(k, end + 1):
+                        emit(chars[at], lines[at])
+                    k = end + 1
+                    continue
             if c == "'":
-                run = trailing_run(_PPNUM_CHARS)
+                run = "".join(out[run_start:run_start + 2])
                 if run[:1].isdigit() or (run[:1] == "." and run[1:2].isdigit()):
                     emit(c, line)  # 数字分隔符 1'000'000
                     k += 1
                     continue
             if c in "\"'":
-                prefix = trailing_run(_IDENT_CHARS)
-                if c == '"' and cpp and prefix in RAW_PREFIXES:
+                if c == '"' and cpp and raw_prefix():
                     match = _RAW_DELIM.match(src, starts[k] + 1)
                     if match:
                         close = ")" + match.group(1) + '"'
@@ -394,9 +445,10 @@ class _Source:
     def excerpt(self, line: int) -> str:
         if not 1 <= line <= len(self.src_lines):
             return ""
+        # 一行可以有几 MB：先截到看得见的长度再逐字处理
         text = "".join(
             "\\u%04x" % ord(ch) if ch in BIDI_CHARS or (ord(ch) < 32 and ch != "\t") else ch
-            for ch in self.src_lines[line - 1].strip()
+            for ch in self.src_lines[line - 1].strip()[:EXCERPT_LIMIT + 1]
         )
         return text if len(text) <= EXCERPT_LIMIT else text[:EXCERPT_LIMIT - 1] + "…"
 
@@ -454,14 +506,16 @@ PASTE_TARGETS = dict(
 )
 
 _DIRECTIVE = re.compile(r"[ \t\f\v]*#[ \t\f\v]*([A-Za-z_]\w*)?(.*)", re.S)
-_RAW_INCLUDE = re.compile(r"^[ \t]*(?:#|%:|\?\?=)[ \t]*(include_next|include|import)[ \t]*([<\"])([^>\"\n]*)")
 _IDENT = re.compile(r"[A-Za-z_]\w*")
 _NUMBER = re.compile(r"(?<![\w.'])\.?\d[\w.']*")
 _BLOB = re.compile(r"[A-Za-z0-9+/=_-]+")
 _HEX_ESCAPES = re.compile(r"(?:\\x[0-9A-Fa-f]{1,2})+")
 _ATTRIBUTE_OPT = re.compile(r"\b(?:__)?(?:optimize|target|target_clones)(?:__)?\b")
 _GNU_ATTR_OPT = re.compile(r"\b(?:gnu|__gnu__)\s*::\s*(?:__)?(?:optimize|target|target_clones)(?:__)?\b")
-_DEFINITION_TAIL = re.compile(r"\s*(?:(?:const|noexcept|override|final|&&|&)\s*)*(?:->\s*[\w:<>,\s*&]+?)?\s*\{")
+_DEFINITION_TAIL = re.compile(r"(?:(?:const|noexcept|override|final|&) ?)*(?:-> ?[\w:<>, *&]+?)? ?\{")
+#: 函数头的右括号到函数体之间最多看这么长
+DEFINITION_TAIL_LIMIT = 256
+_SPACES = re.compile(r"\s*")
 
 
 class _Collector:
@@ -482,18 +536,23 @@ class _Collector:
         (self.blocked if block else self.warnings).append(finding)
 
 
-def _match_paren(code: str, index: int) -> int:
-    """``code[index]`` 是左括号，返回与之配对的右括号下标；没有返回 -1。"""
-    depth = 0
-    for pos in range(index, len(code)):
-        ch = code[pos]
-        if ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth == 0:
-                return pos
-    return -1
+def _paren_pairs(code: str) -> Dict[int, int]:
+    """每个左括号的下标 → 与之配对的右括号下标；没有配对的不在里面。"""
+    pairs: Dict[int, int] = {}
+    stack: List[int] = []
+    for match in re.finditer(r"[()]", code):
+        if match.group(0) == "(":
+            stack.append(match.start())
+        elif stack:
+            pairs[stack.pop()] = match.start()
+    return pairs
+
+
+def _opens_body(code: str, pos: int) -> bool:
+    """函数头的右括号之后（``pos``）是不是函数体。"""
+    start = _SPACES.match(code, pos).end()
+    tail = re.sub(r"\s+", " ", code[start:start + DEFINITION_TAIL_LIMIT])
+    return _DEFINITION_TAIL.match(tail) is not None
 
 
 def _is_member(code: str, pos: int) -> bool:
@@ -510,7 +569,7 @@ def _qualified(code: str, pos: int) -> Optional[str]:
     return match.group(1) if match else ""
 
 
-def _user_defines(code: str, name: str) -> bool:
+def _user_defines(code: str, name: str, pairs: Dict[int, int]) -> bool:
     """源码里有没有自己定义 ``name``：带函数体的函数定义，或赋值 / 初始化（lambda、函数对象）。
 
     只写声明不算 —— 与库函数原型一致的声明会直接链接到库函数。
@@ -520,8 +579,8 @@ def _user_defines(code: str, name: str) -> bool:
     for match in re.finditer(r"\b%s\s*\(" % re.escape(name), code):
         if _is_member(code, match.start()):
             continue
-        end = _match_paren(code, match.end() - 1)
-        if end >= 0 and _DEFINITION_TAIL.match(code, end + 1):
+        end = pairs.get(match.end() - 1)
+        if end is not None and _opens_body(code, end + 1):
             return True
     return False
 
@@ -622,27 +681,28 @@ def _check_directives(source: _Source, out: _Collector, config: PrecheckConfig) 
         offset += len(segment) + 1
     if defines > config.max_defines:
         out.add(False, "macro_heavy", first_define_line, "宏定义 %d 个" % defines)
-    # 规范化之前的原文指令上也查一遍 include 路径（防 <> 里的 // 被当成注释之类）
-    for number, text in enumerate(source.src_lines, 1):
-        match = _RAW_INCLUDE.match(text)
-        if match:
-            problem = _include_problem(match.group(3))
-            if problem:
-                out.add(True, "forbidden_header", number, problem)
 
 
 def _check_code(source: _Source, out: _Collector, allowed: FrozenSet[str]) -> None:
     code = source.code
     for match in re.finditer(r"\b(?:_Pragma|__pragma)\b", code):
         out.add(True, "pragma", source.line_at(match.start()), "禁止使用 %s" % match.group(0))
+    pairs = _paren_pairs(code)
+    covered = 0  # 到这里为止的内容已经查过：嵌套的不重复查
     for match in re.finditer(r"\b__attribute(?:__)?\s*\(", code):
-        end = _match_paren(code, match.end() - 1)
-        inner = code[match.end():end if end >= 0 else len(code)]
+        if match.start() < covered:
+            continue
+        covered = pairs.get(match.end() - 1, len(code))
+        inner = code[match.end():covered]
         if _ATTRIBUTE_OPT.search(inner):
             out.add(True, "attribute_optimize", source.line_at(match.start()), "禁止用 __attribute__ 指定优化或目标指令集")
+    covered = 0
     for match in re.finditer(r"\[\s*\[", code):
+        if match.start() < covered:
+            continue
         end = code.find("]", match.end())
-        if _GNU_ATTR_OPT.search(code[match.end():end if end >= 0 else len(code)]):
+        covered = end if end >= 0 else len(code)
+        if _GNU_ATTR_OPT.search(code[match.end():covered]):
             out.add(True, "attribute_optimize", source.line_at(match.start()), "禁止用 [[gnu::]] 指定优化或目标指令集")
     for match in re.finditer(r"\b(?:asm|__asm__|__asm)\b", code):
         out.add(True, "inline_asm", source.line_at(match.start()), "禁止内联汇编 %s" % match.group(0))
@@ -656,7 +716,7 @@ def _check_code(source: _Source, out: _Collector, allowed: FrozenSet[str]) -> No
     for name in AMBIGUOUS_SYSCALLS:
         if name not in identifiers:
             continue
-        user_owned = _user_defines(code, name)
+        user_owned = _user_defines(code, name, pairs)
         for match in re.finditer(r"\b%s\s*\(" % name, code):
             if _is_member(code, match.start()):
                 continue
@@ -674,7 +734,7 @@ def _check_code(source: _Source, out: _Collector, allowed: FrozenSet[str]) -> No
 
     # 打开文件：字面量必须是题目的输入输出文件名
     pattern = r"\b(%s)\s*\(" % "|".join(FILE_FUNCS)
-    open_owned = _user_defines(code, "open")
+    open_owned = _user_defines(code, "open", pairs)
     for match in re.finditer(pattern, code):
         name = match.group(1)
         member = _is_member(code, match.start())

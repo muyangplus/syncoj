@@ -156,3 +156,9 @@ def test_dump_round_trips() -> None:
     assert yaml_lite.load(text) == value
     assert 'time: "1000ms"' in text  # 字符串一律 JSON 风格双引号
     assert yaml_lite.load(yaml_lite.dump([1, {"a": [1, 2]}, [3]])) == [1, {"a": [1, 2]}, [3]]
+
+
+def test_跨很多行的行内集合_不是平方级() -> None:
+    lines = 20000
+    text = "a: [\n" + "  '1]',\n" * lines + "  2]\nb: 3\n"
+    assert yaml_lite.load(text) == {"a": ["1]"] * lines + [2], "b": 3}

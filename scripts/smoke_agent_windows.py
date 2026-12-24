@@ -31,7 +31,7 @@ from smoke_systemd245 import (  # noqa: E402
 )
 
 USER = "student"
-PASSWORD = "Sm0ke-" + secrets.token_hex(8)
+PASSWORD = "Sm0-" + secrets.token_hex(5)  # 不超过 14 位，否则 net user 会停下来问
 ROOT = Path(os.environ.get("ProgramW6432") or r"C:\Program Files") / "SyncOJ" / "agent"
 STATE = ROOT / "state"
 CURRENT = ROOT / "app" / "current"

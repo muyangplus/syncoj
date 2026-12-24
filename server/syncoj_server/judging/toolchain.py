@@ -32,6 +32,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
@@ -316,7 +317,10 @@ def download(archive: Archive, folder: Path, local: Optional[Path] = None) -> Pa
 def unpack(package: Path, top: str, target: Path) -> None:
     """解压到 ``target``（先解到旁边再改名，中途断电不会留下半份）。"""
     target.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=".new-", dir=str(target.parent)))
+    # 不用 mkdtemp：Windows 上 Python 3.12.4 起它建的目录只有管理员能读，改名后权限不变，
+    # 以 LOCAL SERVICE 运行的评测机就用不了
+    staging = target.parent / (".new-" + uuid.uuid4().hex)
+    staging.mkdir()
     try:
         with zipfile.ZipFile(str(package)) as archive:
             for info in archive.infolist():

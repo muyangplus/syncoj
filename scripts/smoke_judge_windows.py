@@ -172,7 +172,7 @@ def smoke(work: Path) -> None:
         admin.environment("install", "gxx", "java", "kotlin")
         wait_for("装完并重启自检",
                  lambda: admin.settled() and (len(admin.worker()["environment"]["components"]) == 4
-                                              or admin.worker()["environment"]["setup"] == "failed"), 1500)
+                                              or admin.worker()["environment"]["setup"] == "failed"), 900)
         row = admin.worker()
         print("    %s" % row["environment"])
         expect(row["environment"]["setup"] == "idle", "没有失败")

@@ -251,6 +251,7 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
   - Python 只查语法，语法错误记 CE；运行 `python3 -I -B -X utf8`，不看环境变量，也不从当前目录导入。
   - Java 按 public 类名存文件，类名、`package` 都不限；`-proc:none` 不跑注解处理器。class 由评测机自己打成 jar，省掉再起一次 JVM。
   - Kotlin 直接调编译器的主类，不经 `kotlinc` 脚本；运行时用编译器自带的标准库。
+  - Windows 上 `java` 取自 `javac` 所在的那份 JDK，不看 PATH 里先找到哪个：装过 Oracle Java 8 的机器，PATH 里靠前的是它的转发程序，会另起进程（选手程序只许一个进程），版本也比 `javac` 旧。
   - 编译参数（`compile_flags`）只作用于 C / C++。Java、Kotlin 编译限 CPU 30 秒、墙钟 60 秒。
 - **JVM 与限制**：JVM 预留的地址空间远大于实际用量，地址空间上限放宽，超没超内存照旧按峰值常驻集判。堆上限比内存限制小一截（最多 64 MB）留给 JVM 自己，否则堆涨到上限还没回收就被判超内存。`-Xss` 取栈限制，没设就取内存限制，最多 1 GB。
 - **线程**：允许最多 64 个，JVM 要用，Python 选手也常开线程加大递归栈。内核把线程与进程一起计数，所以 isolate 下这三种语言能建子进程，仍关在 box 里；时间按 isolate 的口径算。
@@ -309,7 +310,7 @@ isolate 与 winjob 在 CI 的机器上量过整份评测（万能头加 testlib 
 - **评测机不提权**：isolate 下它是普通账号，Windows 上是 LOCAL SERVICE，装不了软件。
   - 它只在缓存目录写 `.setup-requested`，内容是操作与组件名；安装脚本配好的 `syncoj-judge-setup.path`（root）或计划任务「SyncOJ Judge Setup」（SYSTEM，每分钟看一次）来执行 `syncoj-judge.pyz setup-env --requested`。
   - 执行方只认固定的三个操作和四个组件名，不跟随符号链接，其余内容忽略；下载地址、安装位置都不由标记决定。评测机被攻破时，最多能让它装卸这四样。
-  - Windows 上 Python 不在 `Program Files` 时不建这个任务：普通用户可能改得了那份 `python.exe`，不能让 SYSTEM 去运行。
+  - Windows 上 SYSTEM 只运行普通用户改不了的 Python。装在 `Program Files` 下的直接用；别处的不保证（盘符根下新建的目录，普通用户与 LOCAL SERVICE 默认都能改），由安装脚本把解释器与标准库复制到安装目录的 `python\`，那里只有 SYSTEM 与 Administrators 能改，再用 `._pth` 限定只从副本装载模块。复制在管理员运行安装命令时做，它本来就要运行原来那份 Python，信任范围没有变大。评测机本身仍用原来那份。
 - **一次操作**：`POST /admin/judge-workers/{id}/environment` 把 `desired` 记成 `setup`。评测机评完手上的再写标记，期间照常 poll（`want = 0`）、转报 `setup.json` 里的进度，做完重启自己，重新自检。换了进程命令才复位，响应丢了会再送。失败原因存在缓存目录，重启后接着报。
 - **比赛中不动**：有场次在进行，或草稿场次 2 小时内开考时拒绝（与自动更新同一个判断）。下了命令、评测机还没取走就开考的，在 poll 时收回。
 - **没有 g++ 不领任务**：选手的 C++ 与 checker 都编译不了，领了只会连着记三次系统错误。

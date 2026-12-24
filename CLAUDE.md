@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-SyncOJ 是考场用的「在线同步评测」系统：选手机上的静默 Agent 回收代码、接收下发文件；
+SyncOJ 是考场用的「在线同步评测」系统：考试机上的静默 Agent 回收代码、接收下发文件；
 服务端落盘到 `source/<场次>/<选手编号>/` 供 LemonLime / Arbiter 读取，并扫描评测结果回写成绩。
 仓库里的文档、注释、提交信息都是中文 —— 新写的也用中文。
 
@@ -84,4 +84,4 @@ python scripts/release.py versions                               # 四处版本�
 
 `DESIGN.md` 只是一张「§ 编号 → `docs/design/*.md`」映射表，代码注释里的 `DESIGN.md §X.Y` 引用按它找。
 `docs/design/` 记现状，`docs/decisions/`（ADR）记当初否决了什么 —— 改已锁定决策（`docs/design/00-decisions.md`）之前先读对应 ADR。
-自带评测的操作说明在 `docs/judge.md`。配置项见 `docs/reference/config-keys.md`（也与代码对账），成绩格式见 `docs/reference/judge-result.md`。
+操作手册：教师 `docs/quickstart.md`、`docs/exam-day.md`，自带评测 `docs/judge.md`，装机 `docs/install-agent.md`，运维 `docs/operate.md`，发版 `docs/release.md`。

@@ -46,4 +46,4 @@
 | §13.1 成绩统计与排名 / §13.2 代码相似度比对 / §13.3 考生查成绩 / §13.4 跨场次汇总 / §13.5 打印成绩单 | [`docs/design/11-score-analysis.md`](docs/design/11-score-analysis.md) |
 
 `design/` 记现状，ADR 记否决的方案与代价；§0 每行指向对应 ADR。
-操作步骤：[`docs/quickstart.md`](docs/quickstart.md)、[`docs/install-agent.md`](docs/install-agent.md)、[`docs/judge.md`](docs/judge.md)、[`docs/operate.md`](docs/operate.md)。文档总入口：[`docs/README.md`](docs/README.md)。
+操作步骤：[`docs/quickstart.md`](docs/quickstart.md)、[`docs/exam-day.md`](docs/exam-day.md)、[`docs/install-agent.md`](docs/install-agent.md)、[`docs/judge.md`](docs/judge.md)、[`docs/operate.md`](docs/operate.md)。文档总入口：[`docs/README.md`](docs/README.md)。

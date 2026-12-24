@@ -35,7 +35,7 @@ from typing import List, Optional, Tuple
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import Agent, BootstrapKey, Contest, EventLog, Player, RosterEntry, utcnow
+from ..models import Agent, BootstrapKey, EventLog, RosterEntry, utcnow
 from . import bindings
 from ..security import hash_bootstrap_key, hash_pair_code, hash_token
 from ..security import new_pair_code as _new_pair_code

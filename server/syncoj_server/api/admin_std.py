@@ -12,7 +12,7 @@ from ..errors import ApiError
 from ..judging.runner import LANGUAGES
 from ..models import Contest, ContestStatus, EventLog, Problem
 from ..schemas import BuiltinJudgeQueuedOut, Page, ProblemOut, StdVerifyIn, StdVerifyOut, slice_page
-from ..services import builtin_judge, disk, std_verify
+from ..services import disk, std_verify
 from ..storage import BlobTooLarge
 from .admin import AdminIdentity, _reclaim_blobs, require_admin
 from .admin_judge import _load_problem

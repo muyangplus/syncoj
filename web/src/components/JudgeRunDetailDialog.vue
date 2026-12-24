@@ -411,7 +411,7 @@ const caseSubtask = computed(() => {
           <el-table-column label="用时（ms）" width="100" align="right">
             <template #default="{ row }">{{ row.time_ms ?? '—' }}</template>
           </el-table-column>
-          <el-table-column v-if="caseColumns.retests" label="重测" width="130">
+          <el-table-column v-if="caseColumns.retests" label="重测" width="170">
             <template #default="{ row }">
               <template v-if="row.retests">{{ row.retests }} 次<span class="muted"> · 首次 {{ row.first_time_ms }} ms</span></template>
             </template>

@@ -324,3 +324,19 @@ def test_比较方式与格式错误_端到端(tmp_path) -> None:
     assert judge(tmp_path, spaced, AB_CASES).status == "AC"
     strict = judge(tmp_path, spaced, AB_CASES, compare_mode="strict")
     assert strict.status == "PE" and strict.score == 0
+
+
+def test_lemon分数文件写nan算spj出错() -> None:
+    for text in ("nan", "inf", "-inf"):
+        assert verdict.parse_lemon(text, 10).kind == "fail"
+
+
+def test_数据包_交互用时因子保留小数() -> None:
+    data = parse({**AB_CASES, "interactor.cpp": "int main(){}",
+                  "config.json": json.dumps({"type": "interactive", "interactor_time_factor": 1.5})})
+    assert data.interactor_time_factor == 1.5
+
+
+def test_数据包_文件名里的上标数字不报错() -> None:
+    data = parse({"\u00b2.in": "1", "\u00b2.ans": "1", "10.in": "1", "10.ans": "1", "2.in": "1", "2.ans": "1"})
+    assert [case.name for case in data.cases][:2] == ["2", "10"]

@@ -23,6 +23,7 @@ import type {
   JudgeSourceOut,
   JudgeTaskDetailOut,
   JudgeTaskOut,
+  JudgeEnvironmentIn,
   JudgeWorkerCreatedOut,
   JudgeWorkerOut,
   JudgeWorkerPatchIn,
@@ -152,6 +153,10 @@ export const judgingApi = {
   /** 重启：评完手上的任务后以同样的参数重启。 */
   restartWorker: (workerId: number) =>
     request<JudgeWorkerOut>(paths.judgeWorkerRestart(workerId), { method: 'POST' }),
+
+  /** 环境管理（§12.22）：安装 / 更新 / 卸载编译环境，评完手上的任务后开始，做完自动重启自检。 */
+  manageEnvironment: (workerId: number, payload: JudgeEnvironmentIn) =>
+    request<JudgeWorkerOut>(paths.judgeWorkerEnvironment(workerId), { method: 'POST', body: payload }),
 
   /**
    * 卸载：评测机评完手上的任务后告别（服务端删行、令牌失效），再删掉自己的服务 / 计划任务、程序、

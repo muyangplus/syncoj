@@ -123,6 +123,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '评测' },
       },
       {
+        path: 'judge/environment',
+        name: 'judge-environment',
+        component: () => import('@/views/JudgeEnvironmentView.vue'),
+        meta: { title: '评测 · 环境管理' },
+      },
+      {
         path: 'scores',
         name: 'scores',
         component: () => import('@/views/ScoresView.vue'),

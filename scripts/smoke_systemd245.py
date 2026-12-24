@@ -144,6 +144,10 @@ class Admin:
     def create_judge_worker(self, name: str) -> dict:
         return self._call("POST", "/judge-workers", {"name": name})
 
+    def judge_environment(self, worker_id: int, action: str, *components: str) -> None:
+        self._call("POST", "/judge-workers/%d/environment" % worker_id,
+                   {"action": action, "components": list(components)})
+
     def uninstall_judge_worker(self, worker_id: int, name: str) -> None:
         from urllib.parse import quote
 
@@ -344,6 +348,8 @@ def _judge_uninstall(admin: "Admin", server_url: str) -> None:
     expect(sh("stat -c '%U %a' /opt/syncoj-judge/uninstall.sh").strip() == "root 755",
            "uninstall.sh 属 root、0755")
 
+    _judge_environment(admin, int(row["id"]))
+
     admin.uninstall_judge_worker(int(row["id"]), JUDGE_NAME)
     wait_for("评测机告别、从管理端消失", lambda: JUDGE_NAME not in admin.judge_workers(), timeout=60)
     wait_for("程序目录被删", lambda: sh("test -e /opt/syncoj-judge && echo y || echo n").strip() == "n", timeout=90)
@@ -354,11 +360,47 @@ def _judge_uninstall(admin: "Admin", server_url: str) -> None:
     expect("could not be found" in sh("systemctl status syncoj-judge 2>&1 || true", check=False)
            or "not-found" in sh("systemctl show -p LoadState syncoj-judge", check=False),
            "systemd 里没有 syncoj-judge 了")
+    expect(sh("ls -d /usr/local/lib/syncoj-judge /usr/local/bin/kotlinc /etc/systemd/system/syncoj-judge* "
+              "2>/dev/null || true", check=False).strip() == "", "自己装的 Kotlin 与环境管理单元也删了")
     for account in ("syncoj-judge", "syncoj-judge-run"):
         expect(sh("id -u %s >/dev/null 2>&1 && echo y || echo n" % account, check=False).strip() == "n",
                "账号 %s 删了" % account)
     journal = sh("journalctl -u syncoj-judge-uninstall --no-pager", check=False)
     expect("评测机已卸载" in journal, "卸载是 systemd-run 起的临时单元做的（journal 里有记录）")
+
+
+def _judge_environment(admin: "Admin", worker_id: int) -> None:
+    log("环境管理：真的从软件源与官方压缩包装 g++、JDK、Kotlin，再更新、卸载")
+
+    def state() -> dict:
+        return admin.judge_workers()[JUDGE_NAME]
+
+    def settled() -> bool:
+        row = state()
+        return row["online"] and row["desired"] == "run" and row["environment"]["setup"] != "running"
+
+    row = state()
+    expect(row["setup_control"] is True, "评测机报了环境管理能力")
+    expect(set(row["environment"]["components"]) == {"python"}, "一开始只有 Python")
+    admin.judge_environment(worker_id, "install", "gxx", "java", "kotlin")
+    wait_for("装完并重启自检", lambda: settled() and len(state()["environment"]["components"]) == 4, timeout=900)
+    row = state()
+    components = row["environment"]["components"]
+    print("    版本：%s" % {name: item["version"] for name, item in components.items()})
+    expect(row["environment"]["setup"] == "idle", "没有失败：%s" % row["environment"]["message"])
+    expect(sorted(row["languages"]) == ["java", "kotlin", "python"], "三种语言都通过自检（%s）" % row["languages"])
+    expect(not components["python"]["managed"] and components["java"]["managed"], "分得清系统原有的与自己装的")
+
+    admin.judge_environment(worker_id, "update", "gxx")
+    wait_for("更新完", settled, timeout=300)
+    expect(state()["environment"]["setup"] == "idle", "更新没有失败：%s" % state()["environment"]["message"])
+
+    admin.judge_environment(worker_id, "remove", "java", "gxx")
+    wait_for("卸载完", lambda: settled() and "java" not in state()["environment"]["components"], timeout=300)
+    row = state()
+    expect(set(row["environment"]["components"]) == {"python", "kotlin"}, "只卸了选中的：%s" % row["environment"])
+    expect(row["languages"] == ["python"], "没有 JDK 就不评 Java 与 Kotlin")
+    expect(sh("command -v curl python3 | wc -l").strip() == "2", "没有连带卸掉别的软件")
 
 
 def _http_ok(url: str) -> bool:
@@ -428,7 +470,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     except SmokeFailed as exc:
         print("\n✗ 冒烟失败：%s" % exc, file=sys.stderr, flush=True)
         for unit in ("syncoj-agent", "syncoj-agent-admin.service", "syncoj-agent-enroll.service",
-                     "syncoj-judge", "syncoj-judge-uninstall"):
+                     "syncoj-judge", "syncoj-judge-setup", "syncoj-judge-uninstall"):
             print("\n--- journalctl -u %s ---" % unit)
             print(sh("journalctl -u %s --no-pager -n 40 || true" % unit, check=False))
         print("\n--- agent.log ---\n" + sh("tail -40 /var/lib/syncoj/agent.log 2>/dev/null || true", check=False))

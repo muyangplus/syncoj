@@ -634,6 +634,10 @@ class JudgeWorker(Base):
     #: 管理端设定的并发数（迁移 024）：随 poll 响应下发，与评测机自报的 ``slots`` 不同时它评完
     #: 手上的任务、换成这个 ``--slots`` 重启自己。NULL = 没设过，按评测机自己的启动参数
     desired_slots = Column(Integer, nullable=True)
+    #: 评测机报的环境现状与正在做的环境操作（JSON，迁移 035，§12.22）。旧评测机为 NULL
+    environment = Column(Text, nullable=True)
+    #: 要它做的环境操作（JSON：``action`` 与 ``components``），配合 ``desired = setup``
+    desired_setup = Column(String(200), nullable=True)
     #: 评测机报的能力（逗号分隔，迁移 024）：``slots`` = 认下发的并发数。旧评测机为 NULL
     features = Column(String(128), nullable=True)
 

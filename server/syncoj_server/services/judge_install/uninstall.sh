@@ -11,7 +11,8 @@
 #   --now            真正的卸载步骤（手动运行时不带参数也走这里）
 #
 # 删除：systemd 单元 syncoj-judge（停止、禁用、删单元文件）、/opt/syncoj-judge、/etc/syncoj-judge、
-# /var/cache/syncoj-judge、账号 syncoj-judge / syncoj-judge-run。不动 isolate、Python、g++。
+# /var/cache/syncoj-judge、账号 syncoj-judge / syncoj-judge-run，「环境管理」装的 Kotlin。
+# 不动 isolate 与包管理器装的 Python、g++、JDK。
 # 标记文件只看在不在，不读内容。
 
 set -uo pipefail
@@ -23,6 +24,8 @@ INSTALL_DIR="$ROOT/opt/syncoj-judge"
 CONF_DIR="$ROOT/etc/syncoj-judge"
 CACHE_DIR="$ROOT/var/cache/syncoj-judge"
 UNIT_DIR="$ROOT/etc/systemd/system"
+ENV_DIR="$ROOT/usr/local/lib/syncoj-judge"
+KOTLIN_LINK="$ROOT/usr/local/bin/kotlinc"
 MARKER="$CACHE_DIR/.uninstall-requested"
 ACCOUNTS="syncoj-judge syncoj-judge-run"
 SELF="$INSTALL_DIR/uninstall.sh"
@@ -52,9 +55,11 @@ uninstall_now() {
     # 先删标记：下面停服务时 ExecStopPost 还会跑一次 --if-requested，别让它再排一次卸载
     rm -f -- "$MARKER"
     if command -v systemctl >/dev/null 2>&1; then
+        systemctl disable --now "$SERVICE-setup.path" >/dev/null 2>&1 || true
+        systemctl stop "$SERVICE-setup.service" >/dev/null 2>&1 || true
         systemctl disable --now "$SERVICE.service" >/dev/null 2>&1 || true
     fi
-    rm -f -- "$UNIT_DIR/$SERVICE.service"
+    rm -f -- "$UNIT_DIR/$SERVICE.service" "$UNIT_DIR/$SERVICE-setup.path" "$UNIT_DIR/$SERVICE-setup.service"
     rm -rf -- "$UNIT_DIR/$SERVICE.service.d"
     if command -v systemctl >/dev/null 2>&1; then
         systemctl daemon-reload || warn "systemctl daemon-reload 失败"
@@ -62,6 +67,10 @@ uninstall_now() {
     fi
     say "已删除服务 $SERVICE"
     rm -rf -- "$INSTALL_DIR" "$CONF_DIR" "$CACHE_DIR"
+    case "$(readlink "$KOTLIN_LINK" 2>/dev/null)" in
+        /usr/local/lib/syncoj-judge/*) rm -f -- "$KOTLIN_LINK" ;;
+    esac
+    rm -rf -- "$ENV_DIR"
     say "已删除 $INSTALL_DIR、$CONF_DIR、$CACHE_DIR"
     for account in $ACCOUNTS; do
         if id "$account" >/dev/null 2>&1; then

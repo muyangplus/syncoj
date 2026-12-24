@@ -44,10 +44,13 @@ class Manifest:
     评测机只用 ``kind`` 与 ``marker``；``paths`` / ``accounts`` 给人看（真正删什么由 root 拥有的
     卸载脚本自己定，不信这份文件）。"""
 
-    def __init__(self, kind: str = "manual", marker: Optional[str] = None, source: Optional[Path] = None) -> None:
+    def __init__(self, kind: str = "manual", marker: Optional[str] = None, source: Optional[Path] = None,
+                 setup_marker: Optional[str] = None) -> None:
         self.kind = kind
         self.marker = Path(marker) if marker else None
         self.source = source
+        #: 写这个文件 = 请 root / SYSTEM 管理环境（§12.22）；没有 = 安装脚本没配，做不了
+        self.setup_marker = Path(setup_marker) if setup_marker else None
 
     def marker_path(self, cache_dir: Path) -> Path:
         return self.marker if self.marker is not None else Path(cache_dir) / MARKER_NAME
@@ -86,7 +89,10 @@ def load_manifest(path: Optional[Path]) -> Manifest:
     if marker is not None and (not isinstance(marker, str) or not os.path.isabs(marker)):
         log.warning("安装清单 %s 的 marker 不是绝对路径，改用缓存目录下的标记", path)
         marker = None
-    return Manifest(kind, marker, Path(path))
+    setup_marker = data.get("setup_marker")
+    if not isinstance(setup_marker, str) or not os.path.isabs(setup_marker):
+        setup_marker = None
+    return Manifest(kind, marker, Path(path).resolve(), setup_marker)
 
 
 def already_requested(manifest: Manifest, cache_dir: Path) -> bool:

@@ -87,6 +87,13 @@ export function taskStatusCode(task: { status: string; phase?: string | null; ou
   }
 }
 
+/** C / C++ 之外能评的语言，键与评测机报的一致 */
+export const LANGUAGE_LABEL: Record<string, string> = {
+  python: 'Python',
+  java: 'Java',
+  kotlin: 'Kotlin',
+}
+
 export const PROBLEM_TYPES = [
   { value: 'traditional', label: '传统' },
   { value: 'grader', label: '函数交互' },

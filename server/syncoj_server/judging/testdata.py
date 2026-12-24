@@ -91,6 +91,7 @@ NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 #: 评测机自己在工作目录里用的名字，出题人文件不能叫这些
 RESERVED_NAMES = frozenset({
     "prog", "prog.exe", "chk", "chk.exe", "interactor", "interactor.exe", "main.cpp", "main.c",
+    "main.py", "main.kt", "prog.jar", "run.err",
     "user.o", "grader.o", "compile.out", "compile.err", "checker.err", "chk.out", "chk.err",
     "in.txt", "out.txt", "ans.txt", "tout.txt", "score.txt", "msg.txt", "inter.err", "input.txt", "output.txt",
 })

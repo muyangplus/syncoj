@@ -135,3 +135,29 @@ def test_沙箱里看不到宿主目录(tmp_path) -> None:
         assert box.run(["ls", str(Path(__file__).resolve().parent)], limits).status == "RE"
     finally:
         box.close()
+
+
+LANGUAGE_PROGRAMS = {
+    "ab.py": "a, b = map(int, input().split())\nprint(a + b)\n",
+    "ab.java": "import java.util.*;\npublic class Solution { public static void main(String[] args) {\n"
+               "Scanner in = new Scanner(System.in); System.out.println(in.nextLong() + in.nextLong()); } }\n",
+    "ab.kt": "fun main() { val (a, b) = readLine()!!.split(\" \").map { it.toLong() }; println(a + b) }\n",
+}
+
+
+@pytest.mark.skipif(not REQUIRED and not (shutil.which("javac") and shutil.which("kotlinc")), reason="需要 JDK 与 kotlinc")
+def test_python_java_kotlin_在沙箱里能编译运行(judge) -> None:
+    for name, code in LANGUAGE_PROGRAMS.items():
+        outcome = judge(code, name=name)
+        assert (outcome.status, outcome.score) == ("AC", 100), (name, show(outcome))
+    found = runner.detect_languages(lambda: sandbox.IsolateSandbox(box_id=8, cgroups=CGROUPS))
+    assert found == {"python": "", "java": "", "kotlin": ""}
+
+
+@pytest.mark.skipif(not REQUIRED and not shutil.which("javac"), reason="需要 JDK")
+def test_java内存超限与运行错误(judge) -> None:
+    code = "public class Main { public static void main(String[] a) { %s } }"
+    grow = "java.util.List<long[]> all = new java.util.ArrayList<>(); while (true) all.add(new long[1 << 17]);"
+    assert judge(code % grow, name="ab.java", time_limit_ms=5000).status == "MLE"
+    outcome = judge(code % "int z = 0; System.out.println(1 / z);", name="ab.java")
+    assert outcome.status == "RE" and "ArithmeticException" in outcome.cases[0].message, show(outcome)

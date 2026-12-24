@@ -1483,6 +1483,8 @@ class JudgeWorkerOut(_Base):
     uninstall_control: bool = False
     #: 能评的题型（评测机报的 ``type:*`` 能力；旧评测机只有 traditional）
     types: List[str] = Field(default_factory=lambda: ["traditional"])
+    #: C / C++ 之外能评的语言（评测机自检通过的：python / java / kotlin）
+    languages: List[str] = Field(default_factory=list)
     running: List[JudgeWorkerTaskOut] = Field(default_factory=list)
 
 
@@ -1510,7 +1512,7 @@ class JudgePollIn(_Base):
     #: 本进程的随机标识（每次启动换新）；不带 = 旧评测机，命令按一次性送达
     boot_id: Optional[str] = Field(default=None, max_length=32)
     #: 评测机的能力：``slots`` = 认响应里下发的并发数
-    features: Optional[List[str]] = Field(default=None, max_length=16)
+    features: Optional[List[str]] = Field(default=None, max_length=32)
     #: 手上还在评的任务 id：服务端据此续租，没报的退回队列。不带 = 旧评测机，租约到期照旧回队列
     running: Optional[List[int]] = Field(default=None, max_length=64)
 

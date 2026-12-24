@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from ..context import AppContext
 from ..errors import ApiError
-from ..judging.runner import LANGUAGES
+from ..judging.languages import LANGUAGES
 from ..models import Contest, ContestStatus, EventLog, Problem
 from ..schemas import BuiltinJudgeQueuedOut, Page, ProblemOut, StdVerifyIn, StdVerifyOut, slice_page
 from ..services import disk, std_verify
@@ -31,7 +31,7 @@ def upload_std(
     ctx: AppContext = Depends(get_ctx),
     admin: AdminIdentity = Depends(require_admin),
 ) -> ProblemOut:
-    """上传标程（C / C++ 源文件，≤ 1 MB），替换原来的。题目有数据包、比赛没在进行时马上排一次验题。"""
+    """上传标程（C / C++ / Python / Java / Kotlin 源文件，≤ 1 MB），替换原来的。题目有数据包、比赛没在进行时马上排一次验题。"""
     name = PurePosixPath((file.filename or "").replace("\\", "/")).name
     suffix = PurePosixPath(name).suffix.lower()
     if suffix not in LANGUAGES:

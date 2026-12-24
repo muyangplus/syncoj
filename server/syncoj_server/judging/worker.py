@@ -36,11 +36,12 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import runner
 from . import sandbox as sb
 from . import uninstall
+from .languages import FEATURE_PREFIX, OPTIONAL_LANGUAGES
 
 log = logging.getLogger("syncoj.judge")
 
@@ -59,6 +60,7 @@ BACKEND_ISOLATED = {"isolate": True, "rlimit": False, "winjob": False}
 #: ``uninstall`` = 认卸载命令（告别并清理自己）
 #: ``subtask_rules`` = 认子任务的依赖与计分方式（服务端不把用到它们的题派给没报的评测机）
 #: ``stack_limit`` = 认题目单独的栈限制
+#: 另有 ``lang:<语言>``：启动时自检通过的 Python / Java / Kotlin（:func:`usable_languages`）
 FEATURES = ["slots", "uninstall", "subtask_rules", "stack_limit"]
 #: 能评的题型（§12.13），以 ``type:<题型>`` 报给服务端；服务端只派报了的题型，传统题人人能评。
 #: 交互题要两个程序同时跑、用管道连起来，而且运行期间评测侧目录（interactor、输入、答案）就在旁边：
@@ -69,11 +71,23 @@ PIPE_BACKENDS = ("isolate",)
 MAX_SLOTS = 64
 
 
-def features_for(backend: Optional[str]) -> List[str]:
+def features_for(backend: Optional[str], languages: Sequence[str] = ()) -> List[str]:
     types = list(TYPE_FEATURES)
     if backend in PIPE_BACKENDS:
         types.append("type:interactive")
-    return list(FEATURES) + types
+    return list(FEATURES) + types + [FEATURE_PREFIX + name for name in languages]
+
+
+def usable_languages(sandbox_factory: Callable[[], sb.Sandbox]) -> List[str]:
+    """自检 Python / Java / Kotlin，返回能评的（以 ``lang:<语言>`` 报给服务端），不能评的写进日志。"""
+    usable = []
+    for name, problem in runner.detect_languages(sandbox_factory).items():
+        if problem:
+            log.info("不评 %s：%s", OPTIONAL_LANGUAGES[name], problem)
+        else:
+            usable.append(name)
+    log.info("能评的语言：%s", "、".join(["C", "C++"] + [OPTIONAL_LANGUAGES[name] for name in usable]))
+    return usable
 
 
 def _version() -> str:
@@ -133,6 +147,7 @@ class Worker:
         slots: int = 1,
         backend: Optional[str] = None,
         poll_seconds: float = DEFAULT_POLL_SECONDS,
+        languages: Sequence[str] = (),
     ) -> None:
         """``sandbox_factory``：无参调用给第 0 个并发位；``slots`` > 1 时其余位以 ``factory(slot)`` 调用。"""
         self.transport = transport
@@ -149,7 +164,7 @@ class Worker:
             "platform": sys.platform[:32],
             # 每个进程一个：服务端据此知道命令是否已经生效（换了进程才复位）
             "boot_id": uuid.uuid4().hex,
-            "features": features_for(backend),
+            "features": features_for(backend, languages),
         }
         self.backend = backend
         self._stop = False
@@ -595,7 +610,8 @@ def main(argv=None) -> int:
             print("rlimit 后端以 root 运行时必须给 --run-as <普通账号>", file=sys.stderr)
             return 2
     worker = Worker(Transport(args.server, token), factory, cache,
-                    slots=args.slots, backend=backend, poll_seconds=args.poll)
+                    slots=args.slots, backend=backend, poll_seconds=args.poll,
+                    languages=usable_languages(factory))
     signal.signal(signal.SIGTERM, worker.stop)
     signal.signal(signal.SIGINT, worker.stop)
     if args.once:

@@ -171,6 +171,17 @@ jobs:
             sudo ln -s "/etc/alternatives/$tool" "/usr/bin/$tool"
             ls -l "/usr/bin/$tool" "/etc/alternatives/$tool"
           done
+      # Debian 布局的 JDK（jvm.cfg 链接到 /etc），与真实评测机一致；runner 自带的 Temurin 查不出这个问题
+      - name: 安装 JDK 与 Kotlin
+        run: |
+          sudo apt-get install -y -qq openjdk-17-jdk-headless
+          for tool in java javac; do
+            sudo update-alternatives --set "$tool" /usr/lib/jvm/java-17-openjdk-amd64/bin/$tool
+          done
+          curl -fsSL -o /tmp/kotlinc.zip https://github.com/JetBrains/kotlin/releases/download/v2.1.0/kotlin-compiler-2.1.0.zip
+          echo "b6698d5728ad8f9edcdd01617d638073191d8a03139cc538a391b4e3759ad297  /tmp/kotlinc.zip" | sha256sum -c
+          sudo unzip -q /tmp/kotlinc.zip -d /usr/local/lib
+          sudo ln -sfn ../lib/kotlinc/bin/kotlinc /usr/local/bin/kotlinc
       - name: 安装服务端依赖
         run: python -m pip install -e "server[dev]"
       # 以普通用户跑：安装脚本装出来的评测机就是普通账号 + setuid 的 isolate

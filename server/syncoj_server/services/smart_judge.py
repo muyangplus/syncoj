@@ -284,7 +284,7 @@ def contest_inputs(session, contest: Contest, settings) -> Tuple[List[PairState]
         if not ident:
             continue
         activity.setdefault(row.player_id, {})[ident] = row.received_at
-        if ident in judgeable and builtin_judge.judgeable_path(judgeable[ident], row.rel_path):
+        if ident in judgeable and builtin_judge.judgeable_path(judgeable[ident], row.rel_path, settings):
             latest[(row.player_id, ident)] = (row.id, row.received_at)
     if not latest:
         return [], activity

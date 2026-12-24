@@ -416,7 +416,7 @@ def parse(view: ArchiveView) -> ImportResult:
 
 
 def _natural(text: str) -> List[Any]:
-    return [(0, int(part), "") if part.isdigit() else (1, 0, part) for part in re.split(r"(\d+)", text)]
+    return [(0, int(part), "") if part.isdecimal() else (1, 0, part) for part in re.split(r"(\d+)", text)]
 
 
 # --------------------------------------------------------------------------- #

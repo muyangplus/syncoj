@@ -52,7 +52,9 @@ async function loadProblems(): Promise<void> {
     problems.value = []
     return
   }
-  problems.value = (await problemApi.list(contestId)).items
+  const { items } = await problemApi.list(contestId)
+  if (contest.currentId !== contestId) return
+  problems.value = items
   await loadVerify()
 }
 
@@ -100,19 +102,14 @@ async function loadPlayers(): Promise<void> {
     players.value = []
     return
   }
-  const all: PlayerOut[] = []
-  for (let offset = 0; ; ) {
-    const page = await playerApi.list(contestId, { limit: 500, offset })
-    all.push(...page.items)
-    offset += page.items.length
-    if (!page.items.length || offset >= page.total) break
-  }
-  players.value = all
+  const items = await playerApi.all(contestId)
+  if (contest.currentId === contestId) players.value = items
 }
 
 async function loadProgress(): Promise<void> {
   const contestId = contest.currentId
-  progress.value = contestId ? await judgingApi.progress(contestId) : null
+  const value = contestId ? await judgingApi.progress(contestId) : null
+  if (contest.currentId === contestId) progress.value = value
 }
 
 async function reload(): Promise<void> {

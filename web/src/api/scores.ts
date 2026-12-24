@@ -1,7 +1,7 @@
 /** 成绩矩阵与评测记录。 */
 
 import { query, request } from './client'
-import { clearCollection, listPage } from './crud'
+import { clearCollection, listAll, listPage } from './crud'
 import type { ListParams } from './crud'
 import { paths } from './endpoints'
 import type {
@@ -41,9 +41,9 @@ export const scoreApi = {
     return request<RosterScoresOut>(paths.rosterScores(rosterId) + (picked ? `?${picked}` : ''))
   },
 
-  /** 交题进度：只有几个计数，概览页轮询用它，不拉整张矩阵。 */
-  progress: (contestId: number, params: ListParams = {}, signal?: AbortSignal) =>
-    listPage<PlayerProgressOut>(paths.contestScoreProgress(contestId), params, signal),
+  /** 全场交题进度：只有几个计数，概览页轮询用它，不拉整张矩阵。 */
+  progress: (contestId: number, signal?: AbortSignal) =>
+    listAll<PlayerProgressOut>(paths.contestScoreProgress(contestId), {}, signal),
 
   runs: (contestId: number, params: ListParams = {}, signal?: AbortSignal) =>
     listPage<JudgeRunOut>(paths.contestJudgeRuns(contestId), params, signal),

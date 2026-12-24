@@ -26,6 +26,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useContestStore } from '@/stores/contest'
 import { formatTime } from '@/utils/format'
 import { FLAG_FILTERS, flagParam, flagRowClass } from '@/utils/judgeFlags'
+import { downloadCsv } from '@/utils/csv'
 
 const contest = useContestStore()
 const router = useRouter()
@@ -343,7 +344,7 @@ const clearScore = useMutation(
 // 导出 CSV
 // --------------------------------------------------------------------------- //
 
-async function exportCsv(): Promise<void> {
+function exportCsv(): void {
   const data = view.value
   if (!data) return
   // 列名用「标题（标识）」或纯标识 —— 教师看标题，机器认标识
@@ -353,27 +354,21 @@ async function exportCsv(): Promise<void> {
     '总分',
     ...data.columns.map((c) => (c.title ? `${c.title}(${c.ident})` : c.ident)),
   ]
-  const lines = [header.join(',')]
-  for (const row of data.rows) {
-    const cells = data.columns.map((column) => {
+  const rows = data.rows.map((row) => [
+    row.player_no,
+    row.player_name,
+    row.total ?? 0,
+    ...data.columns.map((column) => {
       const cell = row.cells.find((c) => c.problem === column.ident)
       if (!cell || cell.parse_status === 'missing') {
         // 导出里也要分清：空着是"没交"，"待评测"是交了的
         return cell?.submitted ? '待评测' : ''
       }
       if (cell.parse_status === 'unparsed') return '未解析'
-      return cell.score ?? ''
-    })
-    lines.push([row.player_no, row.player_name ?? '', row.total ?? 0, ...cells].join(','))
-  }
-  // 加 BOM，否则 Excel 打开中文会乱码
-  const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = `scores-${contest.currentId ?? 'contest'}.csv`
-  anchor.click()
-  URL.revokeObjectURL(url)
+      return cell.score
+    }),
+  ])
+  downloadCsv(`scores-${contest.currentId ?? 'contest'}.csv`, [header, ...rows])
 }
 
 useRouteAction({ publish: () => (publishOpen.value = true) }, ['publish'])
@@ -384,7 +379,7 @@ watch(
   ([action, data, failed]) => {
     if (action !== 'export') return
     if (!data && !failed && contest.currentId) return
-    if (data?.rows.length) void exportCsv()
+    if (data?.rows.length) exportCsv()
     else if (!failed) ElMessage.info('无成绩数据')
     void router.replace({ query: { ...route.query, do: undefined } })
   },

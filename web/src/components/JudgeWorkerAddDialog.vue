@@ -11,6 +11,7 @@ import { ElMessage } from 'element-plus'
 
 import { judgingApi } from '@/api'
 import type { JudgeWorkerCreatedOut } from '@/api/types'
+import { writeClipboard } from '@/utils/clipboard'
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{
@@ -55,7 +56,7 @@ async function submit(): Promise<void> {
 
 async function copy(text: string): Promise<void> {
   try {
-    await navigator.clipboard.writeText(text)
+    await writeClipboard(text)
     ElMessage.success('已复制')
   } catch {
     ElMessage.warning('复制失败')

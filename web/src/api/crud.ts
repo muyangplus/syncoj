@@ -66,6 +66,23 @@ export async function listPage<T>(
   return normalizePage(response, params.limit ?? 50, params.offset ?? 0)
 }
 
+/** 服务端允许的最大每页条数。 */
+const MAX_PAGE = 500
+
+/** 一页一页取完整个列表。下拉选项、按人汇总这类要全量的地方用：只取一页，第 501 个人就不见了。 */
+export async function listAll<T>(
+  path: string,
+  params: Params = {},
+  signal?: AbortSignal,
+): Promise<T[]> {
+  const items: T[] = []
+  for (;;) {
+    const page = await listPage<T>(path, { ...params, limit: MAX_PAGE, offset: items.length }, signal)
+    items.push(...page.items)
+    if (!page.items.length || items.length >= page.total) return items
+  }
+}
+
 /**
  * 把响应整成信封。
  *

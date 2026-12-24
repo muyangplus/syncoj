@@ -472,3 +472,38 @@ def test_不写新键时摘要与结果都和以前一样(tmp_path) -> None:
     assert result == {"index": 1, "score": 5, "max_score": 5, "cases": ["1"]}
     with zipfile.ZipFile(str(ab_data(tmp_path))) as archive:
         assert "subtask_rules" not in testdata.parse_testdata(archive).summary()
+
+
+@needs_gcc
+def test_isolate后端_选手往stderr写很多不进评测机内存(tmp_path, monkeypatch) -> None:
+    """没给 ``--stderr`` 时程序直接继承：写几百 MB、不是 UTF-8 都不能影响评测机。"""
+    import resource
+
+    fake = tmp_path / "isolate"
+    fake.write_text(FAKE_ISOLATE, encoding="utf-8")
+    fake.chmod(0o755)
+    monkeypatch.setenv("FAKE_ISOLATE_ROOT", str(tmp_path / "boxes"))
+    source = tmp_path / "ab.cpp"
+    source.write_text(
+        '#include <cstdio>\n#include <cstring>\nstatic char s[1<<20];\nint main(){int a,b;scanf("%d%d",&a,&b);'
+        'memset(s,0xff,sizeof s);for(int i=0;i<300;i++)fwrite(s,1,sizeof s,stderr);printf("%d\\n",a+b);}\n',
+        encoding="utf-8")
+    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    outcome = runner.judge(source, "ab.cpp", ab_data(tmp_path), runner.ProblemConfig(ident="ab", time_limit_ms=5000),
+                           lambda: sandbox.IsolateSandbox(box_id=3, binary=str(fake)))
+    assert outcome.status == "AC", (outcome.compile_message, outcome.cases)
+    assert resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before < 100 * 1024
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX 脚本")
+def test_isolate后端_没写meta时带上它自己的报错(tmp_path) -> None:
+    fake = tmp_path / "isolate"
+    fake.write_text('#!/bin/sh\ncase "$*" in *--init*) mkdir -p "$0.d/box"; echo "$0.d";; '
+                    '*--run*) echo "Cannot run proxy" >&2; exit 2;; esac\n', encoding="utf-8")
+    fake.chmod(0o755)
+    box = sandbox.IsolateSandbox(box_id=3, binary=str(fake))
+    try:
+        with pytest.raises(sandbox.SandboxError, match="Cannot run proxy"):
+            box.run(["/bin/true"], sandbox.Limits(cpu_seconds=1, wall_seconds=1, memory_bytes=1 << 20))
+    finally:
+        box.close()

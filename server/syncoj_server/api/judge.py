@@ -11,17 +11,23 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+import time
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse, Response
 
 from ..context import AppContext
 from ..errors import ApiError
 from ..models import JudgeWorker, utcnow
 from ..schemas import (
-    JudgeFailIn, JudgeGoodbyeIn, JudgeLeaseOut, JudgePhaseIn, JudgePollIn, JudgePollOut, JudgeResultIn, SimpleAck,
+    JudgeFailIn, JudgeGoodbyeIn, JudgeLeaseOut, JudgePhaseIn, JudgePollIn, JudgePollOut, JudgeResultIn, JudgeWhoAmIOut,
+    SimpleAck,
 )
 from ..security import hash_token
-from ..services import builtin_judge, judge_workers
+from ..judging import relocate
+from ..services import builtin_judge, discovery, judge_workers
+from ..services.ratelimit import RateLimitExceeded
 from .deps import _bearer, get_ctx
 
 router = APIRouter(prefix="/api/v1/judge", tags=["judge"])
@@ -42,6 +48,37 @@ def require_judge_worker(request: Request, ctx: AppContext = Depends(get_ctx)) -
         worker.last_seen_at = utcnow()
         worker.last_seen_ip = request.client.host if request.client else None
         return worker.id
+
+
+@router.get("/whoami", response_model=JudgeWhoAmIOut)
+def whoami(
+    request: Request,
+    nonce: str = Query(..., pattern="^[0-9a-f]{32}$"),
+    worker: str = Query(..., pattern="^[0-9a-f]{32}$"),
+    ctx: AppContext = Depends(get_ctx),
+) -> JudgeWhoAmIOut:
+    """评测机找回服务端时的挑战应答（§12.24）：证明"这里就是签发你那个令牌的服务端"。
+
+    不鉴权：评测机还没认出对面是谁之前，不能把令牌交出来。用那台评测机的令牌哈希算 HMAC，
+    ``url`` 是服务端自己认定的地址；请求来自本机时是 ``127.0.0.1``。按来源 IP 限速。
+    """
+    client_ip = request.client.host if request.client else ""
+    try:
+        ctx.whoami_limiter.check(client_ip or "unknown", time.monotonic())
+    except RateLimitExceeded as exc:
+        raise ApiError(429, "rate_limited", exc.detail, headers={"Retry-After": str(exc.retry_after)})
+    with ctx.db.session() as session:
+        digests = [row[0] for row in session.query(JudgeWorker.token_hash)]
+    digest = next((item for item in digests if relocate.worker_key(item) == worker), None)
+    if digest is None:
+        raise ApiError(404, "not_found", "这台服务端没有签发过这个评测机令牌")
+    if client_ip == "::1" or client_ip.startswith("127."):
+        url = "http://127.0.0.1:%d" % ctx.settings.http_port  # type: Optional[str]
+    else:
+        url = discovery.describe_advertised_url(ctx, client_ip or None)
+    if url is None:
+        raise ApiError(503, "no_public_url", "这台服务端还不知道自己的对外地址")
+    return JudgeWhoAmIOut(url=url, nonce=nonce, mac=relocate.whoami_mac(digest, nonce, url))
 
 
 def _enabled(ctx: AppContext, worker_id: int) -> bool:

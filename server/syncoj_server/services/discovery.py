@@ -70,9 +70,11 @@ import re
 import secrets
 import socket
 import time
+import urllib.parse
 from typing import Dict, Optional, Tuple
 
 from ..context import AppContext
+from ..judging import lan
 
 log = logging.getLogger("syncoj")
 
@@ -300,6 +302,18 @@ def local_address_for(peer_ip: str, port: int = 9) -> Optional[str]:
         sock.close()
 
 
+def observed_url(ctx: AppContext) -> Optional[str]:
+    """管理界面用过的地址；它当时是本机的 IP、现在已经不是了（换了 IP），就不再算数。"""
+    observed = (getattr(ctx, "public_url_hint", None) or "").strip().rstrip("/")
+    if not observed:
+        return None
+    if getattr(ctx, "public_url_hint_own", False):
+        host = urllib.parse.urlsplit(observed).hostname or ""
+        if not lan.is_own_address(host):
+            return None
+    return observed
+
+
 def advertised_url_with_source(
     ctx: AppContext, peer_ip: Optional[str] = None
 ) -> Tuple[Optional[str], str]:
@@ -326,9 +340,9 @@ def advertised_url_with_source(
                 "从请求来源反推（内核给出，客户端伪造不了）",
             )
 
-    observed = (getattr(ctx, "public_url_hint", None) or "").strip()
+    observed = observed_url(ctx)
     if observed:
-        return observed.rstrip("/"), "管理界面访问地址（Host 头，只记成功的请求）"
+        return observed, "管理界面访问地址（Host 头，只记成功的请求）"
     return None, "还没有"
 
 

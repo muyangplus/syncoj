@@ -450,7 +450,7 @@ const editSave = useMutation(
             <el-icon><CopyDocument /></el-icon>复制
           </el-button>
         </div>
-        <p v-else class="warn-hint">未配置对外地址（SYNCOJ_PUBLIC_URL），无安装命令</p>
+        <p v-else class="warn-hint">服务端还不知道自己的局域网地址，用局域网地址打开本页后显示安装命令</p>
       </template>
       <el-empty v-else description="无铺开版本" :image-size="64" />
     </SectionCard>

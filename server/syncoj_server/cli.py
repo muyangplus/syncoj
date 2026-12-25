@@ -103,7 +103,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
         print("     python agent/packaging/build_bundle.py")
     print("  6. 装机地址不用手填：界面「发布当前版本」会把本机看到的地址写进包；")
     print("     包是别处打的时候，机器会在局域网里广播着找一次（应答要验签）。")
-    print("     要让服务端固定对外报某个地址，用 SYNCOJ_PUBLIC_URL 或 serve --public-url。")
+    print("     考试机要经域名、端口映射访问时，才需要 serve --public-url 写明地址。")
     # 命令到这里就结束了，但连接池还攥着 syncoj.db。进程退出时操作系统会收拾，
     # 所以从前没人注意 —— 直到同一个进程里连着跑 init 和 db reset：Windows 上
     # 删不掉一个被打开的文件，于是 db reset 报"另一个程序正在使用此文件"。
@@ -732,8 +732,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument(
         "--public-url",
         default=None,
-        help="这台服务端对考试机的地址，如 http://10.0.0.5:8000。"
-        "会内嵌进离线包、也用来应答局域网发现；不填则从管理界面的访问地址推。",
+        help="一般不用填。考试机要经域名、端口映射或反向代理访问时，填那个地址，"
+        "如 http://oj.example.com:8000；不要填会变的 IP。",
     )
     p_serve.add_argument(
         "--log-level",

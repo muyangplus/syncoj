@@ -49,6 +49,15 @@ def _usable(address: Optional[str]) -> bool:
     return not (parsed.is_loopback or parsed.is_unspecified or parsed.is_link_local or parsed.is_multicast)
 
 
+def default_address() -> Optional[str]:
+    """默认出口那块网卡的地址；没有默认路由（内网没设网关）时，只有一个局域网地址就用它。"""
+    address = source_address(_ANY_REMOTE)
+    if _usable(address):
+        return address
+    found = [route.address for route in routes()]
+    return found[0] if len(found) == 1 else None
+
+
 def is_own_address(host: str) -> bool:
     """``host`` 是不是本机此刻某块网卡的 IPv4 地址。绑得上就是，不必枚举网卡。"""
     if not _usable(host):

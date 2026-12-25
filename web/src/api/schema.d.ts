@@ -10176,7 +10176,7 @@ export interface components {
             proxy_url: string;
             /**
              * Source
-             * @default muyangplus/syncoj
+             * @default auto
              */
             source: string;
         };

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -29,6 +30,10 @@ from test_self_update import LIST, NEW, _api, _release_script, _settings, _Web
 BASE = "https://github.com/muyangplus/syncoj/releases"
 LATEST = BASE + "/latest/download/release.signed.json"
 BETA = "99.1.0-beta2"
+SITE = self_update.SITE_URL
+SITE_VERSION = SITE + "version.json"
+SITE_MANIFEST = "%ssyncoj-%s.release.signed.json" % (SITE, NEW)
+SITE_PACKAGE = "%ssyncoj-%s.tar.gz" % (SITE, NEW)
 
 pytestmark = pytest.mark.skipif(not openssl_available(), reason="要 openssl 生成密钥")
 
@@ -80,7 +85,7 @@ def test_检查更新也走镜像(keys, pem: Path, monkeypatch) -> None:
     mirror = self_update.MIRROR_PRESETS[1] + LATEST
     web = _Web(monkeypatch, {self_update.MIRROR_PRESETS[0] + LATEST: b"<html>", mirror: _manifest(pem)})
     release = self_update.fetch_latest(_settings())
-    assert web.seen == [LATEST, self_update.MIRROR_PRESETS[0] + LATEST, mirror]
+    assert web.seen == [SITE_VERSION, LATEST, self_update.MIRROR_PRESETS[0] + LATEST, mirror]
     assert release.version == NEW and release.sha256 == "a" * 64
     assert release.package_url == "%s/download/v%s/syncoj-%s.tar.gz" % (BASE, NEW, NEW)
     # 正式版通道看不到测试版的说明；装过的也不列
@@ -91,10 +96,10 @@ def test_签名不对或没有签名就拒绝_不退回未签名的列表(keys, 
     pages = {LIST: [_api()], LATEST: _manifest(pem, sign="别的内容")}
     web = _Web(monkeypatch, pages)
     with pytest.raises(UpdateError, match="签名不对"):
-        self_update.fetch_latest(_settings(proxy_mode="direct"))
+        self_update.fetch_latest(_settings(source="github", proxy_mode="direct"))
     del pages[LATEST]
     with pytest.raises(UpdateError):
-        self_update.fetch_latest(_settings(proxy_mode="direct"))
+        self_update.fetch_latest(_settings(source="github", proxy_mode="direct"))
     assert LIST not in web.seen
 
 
@@ -102,7 +107,7 @@ def test_别的私钥签的不认(keys, tmp_path: Path, monkeypatch) -> None:
     generate_keypair(tmp_path / "other.pem")
     _Web(monkeypatch, {LATEST: _manifest(tmp_path / "other.pem")})
     with pytest.raises(UpdateError, match="签名不对"):
-        self_update.fetch_latest(_settings(proxy_mode="direct"))
+        self_update.fetch_latest(_settings(source="github", proxy_mode="direct"))
 
 
 def test_别的仓库没有公钥可验_仍直连(keys, monkeypatch) -> None:
@@ -112,25 +117,134 @@ def test_别的仓库没有公钥可验_仍直连(keys, monkeypatch) -> None:
     assert web.seen == [url]
 
 
+def _site(pem: Path, package: bytes = b"package") -> dict:
+    sha256 = hashlib.sha256(package).hexdigest()
+    return {SITE_VERSION: {"version": NEW, "sha256": "f" * 64, "url": "https://evil.test/x"},
+            SITE_MANIFEST: _manifest(pem, sha256=sha256), SITE_PACKAGE: package}
+
+
+def test_官网上有新版_查到就不问_GitHub(keys, pem: Path, monkeypatch, tmp_path: Path) -> None:
+    web = _Web(monkeypatch, _site(pem))
+    release = self_update.fetch_latest(_settings())
+    assert release.version == NEW and [entry.version for entry in release.changelog] == [NEW]
+    # version.json 里只信版本号：sha256 与地址都来自签名清单和写死的目录
+    assert release.sha256 == hashlib.sha256(b"package").hexdigest()
+    assert self_update.download_package(release, _settings(), tmp_path / "p") == "www.muyangplus.top"
+    assert web.seen == [SITE_VERSION, SITE_MANIFEST, SITE_PACKAGE]
+
+
+@pytest.mark.parametrize("changes", [
+    {"source": "github"},
+    {"source": "github", "proxy_mode": "mirror", "proxy_url": "https://mirror.test/"},
+    {"channel": "beta"},
+    {"source": "school/fork"},
+])
+def test_来源选了别的_或收测试版时_不走官网(keys, pem: Path, monkeypatch, changes: dict) -> None:
+    web = _Web(monkeypatch, _site(pem))
+    with pytest.raises(UpdateError):
+        self_update.fetch_latest(_settings(**changes))
+    assert web.seen and not [url for url in web.seen if url.startswith(SITE)]
+
+
+@pytest.mark.parametrize("current", [__version__, "0.0.1"])
+def test_官网说没有新版_再问一次_GitHub(keys, pem: Path, monkeypatch, current: str) -> None:
+    web = _Web(monkeypatch, {SITE_VERSION: {"version": current}, LATEST: _manifest(pem)})
+    release = self_update.fetch_latest(_settings())
+    assert release.version == NEW
+    assert web.seen == [SITE_VERSION, LATEST]
+
+
+def test_来源选了官网_只走官网_没有新版也不问_GitHub(keys, pem: Path, monkeypatch, tmp_path: Path) -> None:
+    settings = _settings(source="site")
+    web = _Web(monkeypatch, _site(pem))
+    release = self_update.fetch_latest(settings)
+    assert self_update.download_package(release, settings, tmp_path / "p") == "www.muyangplus.top"
+    old = "%ssyncoj-0.0.1.release.signed.json" % SITE
+    web.pages.update({SITE_VERSION: {"version": "0.0.1"}, old: _manifest(pem, "0.0.1")})
+    updater = self_update.Updater(root=None)
+    updater.check(settings)
+    assert updater.error is None and updater.available() is None
+    web.pages.clear()
+    updater.check(settings)
+    assert updater.error and all(url.startswith(SITE) for url in web.seen)
+
+
+@pytest.mark.parametrize("changes,github", [
+    ({}, ("",) + self_update.MIRROR_PRESETS),
+    ({"proxy_mode": "direct"}, ("",)),
+    ({"proxy_mode": "mirror", "proxy_url": "https://mirror.test/"}, ("https://mirror.test/",)),
+])
+def test_来源自动_官网和_GitHub_的线路一起比(keys, changes: dict, github: tuple) -> None:
+    assert self_update._routes(_settings(**changes)) == ("site",) + github
+    assert self_update._routes(_settings(source="github", **changes)) == github
+
+
+def test_按比出来的顺序检查(keys, pem: Path, monkeypatch) -> None:
+    mirror = self_update.MIRROR_PRESETS[2]
+    web = _Web(monkeypatch, {mirror + LATEST: _manifest(pem)})
+    assert self_update.fetch_latest(_settings(), (mirror, "", "site")).version == NEW
+    assert web.seen == [mirror + LATEST]
+
+
+@pytest.mark.parametrize("version", ["../x", "99.0.0/..", "99.0.0\n", "99.1.0-beta1", "99", "", 99, None])
+def test_官网的版本号不合格式_不拿来拼地址(keys, pem: Path, monkeypatch, version) -> None:
+    web = _Web(monkeypatch, {SITE_VERSION: {"version": version}, LATEST: _manifest(pem)})
+    assert self_update.fetch_latest(_settings()).version == NEW
+    assert web.seen == [SITE_VERSION, LATEST]
+
+
+@pytest.mark.parametrize("broken", ["缺清单", "签名不对", "换了版本"])
+def test_官网的清单不可信_改走_GitHub(keys, pem: Path, monkeypatch, broken: str) -> None:
+    pages = {**_site(pem), LATEST: _manifest(pem)}
+    if broken == "缺清单":
+        del pages[SITE_MANIFEST]
+    else:
+        pages[SITE_MANIFEST] = _manifest(pem, sign="别的") if broken == "签名不对" else _manifest(pem, "98.0.0")
+    _Web(monkeypatch, pages)
+    release = self_update.fetch_latest(_settings())
+    assert release.sha256 == "a" * 64
+
+
+def test_官网的包下不来或不对_换原来的线路(keys, pem: Path, monkeypatch, tmp_path: Path) -> None:
+    web = _Web(monkeypatch, _site(pem))
+    release = self_update.fetch_latest(_settings())
+    web.pages.update({SITE_PACKAGE: b"other", release.package_url: b"package"})
+    assert self_update.download_package(release, _settings(), tmp_path / "p") == "github.com"
+    del web.pages[SITE_PACKAGE]
+    assert self_update.download_package(release, _settings(), tmp_path / "p") == "github.com"
+    assert (tmp_path / "p").read_bytes() == b"package"
+
+
+def test_全都失败时_报出每条线路的原因(keys, monkeypatch) -> None:
+    def refuse(url, settings, headers=None):
+        raise urllib.error.HTTPError(url, 429, "", None, None)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(self_update, "_open", refuse)
+    with pytest.raises(UpdateError) as caught:
+        self_update.fetch_latest(_settings())
+    assert "www.muyangplus.top：" in caught.value.detail and "github.com：" in caught.value.detail
+    assert "429" in caught.value.detail
+
+
 def test_测试通道_按列表选版本_仍验清单(keys, pem: Path, monkeypatch) -> None:
     url = "%s/download/v%s/release.signed.json" % (BASE, BETA)
     listed = [_api(), _api("99.1.0-beta10", draft=True), _api("99.1.0-beta1", prerelease=True),
               _api(BETA, prerelease=True)]
     pages = {LIST: listed, url: _manifest(pem, BETA)}
     _Web(monkeypatch, pages)
-    release = self_update.fetch_latest(_settings(channel="beta", proxy_mode="direct"))
+    release = self_update.fetch_latest(_settings(channel="beta", source="github", proxy_mode="direct"))
     assert release.version == BETA
     assert [entry.version for entry in release.changelog] == [BETA, "98.0.0-rc1"]
     # 拿一个签过名的别的版本顶替
     pages[url] = _manifest(pem, NEW)
     with pytest.raises(UpdateError, match="不是要找的"):
-        self_update.fetch_latest(_settings(channel="beta", proxy_mode="direct"))
+        self_update.fetch_latest(_settings(channel="beta", source="github", proxy_mode="direct"))
 
 
 def test_正式通道不收测试版的清单(keys, pem: Path, monkeypatch) -> None:
     _Web(monkeypatch, {LATEST: _manifest(pem, BETA)})
     with pytest.raises(UpdateError):
-        self_update.fetch_latest(_settings(proxy_mode="direct"))
+        self_update.fetch_latest(_settings(source="github", proxy_mode="direct"))
 
 
 @pytest.mark.parametrize("channel,expected", [("stable", NEW), ("beta", BETA)])

@@ -70,7 +70,7 @@ class _Web:
         self.pages, self.seen = pages, []
         monkeypatch.setattr(self_update, "_open", self)
 
-    def __call__(self, url, settings):
+    def __call__(self, url, settings, headers=None):
         self.seen.append(url)
         if url not in self.pages:
             raise OSError("连不上 %s" % url)
@@ -127,9 +127,30 @@ def test_保存设置_审计不写代理地址(app, client: TestClient, admin_he
     {"proxy_mode": "mirror", "proxy_url": ""},
     {"proxy_mode": "mirror", "proxy_url": "ftp://x"},
     {"proxy_mode": "http", "proxy_url": "socks5://x:1"},
+    {"source": "site", "channel": "beta"},
 ])
 def test_不合法的设置被拒(client: TestClient, admin_headers: dict, bad: dict) -> None:
     assert client.put(SETTINGS_URL, json=_settings(**bad), headers=admin_headers).status_code == 400
+
+
+@pytest.mark.parametrize("old", [
+    {"proxy_mode": "auto", "proxy_url": ""},
+    {"proxy_mode": "direct", "proxy_url": ""},
+    {"proxy_mode": "mirror", "proxy_url": "https://gh-proxy.org/"},
+    {"proxy_mode": "mirror", "proxy_url": "https://mirror.school.test/"},
+    {"proxy_mode": "http", "proxy_url": "http://127.0.0.1:7890"},
+])
+def test_以前保存的设置_升级后照旧(app, old: dict) -> None:
+    """0.14.0-beta1 及以前写进库里的样子：来源是写全的官方仓库。"""
+    saved = {"mode": "download", "channel": "stable", "during_contest": True, **old}
+    with app.state.ctx.db.session() as session:
+        # 指定过线路的不会多出一条官网
+        official = "auto" if old["proxy_mode"] == "auto" else "github"
+        for source, expected in (("muyangplus/syncoj", official), ("school/fork", "school/fork")):
+            session.merge(RuntimeSetting(
+                key=self_update.SETTING_KEY, value=json.dumps({**saved, "source": source})))
+            session.flush()
+            assert self_update.load_settings(session) == {**saved, "source": expected}
 
 
 def test_库里的设置坏了按关闭处理(app) -> None:
@@ -195,7 +216,8 @@ def test_自动线路_直连不通或太慢就换镜像(monkeypatch, tmp_path: P
         LIST: [_api(sha256=hashlib.sha256(package).hexdigest())], first: b"<html>", second: package,
     })
     release = self_update.fetch_latest(_settings())
-    assert self_update.download_package(release, _settings(), tmp_path / "p") == "gh-proxy.org"
+    order = ("",) + self_update.MIRROR_PRESETS
+    assert self_update.download_package(release, _settings(), tmp_path / "p", order=order) == "gh-proxy.org"
     assert web.seen == [LIST, direct, first, second]
     assert (tmp_path / "p").read_bytes() == package
 
@@ -203,10 +225,77 @@ def test_自动线路_直连不通或太慢就换镜像(monkeypatch, tmp_path: P
     web.pages[self_update.MIRROR_PRESETS[-1] + direct] = package
     monkeypatch.setattr(self_update, "ROUTE_SECONDS", -1)
     # 最后一条线路不限时
-    assert self_update.download_package(release, _settings(), tmp_path / "p") == "fastgit.cc"
+    assert self_update.download_package(release, _settings(), tmp_path / "p", order=order) == "fastgit.cc"
     with pytest.raises(UpdateError):
         del web.pages[direct]
         self_update.download_package(release, _settings(proxy_mode="direct"), tmp_path / "p")
+
+
+def _release() -> self_update.Release:
+    return self_update.Release(version=NEW, package_url="https://example.test/p.tar.gz", sha256="a" * 64)
+
+
+def test_比速度_快的在前_取不到和错误页排最后(monkeypatch) -> None:
+    clock = [0.0]
+    seconds = {"https://example.test/p.tar.gz": 0.03}  # 每 16 KB
+    presets = self_update.MIRROR_PRESETS
+    seconds[presets[1] + "https://example.test/p.tar.gz"] = 0.01
+    page = presets[0] + "https://example.test/p.tar.gz"
+    asked = []
+
+    class Body(io.BytesIO):
+        def __init__(self, url):
+            super().__init__(b"<html>" + b" " * 999999 if url == page else b"\x1f\x8b" + b"x" * 999999)
+            self.cost = seconds.get(url, 0)
+
+        def read(self, size=-1):
+            clock[0] += self.cost
+            return super().read(size)
+
+    def fake(url, settings, headers=None):
+        asked.append((url, headers))
+        if url != page and url not in seconds:
+            raise OSError("连不上")
+        return Body(url)
+
+    class Inline:
+        """按顺序跑，时钟才可预期。"""
+
+        def __init__(self, target, args, **_ignored):
+            self.run = lambda: target(*args)
+
+        def start(self):
+            self.run()
+
+        def join(self, _timeout):
+            pass
+
+    monkeypatch.setattr(self_update, "_open", fake)
+    monkeypatch.setattr(self_update.threading, "Thread", Inline)
+    monkeypatch.setattr(self_update.time, "monotonic", lambda: clock[0])
+    ranked = self_update.rank_routes(_release(), _settings(source="school/fork"))
+    assert ranked[:2] == (presets[1], "") and set(ranked) == {"", *presets}
+    assert all(headers == {"Range": "bytes=0-262143"} for _url, headers in asked)
+
+
+def test_比速度_慢线路到时间没取完也有数(monkeypatch) -> None:
+    clock, costs = [0.0], []
+
+    class Slow(io.BytesIO):
+        def read(self, size=-1):
+            clock[0] += 1
+            return super().read(size)
+
+    monkeypatch.setattr(self_update.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(self_update, "_open", lambda *args: Slow(b"\x1f\x8b" + b"x" * 999999))
+    self_update._probe("https://slow.test/p", _settings(), 10.0, costs.append)
+    assert len(costs) == 10 and costs[-1] == pytest.approx(16)
+
+
+def test_指定了线路就不比(monkeypatch) -> None:
+    monkeypatch.setattr(self_update, "_open", lambda *args: pytest.fail("不该联网"))
+    assert self_update.rank_routes(_release(), _settings(source="github", proxy_mode="direct")) == ("",)
+    assert self_update.rank_routes(_release(), _settings(source="site")) == ("site",)
 
 
 def test_界面上的镜像与服务端一致() -> None:
@@ -355,9 +444,11 @@ def web(monkeypatch) -> _Web:
 
 
 @pytest.fixture()
-def updater(app, tmp_path: Path, web: _Web) -> Updater:
+def updater(app, tmp_path: Path, web: _Web, monkeypatch) -> Updater:
     root = tmp_path / "app"
     root.mkdir()
+    # 比速度也会取安装包，这里数的是下载次数
+    monkeypatch.setattr(self_update, "rank_routes", lambda release, settings: self_update._routes(settings))
     value = Updater(root=root)
     value.exits = []  # type: ignore[attr-defined]
     value.request_exit = lambda: value.exits.append(1)  # type: ignore[attr-defined]
@@ -381,6 +472,32 @@ def _contest(ctx, **fields) -> None:
 def _save(ctx, **changes) -> None:
     with ctx.db.session() as session:
         self_update.save_settings(session, _settings(**changes))
+
+
+def test_比出来的顺序留着用_失败后重比(app, updater: Updater, web: _Web, monkeypatch) -> None:
+    calls = []
+
+    def rank(release, settings):
+        calls.append(release.version)
+        return tuple(reversed(self_update._routes(settings)))
+
+    monkeypatch.setattr(self_update, "rank_routes", rank)
+    ctx, last = app.state.ctx, self_update.MIRROR_PRESETS[-1] + PACKAGE_URL
+    _save(ctx, mode="download")
+    package = web.pages.pop(PACKAGE_URL)
+    updater.tick(ctx)
+    _wait()
+    assert updater.error and calls == [NEW]
+    web.pages[last] = package
+    updater.checked_at = None
+    updater.tick(ctx)
+    _wait()
+    assert updater.route == "fastgit.cc" and calls == [NEW, NEW]
+    (updater._root / self_update.WORK_DIR / self_update.PACKAGE_NAME).unlink()
+    updater.checked_at = updater.ready = None
+    updater.tick(ctx)
+    _wait()
+    assert updater.ready == NEW and calls == [NEW, NEW]
 
 
 def test_空闲时自动装_服务退出后才换文件(app, updater: Updater) -> None:

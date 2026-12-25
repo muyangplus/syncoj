@@ -345,8 +345,12 @@ The avatar at the top right → 「系统更新」 (System update). A dot on the
 | 自动更新 (automatic updates) | 自动安装 (install automatically) | Checks once a day (again after 6 hours if that fails), downloads ahead, and installs and restarts when idle. 「只下载」 (Download only) waits for you to click install. 「关闭」 (Off) makes no connection; you can still check by hand |
 | 更新通道 (channel) | 正式版 (stable) | 「测试版」 (Beta) also takes versions such as `-beta1`, and moves on to the stable release when it is out |
 | 比赛过程中 (during contests) | 暂停 (pause) | No check and no installation while a contest is running or frozen, or while a draft is close to its start time or already within its exam time |
-| 更新来源 (source) | `muyangplus/syncoj` | A GitHub `owner/repository`, or an `https://` release endpoint that returns the same JSON |
-| 代理源 (proxy) | 自动 (automatic) | Automatic: connects directly first; if that fails or takes over 5 minutes, tries the built-in mirrors in China in turn. Direct: connects only to the source. Mirror: choose `gh-proxy.com`, `gh-proxy.org`, `github.ednovas.xyz` or `fastgit.cc`, or enter your own under 「其他镜像」 (Other mirror); only for GitHub sources. HTTP proxy: used for checking, downloading and installing dependencies. If the source is another repository, mirrors carry only the package and checks still connect directly. Without an HTTP proxy, the `HTTPS_PROXY` environment variable applies |
+| 来源 (source) | 自动 (automatic) | Automatic: the official website or GitHub, whichever is faster. GitHub: the official repository `muyangplus/syncoj`. 官网 (Website): `www.muyangplus.top`, stable releases only. 其他 (Other): enter a GitHub `owner/repository`, or an `https://` release endpoint that returns the same JSON |
+| GitHub 镜像 (GitHub mirror) | 自动 (automatic) | Automatic: compares a direct connection with the built-in mirrors in China. Direct. One of `gh-proxy.com`, `gh-proxy.org`, `github.ednovas.xyz` and `fastgit.cc`, or your own under 「其他镜像」 (Other mirror). HTTP proxy: used for checking, downloading and installing dependencies. If the source is another repository, mirrors carry only the package and checks still connect directly. Without an HTTP proxy, the `HTTPS_PROXY` environment variable applies |
+
+When more than one route is possible, the server fetches the first 256 KB of the package over each before downloading, then tries them from fastest to slowest, moving on if one fails or takes over 5 minutes. The order is kept for a day. The signature and SHA-256 are checked whichever route is used.
+
+The website, GitHub and any mirror used see the server's public IP address, and the website's log records the IP address of downloads. To avoid the website, set 「来源」 (Source) to 「GitHub」.
 
 「安装并重启」 (Install and restart) asks again if a contest is running. The server downloads, verifies, stops, replaces its files and starts again with the same options. The page reloads by itself and shows what changed. If anything fails, the previous version is put back and the page shows why.
 
@@ -354,8 +358,8 @@ The avatar at the top right → 「系统更新」 (System update). A dot on the
 |---|---|
 | 「不能在这里安装：程序目录是 git 检出」 (the program directory is a git checkout) | `git pull`, then `syncoj-server build-web`, then restart |
 | 「数据目录在程序目录的 server 里」 (the data directory is inside the program's `server` directory) and similar | Move data or keys out of directories that get replaced, and point `SYNCOJ_DATA_ROOT` / `SYNCOJ_KEY_DIR` there |
-| Checking fails because there is no direct connection | Set the proxy to automatic or try another mirror; use an HTTP proxy if the source is not the official repository |
-| 「发布清单的签名不对」 (wrong signature on the release manifest) | Try another proxy. If it also happens with a direct connection, do not install, and report it in the repository |
+| Checking fails because there is no direct connection | Set the source and the GitHub mirror to automatic, or try another mirror; use an HTTP proxy if the source is another repository |
+| 「发布清单的签名不对」 (wrong signature on the release manifest) | Try another source or mirror. If it also happens with a direct connection to GitHub, do not install, and report it in the repository |
 | It keeps saying 「自动更新已暂停」 (automatic updates paused) | A finished contest was never ended: end it under 「场次管理」 (Contests), or give it an end time |
 | The server does not start after an update | Move the directories in `.syncoj-update/old/` back into the program directory and run `pip install -e server`. If the database was migrated, also put back the pre-migration backup from the data directory |
 

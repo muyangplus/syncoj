@@ -3237,10 +3237,10 @@ class SelfUpdateSettings(_Base):
     channel: Literal["stable", "beta"] = "stable"
     #: 场次进行中（或两小时内开考）是否照常自动检查与安装
     during_contest: bool = False
-    #: GitHub 仓库 ``所有者/仓库名``，或返回同样 JSON 的 https 发布接口地址
-    source: str = Field(default="muyangplus/syncoj", max_length=512)
-    #: ``auto`` 先直连，失败依次换公共加速镜像 / ``direct`` 只直连 /
-    #: ``mirror`` 指定加速镜像（镜像都只搬安装包）/ ``http`` HTTP 代理
+    #: ``auto`` 官网与 GitHub 哪个快用哪个 / ``github`` / ``site`` 官网（只有正式版），
+    #: 或别的 GitHub 仓库 ``所有者/仓库名``，或返回同样 JSON 的 https 发布接口地址
+    source: str = Field(default="auto", max_length=512)
+    #: GitHub 的镜像：``auto`` 探测后用最快的 / ``direct`` 直连 / ``mirror`` 指定一个 / ``http`` HTTP 代理
     proxy_mode: Literal["auto", "direct", "mirror", "http"] = "auto"
     proxy_url: str = Field(default="", max_length=512)
 

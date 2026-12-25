@@ -134,6 +134,7 @@ class AppContext:
                 limit=settings.player_login_per_ip_per_minute, window=60.0
             ),
             whoami_limiter=RateLimiter(limit=settings.whoami_per_ip_per_second),
+            updater=Updater(lines_cache=settings.data_root / "update-lines.json"),
         )
         context.load_signing_key()
         context.server_uuid = load_or_create_server_uuid(settings.data_root)

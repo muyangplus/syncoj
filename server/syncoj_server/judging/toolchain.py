@@ -56,7 +56,7 @@ MARKER_NAME = ".setup-requested"
 LINUX_KOTLIN = Path("/usr/local/lib/syncoj-judge/kotlinc")
 LINUX_KOTLIN_LINK = Path("/usr/local/bin/kotlinc")
 
-#: 国内常用的 GitHub 加速镜像，与 ``services/self_update.py`` 的名单一致。搬错或搬假都过不了 sha256
+#: 国内常用的 GitHub 加速镜像。评测机单独安装，不读服务端的线路清单。搬错或搬假都过不了 sha256
 GITHUB_MIRRORS = (
     "https://gh-proxy.com/",
     "https://gh-proxy.org/",

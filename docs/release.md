@@ -5,15 +5,21 @@
 ## 发一个版本
 
 1. 四处版本号改成同一个值：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json`；`CHANGELOG.md` 的「未发布」改成 `## <版本号>（<日期>）`，日期按北京时间写。
-2. 检查：
+2. 把内置的线路清单换成官网上最新的（取不到会提示，不影响发版），有变化就一起提交：
+
+   ```bash
+   python server/syncoj_server/lines.py --from https://www.muyangplus.top/dl/lines.json server/syncoj_server/lines.json
+   ```
+
+3. 检查：
 
    ```bash
    python scripts/release.py versions
    ./scripts/check.sh
    ```
 
-3. 改动合入 `dev` 后，从 `dev` 向 `main` 开 PR 并合入。
-4. 触发发布，二选一：
+4. 改动合入 `dev` 后，从 `dev` 向 `main` 开 PR 并合入。
+5. 触发发布，二选一：
    - 在 `main` 上推标签：
 
      ```bash
@@ -50,7 +56,7 @@
 
 补推：GitHub → Actions →「push-site」→ Run workflow，`version` 填已发布的正式版版本号。官网只从旧换到新，要补几个版本时从旧到新依次推。
 
-`scripts/site_push.py` 与 `scripts/site_sign.py` 来自官网下载插件的 0.1.0 版，要改先改那边再同步过来。
+`scripts/site_push.py` 与 `scripts/site_sign.py` 来自官网下载插件的 0.1.0 版，`server/syncoj_server/lines.py`、`lines.json` 与 `server/tests/lines_cases.json` 也来自那里；要改先改那边再同步过来。
 
 ## 更新的签名密钥（一次性）
 

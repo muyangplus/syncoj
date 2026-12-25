@@ -15,6 +15,8 @@ export type AdminInfo = S['AdminInfo']
 export type AdminHealth = S['AdminHealthOut']
 export type LoginRequest = S['LoginRequest']
 export type LoginResponse = S['LoginResponse']
+export type LoginKeyOut = S['LoginKeyOut']
+export type DeviceOut = S['DeviceOut']
 
 export type ContestOut = S['ContestOut']
 export type ContestCreate = S['ContestCreate']

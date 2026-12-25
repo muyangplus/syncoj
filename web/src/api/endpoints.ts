@@ -50,9 +50,13 @@ export function listQuery(params: ListQuery & Record<string, unknown> = {}): str
 
 export const paths = {
   // ---- 认证与总览 ----
-  login: () => `${ADMIN}/login`,
+  loginKey: () => `${ADMIN}/login/key`,
+  loginSealed: () => `${ADMIN}/login/sealed`,
   logout: () => `${ADMIN}/logout`,
   me: () => `${ADMIN}/me`,
+  password: () => `${ADMIN}/password`,
+  devices: () => `${ADMIN}/devices`,
+  device: (id: number) => `${ADMIN}/devices/${id}`,
   health: () => `${ADMIN}/health`,
 
   // ---- 场次 ----

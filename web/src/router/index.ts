@@ -199,7 +199,8 @@ router.beforeEach(async (to) => {
   if (!to.meta.public && !auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
-  if (to.name === 'login' && auth.isAuthenticated) {
+  // 服务端电脑上打开的登录链接：已经登录也照样用它换会话（改密码不用输旧的）
+  if (to.name === 'login' && auth.isAuthenticated && !to.hash.startsWith('#ticket=')) {
     // 服务端重启那一刻刷新会先落到登录页；恢复之后回到原来那一页
     const redirect = to.query.redirect
     return typeof redirect === 'string' ? redirect : homeRoute()

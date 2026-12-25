@@ -558,6 +558,50 @@ class LoginRequest(_Base):
     password: str = Field(min_length=1, max_length=256)
 
 
+class LoginKeyOut(_Base):
+    """加密登录用的服务端临时公钥（§6.3）。"""
+
+    key_id: str
+    public: str
+
+
+class SealedRequest(_Base):
+    """加密后的请求体。明文的形状见 ``SealedLogin`` / ``PasswordChange``。"""
+
+    key_id: str = Field(min_length=1, max_length=32)
+    public: str = Field(min_length=1, max_length=512)
+    sealed: str = Field(min_length=1, max_length=8192)
+
+
+class SealedLogin(_Base):
+    """``/login/sealed`` 解密后的内容：三种凭据给一种。"""
+
+    username: Optional[str] = Field(default=None, max_length=64)
+    password: Optional[str] = Field(default=None, max_length=256)
+    #: 记住这台设备：浏览器自己生成的凭据，之后凭它登录
+    remember_token: Optional[str] = Field(default=None, min_length=43, max_length=128)
+    device_token: Optional[str] = Field(default=None, min_length=1, max_length=128)
+    ticket: Optional[str] = Field(default=None, min_length=1, max_length=128)
+
+
+class PasswordChange(_Base):
+    """``/password`` 解密后的内容。"""
+
+    new_password: str = Field(min_length=8, max_length=256)
+    current_password: Optional[str] = Field(default=None, max_length=256)
+    sign_out_others: bool = True
+
+
+class DeviceOut(_Base):
+    id: int
+    label: str
+    last_ip: Optional[str] = None
+    last_used_at: str
+    expires_at: str
+    #: 就是正在用的这一台
+    current: bool
+
+
 class LoginResponse(_Base):
     token: str
     username: str
@@ -567,6 +611,8 @@ class LoginResponse(_Base):
 class AdminInfo(_Base):
     username: str
     is_active: bool
+    #: 改密码要不要先输当前密码（从服务端电脑上登录进来的不用）
+    needs_current_password: bool = True
 
 
 class ContestCreate(_Base):

@@ -266,6 +266,8 @@ class Settings:
 
     # ---- 认证 ----
     admin_session_ttl_seconds: int = 12 * 3600
+    #: 记住的设备多久没用过就要重新输密码（每次使用重新计时）
+    admin_device_ttl_seconds: int = 90 * 24 * 3600
     #: 统一注册密钥的字节数。一把密钥对应**整间机房**，
     #: 泄漏了等于交出"无限注册"的能力，熵必须够
     bootstrap_key_bytes: int = 32

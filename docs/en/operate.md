@@ -207,9 +207,38 @@ To create a release key pair by hand:
 syncoj-server genkey --out /etc/syncoj/release-key.pem   # public key next to it as .pub.json; --bits default 2048; --force overwrites
 ```
 
+## Signing in and forgotten passwords
+
+On the server computer you do not need a password. The server must be running; use the same `--data-root` as `serve`:
+
+```bash
+.venv/bin/syncoj-server login            # Windows: .venv\Scripts\syncoj-server login
+```
+
+Expected: the browser opens and goes straight to 「工作台」 (Dashboard). The link works once, within 5 minutes.
+
+| Option | Meaning |
+|---|---|
+| `--port` | The port `serve` uses, default 8000 |
+| `--wait <seconds>` | How long to wait for a server that is still starting; default is not to wait. Use it in start-up scripts |
+| `--no-browser` | Only print the link. This is automatic when there is no desktop |
+| `--url` | The address in the link, for opening it on another computer, such as `http://10.0.0.5:8000` |
+| `--user` | Account, default `admin` |
+
+⚠️ Anyone with an unused link can sign in. Do not send it to others.
+
+On a computer you use often, tick 「记住这台设备」 (Remember this device) when you sign in. You will not be asked for the password again unless the device goes unused for 90 days. Do not tick it on a shared computer.
+
+If you forgot the password:
+
+1. Run the command above on the server computer.
+2. Avatar at the top right → 「登录与设备」 (Sign-in and devices) → 「修改密码」 (Change password). Signed in this way, you are not asked for the current password. Expected: 「密码已修改」 (Password changed).
+
+If a computer is lost or lent out: avatar → 「登录与设备」 → 「移除」 (Remove) next to it. It is signed out at once. 「退出登录」 (Sign out) also makes the current computer forgotten.
+
 ## Resetting the admin password
 
-Run this on the server, with the same `--data-root` as `serve`. The server may keep running.
+Use this when you cannot open a browser or the account is disabled; otherwise follow the previous section. Run this on the server, with the same `--data-root` as `serve`. The server may keep running.
 
 ```bash
 .venv/bin/syncoj-server admin list                                   # list accounts
@@ -223,7 +252,7 @@ Run this on the server, with the same `--data-root` as `serve`. The server may k
 | `--password` | The new password, at least 8 characters; it stays in the shell history |
 | `--generate` | Create a random one. This is also what happens without options when there is no terminal (pipes, scripts) |
 
-Result: only the password changes. Sessions that are signed in stay signed in, a disabled account is enabled again, and the audit log records `admin_password_reset`.
+Result: only the password changes. Sessions that are signed in and remembered devices are not affected (remove them under 「登录与设备」), a disabled account is enabled again, and the audit log records `admin_password_reset`.
 
 ## How machines find the server
 

@@ -38,6 +38,7 @@ from .api import admin_deploys as admin_deploys_api
 from .api import admin_events as admin_events_api
 from .api import admin_files as admin_files_api
 from .api import admin_judge as admin_judge_api
+from .api import admin_login as admin_login_api
 from .api import admin_players as admin_players_api
 from .api import admin_notify as admin_notify_api
 from .api import admin_preflight as admin_preflight_api
@@ -147,6 +148,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     # 而它们都要按同一个钟点显示时间。
     app.include_router(meta_api.router)
     app.include_router(admin_api.router)
+    app.include_router(admin_login_api.router)
     app.include_router(admin_contests_api.router)
     app.include_router(admin_rosters_api.router)
     app.include_router(admin_agents_api.router)

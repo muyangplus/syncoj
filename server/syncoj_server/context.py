@@ -68,6 +68,9 @@ class AppContext:
     #: 广播应答都用它。``None`` = 还没人从非回环地址访问过，此时什么都别做，
     #: 尤其不要退回 ``127.0.0.1``（那会让 50 台机器各自找自己）。
     public_url_hint: Optional[str] = None
+    #: 记下上面那个地址时，它是不是本机网卡的 IP。是的话，换了 IP 之后它就作废
+    #: （见 ``discovery.observed_url``）；域名、端口映射前的地址不受影响
+    public_url_hint_own: bool = False
     #: 服务端主动通告的状态（``services.announce.Announcer``）。延迟 import：
     #: announce → discovery → context 会成环。
     announcer: Any = field(default_factory=lambda: _new_announcer())

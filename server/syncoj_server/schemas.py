@@ -1654,6 +1654,15 @@ class JudgeLeaseOut(_Base):
     sources: List[JudgeAnswerRefOut] = Field(default_factory=list)
 
 
+class JudgeWhoAmIOut(_Base):
+    """评测机找回服务端时的挑战应答（§12.24）：``mac`` 是以令牌哈希为密钥、对
+    ``syncoj-judge-whoami-v1\\n<nonce>\\n<url>`` 算的 HMAC-SHA256（十六进制）。"""
+
+    url: str
+    nonce: str
+    mac: str
+
+
 class JudgePollOut(_Base):
     """``task`` 为空 = 没领到（没有任务、已暂停或 ``want`` = 0）。``command`` 见 §12.10。"""
 

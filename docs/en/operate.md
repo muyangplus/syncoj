@@ -155,8 +155,9 @@ Result: only the password changes. Sessions that are signed in stay signed in, a
 | Method | When | Verification |
 |---|---|---|
 | Address in the package | `build_bundle.py --server-url` writes `server.json` into the package; 「发布当前版本」 (Release the current version) does it automatically | — |
-| Announcement by the server | UDP broadcast on `45872`: every 30 seconds for 10 minutes after startup, then every 5 minutes. 「机器配对」 (Machine pairing) → 「召集机器」 (Call machines), or the same item under 「快捷操作」 (Quick actions), sends one at once | The agent sends a challenge to the announced address (`/api/v1/agent/whoami`) and switches only if the signature is right |
+| Announcement by the server | UDP broadcast on `45872`: every 30 seconds for 10 minutes after startup, then every 5 minutes. It starts over at once when the server's IP changes. 「机器配对」 (Machine pairing) → 「召集机器」 (Call machines), or the same item under 「快捷操作」 (Quick actions), sends one at once | The agent sends a challenge to the announced address (`/api/v1/agent/whoami`) and switches only if the signature is right |
 | UDP discovery (fallback) | An agent that cannot connect broadcasts on UDP `45871` every 3 cycles (about 90 seconds) until it succeeds | The reply is signed with the release key and checked with the public key from the package. Without a public key there is no discovery. An agent that remembers a server instance ID accepts only that server |
+| Judge worker finding the server | After 2 failed connections in a row, a worker checks its own machine, then broadcasts on UDP `45871`, until it succeeds | The server answers with a hash of the worker's token; the worker switches only if it matches |
 
 → See [`../design/07-ops-and-install.md`](../design/07-ops-and-install.md) §7.3, [`../design/09-server-announce.md`](../design/09-server-announce.md) and [ADR-0015](../decisions/ADR-0015-server-announce.md) (Chinese).
 
@@ -184,7 +185,21 @@ To see the current value:
 - In the startup log: `对外地址: http://…（显式配置）` (set explicitly) or `对外地址: 还没有` (none yet). When the admin interface is first opened from the LAN, `对外地址: http://10.0.0.5:8000（来源：…）` is added with its source.
 - `public_url` in `GET /healthz` (`null` if there is none).
 
-If it was not set explicitly, fix it with `SYNCOJ_PUBLIC_URL`.
+If the server's IP never changes, fix the address with `SYNCOJ_PUBLIC_URL`. ⚠️ Do not set it when the IP is assigned automatically: after the IP changes, exam machines and judge workers would keep connecting to the old address.
+
+### When the server's IP changes
+
+If the server listens on `0.0.0.0` and neither `SYNCOJ_PUBLIC_URL` nor `--public-url` is set, there is nothing to restart or configure:
+
+| Who | What happens |
+|---|---|
+| Agents on exam machines | They hear the announcement and switch at their next heartbeat, usually within a minute. Where broadcasts do not arrive, they search after 3 failed cycles in a row |
+| Judge workers | They find the server again, usually within a minute. Tasks in progress are finished and returned as usual |
+| Player and admin pages open in a browser | ⚠️ They do not follow. Open them again at the new address; players who signed in with a number and password have to sign in again |
+
+- This works only within one local network. If the server moves to another subnet, or the switch blocks broadcasts, change the address on each machine.
+- The server's firewall must allow TCP `8000` and `80` and UDP `45871`. After joining a new network, Windows may treat it as a public network, where earlier rules may not apply.
+- To keep the browser address the same as well, reserve a fixed IP for the server on the router.
 
 ### Announcements do not arrive
 

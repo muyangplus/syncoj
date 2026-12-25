@@ -67,6 +67,7 @@ from .api import meta as meta_api
 from .api import player as player_api
 from .config import Settings, default_settings
 from .context import AppContext
+from .judging import lan
 from .paths import PathValidationError
 from .services import discovery
 from .services.access_tokens import INTEGRATION_API_VERSION
@@ -247,6 +248,7 @@ def _remember_public_url(app: FastAPI, ctx: AppContext) -> None:
         if new_hint == ctx.public_url_hint:
             return
         ctx.public_url_hint = new_hint
+        ctx.public_url_hint_own = lan.is_own_address(request.url.hostname or "")
         # **把算出来的地址直接打出来**：现场第一个问题永远是"这台服务端
         # 认为自己是哪个地址"，而它只在第一次从局域网打开界面之后才有值。
         # 顺带印出来源 —— 来源决定了这个地址有多可信，也决定了要不要改用

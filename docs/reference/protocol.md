@@ -785,6 +785,26 @@ GET <url>/api/v1/agent/whoami?nonce=<32 位十六进制，机器现生成>&v=2
 - `SYNCOJ_ANNOUNCE=0` 关闭通告；`SYNCOJ_ANNOUNCE_PORT` 改端口（全机房同步修改）。
 - 设计 → 见 `docs/design/09-server-announce.md`。
 
+## 9.2 评测机找回服务端（挑战应答）
+
+评测机连不上服务端时，按第 9 节的报文广播探测（不带 `machine_uuid`），再逐个地址核实，不带令牌：
+
+```text
+GET <url>/api/v1/judge/whoami?nonce=<32 位十六进制，现生成>&worker=<哪台评测机>
+→ 200 {"url":"<服务端认定的对外地址>","nonce":"<原样>","mac":"<十六进制>"}
+令牌哈希 = hex(SHA-256(令牌))
+worker   = hex(SHA-256("syncoj-judge-worker-v1\n" + 令牌哈希)) 的前 32 位
+mac      = hex(HMAC-SHA256(密钥 = 令牌哈希, "syncoj-judge-whoami-v1\n<nonce>\n<url>"))
+```
+
+| 规则 |
+|---|
+| 只在管理端口上；请求来自本机时 `url` 是 `http://127.0.0.1:<管理端口>` |
+| 没有签发过这个令牌 → `404`；不知道对外地址 → `503 no_public_url`；与 `/agent/whoami` 共用按来源 IP 的限速 |
+| 评测机改用应答里的 `url`；`mac` 不对、https 变成 http、别的机器答出本机地址时不切换 |
+
+- 设计 → 见 `docs/design/10-builtin-judge.md` §12.24。
+
 ---
 
 ## 10. 服务端内部约定（影响目录布局）

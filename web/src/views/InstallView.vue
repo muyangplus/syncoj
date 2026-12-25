@@ -78,6 +78,13 @@ const system = ref<'linux' | 'windows'>(/Windows/.test(navigator.userAgent) ? 'w
  */
 const origin = window.location.origin
 
+/** 在服务端那台电脑上用 localhost 打开时，这个地址到考试机上就错了，改用服务端报的局域网地址。 */
+const server = computed(() =>
+  /^(localhost|127\..*|\[::1\])$/.test(window.location.hostname) && ledger.value?.server
+    ? ledger.value.server
+    : apiOrigin(),
+)
+
 /**
  * 但**命令**里那个地址还要多加一层：它会被写进那台机器、从此长期使用，所以取
  * API 端口（`apiOrigin()`），而不是被打开的这一页所在的端口。教师从公开端口
@@ -89,8 +96,8 @@ const origin = window.location.origin
  */
 const command = computed(() =>
   system.value === 'windows'
-    ? windowsCommand(apiOrigin(), 'install')
-    : bootstrapCommand(apiOrigin()),
+    ? windowsCommand(server.value, 'install')
+    : bootstrapCommand(server.value),
 )
 
 /**
@@ -103,8 +110,8 @@ const command = computed(() =>
  */
 const uninstall = computed(() =>
   system.value === 'windows'
-    ? windowsCommand(apiOrigin(), 'uninstall')
-    : uninstallCommand(apiOrigin()),
+    ? windowsCommand(server.value, 'uninstall')
+    : uninstallCommand(server.value),
 )
 /** 服务端给的是相对路径，拼成绝对地址才能给浏览器下载 —— 拼法由 api 层统一提供。 */
 const bundleUrl = computed(() => (ledger.value ? absolute(origin, ledger.value.bundle) : ''))

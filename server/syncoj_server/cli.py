@@ -11,10 +11,12 @@ import argparse
 import csv
 import logging
 import os
+import re
 import secrets
 import socket
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -24,6 +26,7 @@ from . import __version__
 from . import keys as keypaths
 from .config import Settings
 from .context import AppContext
+from .judging import lan
 from .models import (
     Admin,
     Agent,
@@ -100,7 +103,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
         print("     python agent/packaging/build_bundle.py")
     print("  6. 装机地址不用手填：界面「发布当前版本」会把本机看到的地址写进包；")
     print("     包是别处打的时候，机器会在局域网里广播着找一次（应答要验签）。")
-    print("     要让服务端固定对外报某个地址，用 SYNCOJ_PUBLIC_URL 或 serve --public-url。")
+    print("     考试机要经域名、端口映射访问时，才需要 serve --public-url 写明地址。")
     # 命令到这里就结束了，但连接池还攥着 syncoj.db。进程退出时操作系统会收拾，
     # 所以从前没人注意 —— 直到同一个进程里连着跑 init 和 db reset：Windows 上
     # 删不掉一个被打开的文件，于是 db reset 报"另一个程序正在使用此文件"。
@@ -386,14 +389,18 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         settings.public_url = args.public_url
     if settings.public_url:
         print("[i] 对外地址: %s（显式配置）" % settings.public_url)
+        host = urllib.parse.urlsplit(settings.public_url).hostname or ""
+        if re.match(r"^[0-9.]+$", host) and not lan.is_own_address(host):
+            print("[!] %s 不是本机现在的地址。换了 IP 的话去掉 --public-url / SYNCOJ_PUBLIC_URL 再启动，"
+                  "否则考试机与评测机会一直去连它；端口映射、反向代理不用管" % host, file=sys.stderr)
     elif args.host not in ("127.0.0.1", "localhost", "::1"):
         # 没显式配、又确实在对外监听：地址将从"教师浏览器用过的那个 Host"或
         # "请求来源反推"里学出来。这件事必须说出来 —— 否则"包里的地址是从哪来的"
         # 在现场是个谜。而且要说清**此刻还没有**：启动时确实不知道，第一次从局域网
         # 打开管理界面时才会打出一行"对外地址: …（来源：…）"。
         print(
-            "[i] 对外地址: 还没有 —— 第一次从局域网打开管理界面时会算出并打印出来"
-            "（也可用 SYNCOJ_PUBLIC_URL / --public-url 现在就固定下来）"
+            "[i] 对外地址: 还没有 —— 第一次从局域网打开管理界面时会算出并打印出来；"
+            "在那之前向局域网通告本机各网卡的地址"
         )
 
     if _check_web_dist(settings, rebuild=args.rebuild_web) != 0:
@@ -725,8 +732,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument(
         "--public-url",
         default=None,
-        help="这台服务端对考试机的地址，如 http://10.0.0.5:8000。"
-        "会内嵌进离线包、也用来应答局域网发现；不填则从管理界面的访问地址推。",
+        help="一般不用填。考试机要经域名、端口映射或反向代理访问时，填那个地址，"
+        "如 http://oj.example.com:8000；不要填会变的 IP。",
     )
     p_serve.add_argument(
         "--log-level",

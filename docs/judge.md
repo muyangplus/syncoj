@@ -152,7 +152,7 @@ Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\synco
 
 ## 管理评测机
 
-`syncoj-judge` 的命令行参数 → 见 [`reference/judge-result.md`](reference/judge-result.md) 第 6 节「评测机」。以下操作都在「评测机」卡片该行：
+`syncoj-judge` 的命令行参数 → 见 [`reference/judge-result.md`](reference/judge-result.md) 第 6 节「评测机」。服务端换了 IP 时评测机自己找回来，不用重装 → 见 [`operate.md`](operate.md)「服务端换了 IP」。以下操作都在「评测机」卡片该行：
 
 1. 「领任务」开关：关 = 暂停，不再领新任务，手上的评完照常交；打开重新领。
 2. 改并发数：「并发」列的数字框改成 N（1–64）。预期：0.6 秒后提交，下一次轮询（默认 5 秒内）送达，评测机评完手上的任务后以 `--slots N` 重启，列里「当前」消失。只有 isolate 后端可改；rlimit / winjob 显示「仅 isolate」；旧版本评测机只显示数字（到那台机器上改 `--slots` 后重启，或先升级）。

@@ -357,7 +357,7 @@ syncoj-judge --server http://10.0.0.5:8000 --token-file token --backend isolate
 
 | 参数 | 含义 |
 |---|---|
-| `--server` | 服务端管理端口地址（必填） |
+| `--server` | 服务端管理端口地址（必填）。连着 2 次连不上时自动找回换了 IP 的服务端，见 [`../operate.md`](../operate.md)「服务端换了 IP」 |
 | `--token-file` | 令牌文件（必填） |
 | `--backend` | `isolate`（Linux 默认，需先装 [isolate](https://github.com/ioi/isolate)）/ `rlimit`（只用 `setrlimit`，不隔离网络与文件系统，仅开发自测；结果 `isolated: false`）/ `winjob`（Windows 默认，Job Object 限 CPU / 内存 / 进程数，选手程序低完整性级别运行；不隔离网络，结果 `isolated: false`） |
 | `--box-id` | isolate box 编号，同机多 worker 各不相同（默认 0） |

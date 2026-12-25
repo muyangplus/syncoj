@@ -70,9 +70,11 @@ import re
 import secrets
 import socket
 import time
+import urllib.parse
 from typing import Dict, Optional, Tuple
 
 from ..context import AppContext
+from ..judging import lan
 
 log = logging.getLogger("syncoj")
 
@@ -300,6 +302,22 @@ def local_address_for(peer_ip: str, port: int = 9) -> Optional[str]:
         sock.close()
 
 
+def _is_loopback(ip: str) -> bool:
+    return ip == "::1" or ip.startswith("127.")
+
+
+def observed_url(ctx: AppContext) -> Optional[str]:
+    """管理界面用过的地址；它当时是本机的 IP、现在已经不是了（换了 IP），就不再算数。"""
+    observed = (getattr(ctx, "public_url_hint", None) or "").strip().rstrip("/")
+    if not observed:
+        return None
+    if getattr(ctx, "public_url_hint_own", False):
+        host = urllib.parse.urlsplit(observed).hostname or ""
+        if not lan.is_own_address(host):
+            return None
+    return observed
+
+
 def advertised_url_with_source(
     ctx: AppContext, peer_ip: Optional[str] = None
 ) -> Tuple[Optional[str], str]:
@@ -326,9 +344,16 @@ def advertised_url_with_source(
                 "从请求来源反推（内核给出，客户端伪造不了）",
             )
 
-    observed = (getattr(ctx, "public_url_hint", None) or "").strip()
+    observed = observed_url(ctx)
     if observed:
-        return observed.rstrip("/"), "管理界面访问地址（Host 头，只记成功的请求）"
+        return observed, "管理界面访问地址（Host 头，只记成功的请求）"
+
+    if peer_ip and _is_loopback(peer_ip) and ctx.settings.http_host in ("0.0.0.0", "::", ""):
+        # 教师就在服务端这台电脑上用 localhost 打开的：给默认出口那块网卡的地址，
+        # 否则装机命令没有地址可写。写错了（多网卡）机器装好后还会自己找
+        own = lan.default_address()
+        if own:
+            return "http://%s:%d" % (own, ctx.settings.http_port), "本机默认出口网卡"
     return None, "还没有"
 
 
@@ -345,7 +370,9 @@ def describe_advertised_url(ctx: AppContext, peer_ip: Optional[str] = None) -> O
        地址成功打开过界面），但它是 **HTTP 头，客户端可以随便写**。所以它排在
        推导之后，而且只有**成功**的请求才会被记下来（见 ``main.py``）。
 
-    三条都没有就返回 ``None``：**宁可不吭声，也不要退回 127.0.0.1** ——
+    请求来自本机、三条又都没有时，用默认出口网卡的地址（教师在服务端这台电脑上打开 localhost）。
+
+    都没有就返回 ``None``：**宁可不吭声，也不要退回 127.0.0.1** ——
     那会让 50 台机器各自连自己，而现场只看到"注册不上"。
     """
     return advertised_url_with_source(ctx, peer_ip)[0]

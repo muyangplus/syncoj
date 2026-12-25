@@ -1654,6 +1654,15 @@ class JudgeLeaseOut(_Base):
     sources: List[JudgeAnswerRefOut] = Field(default_factory=list)
 
 
+class JudgeWhoAmIOut(_Base):
+    """评测机找回服务端时的挑战应答（§12.24）：``mac`` 是以令牌哈希为密钥、对
+    ``syncoj-judge-whoami-v1\\n<nonce>\\n<url>`` 算的 HMAC-SHA256（十六进制）。"""
+
+    url: str
+    nonce: str
+    mac: str
+
+
 class JudgePollOut(_Base):
     """``task`` 为空 = 没领到（没有任务、已暂停或 ``want`` = 0）。``command`` 见 §12.10。"""
 
@@ -2870,6 +2879,9 @@ class InstallLedgerOut(_Base):
     bootstrap: str
     #: Windows 考试机用的自举脚本
     bootstrap_ps1: str
+    #: 装机命令该写的服务端地址。只在请求来自服务端本机时给：页面是用 localhost 打开的，
+    #: 照抄到考试机上会连到考试机自己。其他时候为空，用打开页面的那个地址
+    server: Optional[str] = None
     #: 随这个包带下去的安装策略。空机器装机器时就要按它行动，所以它必须在这里 ——
     #: 机器不会去翻发布记录，而且装机入口刻意不鉴权，不能只给发布列表里的那份。
     #: 与包内 ``install_policy.json`` 里那两条**是同一份真相**

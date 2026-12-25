@@ -24,7 +24,7 @@
 tar -xzf syncoj-<版本>.tar.gz && cd syncoj-<版本>
 python3 -m venv .venv && .venv/bin/pip install -e server
 .venv/bin/syncoj-server init
-.venv/bin/syncoj-server serve --host 0.0.0.0 --public-url http://<服务端IP>:8000
+.venv/bin/syncoj-server serve --host 0.0.0.0
 ```
 
 浏览器打开 `http://<服务端IP>:8000`，用 `admin` 和 `init` 打印的密码登录，再装其余组件：

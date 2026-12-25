@@ -256,6 +256,10 @@ jobs:
         env:
           SYNCOJ_REQUIRE_WINJOB: "1"
         run: python -m pytest -v -rsP tests/test_sandbox_win.py
+      # 枚举网卡、绑到某块网卡上广播，Windows 与 Linux 走的是两条路
+      - name: 服务端换 IP 后评测机找回来
+        working-directory: server
+        run: python -m pytest -v tests/test_judge_relocate.py
       # 真的跑一遍 install.ps1（没有 Python 时自动装）与环境管理。会改这台机器的系统 PATH，所以放在最后
       - name: 评测机安装与环境管理
         run: python ..\scripts\smoke_judge_windows.py

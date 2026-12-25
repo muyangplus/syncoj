@@ -4052,6 +4052,17 @@
             ],
             "title": "Notes"
           },
+          "server": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server"
+          },
           "sha256": {
             "title": "Sha256",
             "type": "string"
@@ -6549,6 +6560,31 @@
           "created_at"
         ],
         "title": "JudgeTaskOut",
+        "type": "object"
+      },
+      "JudgeWhoAmIOut": {
+        "additionalProperties": false,
+        "description": "评测机找回服务端时的挑战应答（§12.24）：``mac`` 是以令牌哈希为密钥、对\n``syncoj-judge-whoami-v1\\n<nonce>\\n<url>`` 算的 HMAC-SHA256（十六进制）。",
+        "properties": {
+          "mac": {
+            "title": "Mac",
+            "type": "string"
+          },
+          "nonce": {
+            "title": "Nonce",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "nonce",
+          "mac"
+        ],
+        "title": "JudgeWhoAmIOut",
         "type": "object"
       },
       "JudgeWorkerCreatedOut": {
@@ -14314,7 +14350,7 @@
   "info": {
     "description": "通用编程考试与竞赛模拟的在线同步评测系统",
     "title": "SyncOJ",
-    "version": "0.11.0"
+    "version": "0.12.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -24418,6 +24454,60 @@
           }
         },
         "summary": "Submit Result",
+        "tags": [
+          "judge"
+        ]
+      }
+    },
+    "/api/v1/judge/whoami": {
+      "get": {
+        "description": "评测机找回服务端时的挑战应答（§12.24）：证明\"这里就是签发你那个令牌的服务端\"。\n\n不鉴权：评测机还没认出对面是谁之前，不能把令牌交出来。用那台评测机的令牌哈希算 HMAC，\n``url`` 是服务端自己认定的地址；请求来自本机时是 ``127.0.0.1``。按来源 IP 限速。",
+        "operationId": "whoami_api_v1_judge_whoami_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "nonce",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Nonce",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "worker",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Worker",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JudgeWhoAmIOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Whoami",
         "tags": [
           "judge"
         ]

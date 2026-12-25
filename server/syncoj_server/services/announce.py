@@ -13,13 +13,15 @@
 通告本身被伪造、被重放，都只会让机器多发一次 HTTP 请求。
 
 **什么时候喊**：启动后前 10 分钟每 30 秒一次（考场里服务端通常先开、考试机陆续开机），
-之后每 5 分钟一次；管理端「召集机器」随时立即喊一次。报文 < 200 字节、不需要应答，
+之后每 5 分钟一次；本机多了新地址（换了 IP）时立即喊、并重新算这 10 分钟；管理端
+「召集机器」随时立即喊一次。报文 < 200 字节、不需要应答，
 没有放大面（机器的回应是一次 HTTP 请求，不是 UDP 回包）。
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import secrets
@@ -30,6 +32,7 @@ from typing import List, Optional
 
 from typing import TYPE_CHECKING
 
+from ..judging import lan
 from .discovery import MAGIC, PROTOCOL_VERSION, describe_advertised_url
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -50,6 +53,9 @@ DEFAULT_ANNOUNCE_PORT = 45872
 FAST_INTERVAL_SECONDS = 30.0
 FAST_PERIOD_SECONDS = 600.0
 SLOW_INTERVAL_SECONDS = 300.0
+
+#: 多久看一次本机的地址变没变
+ADDRESS_CHECK_SECONDS = 5.0
 
 #: 机器那边收的上限（与 Agent 一致）；超过它的通告不发
 MAX_ANNOUNCE_BYTES = 512
@@ -124,6 +130,15 @@ class Announcer:
         self.last_url: Optional[str] = None
         self.last_error: Optional[str] = None
 
+    def renew(self) -> None:
+        """换了地址：换新 ``boot_id``（机器对同一个 ``boot_id`` 只理一次），重新进入前 10 分钟的节奏。"""
+        self.boot_id = secrets.token_hex(8)
+        self.started_at = time.monotonic()
+
+    def boot_id_for(self, url: str) -> str:
+        """多网卡时每个地址一个 ``boot_id``：机器先听到一个够不着的地址，也不妨碍它再理下一个。"""
+        return hashlib.sha256(("%s\n%s" % (self.boot_id, url)).encode("utf-8")).hexdigest()[:16]
+
     def request_now(self) -> None:
         self._now.set()
 
@@ -139,9 +154,19 @@ class Announcer:
 
 
 def announce_once(ctx: "AppContext", announcer: Announcer, sock: socket.socket) -> bool:
-    """喊一次。说不出自己的地址（§7.3 的三条来源都没有）就不喊，返回 False。"""
+    """喊一次。有明确的对外地址（§7.3）就喊它；没有就从每块网卡喊那块网卡自己的地址。
+
+    后一种是服务端刚重启、或者刚换了 IP 的时候：还没有人用新地址打开过管理界面。机器会到那个
+    地址上核实，所以喊错一个（虚拟网卡之类）只浪费一次请求。
+    """
     url = describe_advertised_url(ctx)
     if url is None:
+        urls = _announce_own_addresses(ctx, announcer)
+        if urls:
+            announcer.last_sent_at = time.time()
+            announcer.last_url = "、".join(urls)
+            announcer.last_error = None
+            return True
         announcer.last_error = "不知道自己的对外地址（设 SYNCOJ_PUBLIC_URL，或先用浏览器打开一次管理界面）"
         return False
     key_id = getattr(ctx.signing_key, "key_id", "") or ""
@@ -165,6 +190,34 @@ def announce_once(ctx: "AppContext", announcer: Announcer, sock: socket.socket) 
     return True
 
 
+def _own_routes(ctx: "AppContext") -> List[lan.Route]:
+    """服务端在听的那些局域网地址；只听本机时没有。"""
+    host = ctx.settings.http_host
+    found = lan.routes()
+    return found if host in ("0.0.0.0", "::", "") else [route for route in found if route.address == host]
+
+
+def _announce_own_addresses(ctx: "AppContext", announcer: Announcer) -> List[str]:
+    key_id = getattr(ctx.signing_key, "key_id", "") or ""
+    sent = []
+    for route in _own_routes(ctx):
+        url = "http://%s:%d" % (route.address, ctx.settings.http_port)
+        raw = build_announcement(url, key_id, announcer.boot_id_for(url))
+        if raw is None:  # pragma: no cover - IP 地址不会超长
+            continue
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            try:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                sock.bind((route.address, 0))
+                for target in route.targets:
+                    sock.sendto(raw, (target, ctx.settings.announce_port))
+            except OSError as exc:
+                log.debug("从 %s 通告失败：%s", route.address, exc)
+                continue
+        sent.append(url)
+    return sent
+
+
 async def run_announcer(ctx: "AppContext") -> None:
     """后台任务：按节奏喊，或者被「召集机器」叫醒立即喊。"""
     settings = ctx.settings
@@ -183,9 +236,21 @@ async def run_announcer(ctx: "AppContext") -> None:
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     log.info("服务端主动通告已启用：UDP %d（boot_id=%s）", settings.announce_port, announcer.boot_id)
     try:
-        next_at = time.monotonic()
+        loop = asyncio.get_running_loop()
+        next_at = check_at = time.monotonic()
+        known = None
         while True:
             now = time.monotonic()
+            if now >= check_at:
+                # 查主机名可能慢，放线程池里，别卡住事件循环
+                current = {route.address for route in await loop.run_in_executor(None, _own_routes, ctx)}
+                if known is not None and current - known:
+                    log.warning("本机地址变了：%s → %s，重新通告",
+                                "、".join(sorted(known)) or "（没有）", "、".join(sorted(current)))
+                    announcer.renew()
+                    next_at = now
+                known = current
+                check_at = time.monotonic() + ADDRESS_CHECK_SECONDS
             if announcer.take_request() or now >= next_at:
                 if announce_once(ctx, announcer, sock):
                     log.debug("已通告 %s", announcer.last_url)

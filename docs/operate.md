@@ -30,7 +30,7 @@ python3 -m venv .venv && .venv/bin/pip install -e server
 |---|---|---|
 | `--host` | `127.0.0.1` | 监听地址 |
 | `--port` | `8000` | 管理端端口 |
-| `--public-url` | 空 | 对考试机的地址，同 `SYNCOJ_PUBLIC_URL` |
+| `--public-url` | 空 | 一般不用填。考试机要经域名、端口映射或反向代理访问时才填，同 `SYNCOJ_PUBLIC_URL` |
 | `--log-level` | `info` | `critical` / `error` / `warning` / `info` / `debug` / `trace` |
 | `--quiet-access` | 关 | 关闭访问日志 |
 | `--rebuild-web` | 关 | 前端构建过期时先重新构建再启动（需要 npm） |
@@ -49,7 +49,7 @@ Wants=network-online.target
 [Service]
 User=syncoj
 WorkingDirectory=/opt/syncoj-server
-ExecStart=/opt/syncoj-server/.venv/bin/syncoj-server serve --host 0.0.0.0 --public-url http://10.0.0.5:8000
+ExecStart=/opt/syncoj-server/.venv/bin/syncoj-server serve --host 0.0.0.0
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=on-failure
 
@@ -73,7 +73,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now syncoj-server
 | `SYNCOJ_BACKUP_DIR` | 数据目录下的 `backups/` | 备份放到这个目录下的 `syncoj-backups/`；目录要已存在且服务端账号可写 → 见「备份与恢复」 |
 | `SYNCOJ_KEY_DIR` | 源码仓库内为 `.key/` | 密钥目录 |
 | `SYNCOJ_RELEASE_KEY` | `<密钥目录>/release-key.pem`（存在才用） | 发布签名私钥，优先于密钥目录 |
-| `SYNCOJ_PUBLIC_URL` | 空 | 对考试机的地址 |
+| `SYNCOJ_PUBLIC_URL` | 空 | 同 `--public-url`，一般不用设 |
 | `SYNCOJ_PUBLIC_PORT` | `80` | 公开端口；`0` 关闭 → 见 [`quickstart.md`](quickstart.md)「两个端口」 |
 | `SYNCOJ_WEB_DIST` | 自动探测 `web/dist` | 前端产物目录；不存在则只提供 API |
 | `SYNCOJ_DISCOVERY` | `true` | 应答局域网发现探测 |
@@ -155,8 +155,9 @@ syncoj-server genkey --out /etc/syncoj/release-key.pem   # 公钥默认同目录
 | 方式 | 触发 | 校验 |
 |---|---|---|
 | 包内嵌地址 | `build_bundle.py --server-url` 写入包内 `server.json`；界面「发布当前版本」自动写入 | — |
-| 服务端主动通告 | 服务端 UDP `45872` 广播：启动后 10 分钟内每 30 秒一次，之后每 5 分钟一次；「机器配对」→「召集机器」或顶栏「快捷操作」→「召集机器」立即发一次 | Agent 到通告地址做挑战应答（`/api/v1/agent/whoami`），验签后切换 |
+| 服务端主动通告 | 服务端 UDP `45872` 广播：启动后 10 分钟内每 30 秒一次，之后每 5 分钟一次；本机换了 IP 时立即重新开始；「机器配对」→「召集机器」或顶栏「快捷操作」→「召集机器」立即发一次 | Agent 到通告地址做挑战应答（`/api/v1/agent/whoami`），验签后切换 |
 | UDP 发现（兜底） | Agent 连不上时每 3 轮（约 90 秒）向 UDP `45871` 广播一次，直到连上 | 应答用发布私钥签名，Agent 用包内公钥验签；无公钥不发现；记着服务端实例 ID 时只认同一台 |
+| 评测机找回服务端 | 评测机连着 2 次连不上时，看本机，再向 UDP `45871` 广播，直到连上 | 服务端用评测机令牌的哈希应答，对得上才切换 |
 
 → 见 [`design/07-ops-and-install.md §7.3`](design/07-ops-and-install.md)、[`design/09-server-announce.md`](design/09-server-announce.md)、[ADR-0015](decisions/ADR-0015-server-announce.md)。
 
@@ -177,14 +178,29 @@ sudo python3 install.py --bundle ./x.tar.gz --no-discover                 # 禁�
 | 1 | `SYNCOJ_PUBLIC_URL` / `serve --public-url` |
 | 2 | 请求来源反推的本机地址 |
 | 3 | 管理界面访问过的非回环 `Host` |
+| 4 | 请求来自服务端本机（用 `localhost` 打开管理界面）时，默认出口网卡的地址 |
 | — | 都没有：不内嵌、不应答发现，不退回 `127.0.0.1` |
 
 查看当前值：
 
-- 启动日志：`对外地址: http://…（显式配置）` 或 `对外地址: 还没有`；首次从局域网打开管理界面时补打 `对外地址: http://10.0.0.5:8000（来源：…）`。
+- 启动日志：`对外地址: http://…（显式配置）` 或 `对外地址: 还没有`；后者正常，此时向局域网通告本机各网卡的地址；首次从局域网打开管理界面时补打 `对外地址: http://10.0.0.5:8000（来源：…）`。
 - `GET /healthz` 的 `public_url`（无则 `null`）。
 
-来源不是显式配置时，用 `SYNCOJ_PUBLIC_URL` 固定。
+考试机要经域名、端口映射或反向代理访问服务端时，用 `SYNCOJ_PUBLIC_URL` 写明那个地址。⚠️ 不要在里面写会变的 IP：换了 IP 之后，考试机与评测机会一直去连旧地址。
+
+### 服务端换了 IP
+
+服务端监听 `0.0.0.0`、没有设 `SYNCOJ_PUBLIC_URL` / `--public-url` 时不用重启，也不用改配置：
+
+| 谁 | 会怎样 |
+|---|---|
+| 考试机上的 Agent | 听到通告后，下一次心跳时切换，一般一分钟内；收不到广播的，连续 3 轮连不上后自己找 |
+| 评测机 | 一般一分钟内自动找回；手上的任务评完后照常交回 |
+| 浏览器里打开的考生页、管理页 | ⚠️ 不会自动跳转，要用新地址重新打开；用考号和密码登录的考生要重新登录 |
+
+- 只能在同一个局域网里找回。服务端换到了别的网段，或交换机隔离广播时，要在每台机器上改地址。
+- 服务端的防火墙要放行 TCP `8000`、`80` 与 UDP `45871`。Windows 连上新网络后可能把它当成「公用网络」，之前的放行规则不一定适用。
+- 想让浏览器地址也不变：在路由器上给服务端固定分配一个 IP。
 
 ### 通告收不到
 
@@ -290,7 +306,7 @@ syncoj-server backup restore --from /拷到的位置/syncoj-backups --yes
 | 原来的数据 | 在 `<数据目录>/before-restore-<时间>/`，被换下的密钥在它的 `keys/`；确认无误后自己删 |
 | 考试机 | 照常连接，不用重新配对；备份之后才注册的机器会重新注册，要再配对一次 |
 | 备份之后交的代码 | 场次还在进行时，机器下一次心跳会重新传上来 |
-| 服务端换了 IP | 「机器配对」→「召集机器」 |
+| 服务端换了 IP | 不用操作，考试机与评测机自己找回来 → 见「服务端换了 IP」 |
 
 | 现象 | 处理 |
 |---|---|
@@ -388,7 +404,7 @@ df -h /; systemctl show syncoj-agent -p NRestarts -p ExecMainStatus -p User
 | 服务在跑、日志安静、服务端无 tick | 无凭据，等待注册 | `systemctl status syncoj-agent-enroll` |
 | `activating (auto-restart)` | 起不来或起来就崩 | `journalctl -u syncoj-agent -n 50` |
 | 机器时间偏差大 | 配对码 / 令牌时效判断错误 | 校时（开 NTP） |
-| 服务端换了 IP | 机器仍连旧地址 | 「机器配对」→「召集机器」（或顶栏「快捷操作」→「召集机器」）；不召集也会每约 90 秒自己找一次 |
+| 服务端换了 IP | 一分钟后机器仍没连回来 | 先看启动命令：带着写了旧 IP 的 `--public-url` 就去掉再启动；没有就点「机器配对」→「召集机器」，再看上面「服务端换了 IP」一节 |
 | `agent.log` 出现 `实例 ID 与本机记住的不同` / `不认得这台机器` | 局域网里应答的不是原来那台服务端（数据目录重建过、或隔壁考场），或原来那台已删除这台机器 | 确认要连新服务端：改 `agent.ini` 的地址（连上后实例 ID 自动更新）或重装；实例 ID 在 `<data_root>/server-id`，迁移服务端时连数据目录一起搬 |
 
 前台跑一轮：

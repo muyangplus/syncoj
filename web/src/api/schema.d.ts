@@ -3934,6 +3934,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/judge/whoami": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whoami
+         * @description 评测机找回服务端时的挑战应答（§12.24）：证明"这里就是签发你那个令牌的服务端"。
+         *
+         *     不鉴权：评测机还没认出对面是谁之前，不能把令牌交出来。用那台评测机的令牌哈希算 HMAC，
+         *     ``url`` 是服务端自己认定的地址；请求来自本机时是 ``127.0.0.1``。按来源 IP 限速。
+         */
+        get: operations["whoami_api_v1_judge_whoami_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meta": {
         parameters: {
             query?: never;
@@ -6025,6 +6048,8 @@ export interface components {
             key_id?: string | null;
             /** Notes */
             notes?: string | null;
+            /** Server */
+            server?: string | null;
             /** Sha256 */
             sha256: string;
             /** Signature */
@@ -7031,6 +7056,19 @@ export interface components {
              * @default 0
              */
             warning_count: number;
+        };
+        /**
+         * JudgeWhoAmIOut
+         * @description 评测机找回服务端时的挑战应答（§12.24）：``mac`` 是以令牌哈希为密钥、对
+         *     ``syncoj-judge-whoami-v1\n<nonce>\n<url>`` 算的 HMAC-SHA256（十六进制）。
+         */
+        JudgeWhoAmIOut: {
+            /** Mac */
+            mac: string;
+            /** Nonce */
+            nonce: string;
+            /** Url */
+            url: string;
         };
         /** JudgeWorkerCreatedOut */
         JudgeWorkerCreatedOut: {
@@ -16764,6 +16802,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimpleAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    whoami_api_v1_judge_whoami_get: {
+        parameters: {
+            query: {
+                nonce: string;
+                worker: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeWhoAmIOut"];
                 };
             };
             /** @description Validation Error */

@@ -38,7 +38,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
-from . import runner
+from . import relocate, runner
 from . import sandbox as sb
 from . import toolchain
 from . import uninstall
@@ -48,6 +48,12 @@ from .languages import FEATURE_PREFIX, OPTIONAL_LANGUAGES
 log = logging.getLogger("syncoj.judge")
 
 DEFAULT_POLL_SECONDS = 5.0
+#: poll 等多久（秒）：它本来几十毫秒就回，服务端的 IP 没了时不能等满 60 秒才发现
+POLL_TIMEOUT_SECONDS = 15.0
+#: 连不上服务端时最多隔多久再试（秒）
+MAX_RETRY_SECONDS = 30.0
+#: 连着几次连不上就去找服务端是不是换了地址（§12.24）
+RELOCATE_AFTER_FAILURES = 2
 MAX_BLOB_BYTES = 1024 * 1024 * 1024
 #: 数据包缓存的总量上限；超过时先删最久没用的（正在用的不删）
 MAX_CACHE_BYTES = 5 * 1024 * 1024 * 1024
@@ -110,14 +116,24 @@ class Transport:
         self.timeout = timeout
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
+    def relocate(self) -> bool:
+        """服务端换了地址就改用新的（§12.24），返回换没换。各线程的下一次请求就用新地址，重试中的交结果也是。"""
+        url = relocate.find_server(self.base_url, self.token)
+        if url is None:
+            return False
+        log.warning("服务端换地址了：%s → %s（本次运行内生效，启动参数不变）", self.base_url, url)
+        self.base_url = url
+        return True
+
     def request(self, method: str, path: str, body: Optional[dict] = None) -> Tuple[int, bytes]:
         data = json.dumps(body).encode("utf-8") if body is not None else None
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
         req.add_header("Authorization", "Bearer " + self.token)
         if data is not None:
             req.add_header("Content-Type", "application/json")
+        timeout = min(self.timeout, POLL_TIMEOUT_SECONDS) if path.endswith("/judge/poll") else self.timeout
         try:
-            with self._opener.open(req, timeout=self.timeout) as response:
+            with self._opener.open(req, timeout=timeout) as response:
                 return response.status, response.read(MAX_BLOB_BYTES + 1)
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read(64 * 1024)
@@ -473,6 +489,16 @@ class Worker:
             self._finished.add(slot)
             self._wake.set()
 
+    def _relocate(self) -> bool:
+        find = getattr(self.transport, "relocate", None)
+        if find is None or self._stop:
+            return False
+        try:
+            return bool(find())
+        except Exception as exc:  # noqa: BLE001 - 找不回来就照旧重试原地址
+            log.warning("找服务端的新地址时出错：%s", exc)
+            return False
+
     def run_forever(self, poll_seconds: Optional[float] = None) -> int:
         """主循环：有空位就领任务（每个任务一个线程），没空位也每个轮询间隔 poll 一次报平安。
 
@@ -503,6 +529,9 @@ class Worker:
             except Exception as exc:  # noqa: BLE001 - 服务端暂时连不上之类：退避后重试
                 failures += 1
                 log.warning("和服务端通信失败（第 %d 次）：%s", failures, exc)
+                if failures >= RELOCATE_AFTER_FAILURES and self._relocate():
+                    failures = 0
+                    continue
             if task is not None:
                 slot = free[0]
                 thread = threading.Thread(target=self._slot_main, args=(task, slot),
@@ -512,7 +541,7 @@ class Worker:
                 thread.start()
                 if len(free) > 1:
                     continue  # 还有空位：马上再领
-            wait = min(self.poll_seconds * (2 ** min(failures, 4)), 120)
+            wait = min(self.poll_seconds * (2 ** min(failures, 4)), max(MAX_RETRY_SECONDS, self.poll_seconds))
             if self._stop and running:
                 wait = min(wait, 1.0)
             self._wake.wait(wait)

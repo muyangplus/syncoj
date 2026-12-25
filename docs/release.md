@@ -4,7 +4,7 @@
 
 ## 发一个版本
 
-1. 四处版本号改成同一个值：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json`；`CHANGELOG.md` 的「未发布」改成 `## <版本号>（<日期>）`。
+1. 四处版本号改成同一个值：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json`；`CHANGELOG.md` 的「未发布」改成 `## <版本号>（<日期>）`，日期按北京时间写。
 2. 检查：
 
    ```bash

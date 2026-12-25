@@ -78,6 +78,22 @@
 | [`design/10-builtin-judge.md`](design/10-builtin-judge.md) | 自带沙箱评测、题目配置导入导出、自动评测、题型、代码版本对比、标程验题、支持的语言（§12） |
 | [`design/11-score-analysis.md`](design/11-score-analysis.md) | 成绩分析：统计与排名、代码相似度比对、考生查成绩、跨场次汇总、打印（§13） |
 
+### 界面截图（`docs/images/`）
+
+给项目主页等处用，发布包里不带。名单、题目、机器名与网址都是模拟数据；每个画面有 `-light.png`（浅色）与 `-dark.png`（深色）两张。
+
+| 文件 | 画面 | 版本 |
+|---|---|---|
+| `dashboard-*.png` | 工作台：一场考试的八步各到哪了 | 0.13.0 |
+| `seats-*.png` | 座位图：离线、磁盘不足与没交齐的座位 | 0.13.0 |
+| `files-*.png` | 代码台账：自动收上来的代码，按题归好 | 0.13.0 |
+| `judge-*.png` | 评测：自带评测的题目与进度 | 0.13.0 |
+| `scores-*.png` | 成绩：每人每题的得分与评测状态 | 0.13.0 |
+| `score-stats-*.png` | 统计与排名：平均分与各题得分分布 | 0.13.0 |
+| `player-*.png` | 考生页：倒计时、公告、下发文件与已收到的代码 | 0.13.0 |
+| `phone-player-*.png` | 手机上的考生页 | 0.13.0 |
+| `beta-machine-actions-*.png` | 远程操作：在考试机上打开考生页、启动程序 | 0.14.0-beta1 |
+
 ### 决策记录（ADR）
 
 格式：状态 / 背景 / 决定 / 后果 / 被否决的替代方案。
@@ -125,6 +141,7 @@ docs/README.md            本页
 ├── report-bug.md         报告 Bug
 ├── release.md            维护者：发布
 ├── style.md              文档规范
+├── images/               界面截图（模拟数据）
 ├── en/                   英文版（根目录另有 README.en.md）
 ├── reference/            字段与约定（改代码同步改）
 ├── design/               现状设计

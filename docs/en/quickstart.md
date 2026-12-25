@@ -16,6 +16,8 @@ From an empty server to the first set of scores. Server not installed yet → se
 
 At the top of 「工作台」 (Dashboard), 「考试流程」 (Exam flow) shows how far the current contest has got in eight steps: problems, contestants, machines, delivery, exam, judging, scores, cleanup. Click a step to go and do it. The buttons that start and end the contest are at the top right of the same page.
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/dashboard-dark.png"><img alt="Dashboard" src="../images/dashboard-light.png" width="800"></picture>
+
 The 「快捷操作」 (Quick actions) menu in the top bar and the Ctrl/⌘+K command palette offer: call machines, pair by code, install command, new contest, deliver a file, judge all problems, rescan scores, export scores as CSV.
 
 ## Running a contest
@@ -122,3 +124,5 @@ Signing in with a player number, for machines whose agent is not running or whos
 4. To turn sign-in off: 「设置」 → tick 「清除密码」 (Clear password) → save. Anyone signed in is signed out at the next refresh. The same happens when you change the password.
 
 → API: see [`../reference/player-api.md`](../reference/player-api.md) (Chinese).
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/player-dark.png"><img alt="Contestant page: countdown, announcement, delivered files and collected code" src="../images/player-light.png" width="800"></picture>

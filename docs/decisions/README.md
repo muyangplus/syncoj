@@ -44,3 +44,4 @@
 | [ADR-0021](ADR-0021-native-format-v3.md) | 原生格式版本 3：子任务依赖、计分方式、栈限制与题面附件，`requires` 列出用到的能力 |
 | [ADR-0022](ADR-0022-site-backup.md) | 整站备份：内容共用一份、默认含密钥、恢复只走命令行 |
 | [ADR-0023](ADR-0023-windows-contestant-machines.md) | Windows 考试机：自带 Python、选手账号运行、计划任务代替 systemd |
+| [ADR-0024](ADR-0024-admin-login.md) | 管理端登录：本机免密、记住设备、过网前加密，不做手机验证码 |

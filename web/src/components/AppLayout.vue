@@ -6,6 +6,7 @@ import { ElMessage } from 'element-plus'
 import { authApi, updateApi } from '@/api'
 import type { DiskOut } from '@/api/types'
 import AboutDialog from '@/components/AboutDialog.vue'
+import AccountDialog from '@/components/AccountDialog.vue'
 import BackupDialog from '@/components/BackupDialog.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import NotifyDialog from '@/components/NotifyDialog.vue'
@@ -51,6 +52,7 @@ function toggleCollapsed(): void {
   }
 }
 const aboutOpen = ref(false)
+const accountOpen = ref(false)
 const updateOpen = ref(false)
 const backupOpen = ref(false)
 const notifyOpen = ref(false)
@@ -129,6 +131,7 @@ function runAction(key: string): void {
 }
 
 const SYSTEM_ITEMS = [
+  { command: 'account', label: '登录与设备', icon: 'Lock' },
   { command: 'update', label: '系统更新', icon: 'Upload' },
   { command: 'backup', label: '数据备份', icon: 'Coin' },
   { command: 'notify', label: '异常通知', icon: 'Bell' },
@@ -138,6 +141,10 @@ const SYSTEM_ITEMS = [
 async function handleUser(command: string): Promise<void> {
   if (command === 'about') {
     aboutOpen.value = true
+    return
+  }
+  if (command === 'account') {
+    accountOpen.value = true
     return
   }
   if (command === 'backup') {
@@ -384,6 +391,9 @@ function onScroll(event: Event): void {
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item disabled>{{ auth.username ?? '未登录' }}</el-dropdown-item>
+                <el-dropdown-item command="account">
+                  <el-icon><Lock /></el-icon>登录与设备
+                </el-dropdown-item>
                 <el-dropdown-item command="update">
                   <el-icon><Upload /></el-icon>系统更新
                   <el-tag v-if="newVersion" size="small" type="primary" effect="plain" class="menu-tag">
@@ -448,6 +458,7 @@ function onScroll(event: Event): void {
 
     <CommandPalette ref="palette" :system="SYSTEM_ITEMS" @system="handleUser" />
     <AboutDialog v-model="aboutOpen" />
+    <AccountDialog v-model="accountOpen" />
     <BackupDialog v-model="backupOpen" :disks="disks" />
     <NotifyDialog v-model="notifyOpen" />
     <SupportInfoDialog v-model="supportOpen" />

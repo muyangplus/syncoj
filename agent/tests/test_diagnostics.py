@@ -160,8 +160,14 @@ def test_包的字段名与冻结的形状一致(config: AgentConfig) -> None:
         "disk",
         "policy",
         "config_summary",
+        "system",
+        "desktop",
         "log_tail",
+        "apps",
     }
+    assert set(bundle["system"]) == {"uptime_seconds", "load", "memory_total", "memory_available"}
+    assert bundle["system"]["memory_total"] > bundle["system"]["memory_available"] > 0
+    assert bundle["system"]["uptime_seconds"] > 0
     assert set(bundle["tick"]) == {
         "count",
         "last_error",

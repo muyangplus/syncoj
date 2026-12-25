@@ -8,6 +8,7 @@ export interface RuntimeCredit {
 
 export const RUNTIME_CREDITS: readonly RuntimeCredit[] = [
   { component: '前端', name: '@element-plus/icons-vue', version: '2.3.2', license: 'MIT' },
+  { component: '前端', name: '@noble/hashes', version: '1.8.2', license: 'MIT' },
   { component: '前端', name: 'dompurify', version: '3.4.16', license: '(MPL-2.0 OR Apache-2.0)' },
   { component: '前端', name: 'element-plus', version: '2.14.7', license: 'MIT' },
   { component: '前端', name: 'marked', version: '18.1.0', license: 'MIT' },

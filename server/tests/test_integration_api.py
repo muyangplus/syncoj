@@ -159,7 +159,8 @@ TOKEN_ROUTES = {
     ("POST", ADMIN + "/contests/{contest_id}/judge-import/apply"),
 }
 #: 本来就不要登录的管理端接口
-OPEN_ROUTES = {("POST", ADMIN + "/login"), ("POST", ADMIN + "/logout"), ("GET", ADMIN + "/health")}
+OPEN_ROUTES = {("POST", ADMIN + "/login"), ("POST", ADMIN + "/logout"), ("GET", ADMIN + "/health"),
+               ("GET", ADMIN + "/login/key"), ("POST", ADMIN + "/login/sealed")}
 
 
 def test_管理端其余接口一律不认令牌(client, admin_headers, app) -> None:

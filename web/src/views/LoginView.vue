@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import { useAuthStore } from '@/stores/auth'
+import { writeClipboard } from '@/utils/clipboard'
 
 const route = useRoute()
 const router = useRouter()
@@ -14,11 +15,11 @@ const auth = useAuthStore()
 const formRef = ref<FormInstance>()
 const loading = ref(false)
 const rejected = ref(false)
-const form = reactive({ username: 'admin', password: '' })
+const form = reactive({ username: 'admin', password: '', remember: false })
 
 const rules: FormRules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入口令', trigger: 'blur' }],
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 }
 
 async function submit(): Promise<void> {
@@ -29,12 +30,12 @@ async function submit(): Promise<void> {
   loading.value = true
   rejected.value = false
   try {
-    await auth.login(form.username.trim(), form.password)
+    await auth.login(form.username.trim(), form.password, form.remember)
     ElMessage.success('登录成功')
     const redirect = route.query.redirect
     await router.replace(typeof redirect === 'string' ? redirect : { name: 'dashboard' })
   } catch (error) {
-    // 服务端不区分"用户名不存在"与"口令错误"（避免枚举用户名），
+    // 服务端不区分"用户名不存在"与"密码错误"（避免枚举用户名），
     // 所以这里原样展示服务端的提示，不要自己加工
     ElMessage.error((error as Error).message)
     form.password = ''
@@ -44,9 +45,40 @@ async function submit(): Promise<void> {
   }
 }
 
-onMounted(() => {
-  if (auth.isAuthenticated) void router.replace({ name: 'dashboard' })
-})
+/** 服务端电脑上 `syncoj-server login` 打开的链接：`/login#ticket=…`，不用输密码。 */
+async function enterWithTicket(ticket: string): Promise<void> {
+  loading.value = true
+  try {
+    await auth.loginWithTicket(ticket)
+    await router.replace({ name: 'dashboard' })
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    // 用过的链接不留在地址栏里
+    await router.replace({ name: 'login' })
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(
+  () => route.hash,
+  (hash) => {
+    if (hash.startsWith('#ticket=')) void enterWithTicket(hash.slice('#ticket='.length))
+    else if (auth.isAuthenticated) void router.replace({ name: 'dashboard' })
+  },
+  { immediate: true },
+)
+
+const forgotOpen = ref(false)
+const LOGIN_COMMAND = 'syncoj-server login'
+async function copyCommand(): Promise<void> {
+  try {
+    await writeClipboard(LOGIN_COMMAND)
+    ElMessage.success('已复制')
+  } catch {
+    ElMessage.error('复制失败，请手动复制')
+  }
+}
 </script>
 
 <template>
@@ -73,7 +105,7 @@ onMounted(() => {
             <template #prefix><el-icon><User /></el-icon></template>
           </el-input>
         </el-form-item>
-        <el-form-item label="口令" prop="password">
+        <el-form-item label="密码" prop="password">
           <el-input
             v-model="form.password"
             type="password"
@@ -84,9 +116,26 @@ onMounted(() => {
             <template #prefix><el-icon><Lock /></el-icon></template>
           </el-input>
         </el-form-item>
+        <div class="row">
+          <el-checkbox v-model="form.remember">记住这台设备</el-checkbox>
+          <el-button link type="primary" @click="forgotOpen = true">忘记密码</el-button>
+        </div>
         <el-button type="primary" class="submit" :loading="loading" @click="submit">登录</el-button>
       </el-form>
     </div>
+
+    <el-dialog v-model="forgotOpen" title="忘记密码" width="min(440px, 94vw)">
+      <ol class="steps">
+        <li>
+          在服务端电脑上运行
+          <div class="command">
+            <code>{{ LOGIN_COMMAND }}</code>
+            <el-button link type="primary" @click="copyCommand">复制</el-button>
+          </div>
+        </li>
+        <li>在打开的管理端右上角「登录与设备」里设新密码</li>
+      </ol>
+    </el-dialog>
   </div>
 </template>
 
@@ -163,6 +212,32 @@ onMounted(() => {
 .login-form :deep(.el-input__wrapper) {
   padding-top: 3px;
   padding-bottom: 3px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.steps {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.8;
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 8px;
+  padding: 6px 12px;
+  background: var(--sj-bg);
+  border: 1px solid var(--sj-border);
+  border-radius: 8px;
+  font-family: var(--sj-mono);
+  overflow-wrap: anywhere;
 }
 
 .submit {

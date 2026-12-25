@@ -985,6 +985,14 @@ def _migration_036_retest_percent(engine: Engine) -> None:
     _add_column(engine, "problem", "retest_percent", "INTEGER")
 
 
+def _migration_037_admin_session_origin(engine: Engine) -> None:
+    """管理员会话记下怎么登录的、从哪台记住的设备登录的。NULL = 之前的会话。"""
+    if "admin_session" not in _tables(engine):
+        return
+    _add_column(engine, "admin_session", "via", "VARCHAR(16)")
+    _add_column(engine, "admin_session", "device_id", "INTEGER")
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     (1, "统一密钥注册 + 名单库所需的结构", _migration_001_enrollment),
     (2, "机器永久绑定名单条目；去掉注册码链路", _migration_002_roster_binding),
@@ -1149,6 +1157,11 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
         36,
         "题目加略微超时自动重测的幅度",
         _migration_036_retest_percent,
+    ),
+    (
+        37,
+        "管理员会话记下登录方式与设备",
+        _migration_037_admin_session_origin,
     ),
 ]
 

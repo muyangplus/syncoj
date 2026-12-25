@@ -14,12 +14,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from ..context import AppContext
 from ..errors import ApiError
 from ..models import (
     Admin,
+    AdminDevice,
     AdminSession,
     AgentRelease,
     Asset,
@@ -125,6 +126,10 @@ def require_confirm(actual: Optional[str], given: Optional[str], label: str) -> 
 class AdminIdentity:
     id: int
     username: str
+    session_id: int = 0
+    #: 怎么登录的（``AdminSession.via``）；从哪台记住的设备登录的
+    via: Optional[str] = None
+    device_id: Optional[int] = None
 
 
 def _unauthorized(detail: str, code: str = "unauthorized") -> ApiError:
@@ -169,7 +174,10 @@ def require_admin(request: Request, ctx: AppContext = Depends(get_ctx)) -> Admin
     # 告诉"对外地址"学习中间件：这个请求是**登录了的教师**发的（见
     # main._remember_public_url —— 只从这种请求的 Host 头学）
     request.state.admin_authenticated = True
-    return AdminIdentity(id=admin.id, username=admin.username)
+    return AdminIdentity(
+        id=admin.id, username=admin.username, session_id=admin_session.id,
+        via=admin_session.via, device_id=admin_session.device_id,
+    )
 
 
 @dataclass
@@ -208,48 +216,73 @@ def integration_access(action: str):
 # --------------------------------------------------------------------------- #
 
 
-@router.post("/login", response_model=LoginResponse)
-def login(
-    payload: LoginRequest, request: Request, ctx: AppContext = Depends(get_ctx)
-) -> LoginResponse:
-    # 按来源 IP 限速：scrypt 让单次尝试变慢，但不限次数的话局域网里可以一直试下去
-    client_ip = request.client.host if request.client else "unknown"
+def check_login_rate(ctx: AppContext, client_ip: Optional[str]) -> None:
+    """按来源 IP 限速：scrypt 让单次尝试变慢，但不限次数的话局域网里可以一直试下去。"""
     try:
-        ctx.login_limiter.check(client_ip, time.monotonic())
+        ctx.login_limiter.check(client_ip or "unknown", time.monotonic())
     except RateLimitExceeded as exc:
         log.warning("管理员登录被限速：ip=%s", client_ip)
         raise ApiError(
             429, "rate_limited", "登录尝试太频繁，请一分钟后再试",
             {"retry_after": exc.retry_after},
         )
+
+
+def check_password(session, username: str, password: str) -> Admin:
+    """校验用户名与口令，不对就抛 401。"""
+    admin = session.execute(select(Admin).where(Admin.username == username)).scalar_one_or_none()
+    # 无论账号是否存在都跑一次口令校验，避免通过响应时间枚举用户名
+    ok = verify_password(password, admin.password_hash if admin else _DUMMY_HASH)
+    if admin is None or not ok or not admin.is_active:
+        log.warning("管理员登录失败: %s", username)
+        raise _unauthorized("用户名或密码错误", code="bad_credentials")
+    return admin
+
+
+def open_session(
+    ctx: AppContext, session, admin: Admin, via: str, device_id: Optional[int] = None
+) -> LoginResponse:
+    """身份已经核实：发一个会话。``via`` 是怎么登录的（``AdminSession.via``）。"""
     now = utcnow()
     raw_token = new_token(ctx.settings.token_bytes)
     expires_at = now + timedelta(seconds=ctx.settings.admin_session_ttl_seconds)
-
-    with ctx.db.session() as session:
-        admin = session.execute(
-            select(Admin).where(Admin.username == payload.username)
-        ).scalar_one_or_none()
-
-        # 无论账号是否存在都跑一次口令校验，避免通过响应时间枚举用户名
-        stored = admin.password_hash if admin else _DUMMY_HASH
-        ok = verify_password(payload.password, stored)
-        if admin is None or not ok or not admin.is_active:
-            log.warning("管理员登录失败: %s", payload.username)
-            raise _unauthorized("用户名或口令错误", code="bad_credentials")
-
-        admin.last_login_at = now
-        session.add(
-            AdminSession(
-                admin_id=admin.id,
-                token_hash=hash_token(raw_token),
-                created_at=now,
-                expires_at=expires_at,
-            )
+    admin.last_login_at = now
+    session.add(
+        AdminSession(
+            admin_id=admin.id,
+            token_hash=hash_token(raw_token),
+            created_at=now,
+            expires_at=expires_at,
+            via=via,
+            device_id=device_id,
         )
-        username = admin.username
+    )
+    return LoginResponse(token=raw_token, username=admin.username, expires_at=_iso(expires_at))
 
-    return LoginResponse(token=raw_token, username=username, expires_at=_iso(expires_at))
+
+def forget_devices(session, *conditions) -> int:
+    """移除设备，并注销从这些设备登录的会话。返回移除了几台。"""
+    ids = list(session.execute(select(AdminDevice.id).where(*conditions)).scalars())
+    if ids:
+        session.execute(
+            update(AdminSession)
+            .where(AdminSession.device_id.in_(ids), AdminSession.revoked_at.is_(None))
+            .values(revoked_at=utcnow(), device_id=None)
+        )
+        session.execute(delete(AdminDevice).where(AdminDevice.id.in_(ids)))
+    return len(ids)
+
+
+@router.post("/login", response_model=LoginResponse)
+def login(
+    payload: LoginRequest, request: Request, ctx: AppContext = Depends(get_ctx)
+) -> LoginResponse:
+    """明文口令登录，给脚本用。网页走 ``/login/sealed``（``admin_login.py``）。"""
+    check_login_rate(ctx, request.client.host if request.client else None)
+    with ctx.db.session() as session:
+        admin = check_password(session, payload.username, payload.password)
+        return open_session(ctx, session, admin, via="password")
+
 
 #: 用户名不存在时用来消耗等量 CPU 的假哈希（口令为 "invalid"）
 _DUMMY_HASH = hash_password("invalid")
@@ -270,12 +303,17 @@ def logout(
         ).scalar_one_or_none()
         if row is not None:
             row.revoked_at = utcnow()
+            if row.device_id is not None:
+                # 主动退出就是不想再自动登录：这台设备也不再记住
+                forget_devices(session, AdminDevice.id == row.device_id)
     return SimpleAck(ok=True)
 
 
 @router.get("/me", response_model=AdminInfo)
 def me(admin: AdminIdentity = Depends(require_admin)) -> AdminInfo:
-    return AdminInfo(username=admin.username, is_active=True)
+    return AdminInfo(
+        username=admin.username, is_active=True, needs_current_password=admin.via != "local"
+    )
 
 
 def _first_overlong(*candidates) -> Optional[str]:

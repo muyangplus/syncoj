@@ -206,6 +206,9 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   // 审计
   events_clear: '清空日志',
   admin_password_reset: '重置管理员密码',
+  admin_password_change: '修改密码',
+  admin_device: '记住的设备',
+  admin_login_local: '本机免密登录',
   // Agent 侧上报
   bulk_rewrite: '批量重写',
   scan_rejected: '扫描拒绝',
@@ -219,7 +222,8 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   upload_rejected: '上传被拒',
   offline: '离线',
   disk_full: '磁盘满',
-  // 诊断包
+  // 远程操作与诊断包
+  machine_action: '远程操作',
   diagnostics_request: '要一份诊断',
   diagnostics_received: '收到诊断包',
   // 发布

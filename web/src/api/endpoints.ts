@@ -50,9 +50,13 @@ export function listQuery(params: ListQuery & Record<string, unknown> = {}): str
 
 export const paths = {
   // ---- 认证与总览 ----
-  login: () => `${ADMIN}/login`,
+  loginKey: () => `${ADMIN}/login/key`,
+  loginSealed: () => `${ADMIN}/login/sealed`,
   logout: () => `${ADMIN}/logout`,
   me: () => `${ADMIN}/me`,
+  password: () => `${ADMIN}/password`,
+  devices: () => `${ADMIN}/devices`,
+  device: (id: number) => `${ADMIN}/devices/${id}`,
   health: () => `${ADMIN}/health`,
 
   // ---- 场次 ----
@@ -100,6 +104,10 @@ export const paths = {
   machinesBound: () => `${ADMIN}/machines/bound`,
   /** 服务端主动通告：GET 读现状，POST 立即喊一次（「召集机器」）。 */
   machinesAnnounce: () => `${ADMIN}/machines/announce`,
+  /** 远程操作（§7.12）：POST 发起；machines 是逐台现状，apps 是能启动的程序。 */
+  machineActions: () => `${ADMIN}/machine-actions`,
+  machineActionMachines: () => `${ADMIN}/machine-actions/machines`,
+  machineActionApps: () => `${ADMIN}/machine-actions/apps`,
   machinesBindByCode: () => `${ADMIN}/machines/bind-by-code`,
   machineBind: (agentId: number) => `${ADMIN}/machines/${agentId}/bind`,
   agent: (agentId: number) => `${ADMIN}/agents/${agentId}`,

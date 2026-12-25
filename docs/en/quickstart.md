@@ -27,7 +27,7 @@ The 「快捷操作」 (Quick actions) menu in the top bar and the Ctrl/⌘+K co
    ```
 
    Expected: it prints `[i] 考试机页面: http://…/   （公开端口 80；管理界面在 8000）`, the page for contestant machines on public port 80 and the admin interface on 8000.
-2. Open `http://<server>:8000` and sign in as `admin`. Expected: you land on 「工作台」 (Dashboard).
+2. Open `http://<server>:8000` and sign in as `admin`. On the server computer itself, run `syncoj-server login` instead; no password needed. Forgot the password → see [Signing in and forgotten passwords](operate.md#signing-in-and-forgotten-passwords). Expected: you land on 「工作台」 (Dashboard).
 3. 「场次管理」 (Contests) → 「新建场次」 (New contest), or the same item under 「快捷操作」 (Quick actions). Optional: set start and end times; choose a default roster if you already have one. With 「把名单里的人加为选手」 (Add the people in the roster as contestants) ticked, you can skip steps 4 and 5. Expected: the new contest becomes the current one and 「工作台」 opens.
 4. 「名单库」 (Rosters) → 「新建名单」 (New roster) → select it → 「粘贴导入」 (Paste to import). You can paste straight from Excel. Expected: 「共 N 人」 (N people) appears below the roster.
 5. Apply the roster to the contest, either way:

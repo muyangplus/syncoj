@@ -1,7 +1,7 @@
 {
   "name": "syncoj-web",
   "private": true,
-  "version": "0.13.0",
+  "version": "0.14.0-beta1",
   "type": "module",
   "description": "SyncOJ 管理界面",
   "license": "Apache-2.0",
@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
+    "@noble/hashes": "^1.8.2",
     "dompurify": "^3.4.16",
     "element-plus": "^2.8.8",
     "marked": "^18.1.0",

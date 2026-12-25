@@ -95,6 +95,7 @@ def build_fixture() -> Dict[str, Any]:
             ]},
             {"id": 4, "state": "done", "removed_files": 5, "removed_bytes": 2048},
         ],
+        action_report=[{"id": 6, "ok": False, "detail": "本机没有安装这个程序"}],
     )
 
     return {

@@ -409,6 +409,7 @@ class Installer(
         self.install_unit(version)
         self.install_enroll_unit(has_bootstrap_key=has_bootstrap_key)
         self.install_admin_unit()
+        self.install_autostart()
         # 老安装留下的 sudoers 规则与自卸载脚本：root 管理单元接手之后它们只剩风险
         if not self.report.dry_run and _is_posix_platform():
             self._uninstall_remote_helper()

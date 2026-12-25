@@ -10,8 +10,8 @@ from typing import List, Optional, Type
 
 from .constants import (
     DEFAULT_ADMIN_DIR, DEFAULT_BOOTSTRAP_KEY_FILE, DEFAULT_CONFIG_DIR, DEFAULT_DEPLOY_ROOT,
-    DEFAULT_PREFIX, DEFAULT_SCAN_PREFIX, DEFAULT_SCAN_ROOT, DEFAULT_STATE_DIR, EXIT_ERROR,
-    EXIT_OK,
+    DEFAULT_PREFIX, DEFAULT_SCAN_PREFIX, DEFAULT_SCAN_ROOT, DEFAULT_STATE_DIR, DEFAULT_UNIT_DIR,
+    EXIT_ERROR, EXIT_OK,
 )
 from .helper import HELPER_DIR, SUDOERS_PATH
 from .installer import Installer
@@ -121,7 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
     layout.add_argument("--prefix", default=str(DEFAULT_PREFIX))
     layout.add_argument("--config-dir", default=str(DEFAULT_CONFIG_DIR))
     layout.add_argument("--state-dir", default=str(DEFAULT_STATE_DIR))
-    layout.add_argument("--unit-dir", default="/etc/systemd/system")
+    layout.add_argument("--unit-dir", default=DEFAULT_UNIT_DIR)
     layout.add_argument(
         "--admin-dir", default=None,
         help="root 管理单元的代码目录（默认 %s；测试与定制用）" % DEFAULT_ADMIN_DIR,

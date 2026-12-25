@@ -19,7 +19,7 @@ import { absolute, bootstrapCommand, installApi, uninstallCommand, windowsComman
 import { ApiError } from '@/api/client'
 import { describeError } from '@/api/crud'
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
-import { apiOrigin } from '@/publicMode'
+import { machineServerUrl } from '@/publicMode'
 import { formatBytes } from '@/utils/format'
 import { writeClipboard } from '@/utils/clipboard'
 
@@ -82,12 +82,12 @@ const origin = window.location.origin
 const server = computed(() =>
   /^(localhost|127\..*|\[::1\])$/.test(window.location.hostname) && ledger.value?.server
     ? ledger.value.server
-    : apiOrigin(),
+    : machineServerUrl(),
 )
 
 /**
  * 但**命令**里那个地址还要多加一层：它会被写进那台机器、从此长期使用，所以取
- * API 端口（`apiOrigin()`），而不是被打开的这一页所在的端口。教师从公开端口
+ * `machineServerUrl()`（配置的对外地址，没配置就是 API 端口），而不是被打开的这一页所在的端口。教师从公开端口
  * （默认 80）打开装机页时，两者不是同一个地址 —— 拿页面的 origin 会把这台机器
  * 永久指到一个"方便用的"端口上，将来那个端口一关，机器就找不着服务端了。
  *

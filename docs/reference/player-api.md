@@ -54,14 +54,14 @@
 | 考号不存在 **或** 密码错（不区分） | 403 | `player_login_failed` |
 | 场次没设考生页密码 | 409 | `player_login_disabled` |
 | 场次标识不存在 | 404 | `not_found` |
-| 同一 IP 超过 `player_lookup_per_ip_per_minute`（默认 30 次 / 分钟） | 429 | `rate_limited`（`details.retry_after`） |
+| 同一 IP 没登录成功的超过 `player_lookup_per_ip_per_minute`（默认 30 次 / 分钟），或总次数超过 `player_login_per_ip_per_minute`（默认 300） | 429 | `rate_limited`（`details.retry_after`） |
 
 考号**精确匹配**（只去首尾空白，大小写敏感）。
 
 ### `GET /context` —— 本人的完整上下文
 
 - 带 `X-Player-Token` → 令牌身份；不带 → 本机自动匹配。
-- 自动匹配失败：404 `not_found`（机器没注册）/ 403 `pairing_required`、`no_active_contest` / 409 `ambiguous_contest`、`contest_missing`、`contest_player_missing`。页面据此退到降级预览。
+- 自动匹配失败：404 `not_found`（机器没注册）/ 403 `pairing_required`、`no_active_contest` / 409 `ambiguous_contest`、`contest_missing`、`contest_player_missing`、`machine_ambiguous`（多台考试机共用这个来源 IP）。页面据此退到降级预览。
 - 响应：`contest`（`ends_at` 是**本人的**结束时间，已含单独延时；`extra_minutes` 是延了多少分钟）、`player`（考号 / 姓名 / 座位 / 分组）、`notice`（发给本人、没取消的 `NOTICE.md`）、`assets`（发给本人的下发台账，每行带资产 `id`）、`files`（服务端已收到的本人代码：`path`、`size`、`received_at`，最多 200 行）、`scores`、`matched_by`、`server_time`。不含代码内容、其他选手。
 - `scores`：教师没公布（默认）或没考完时为 null。公布后是本人的 `total`、`full_score` 与 `problems`（`problem`、`title`、`state`、`score`、`max_score`）；`state` 是 `scored` / `pending`（未出分）/ `missing`（未交）。没有分数时是 null，不是 0。不含名次与测试点明细。
 - `files` 只列内容已存下、且选手机器上还在的文件；选手刚改完、新版本还没传上来时，大小与时间仍是已收到的那一版。

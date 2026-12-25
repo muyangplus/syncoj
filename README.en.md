@@ -2,7 +2,7 @@
 
 <p align="center"><a href="https://github.com/muyangplus/syncoj/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/muyangplus/syncoj?label=release&color=2F80ED"></a> <a href="https://github.com/muyangplus/syncoj/actions/workflows/check.yml?query=branch%3Adev"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/muyangplus/syncoj/check.yml?branch=dev&label=CI"></a> <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/muyangplus/syncoj?label=license"></a></p>
 
-[中文](README.md) | **English**
+[中文](README.md) | **English** | [Project page (Chinese)](https://www.muyangplus.top/projects/syncoj/)
 
 SyncOJ runs programming contests in an exam room: it collects code from the contestant machines, sends files to them, then judges the code and gathers the scores. The user interface is in Chinese only; the English docs [explain each label](docs/en/README.md#interface-labels).
 

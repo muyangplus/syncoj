@@ -78,6 +78,13 @@ class RateLimiter:
         if exceeded:
             raise RateLimitExceeded(retry_after=1, detail="请求过于频繁，请稍后再试")
 
+    def refund(self, key: str) -> None:
+        """退回一次 :meth:`check`：只想限制失败次数的地方，成功后调它。"""
+        with self._lock:
+            start, count = self._buckets.get(key, (0.0, 0))
+            if count > 0:
+                self._buckets[key] = (start, count - 1)
+
     def _prune(self, now: float, keep_key: Optional[str] = None) -> None:
         """丢掉窗口已经过期的记录。调用方必须持锁。"""
         self._buckets = {

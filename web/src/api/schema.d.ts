@@ -4050,7 +4050,8 @@ export interface paths {
          *     * 考号不存在与密码错**统一 403** ``player_login_failed``；两种情况都完整地算一遍
          *       scrypt，响应时间上也分不出来
          *     * 场次没设密码 → 409 ``player_login_disabled``：这条路关着，页面只剩降级预览
-         *     * 按来源 IP 限速（``player_lookup_per_ip_per_minute``），先限速再算 scrypt
+         *     * 按来源 IP 限速，先限速再算 scrypt：没登录成功的（``player_lookup_per_ip_per_minute``）
+         *       与全部尝试（``player_login_per_ip_per_minute``）各有一个上限
          */
         post: operations["player_login_api_v1_player_login_post"];
         delete?: never;

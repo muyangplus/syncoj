@@ -50,15 +50,16 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import time
-from datetime import timezone
+from datetime import timedelta, timezone
 from pathlib import Path
 from typing import List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import Response
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..services.ratelimit import RateLimitExceeded
@@ -105,6 +106,9 @@ router = APIRouter(prefix="/api/v1/player", tags=["player"])
 #: 登录令牌放在这个头里。不用 ``Authorization``：教师在管理端的浏览器里打开考生页时，
 #: 前端会顺手带上管理员的 Bearer —— 两种凭据挤在一个头里只会互相顶掉。
 TOKEN_HEADER = "X-Player-Token"
+
+#: 内网里两台机器在这段时间内用过同一个 IP，就当它们共用一个网络出口
+SHARED_IP_WINDOW = timedelta(minutes=10)
 
 #: 一次最多回多少条下发目标。契约里定的上限：清单是给人看的，超过 200 行时
 #: 真正的问题不是"还有多少条没显示"，而是这个场次的下发配置出了别的事。
@@ -253,10 +257,12 @@ def player_login(
     * 考号不存在与密码错**统一 403** ``player_login_failed``；两种情况都完整地算一遍
       scrypt，响应时间上也分不出来
     * 场次没设密码 → 409 ``player_login_disabled``：这条路关着，页面只剩降级预览
-    * 按来源 IP 限速（``player_lookup_per_ip_per_minute``），先限速再算 scrypt
+    * 按来源 IP 限速，先限速再算 scrypt：没登录成功的（``player_lookup_per_ip_per_minute``）
+      与全部尝试（``player_login_per_ip_per_minute``）各有一个上限
     """
     client_ip = request.client.host if request.client else "unknown"
     try:
+        ctx.player_login_total_limiter.check(client_ip, time.monotonic())
         ctx.player_lookup_limiter.check(client_ip, time.monotonic())
     except RateLimitExceeded as exc:
         raise ApiError(
@@ -290,6 +296,8 @@ def player_login(
         token, expires_at = player_tokens.issue_token(
             _token_secret(ctx), contest_row.id, player.id, password_hash, int(time.time())
         )
+        # 登录成功的不占名额：整间机房共用一个出口 IP 时，开考那一分钟会有几十人同时登录
+        ctx.player_lookup_limiter.refund(client_ip)
         log.info("考生页登录：场次 %s 考号 %s（来源 %s）", contest_row.slug, player.player_no, client_ip)
     return PlayerLoginOut(token=token, expires_at=expires_at)
 
@@ -400,6 +408,13 @@ def _resolve_by_machine(
     因为差异来自两套实现，不是来自状态。
     """
     ip = request.client.host if request.client else None
+    if _shared_ip(session, ip):
+        raise ApiError(
+            409,
+            "machine_ambiguous",
+            "有多台考试机共用这个网络出口，认不出这是哪一台 —— 请用准考证号登录",
+            {"matched_by": "machine"},
+        )
     agent = _agent_by_ip(session, ip)
     if agent is None:
         raise ApiError(
@@ -428,15 +443,38 @@ def _resolve_by_machine(
     return resolved.contest, resolved.player, "machine"
 
 
+def _shared_ip(session: Session, ip: Optional[str]) -> bool:
+    """这个来源 IP 后面是不是不止一台考试机（整间机房经 NAT 访问公网上的服务端，§7.11）。
+
+    是的话不能按 IP 认机器：取“最近说话的那台”会让选手看到别人的清单。
+
+    * 公网地址：只要有两台机器用过它就算。机房里有一台 Agent 停了很久，坐在那台前面的人
+      也不能看到别人的。
+    * 内网地址：只数最近 :data:`SHARED_IP_WINDOW` 说过话的。地址由 DHCP 分配，昨天用过它的
+      机器今天没开机，不该让今天拿到它的那台认不出来。
+    """
+    if not ip:
+        return False
+    query = select(func.count(Agent.id)).where(Agent.last_seen_ip == ip, Agent.revoked_at.is_(None))
+    try:
+        public = ipaddress.ip_address(ip).is_global
+    except ValueError:
+        public = False
+    if not public:
+        query = query.where(
+            or_(Agent.last_seen_at.is_(None), Agent.last_seen_at >= utcnow() - SHARED_IP_WINDOW)
+        )
+    return int(session.execute(query).scalar_one()) > 1
+
+
 def _agent_by_ip(session: Session, ip: Optional[str]) -> Optional[Agent]:
     """来源 IP → 那台机器。
 
     ``agent.last_seen_ip`` 在**每一次**带凭据的请求上更新（见 ``deps._note_ip``），
     所以这里读到的是"刚刚才说过话的那台机器"，而不是上一次心跳时的快照。
 
-    同一个 IP 上有多台机器（NAT、或者一台机器装了两次 Agent）时按"最近说话"取一台：
-    取巧，但不会串人 —— 这条查询的结果只用来定位**这台机器自己**，
-    绝不会被当成"谁是某某号"的依据（那要靠配对关系）。
+    同一个 IP 上有多条记录（一台机器装过两次 Agent、DHCP 把地址给了另一台）时取最近
+    说话的一台；此刻真有多台机器共用它的，前面 :func:`_shared_ip` 已经挡掉。
     """
     if not ip:
         return None

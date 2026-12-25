@@ -38,7 +38,11 @@
 | `event_log` | 审计事件 |
 | `runtime_setting` | 管理端可改的运行参数（心跳节奏、离线判定、「评测服务」开关） |
 | `agent_release` | Agent 版本与签名 |
+| `machine_action` | 打开考生页 / 启动程序的请求与最近一次结果（§7.12） |
+| `problem_file` | 随原生题目包导入的题面与附件，只存档、不下发（§12.8） |
+| `access_token` / `access_token_contest` | 外部程序的访问令牌（只存哈希）与限定的场次 |
 | `admin` / `admin_session` | 管理员账号与会话 |
+| `admin_device` / `login_ticket` | 记住的设备；本机免密登录的一次性票据（§6.3） |
 
 - 无 `enroll_code`（每选手注册码，已删除）与 `machine_claim` 表：未配对 = 这台机器在 `agent_binding` 里一行都没有。
 - `agent.roster_entry_id`（单值绑定）已由迁移 021 搬进 `agent_binding` 并删掉。否决保留为“主绑定”：两份真相，哪份说了算只能靠约定（[`ADR-0018`](../decisions/ADR-0018-multi-roster-binding.md)）。

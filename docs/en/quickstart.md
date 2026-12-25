@@ -10,8 +10,8 @@ From an empty server to the first set of scores. Server not installed yet → se
 |---|---|
 | 总览 (Overview) | 工作台 (Dashboard) |
 | 考前 (Before) | 场次管理 (Contests; tabs: contests / archived), 名单库 (Rosters), 机器配对 (Machine pairing), 文件下发 (File delivery), 开考前检查 (Pre-exam check) |
-| 考中 (During) | 选手状态 (Contestant status; tabs: list / seat map), 代码台账 (Collected code) |
-| 考后 (After) | 评测 (Judging), 成绩 (Scores; tabs: scores / statistics and ranking / across contests / code similarity), 考后清理 (Post-exam cleanup) |
+| 考中 (During) | 选手状态 (Contestant status; tabs: list / seat map), 代码台账 (Collected code), 远程操作 (Remote actions) |
+| 考后 (After) | 评测 (Judging; tabs: judging / environments), 成绩 (Scores; tabs: scores / statistics and ranking / across contests / code similarity), 考后清理 (Post-exam cleanup) |
 | 系统 (System) | Agent 发布 (Agent releases), 审计日志 (Audit log) |
 
 At the top of 「工作台」 (Dashboard), 「考试流程」 (Exam flow) shows how far the current contest has got in eight steps: problems, contestants, machines, delivery, exam, judging, scores, cleanup. Click a step to go and do it. The buttons that start and end the contest are at the top right of the same page.

@@ -17,6 +17,9 @@ import type {
   BoundMachineOut,
   CloneAlertOut,
   DiagnosticsOut,
+  MachineActionIn,
+  MachineActionRowOut,
+  MachineAppOut,
   PendingMachineOut,
   SimpleAck,
 } from './types'
@@ -90,4 +93,19 @@ export const machineApi = {
   /** 要一份诊断：机器下一次心跳回传。机器不在线就一直等，没收到就再点一次。 */
   requestDiagnostics: (agentId: number) =>
     request<SimpleAck>(paths.agentDiagnosticsRequest(agentId), { method: 'POST' }),
+
+  /** 「远程操作」页：全部考试机，连同最近一次操作的结果。 */
+  actionMachines: (params: ListParams = {}, signal?: AbortSignal) =>
+    listPage<MachineActionRowOut>(paths.machineActionMachines(), { limit: 500, ...params }, signal),
+
+  /** 能远程启动的程序，来自各台机器最近一份诊断包。 */
+  apps: (params: ListParams = {}) =>
+    listPage<MachineAppOut>(paths.machineActionApps(), { limit: 500, ...params }),
+
+  /**
+   * 打开考生页 / 启动程序 / 取调试信息。选中的机器里有正在比赛的会抛
+   * `code=machine_in_contest`，教师确认后带 `during_contest` 再发一次。
+   */
+  act: (body: MachineActionIn) =>
+    request<SimpleAck>(paths.machineActions(), { method: 'POST', body }),
 }

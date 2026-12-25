@@ -289,6 +289,8 @@ journalctl -u syncoj-agent -n 30     # 第一行打印实际扫描目录
 /etc/syncoj/release-key.pub.json 升级信任锚
 /var/lib/syncoj/                 凭据、哈希缓存、日志、未完成的下载
 /usr/lib/syncoj/                 root 管理单元代码
+/etc/xdg/autostart/syncoj-desktop.desktop
+                                 桌面助手：选手登录后替管理端打开考生页与程序
 ```
 
 ⚠️ 手工部署成单一目录时 `upgrade.mode = apply` 失败。

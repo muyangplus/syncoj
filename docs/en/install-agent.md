@@ -289,6 +289,8 @@ Placeholders, how `{desktop}` is detected and how to write `agent.ini` → see [
 /etc/syncoj/release-key.pub.json trust anchor for upgrades
 /var/lib/syncoj/                 credential, hash cache, log, partial downloads
 /usr/lib/syncoj/                 code of the root admin unit
+/etc/xdg/autostart/syncoj-desktop.desktop
+                                 desktop helper: opens the contestant page and programs after login
 ```
 
 ⚠️ With a manual installation in a single directory, `upgrade.mode = apply` fails.

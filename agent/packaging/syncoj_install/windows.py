@@ -422,6 +422,9 @@ class WindowsInstaller(Installer):
         self._allow_firewall()
         self._register_task(AGENT_TASK, self.agent_task_xml(self._user_sid()))
 
+    def install_autostart(self) -> None:
+        pass  # Agent 本来就跑在选手的桌面会话里
+
     def _allow_firewall(self) -> None:
         """放行 Agent 收服务端的 UDP 通告（§11）。没有这条规则，Windows 会在选手桌面上弹
         防火墙询问框 —— 考试中途弹出来，谁点什么都不对。"""

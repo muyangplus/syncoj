@@ -62,6 +62,10 @@ MAX_HANDOFF_BYTES = 64 * 1024
 _RELEASE_VERSION_SHAPE = r"^[0-9]+(?:\.[0-9]+)*(?:[-+][0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$"
 #: 统一注册密钥。**root 只读** —— 它能注册整间机房，不该躺在学生读得到的地方
 BOOTSTRAP_KEY_FILENAME = "bootstrap.key"
+#: 选手登录桌面时自动启动的桌面助手（设计 §7.12）。装在系统目录，选手改不了
+AUTOSTART_DIR = Path("/etc/xdg/autostart")
+AUTOSTART_FILENAME = "syncoj-desktop.desktop"
+DEFAULT_UNIT_DIR = "/etc/systemd/system"
 #: 升级签名公钥。它不是秘密（只是信任锚），0644 即可。
 #:
 #: 安装包可以自带一份（``build_bundle.py`` 从仓库 ``.key/`` 打进去），落点固定在

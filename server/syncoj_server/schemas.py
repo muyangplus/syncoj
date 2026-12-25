@@ -228,6 +228,15 @@ class CleanupReport(_Base):
     reason: str = Field(default="", max_length=300)
 
 
+class ActionReport(_Base):
+    """一个桌面动作（§7.12）的结果。只在服务端派过动作之后才会上报。"""
+
+    id: int
+    ok: bool
+    #: 打开了什么，或者没打开的原因
+    detail: str = Field(default="", max_length=300)
+
+
 class TickStats(_Base):
     disk_free: Optional[int] = Field(default=None, ge=0)
     last_error: Optional[str] = Field(default=None, max_length=1024)
@@ -292,6 +301,8 @@ class TickRequest(_Base):
     restore_report: List[RestoreReport] = Field(default_factory=list, max_length=1000)
     #: 考后清理的回执（§4.17）。同样只在有回执时才带
     cleanup_report: List[CleanupReport] = Field(default_factory=list, max_length=100)
+    #: 桌面动作的回执（§7.12）。同样只在有回执时才带
+    action_report: List[ActionReport] = Field(default_factory=list, max_length=100)
     #: 这台机器上**有没有可用的发布公钥**（``/etc/syncoj/release-key.pub.json``，
     #: 也就是升级信任锚）。
     #:
@@ -356,6 +367,21 @@ class CleanupJob(_Base):
     deployed: List[CleanupDeployed] = Field(default_factory=list)
 
 
+class MachineActionJob(_Base):
+    """在选手的桌面里做一件事（§7.12）。
+
+    这里**没有**命令、路径、参数或网址，也不该加：考生页地址由机器按自己连着的服务端拼，
+    程序只能是那台机器系统应用菜单里已有的一项。
+    """
+
+    id: int
+    kind: Literal["open_player", "launch_app"]
+    #: ``launch_app``：应用菜单里的 id（机器在诊断包的 ``apps`` 里报的）
+    app: Optional[str] = None
+    #: ``open_player``：服务端的公开端口；空 = 用机器连服务端的那个地址
+    player_port: Optional[int] = None
+
+
 class UpgradeInfo(_Base):
     version: str
     url: str
@@ -378,6 +404,8 @@ class TickResponse(_Base):
     code_restore: List[RestoreFile] = Field(default_factory=list)
     #: 考后清理（§4.17）。旧 Agent 忽略
     cleanup_jobs: List[CleanupJob] = Field(default_factory=list)
+    #: 在选手桌面里打开考生页 / 启动程序（§7.12）。旧 Agent 忽略
+    machine_actions: List[MachineActionJob] = Field(default_factory=list)
     upgrade: Optional[UpgradeInfo] = None
     #: 教师请求过卸载、且这台机器报过有发布公钥时，这里是一次性卸载授权令牌；
     #: 其余时候是 ``null``。Agent 拿它去验签，验过才执行删除。
@@ -828,6 +856,56 @@ class BoundMachineOut(_Base):
     contest_id: Optional[int] = None
     last_seen_at: Optional[str] = None
     bindings: List[AgentBindingOut] = Field(default_factory=list)
+
+
+class MachineLastActionOut(_Base):
+    """这台机器最近一次桌面动作。"""
+
+    kind: Literal["open_player", "launch_app"]
+    app_name: Optional[str] = None
+    #: pending = 等机器；expired = 到时间还没有结果
+    state: Literal["pending", "done", "failed", "expired"]
+    detail: Optional[str] = None
+    created_at: str
+
+
+class MachineActionRowOut(_Base):
+    """「远程操作」页的一台机器。"""
+
+    agent_id: int
+    machine_id: str
+    hostname: Optional[str] = None
+    agent_version: Optional[str] = None
+    online: bool = False
+    last_seen_at: Optional[str] = None
+    #: 绑着的人；此刻在某一场里时取那一场的
+    player_no: Optional[str] = None
+    player_name: Optional[str] = None
+    seat: Optional[str] = None
+    #: 正在进行的场次；空 = 没有在考
+    running_contest: Optional[str] = None
+    last_action: Optional[MachineLastActionOut] = None
+    #: 最近一次收到调试信息的时间
+    diagnostics_at: Optional[str] = None
+    #: 点过「取调试信息」，还没到下一次心跳
+    diagnostics_pending: bool = False
+
+
+class MachineAppOut(_Base):
+    """考试机应用菜单里的一个程序，以及哪些机器上有。"""
+
+    id: str
+    name: str
+    agent_ids: List[int] = Field(default_factory=list)
+
+
+class MachineActionIn(_Base):
+    kind: Literal["open_player", "launch_app", "diagnostics"]
+    agent_ids: List[int] = Field(min_length=1, max_length=1000)
+    #: ``launch_app`` 必填
+    app_id: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    #: 其中有机器正在比赛时必须为真：窗口会弹到选手正在用的屏幕上
+    during_contest: bool = False
 
 
 class RosterMatchPairOut(_Base):

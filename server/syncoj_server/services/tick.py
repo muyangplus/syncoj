@@ -18,11 +18,12 @@ from sqlalchemy.orm import Session
 from ..context import AppContext
 from ..models import Agent, AgentRelease, Contest, EventLog, Player, Problem, utcnow
 from ..policy import build_policy
-from ..schemas import CleanupJob, DeployJob, RestoreFile, TickRequest, UpgradeInfo
+from ..schemas import CleanupJob, DeployJob, MachineActionJob, RestoreFile, TickRequest, UpgradeInfo
 from . import (
     cleanup,
     code_restore,
     enrollment,
+    machine_actions,
     machine_config,
     manual_submit,
     problem_rules,
@@ -71,6 +72,7 @@ class TickOutcome:
     deploy_jobs: List[DeployJob] = field(default_factory=list)
     code_restore: List[RestoreFile] = field(default_factory=list)
     cleanup_jobs: List[CleanupJob] = field(default_factory=list)
+    machine_actions: List[MachineActionJob] = field(default_factory=list)
     upgrade: Optional[UpgradeInfo] = None
     uninstall_token: Optional[str] = None
     diagnostics_request: bool = False
@@ -135,6 +137,7 @@ def run(
     #: 教师点过「要一份诊断」且这一轮把它取走了。一次性：取走即清（见
     #: _take_diagnostics_request），所以 run 与 run_pending 各取一次。
     diagnostics_request = False
+    actions: List[MachineActionJob] = []
 
     # 扫描根是按别人的身份展开的（机器刚被改派 / 换了场次）：这份扫描是上一个人的
     # 目录，**整份不对账** —— 记进来就是把 S001 的代码写进 S002 的台账、再要求上传。
@@ -274,6 +277,7 @@ def run(
             uninstall_token = _pending_uninstall_token(ctx, agent, now)
             # 一次性标记在这里取走：本轮响应会带 true，库里同步清空
             diagnostics_request = _take_diagnostics_request(agent)
+            actions = machine_actions.exchange(session, agent, payload.action_report, now)
 
     if runtime is not None and edge_state is not None:
         runtime.edge_state = edge_state  # 提交之后才写回（见 _edge_triggered）
@@ -293,7 +297,7 @@ def run(
 
     # 自适应周期：有活干就收紧，没活干就放宽。两个值都是**运行参数**（上面会话里
     # 现读的那一份）—— 教师改完下一轮就按新节奏走，不用重启服务端
-    active = bool(collect.need_upload or jobs or collect.deleted or restore.active)
+    active = bool(collect.need_upload or jobs or collect.deleted or restore.active or actions)
     next_tick = live.tick_active_seconds if active else live.tick_idle_seconds
     next_tick = tick_before_end(next_tick, ends_at, now, identity.agent_id)
 
@@ -303,6 +307,7 @@ def run(
         need_upload=collect.need_upload[:MAX_NEED_UPLOAD],
         deploy_jobs=jobs,
         code_restore=restore.jobs,
+        machine_actions=actions,
         upgrade=upgrade,
         uninstall_token=uninstall_token,
         diagnostics_request=diagnostics_request,
@@ -359,6 +364,7 @@ def run_pending(
     upgrade: Optional[UpgradeInfo] = None
     cleanup_jobs: List[CleanupJob] = []
     cleaning = False
+    actions: List[MachineActionJob] = []
     with ctx.db.session() as session:
         stored = runtime_settings.stored_values(session)  # 这一轮只读一次（同正常路径）
         live = runtime_settings.load(session, stored)
@@ -389,6 +395,7 @@ def run_pending(
             )
             uninstall_token = _pending_uninstall_token(ctx, agent, now)
             diagnostics_request = _take_diagnostics_request(agent)
+            actions = machine_actions.exchange(session, agent, payload.action_report, now)
             # 考后清理只在这条路上派：机器此刻没有场次，选手目录没人在用（§4.17）
             cleanup.apply_reports(ctx, session, agent, payload.cleanup_report, now)
             session.flush()
@@ -429,8 +436,9 @@ def run_pending(
     return TickOutcome(
         now=now,
         # 除了清理，它本来就没事可做，用空闲周期（运行参数，现读）
-        next_tick_seconds=live.tick_active_seconds if cleaning else live.tick_idle_seconds,
+        next_tick_seconds=live.tick_active_seconds if cleaning or actions else live.tick_idle_seconds,
         cleanup_jobs=cleanup_jobs,
+        machine_actions=actions,
         claimed=identity.paired,
         pair_code=pair_code,
         bound=False,

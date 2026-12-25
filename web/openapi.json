@@ -4052,6 +4052,17 @@
             ],
             "title": "Notes"
           },
+          "server": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server"
+          },
           "sha256": {
             "title": "Sha256",
             "type": "string"

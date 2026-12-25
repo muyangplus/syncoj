@@ -6049,6 +6049,8 @@ export interface components {
             key_id?: string | null;
             /** Notes */
             notes?: string | null;
+            /** Server */
+            server?: string | null;
             /** Sha256 */
             sha256: string;
             /** Signature */

@@ -228,3 +228,27 @@ def test_从每块网卡都发得出广播() -> None:
             sock.bind((route.address, 0))
             for target in route.targets:
                 assert sock.sendto(b"syncoj-test", (target, 9)) == 11
+
+
+# ---- 不带 --public-url、教师在服务端上用 localhost 打开 ----
+
+
+def test_localhost打开时安装命令写局域网地址(app, admin_headers, monkeypatch) -> None:
+    ctx = app.state.ctx
+    ctx.settings.public_url = ctx.public_url_hint = None
+    ctx.settings.http_host = "0.0.0.0"
+    monkeypatch.setattr(lan, "default_address", lambda: "10.0.0.5")
+    with TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 5000)) as local:
+        body = local.post("/api/v1/admin/judge-workers", json={"name": "甲"}, headers=admin_headers).json()
+        assert "http://10.0.0.5:8000/judge/install.sh" in body["linux_command"]
+        assert "http://10.0.0.5:8000/judge/install.ps1" in body["windows_command"]
+        source = local.get("/api/v1/admin/releases/source", headers=admin_headers).json()
+        assert source["public_url"] == "http://10.0.0.5:8000"
+        ctx.settings.http_host = "127.0.0.1"  # 只听本机：没有别的机器连得上，不报局域网地址
+        assert local.get("/api/v1/admin/releases/source", headers=admin_headers).json()["public_url"] is None
+
+
+def test_别的机器打开时安装命令照旧用打开的地址(app, admin_headers) -> None:
+    with TestClient(app, base_url="http://10.0.0.8:8000", client=("10.0.0.20", 5000)) as remote:
+        body = remote.post("/api/v1/admin/judge-workers", json={"name": "乙"}, headers=admin_headers).json()
+        assert "http://10.0.0.8:8000/judge/install.sh" in body["linux_command"]

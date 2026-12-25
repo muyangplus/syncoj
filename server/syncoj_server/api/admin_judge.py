@@ -16,7 +16,7 @@ from sqlalchemy.orm import defer
 
 from ..context import AppContext
 from ..errors import ApiError
-from ..judging import toolchain
+from ..judging import relocate, toolchain
 from ..judging.testdata import TestdataError, parse_testdata
 from ..models import (
     Contest,
@@ -62,7 +62,7 @@ from ..schemas import (
 )
 from ..security import hash_token, new_token
 from ..storage import BlobTooLarge
-from ..services import builtin_judge, disk, judge_dist, judge_workers, smart_judge, std_verify, time_factors
+from ..services import builtin_judge, discovery, disk, judge_dist, judge_workers, smart_judge, std_verify, time_factors
 from ..services.self_update import contest_reason
 from ..services.judge import SCAN_LOCK, scan_contest_results
 from .admin import AdminIdentity, _iso, _reclaim_blobs, require_admin, require_confirm
@@ -816,7 +816,13 @@ def create_judge_worker(
         session.add(row)
         session.flush()
         out = _workers_out(session, [row])[0]
-    server = judge_dist.base_url(request.headers.get("host"), request.url.scheme, ctx.settings.http_port)
+    host = request.headers.get("host") or ""
+    scheme = discovery.external_scheme(ctx, host, request.url.scheme)
+    server = judge_dist.base_url(host, scheme, ctx.settings.http_port)
+    if relocate.is_loopback(server):
+        # 教师在服务端这台电脑上用 localhost 打开的：这个地址拿到别的机器上就错了
+        client_ip = request.client.host if request.client else None
+        server = discovery.describe_advertised_url(ctx, client_ip) or server
     linux, windows, manual = judge_dist.install_commands(server, token)
     return JudgeWorkerCreatedOut(
         **out.model_dump(), token=token, linux_command=linux, windows_command=windows, manual_command=manual,

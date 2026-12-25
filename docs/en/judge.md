@@ -152,7 +152,7 @@ These results never count as scores. Contestants cannot see the reference soluti
 
 ## Managing judge workers
 
-Command-line options of `syncoj-judge` → see section 6 of [`../reference/judge-result.md`](../reference/judge-result.md) (Chinese). Everything below is done in the worker's row of the 「评测机」 card:
+Command-line options of `syncoj-judge` → see section 6 of [`../reference/judge-result.md`](../reference/judge-result.md) (Chinese). If the server's IP changes, workers find it again by themselves; no reinstall is needed → see “When the server's IP changes” in [`operate.md`](operate.md). Everything below is done in the worker's row of the 「评测机」 card:
 
 1. The 「领任务」 (Take tasks) switch: off = paused. The worker takes no new tasks but still finishes and returns those it has.
 2. Concurrency: change the number in the 「并发」 (Slots) column to N (1–64). Expected: it is submitted after 0.6 seconds and reaches the worker at its next poll (within 5 seconds by default). The worker finishes its tasks, restarts with `--slots N`, and 「当前」 (Current) disappears from the column. Only the isolate backend allows this; rlimit and winjob show 「仅 isolate」 (isolate only). Old workers show just the number: change `--slots` on that machine and restart, or upgrade first.

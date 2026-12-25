@@ -219,7 +219,8 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   upload_rejected: '上传被拒',
   offline: '离线',
   disk_full: '磁盘满',
-  // 诊断包
+  // 远程操作与诊断包
+  machine_action: '远程操作',
   diagnostics_request: '要一份诊断',
   diagnostics_received: '收到诊断包',
   // 发布

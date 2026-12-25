@@ -284,6 +284,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `deploy_failed` | array | 否 | ≤1000；`{target_id, reason(≤300)}`：本轮未下成的目标与原因 |
 | `restore_report` | array | 否 | ≤1000；`{path, sha256, ok, reason(≤300)}`：恢复代码的回执（5.1）。**没有回执时整个字段省略** |
 | `cleanup_report` | array | 否 | ≤100；清理考试机的回执（5.2）。**没有回执时整个字段省略** |
+| `action_report` | array | 否 | ≤100；桌面动作的回执（5.3）。**没有回执时整个字段省略** |
 | `release_public_key` | bool | 否 | 本机有无发布公钥（升级信任锚）；缺省 `false` |
 | `scanned_for` | object | 否 | 本轮扫描根按哪个身份展开：`player_no`（≤64）、`contest_slug`（≤128）；缺省按“一致” |
 | `stats.disk_free` | int | 否 | 字节 |
@@ -347,6 +348,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | `deploy_jobs` | array | 下发作业，字段见下表 |
 | `code_restore` | array | 换机后要写回本机的代码（5.1），通常为空 |
 | `cleanup_jobs` | array | 考后清理作业（5.2），只给此刻没有场次的机器，通常为空 |
+| `machine_actions` | array | 在选手桌面里打开考生页 / 启动程序（5.3），一轮最多 3 个，通常为空 |
 | `upgrade` | object \| null | 已铺开且未撤回的版本；服务端无签名私钥时为 `null` |
 | `uninstall_token` | string \| null | 一次性卸载授权令牌；仅当教师请求过卸载且本机报过 `release_public_key=true` |
 | `diagnostics_request` | bool | 教师请求过诊断包 |
@@ -388,7 +390,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 - 请求里的 `scan` 一律丢弃；Agent 发空 `scan` 且 `scan_complete=false`。
 - `need_upload`、`deploy_jobs` 为空；`next_tick_seconds` = `tick_idle_seconds`（有清理作业时为 `tick_active_seconds`）。
-- `upgrade`、`uninstall_token`、`diagnostics_request` 照常给；`cleanup_jobs` 只在这里给。
+- `upgrade`、`uninstall_token`、`diagnostics_request`、`machine_actions` 照常给；`cleanup_jobs` 只在这里给。
 - `claimed=false` 时每次都带 `pair_code`：有效期内为同一个码；过期、缓存丢失或被解绑后发新码。明文只存于服务端内存（`services/paircodes.py`），不落库、不落盘。
 - 配对完成后下一次 tick 带 `claimed=true` 与身份；Agent 直接转入正常扫描，不再 enroll。
 - 调用 `/files`、`/assets` 返回 `403`，`code` 为 `pairing_required` / `no_active_contest` / `ambiguous_contest` / `contest_missing` / `contest_player_missing` 之一，`details` = `{agent_id, paired}`。
@@ -496,6 +498,31 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 - 目录本来就不存在算 `done`，所以回执丢了重做一遍没有副作用。
 - 双向兼容，协议版本不变：旧 Agent 忽略 `cleanup_jobs`；新 Agent 只在服务端派过作业后才带 `cleanup_report`。
 
+## 5.3 桌面动作：`machine_actions` 与 `action_report`
+
+设计与边界见 [`../design/07-ops-and-install.md`](../design/07-ops-and-install.md) §7.12。
+
+`machine_actions[]`：
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `id` | int | 回执按它报 |
+| `kind` | string | `open_player` 打开考生页；`launch_app` 启动程序 |
+| `app` | string \| null | `launch_app`：程序在本机应用菜单里的 id，取自诊断包的 `apps` |
+| `player_port` | int \| null | `open_player`：服务端公开端口；空或地址是 `https` 时用 Agent 连着的那个地址 |
+
+`action_report[]`：
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `id` | int | 对应的动作；不是派给这台机器的忽略 |
+| `ok` | bool | 打开了没有。Windows 上只表示已交给系统 |
+| `detail` | string | ≤300；打开了什么，或没打开的原因 |
+
+- 收到回执之前每轮都派发，直到过期（120 秒与 3 轮空闲心跳里较长的那个）；过期后的回执照收。
+- 不认识的 `kind`、菜单里没有的 `app` → `ok=false`，不执行。
+- 双向兼容，协议版本不变：旧 Agent 忽略 `machine_actions`，管理端显示已作废；新 Agent 只在服务端派过动作后才带 `action_report`。
+
 ---
 
 ## 6. `POST /api/v1/agent/events`
@@ -560,6 +587,8 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | 认证 | 与 tick 相同（未配对机器可调用） |
 | `Content-Type` | `application/gzip` |
 | body | 原始 gzip 字节；解压后为 `diagnostics.build_bundle(...)` 生成的 JSON 对象 |
+
+内容里管理端会读的只有 `reason` 与 `apps`（`[{id, name}]`，本机应用菜单，最多 300 项）；形状不对的项跳过。
 
 ### 上限
 

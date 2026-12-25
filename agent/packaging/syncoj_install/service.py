@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-from .constants import ADMIN_SCRIPT_NAME, ENROLL_UNIT_FILENAME, SERVICE_NAME
-from .render import render_enroll_unit, render_unit
-from .system import _service_active, _which, run
+from pathlib import Path
+
+from .constants import (
+    ADMIN_SCRIPT_NAME, AUTOSTART_DIR, AUTOSTART_FILENAME, DEFAULT_UNIT_DIR, ENROLL_UNIT_FILENAME,
+    SERVICE_NAME,
+)
+from .render import render_autostart, render_enroll_unit, render_unit
+from .system import _posix, _read_text_or_none, _service_active, _which, _write_text_file, run
 
 
 class ServiceSteps:
@@ -54,6 +59,31 @@ class ServiceSteps:
                 self.report.action("已启用开机自启")
             else:
                 self.report.warn("找不到 systemctl，请手工启用服务")
+
+    @property
+    def autostart_path(self) -> Path:
+        # 单元目录被指到别处（测试与定制）时跟着走，不去写真机器的 /etc/xdg
+        units = self.unit_path.parent
+        base = AUTOSTART_DIR if _posix(units) == DEFAULT_UNIT_DIR else units.parent / "autostart"
+        return base / AUTOSTART_FILENAME
+
+    def install_autostart(self) -> None:
+        """桌面助手的自动启动项。没有桌面的机器上它只是一个没人读的文件。"""
+        self.report.section("桌面助手")
+        if self.options.skip_service:
+            self.report.skip("跳过桌面助手（--skip-service）")
+            return
+        path = self.autostart_path
+        text = render_autostart(self.prefix, self.config_path, self.options.python or "/usr/bin/python3")
+        if _read_text_or_none(path) == text:
+            self.report.skip("自动启动项已是最新: %s" % path)
+        elif self.report.dry_run:
+            self.report.plan("写入 %s" % path)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _write_text_file(path, text, 0o644)
+            self.report.action("已写入 %s" % path)
+            self.report.note("%s 下次登录桌面后，管理端才能在这台机器上打开网页与程序" % self.run_user)
 
     def install_enroll_unit(self, has_bootstrap_key: bool) -> None:
         """装"以 root 身份注册一次"的单元。

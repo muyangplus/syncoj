@@ -46,6 +46,7 @@ from .api import admin_problem_copy as admin_problem_copy_api
 from .api import admin_problem_io as admin_problem_io_api
 from .api import admin_problems as admin_problems_api
 from .api import admin_releases as admin_releases_api
+from .api import admin_machine_actions as admin_machine_actions_api
 from .api import admin_manual_submit as admin_manual_submit_api
 from .api import admin_restore as admin_restore_api
 from .api import admin_versions as admin_versions_api
@@ -170,6 +171,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_problem_files_api.router)
     app.include_router(admin_problem_copy_api.router)
     app.include_router(admin_problem_io_api.router)
+    app.include_router(admin_machine_actions_api.router)
     app.include_router(admin_manual_submit_api.router)
     app.include_router(admin_restore_api.router)
     app.include_router(admin_versions_api.router)

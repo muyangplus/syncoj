@@ -86,6 +86,7 @@ def build_tick_payload(
     scanned_for: Optional[Dict[str, str]] = None,
     restore_report: Optional[List[dict]] = None,
     cleanup_report: Optional[List[dict]] = None,
+    action_report: Optional[List[dict]] = None,
 ):
     """构造 tick 请求体。
 
@@ -166,6 +167,8 @@ def build_tick_payload(
         payload["restore_report"] = list(restore_report)
     if cleanup_report:
         payload["cleanup_report"] = list(cleanup_report)
+    if action_report:
+        payload["action_report"] = list(action_report)
     return payload, oversize, errors
 
 

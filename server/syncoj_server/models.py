@@ -924,6 +924,39 @@ class MachineCleanup(Base):
     )
 
 
+class MachineAction(Base):
+    """在考试机上打开考生页 / 启动程序的一次请求（§7.12）。
+
+    只为"派下去、收回执、给教师看最近一次的结果"；谁在什么时候点过什么看审计日志。
+    同一台机器再点一次时，已经有结果的旧行就删掉。
+    """
+
+    __tablename__ = "machine_action"
+
+    id = Column(Integer, primary_key=True)
+    agent_id = Column(Integer, ForeignKey("agent.id", ondelete="CASCADE"), nullable=False)
+    #: open_player / launch_app
+    kind = Column(String(16), nullable=False)
+    #: 启动程序：应用菜单里的 id 与点的时候看到的名字
+    app_id = Column(String(200), nullable=True)
+    app_name = Column(String(100), nullable=True)
+    #: 打开考生页：公开端口；空 = 用机器自己连的那个地址
+    player_port = Column(Integer, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    #: 过了这个时刻就不再派：机器一小时后才开机，不该突然弹出一个网页
+    expires_at = Column(DateTime, nullable=False)
+    #: 派出去过没有。派了却没有回执，多半是 Agent 太旧、不认识这个作业
+    sent_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+    ok = Column(Boolean, nullable=True)
+    detail = Column(String(300), nullable=True)
+
+    __table_args__ = (
+        # 每次心跳都按机器查一遍有没有要派的
+        Index("ix_machine_action_agent", "agent_id", "finished_at"),
+    )
+
+
 class ProblemFile(Base):
     """题目的题面与附件（ADR-0021）：随原生题目包导入，只存档、供教师下载。
 

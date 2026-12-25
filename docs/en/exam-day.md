@@ -7,7 +7,7 @@ Operations you need around an exam once the contest exists and the machines are 
 | When | What |
 |---|---|
 | Before | [New contest from an earlier one](#new-contest-from-an-earlier-one) · [Encrypting statements and releasing the password at the start](#encrypting-statements-and-releasing-the-password-at-the-start) · [Pre-exam check](#pre-exam-check) |
-| During | [Starting and ending](#starting-and-ending) · [Spotting problems](#spotting-problems) · [Extra time for one contestant](#extra-time-for-one-contestant) · [Replacing a machine](#replacing-a-machine) · [Submitting code by hand](#submitting-code-by-hand) |
+| During | [Starting and ending](#starting-and-ending) · [Spotting problems](#spotting-problems) · [Extra time for one contestant](#extra-time-for-one-contestant) · [Replacing a machine](#replacing-a-machine) · [Submitting code by hand](#submitting-code-by-hand) · [Opening the contestant page or a program on a machine](#opening-the-contestant-page-or-a-program-on-a-machine) |
 | After | [Importing scores from another judge](#importing-scores-from-another-judge) · [Publishing and printing scores](#publishing-and-printing-scores) · [Statistics for reviewing the exam](#statistics-for-reviewing-the-exam) · [Cleaning contestant machines](#cleaning-contestant-machines) · [Archiving a contest](#archiving-a-contest) |
 
 ## New contest from an earlier one
@@ -85,6 +85,19 @@ For a machine that lost its network or broke, when the code can only be copied o
 
 - This also works after the contest has ended. Unarchive an archived contest first.
 - When the machine comes back online, its old content does not overwrite what you submitted. Anything the contestant changed after that is collected as usual, and both versions stay in the history.
+
+## Opening the contestant page or a program on a machine
+
+1. 「远程操作」 (Remote actions): tick the machines, or use the buttons in a single row.
+2. Click 「打开考生页」 (Open contestant page), or 「启动程序」 (Launch program), choose a program and click 「启动」 (Launch). Expected: at the next heartbeat the window appears on the contestant's desktop and 「最近一次操作」 (Last action) becomes 「已打开」 (Opened).
+
+- If a selected machine is in a running contest you are asked first, because the window appears on the screen the contestant is using.
+- The contestant must be logged in to the desktop. An action that has not happened within two minutes is dropped, so nothing pops up when a machine is switched on later.
+- Only programs already in the machine's system application menu can be launched. You cannot enter a command, a file or a URL. Install other programs on the machine first.
+- The program list comes from the debug information. If it is empty, or you just installed a program, click 「取调试信息」 (Fetch debug information) first.
+- 「调试信息」 (Debug information) shows the end of the log, the configuration, disk, memory and whether anyone is logged in to the desktop.
+- 「没有选手登录桌面」 (Nobody is logged in to the desktop) although the contestant is logged in: the machine was set up by an older installer. Run the install command again, then log out and back in.
+- On Windows, 「已打开」 only means the request was handed to the system. Look at the screen to be sure.
 
 ## Importing scores from another judge
 

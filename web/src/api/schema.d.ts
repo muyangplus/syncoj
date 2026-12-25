@@ -2327,6 +2327,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/machine-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Machine Action
+         * @description 让一批考试机在选手的桌面里打开考生页 / 启动程序，或回传一份诊断包。
+         *
+         *     下一次心跳时执行。打开网页与程序两分钟内没做成就作废，不会等机器下次开机再弹出来；
+         *     取诊断包会一直等到机器上线。
+         */
+        post: operations["request_machine_action_api_v1_admin_machine_actions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/machine-actions/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Machine Apps
+         * @description 能远程启动的程序：各台考试机系统应用菜单里已有的，来自最近一份诊断包。
+         */
+        get: operations["list_machine_apps_api_v1_admin_machine_actions_apps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/machine-actions/machines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Action Machines
+         * @description 全部考试机：在不在线、是不是正在比赛、最近一次操作的结果。
+         */
+        get: operations["list_action_machines_api_v1_admin_machine_actions_machines_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/machines/announce": {
         parameters: {
             query?: never;
@@ -4249,6 +4312,21 @@ export interface components {
              * @default 0
              */
             use_count: number;
+        };
+        /**
+         * ActionReport
+         * @description 一个桌面动作（§7.12）的结果。只在服务端派过动作之后才会上报。
+         */
+        ActionReport: {
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Id */
+            id: number;
+            /** Ok */
+            ok: boolean;
         };
         /**
          * AdminHealthOut
@@ -7301,6 +7379,92 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** MachineActionIn */
+        MachineActionIn: {
+            /** Agent Ids */
+            agent_ids: number[];
+            /** App Id */
+            app_id?: string | null;
+            /**
+             * During Contest
+             * @default false
+             */
+            during_contest: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "open_player" | "launch_app" | "diagnostics";
+        };
+        /**
+         * MachineActionJob
+         * @description 在选手的桌面里做一件事（§7.12）。
+         *
+         *     这里**没有**命令、路径、参数或网址，也不该加：考生页地址由机器按自己连着的服务端拼，
+         *     程序只能是那台机器系统应用菜单里已有的一项。
+         */
+        MachineActionJob: {
+            /** App */
+            app?: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "open_player" | "launch_app";
+            /** Player Port */
+            player_port?: number | null;
+        };
+        /**
+         * MachineActionRowOut
+         * @description 「远程操作」页的一台机器。
+         */
+        MachineActionRowOut: {
+            /** Agent Id */
+            agent_id: number;
+            /** Agent Version */
+            agent_version?: string | null;
+            /** Diagnostics At */
+            diagnostics_at?: string | null;
+            /**
+             * Diagnostics Pending
+             * @default false
+             */
+            diagnostics_pending: boolean;
+            /** Hostname */
+            hostname?: string | null;
+            last_action?: components["schemas"]["MachineLastActionOut"] | null;
+            /** Last Seen At */
+            last_seen_at?: string | null;
+            /** Machine Id */
+            machine_id: string;
+            /**
+             * Online
+             * @default false
+             */
+            online: boolean;
+            /** Player Name */
+            player_name?: string | null;
+            /** Player No */
+            player_no?: string | null;
+            /** Running Contest */
+            running_contest?: string | null;
+            /** Seat */
+            seat?: string | null;
+        };
+        /**
+         * MachineAppOut
+         * @description 考试机应用菜单里的一个程序，以及哪些机器上有。
+         */
+        MachineAppOut: {
+            /** Agent Ids */
+            agent_ids?: number[];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /**
          * MachineConfig
          * @description 云控配置。每一项 ``null`` = 不管，机器用自己 ``agent.ini`` 里的值。
@@ -7322,6 +7486,28 @@ export interface components {
             scan_roots?: string[] | null;
             /** Upgrade Mode */
             upgrade_mode?: ("apply" | "stage" | "off") | null;
+        };
+        /**
+         * MachineLastActionOut
+         * @description 这台机器最近一次桌面动作。
+         */
+        MachineLastActionOut: {
+            /** App Name */
+            app_name?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Detail */
+            detail?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "open_player" | "launch_app";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "done" | "failed" | "expired";
         };
         /**
          * ManualScoreIn
@@ -7748,6 +7934,46 @@ export interface components {
         Page_JudgeWorkerOut_: {
             /** Items */
             items?: components["schemas"]["JudgeWorkerOut"][];
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
+        /** Page[MachineActionRowOut] */
+        Page_MachineActionRowOut_: {
+            /** Items */
+            items?: components["schemas"]["MachineActionRowOut"][];
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
+        /** Page[MachineAppOut] */
+        Page_MachineAppOut_: {
+            /** Items */
+            items?: components["schemas"]["MachineAppOut"][];
             /**
              * Limit
              * @default 50
@@ -10081,6 +10307,8 @@ export interface components {
         };
         /** TickRequest */
         TickRequest: {
+            /** Action Report */
+            action_report?: components["schemas"]["ActionReport"][];
             /** Agent Version */
             agent_version?: string | null;
             /** Cleanup Report */
@@ -10147,6 +10375,8 @@ export interface components {
              * @default false
              */
             diagnostics_request: boolean;
+            /** Machine Actions */
+            machine_actions?: components["schemas"]["MachineActionJob"][];
             /** Need Upload */
             need_upload?: string[];
             /** Next Tick Seconds */
@@ -14275,6 +14505,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimpleAck"];
+                };
+            };
+        };
+    };
+    request_machine_action_api_v1_admin_machine_actions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MachineActionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_machine_apps_api_v1_admin_machine_actions_apps_get: {
+        parameters: {
+            query?: {
+                /** @description 每页条数 */
+                limit?: number;
+                /** @description 起始位置 */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_MachineAppOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_action_machines_api_v1_admin_machine_actions_machines_get: {
+        parameters: {
+            query?: {
+                /** @description 每页条数 */
+                limit?: number;
+                /** @description 起始位置 */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_MachineActionRowOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

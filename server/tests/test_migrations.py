@@ -650,6 +650,8 @@ def test_fresh_and_upgraded_databases_have_the_same_shape(
         "agent_diagnostic",
         #: 机器 ↔ 名单绑定（迁移 021）：一台机器可以绑多份名单
         "agent_binding",
+        #: 远程操作（§7.12），由 create_all 建
+        "machine_action",
     ]
     fresh_tables = set(inspect(fresh).get_table_names())
     for table in interesting:

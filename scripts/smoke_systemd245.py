@@ -11,7 +11,8 @@
 1. **在 umask 0 下安装**（docker exec / 某些镜像构建器的现实）：服务起来、以运行账号跑、
    ``NoNewPrivileges=yes``；/opt/syncoj、/etc/syncoj、/usr/lib/syncoj 不对组 / 其他人可写；
 2. 日志属运行账号且在写；桌面上出现配对码；
-3. root 跑的注册单元不顺着选手放在状态目录里的符号链接写文件、改属主；
+3. 选手的桌面助手（§7.12）能替 Agent 打开考生页，没人登录时说得清原因；
+   root 跑的注册单元不顺着选手放在状态目录里的符号链接写文件、改属主；
 4. 服务端铺开新版本 → Agent 验签后交给 root 管理单元 → 切换并以新版本重启；新版本平稳
    跑几轮后经交接报告，root 清掉回滚状态；
 5. 再铺开一个**一启动就崩**的版本 → 单元的 ``ExecStartPre=-+`` 启动守卫（root）数够次数后
@@ -134,6 +135,13 @@ class Admin:
                 return item
         return None
 
+    def open_player(self, agent_id: int) -> None:
+        self._call("POST", "/machine-actions", {"kind": "open_player", "agent_ids": [agent_id]})
+
+    def machine_action(self, agent_id: int) -> Optional[dict]:
+        rows = self._call("GET", "/machine-actions/machines?limit=500")["items"]
+        return next((row["last_action"] for row in rows if row["agent_id"] == agent_id), None)
+
     def uninstall(self, agent_id: int, hostname: str) -> None:
         from urllib.parse import quote
 
@@ -248,6 +256,7 @@ def smoke(work: Path, ubuntu: str) -> None:
         machine_uuid = sh("cat /etc/syncoj/machine_uuid").strip()
         machine = admin.pending_by_uuid(machine_uuid)
         expect(machine is not None, "服务端里能看到这台待配对的机器")
+        _check_desktop(admin, int(machine["id"]), server_url)
 
         log("铺开 %s，等 root 管理单元切换" % next_version)
         admin.rollout(admin.upload_release(upgrade, next_version))
@@ -317,7 +326,7 @@ def smoke(work: Path, ubuntu: str) -> None:
         admin.uninstall(int(machine["id"]), machine["hostname"])
         wait_for("卸载完成", lambda: sh("test -e /opt/syncoj && echo y || echo n").strip() == "n", timeout=180)
         wait_for("单元被删掉",
-                 lambda: sh("ls /etc/systemd/system | grep -c syncoj || true", check=False).strip() == "0",
+                 lambda: sh("ls /etc/systemd/system /etc/xdg/autostart | grep -c syncoj || true", check=False).strip() == "0",
                  timeout=60)
         leftovers = sh("ls -d /etc/syncoj /var/lib/syncoj /usr/lib/syncoj 2>/dev/null || true", check=False).strip()
         expect(leftovers == "", "配置、状态、管理单元代码都清掉了（剩下：%r）" % leftovers)
@@ -437,6 +446,28 @@ def _check_running() -> None:
     expect(owner == RUN_USER, "配对码文件属运行账号（root 不碰桌面）")
     wait_for("日志里有启动记录", lambda: "启动" in sh("cat /var/lib/syncoj/agent.log 2>/dev/null || true", check=False))
     expect(sh("stat -c %U /var/lib/syncoj/agent.log").strip() == RUN_USER, "agent.log 属运行账号")
+
+
+def _check_desktop(admin: "Admin", agent_id: int, server_url: str) -> None:
+    """桌面助手（§7.12）：容器里没有桌面，按自动启动项里那一行替选手起它，浏览器用假的。"""
+    log("在选手桌面里打开考生页")
+
+    def last() -> dict:
+        return admin.machine_action(agent_id) or {}
+
+    admin.open_player(agent_id)
+    wait_for("没人登录桌面时回失败", lambda: last().get("state") == "failed")
+    expect("没有选手登录桌面" in last()["detail"], "原因说得清楚")
+
+    sh("printf '#!/bin/sh\\nid -un > /tmp/opened\\necho \"$1\" >> /tmp/opened\\n' > /usr/local/bin/xdg-open"
+       " && chmod 755 /usr/local/bin/xdg-open")
+    sh("sed -n 's/^Exec=//p' /etc/xdg/autostart/syncoj-desktop.desktop > /tmp/desktop.sh && chmod 644 /tmp/desktop.sh")
+    sh("systemd-run --unit smoke-desktop --uid %s sh /tmp/desktop.sh" % RUN_USER)
+    wait_for("桌面助手起来", lambda: sh("test -e /var/lib/syncoj/desktop/alive && echo y || true", check=False).strip() == "y")
+    admin.open_player(agent_id)
+    wait_for("考生页打开", lambda: last().get("state") == "done")
+    expect(sh("cat /tmp/opened").split() == [RUN_USER, server_url + "/player"], "以选手身份打开了考生页")
+    sh("systemctl stop smoke-desktop; rm -f /usr/local/bin/xdg-open /tmp/opened /tmp/desktop.sh")
 
 
 def _check_symlink_attacks() -> None:

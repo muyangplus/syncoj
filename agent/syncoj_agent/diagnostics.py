@@ -23,12 +23,16 @@
       "disk": {"free_bytes", "total_bytes"},
       "policy": {"scan_interval", "max_file_size", "max_files"},
       "config_summary": {"section.key": "值", ...},
-      "log_tail": "..."
+      "system": {"uptime_seconds", "load", "memory_total", "memory_available"},
+      "desktop": 选手的桌面在不在,
+      "log_tail": "...",
+      "apps": [{"id", "name"}, ...]
     }
 """
 
 from __future__ import annotations
 
+import ctypes
 import gzip
 import json
 import os
@@ -36,7 +40,9 @@ import shutil
 import threading
 import time
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
+
+from .winplat import IS_WINDOWS
 
 #: 压缩**后**的上限（服务端按这个收）。压缩前不做限制，但日志尾部自己先截。
 MAX_BUNDLE_BYTES = 256 * 1024
@@ -170,6 +176,48 @@ def process_stats(now: Optional[float] = None) -> Dict[str, object]:
     }
 
 
+def system_stats() -> Dict[str, object]:
+    """整机的几个数：开机多久、负载、内存（字节）。拿不到的项是 ``None``。"""
+    stats: Dict[str, object] = {
+        "uptime_seconds": None, "load": None, "memory_total": None, "memory_available": None,
+    }
+    if IS_WINDOWS:
+        stats.update(_windows_stats())
+        return stats
+    try:
+        with open("/proc/uptime", "r", encoding="ascii") as handle:
+            stats["uptime_seconds"] = int(float(handle.read().split()[0]))
+        stats["load"] = [round(value, 2) for value in os.getloadavg()]
+        with open("/proc/meminfo", "r", encoding="ascii") as handle:
+            memory = dict(line.split(":", 1) for line in handle if ":" in line)
+        stats["memory_total"] = int(memory["MemTotal"].split()[0]) * 1024
+        stats["memory_available"] = int(memory["MemAvailable"].split()[0]) * 1024
+    except (OSError, ValueError, KeyError, IndexError, AttributeError):
+        pass
+    return stats
+
+
+def _windows_stats() -> Dict[str, object]:
+    class MemoryStatus(ctypes.Structure):
+        """``MEMORYSTATUSEX``"""
+
+        _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [
+            (name, ctypes.c_uint64) for name in (
+                "total", "available", "page_total", "page_available",
+                "virtual_total", "virtual_available", "extended",
+            )
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32")  # type: ignore[attr-defined]
+    kernel32.GetTickCount64.restype = ctypes.c_uint64
+    stats: Dict[str, object] = {"uptime_seconds": int(kernel32.GetTickCount64() // 1000)}
+    status = MemoryStatus(length=ctypes.sizeof(MemoryStatus))
+    if kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        stats["memory_total"] = int(status.total)
+        stats["memory_available"] = int(status.available)
+    return stats
+
+
 def build_bundle(
     *,
     version: str,
@@ -184,6 +232,8 @@ def build_bundle(
     policy: Dict[str, object],
     config,
     log_path: Optional[Path],
+    desktop: bool = False,
+    apps: Optional[List[Dict[str, str]]] = None,
     now: Optional[float] = None,
     generated_at: Optional[int] = None,
 ) -> Dict[str, object]:
@@ -214,7 +264,10 @@ def build_bundle(
         "disk": {"free_bytes": free, "total_bytes": total},
         "policy": policy_subset,
         "config_summary": config_summary(config),
+        "system": system_stats(),
+        "desktop": desktop,
         "log_tail": read_log_tail(log_path),
+        "apps": list(apps or []),
     }
 
 

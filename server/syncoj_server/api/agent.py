@@ -341,12 +341,13 @@ def _installable_release(session) -> Optional[AgentRelease]:
 
 
 @router.get("/install.json", response_model=InstallLedgerOut)
-def install_ledger(ctx: AppContext = Depends(get_ctx)) -> InstallLedgerOut:
+def install_ledger(request: Request, ctx: AppContext = Depends(get_ctx)) -> InstallLedgerOut:
     """当前可装机版本的台账。**不鉴权。**
 
     没有铺开任何版本时给 404 加一句人话 —— 而不是一个空对象：装机的人需要知道
     "是没铺开"还是"我地址打错了"，这两件事的处理完全不同。
     """
+    client_ip = request.client.host if request.client else ""
     with ctx.db.session() as session:
         row = _installable_release(session)
         if row is None:
@@ -367,6 +368,8 @@ def install_ledger(ctx: AppContext = Depends(get_ctx)) -> InstallLedgerOut:
             installer=INSTALL_INSTALLER_PATH,
             bootstrap=INSTALL_BOOTSTRAP_PATH,
             bootstrap_ps1=INSTALL_BOOTSTRAP_PS1_PATH,
+            server=(discovery.describe_advertised_url(ctx, client_ip)
+                    if client_ip == "::1" or client_ip.startswith("127.") else None),
             **install_policy.build_install_policy(
                 bootstrap_key_policy=row.bootstrap_key_policy,
                 upgrade_mode=row.upgrade_mode,

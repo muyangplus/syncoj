@@ -24,7 +24,7 @@ Download `syncoj-<version>.tar.gz` from [Releases](https://github.com/muyangplus
 tar -xzf syncoj-<version>.tar.gz && cd syncoj-<version>
 python3 -m venv .venv && .venv/bin/pip install -e server
 .venv/bin/syncoj-server init
-.venv/bin/syncoj-server serve --host 0.0.0.0 --public-url http://<server IP>:8000
+.venv/bin/syncoj-server serve --host 0.0.0.0
 ```
 
 Open `http://<server IP>:8000`, sign in as `admin` with the password printed by `init`, then install the other components:

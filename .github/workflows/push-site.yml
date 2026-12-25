@@ -1,0 +1,62 @@
+# 手动补推官网：把一个已经发布的正式版从 GitHub Release 推到官网。
+#
+# 平时 release.yml 发完正式版会自己推；那一步没推成、或要补以前的版本时用它。
+# 官网只会从旧换到新：要补的版本比官网上的旧时会失败，官网不变。
+# 用到的 secret 与 release.yml 的「推到官网」相同。
+
+name: push-site
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "已发布的正式版版本号（不带 v，如 0.13.0）"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-site
+  cancel-in-progress: false
+
+jobs:
+  push:
+    name: 推到官网
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 取 Release 的产物
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]; then
+            echo "::error::只推正式版，版本号形如 0.13.0" >&2
+            exit 1
+          fi
+          if [ "$(gh release view "v$VERSION" --json isPrerelease,isDraft --jq '.isPrerelease or .isDraft')" != "false" ]; then
+            echo "::error::v$VERSION 不是已发布的正式版" >&2
+            exit 1
+          fi
+          gh release download "v$VERSION" --dir dist
+          cd dist && sha256sum -c SHA256SUMS
+      - name: 推到官网
+        env:
+          DOWNLOADS_URL: ${{ secrets.DOWNLOADS_URL }}
+          DOWNLOADS_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
+          SIGNING_KEY: ${{ secrets.DOWNLOADS_SIGNING_KEY }}
+        run: |
+          if [ -z "$DOWNLOADS_URL" ] || [ -z "$DOWNLOADS_TOKEN" ] || [ -z "$SIGNING_KEY" ]; then
+            echo "::error::没有配官网的 secret" >&2
+            exit 1
+          fi
+          # 与 release.yml 相同。文件名不要改：官网的下载按钮与服务端自更新都按名字找
+          mkdir site
+          cp "dist/syncoj-$VERSION.tar.gz" "dist/syncoj-agent-$VERSION.tar.gz" site/
+          cp dist/release.signed.json "site/syncoj-$VERSION.release.signed.json"
+          python3 scripts/site_sign.py --channel release --version "$VERSION" site/
+          python3 scripts/site_push.py --to "$DOWNLOADS_URL" --channel release site/

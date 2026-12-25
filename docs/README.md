@@ -104,7 +104,7 @@
 | [`decisions/ADR-0017-problem-format-import.md`](decisions/ADR-0017-problem-format-import.md) | 题目配置导入导出：折算成现有数据包、只加 IO 文件名两列 |
 | [`decisions/ADR-0018-multi-roster-binding.md`](decisions/ADR-0018-multi-roster-binding.md) | 一机绑多份名单：按场次名单取人、同名建议 |
 | [`decisions/ADR-0019-cloud-machine-config.md`](decisions/ADR-0019-cloud-machine-config.md) | 机器配置由管理端云控：随心跳下发、不随包更新 |
-| [`decisions/ADR-0020-server-self-update.md`](decisions/ADR-0020-server-self-update.md) | 服务端自更新：默认开启、比赛过程中暂停、来源与代理源 |
+| [`decisions/ADR-0020-server-self-update.md`](decisions/ADR-0020-server-self-update.md) | 服务端自更新：默认开启、比赛过程中暂停、来源与镜像 |
 | [`decisions/ADR-0021-native-format-v3.md`](decisions/ADR-0021-native-format-v3.md) | 原生格式版本 3：子任务依赖、计分方式、栈限制与题面附件 |
 | [`decisions/ADR-0022-site-backup.md`](decisions/ADR-0022-site-backup.md) | 整站备份：内容共用一份、含密钥、恢复只走命令行 |
 | [`decisions/ADR-0023-windows-contestant-machines.md`](decisions/ADR-0023-windows-contestant-machines.md) | Windows 考试机：自带 Python、选手账号运行、计划任务代替 systemd |

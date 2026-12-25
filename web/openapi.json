@@ -13439,7 +13439,7 @@
             "type": "string"
           },
           "source": {
-            "default": "muyangplus/syncoj",
+            "default": "auto",
             "maxLength": 512,
             "title": "Source",
             "type": "string"

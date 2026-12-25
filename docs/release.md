@@ -24,7 +24,7 @@
 
 预期：Actions 里「release」全绿，Releases 页出现 `v<版本号>`，说明是 `CHANGELOG.md` 里这一版的一节。
 
-`.github/workflows/release.yml` 依次：`release.py versions --tag` 对账 → 复用 `check.yml` 全量检查（含 systemd 冒烟）→ `release.py build` → 从上一个正式版升级一次（`rehearse_update.py`）→ `release.py sign` → `gh release create`。版本号带 `-alpha1` / `-beta1` / `-rc1` 后缀发为预发布，只有选了测试版通道的服务端会收到。
+`.github/workflows/release.yml` 依次：`release.py versions --tag` 对账 → 复用 `check.yml` 全量检查（含 systemd 冒烟）→ `release.py build` → 从上一个正式版升级一次（`rehearse_update.py`）→ `release.py sign` → `gh release create` → 正式版推到官网。版本号带 `-alpha1` / `-beta1` / `-rc1` 后缀发为预发布，只有选了测试版通道的服务端会收到。
 
 | 产物 | 内容 |
 |---|---|
@@ -35,6 +35,22 @@
 | `release.signed.json` | 服务端自更新认的签名清单 |
 
 本地试打包：`python scripts/release.py build --out dist [--tag v<版本号>]`。Release 里的 Agent 包需上传到本服务端签名铺开后机器才会升级 → 见 [`design/07-ops-and-install.md`](design/07-ops-and-install.md)「发布（CD）」。
+
+## 推到官网
+
+正式版发布后，`release.yml` 的「推到官网」把部署包、Agent 离线包与 `syncoj-<版本>.release.signed.json` 推到 `https://www.muyangplus.top/dl/syncoj/release/`，服务端的「系统更新」从那里取。测试版不推。没推成不影响发版。
+
+要三个 Actions secret，缺一个就跳过：
+
+| Secret | 内容 |
+|---|---|
+| `DOWNLOADS_URL` | 官网后台的接口网址。只存在这里，不写进代码、工作流和 PR |
+| `DOWNLOADS_TOKEN` | 推送令牌 |
+| `DOWNLOADS_SIGNING_KEY` | 官网清单的签名私钥（P-256），与 `SYNCOJ_UPDATE_SIGNING_KEY` 不是同一把 |
+
+补推：GitHub → Actions →「push-site」→ Run workflow，`version` 填已发布的正式版版本号。官网只从旧换到新，要补几个版本时从旧到新依次推。
+
+`scripts/site_push.py` 与 `scripts/site_sign.py` 来自官网下载插件的 0.1.0 版，要改先改那边再同步过来。
 
 ## 更新的签名密钥（一次性）
 

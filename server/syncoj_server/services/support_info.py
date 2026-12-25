@@ -53,9 +53,9 @@ def support_info(ctx) -> str:
         ("系统", "%s %s %s" % (platform.system(), platform.release(), platform.machine())),
         ("Python", platform.python_version()),
         ("SQLite", "%s，库版本 %s" % (sqlite3.sqlite_version, schema)),
-        ("更新", "%s，%s，来源 %s，代理 %s" % (
+        ("更新", "%s，%s，来源 %s，镜像 %s" % (
             settings["mode"], settings["channel"],
-            "官方" if settings["source"].lower() == self_update.OFFICIAL_SOURCE else "自定义",
+            settings["source"] if self_update.is_official(settings) else "自定义",
             settings["proxy_mode"],
         )),
         ("自动安装", "可用" if blocker is None else "不可用"),

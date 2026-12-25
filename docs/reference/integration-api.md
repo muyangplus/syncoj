@@ -54,7 +54,7 @@ Authorization: Bearer syncoj_…
 ### `GET /healthz`
 
 ```json
-{"ok": true, "version": "0.13.0", "integration_api": 1}
+{"ok": true, "version": "0.14.0-beta1", "integration_api": 1}
 ```
 
 `integration_api` 缺失 = 这台服务端太旧，没有访问令牌。`ok` 为 `false` = 数据库不可用。

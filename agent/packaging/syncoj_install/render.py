@@ -445,6 +445,28 @@ def render_unit(
     return "\n".join(line for line in lines if line is not None)
 
 
+def render_autostart(prefix: Path, config_path: Path, python: str) -> str:
+    """桌面助手的自动启动项（设计 §7.12）。
+
+    服务单元的沙箱里没有图形会话，而且程序起在里面会受 ``MemoryMax`` 限制、随 Agent
+    重启被杀，所以“在选手桌面里打开”交给选手自己会话里的这个进程。每个账号登录都会
+    起它，不是运行账号的它自己退出。
+    """
+    launcher = Path(prefix) / CURRENT_LINK / LAUNCHER_NAME
+    command = '%s -E -s "%s" --config "%s" --desktop-session' % (
+        python, _posix(launcher), _posix(config_path)
+    )
+    return "\n".join([
+        "[Desktop Entry]",
+        "Type=Application",
+        "Name=SyncOJ",
+        "Exec=%s" % command,
+        "NoDisplay=true",
+        "X-GNOME-Autostart-enabled=true",
+        "",
+    ])
+
+
 def render_admin_units(
     python: str,
     admin_script: Path,

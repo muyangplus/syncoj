@@ -259,6 +259,32 @@
         "title": "AccessTokenOut",
         "type": "object"
       },
+      "ActionReport": {
+        "additionalProperties": false,
+        "description": "一个桌面动作（§7.12）的结果。只在服务端派过动作之后才会上报。",
+        "properties": {
+          "detail": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "ok"
+        ],
+        "title": "ActionReport",
+        "type": "object"
+      },
       "AdminHealthOut": {
         "additionalProperties": false,
         "description": "管理端探活：概览卡片直接要用的几个数。",
@@ -7303,6 +7329,254 @@
         "title": "LoginResponse",
         "type": "object"
       },
+      "MachineActionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Agent Ids",
+            "type": "array"
+          },
+          "app_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Id"
+          },
+          "during_contest": {
+            "default": false,
+            "title": "During Contest",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "open_player",
+              "launch_app",
+              "diagnostics"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "agent_ids"
+        ],
+        "title": "MachineActionIn",
+        "type": "object"
+      },
+      "MachineActionJob": {
+        "additionalProperties": false,
+        "description": "在选手的桌面里做一件事（§7.12）。\n\n这里**没有**命令、路径、参数或网址，也不该加：考生页地址由机器按自己连着的服务端拼，\n程序只能是那台机器系统应用菜单里已有的一项。",
+        "properties": {
+          "app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "open_player",
+              "launch_app"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "player_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Port"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "title": "MachineActionJob",
+        "type": "object"
+      },
+      "MachineActionRowOut": {
+        "additionalProperties": false,
+        "description": "「远程操作」页的一台机器。",
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "integer"
+          },
+          "agent_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Version"
+          },
+          "diagnostics_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diagnostics At"
+          },
+          "diagnostics_pending": {
+            "default": false,
+            "title": "Diagnostics Pending",
+            "type": "boolean"
+          },
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostname"
+          },
+          "last_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MachineLastActionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "string"
+          },
+          "online": {
+            "default": false,
+            "title": "Online",
+            "type": "boolean"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
+          "player_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player No"
+          },
+          "running_contest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running Contest"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat"
+          }
+        },
+        "required": [
+          "agent_id",
+          "machine_id"
+        ],
+        "title": "MachineActionRowOut",
+        "type": "object"
+      },
+      "MachineAppOut": {
+        "additionalProperties": false,
+        "description": "考试机应用菜单里的一个程序，以及哪些机器上有。",
+        "properties": {
+          "agent_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Agent Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MachineAppOut",
+        "type": "object"
+      },
       "MachineConfig": {
         "additionalProperties": false,
         "description": "云控配置。每一项 ``null`` = 不管，机器用自己 ``agent.ini`` 里的值。\n\n读与写同一个形状，``PUT`` 是**整份替换**。取值规则见 ``services/machine_config.py``。",
@@ -7400,6 +7674,63 @@
           }
         },
         "title": "MachineConfig",
+        "type": "object"
+      },
+      "MachineLastActionOut": {
+        "additionalProperties": false,
+        "description": "这台机器最近一次桌面动作。",
+        "properties": {
+          "app_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Name"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "kind": {
+            "enum": [
+              "open_player",
+              "launch_app"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "done",
+              "failed",
+              "expired"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "state",
+          "created_at"
+        ],
+        "title": "MachineLastActionOut",
         "type": "object"
       },
       "ManualScoreIn": {
@@ -8285,6 +8616,62 @@
           }
         },
         "title": "Page[JudgeWorkerOut]",
+        "type": "object"
+      },
+      "Page_MachineActionRowOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MachineActionRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "title": "Page[MachineActionRowOut]",
+        "type": "object"
+      },
+      "Page_MachineAppOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MachineAppOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "title": "Page[MachineAppOut]",
         "type": "object"
       },
       "Page_PendingMachineOut_": {
@@ -13754,6 +14141,14 @@
       "TickRequest": {
         "additionalProperties": false,
         "properties": {
+          "action_report": {
+            "items": {
+              "$ref": "#/components/schemas/ActionReport"
+            },
+            "maxItems": 100,
+            "title": "Action Report",
+            "type": "array"
+          },
           "agent_version": {
             "anyOf": [
               {
@@ -13941,6 +14336,13 @@
             "default": false,
             "title": "Diagnostics Request",
             "type": "boolean"
+          },
+          "machine_actions": {
+            "items": {
+              "$ref": "#/components/schemas/MachineActionJob"
+            },
+            "title": "Machine Actions",
+            "type": "array"
           },
           "need_upload": {
             "items": {
@@ -21231,6 +21633,170 @@
           }
         },
         "summary": "Logout",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/machine-actions": {
+      "post": {
+        "description": "让一批考试机在选手的桌面里打开考生页 / 启动程序，或回传一份诊断包。\n\n下一次心跳时执行。打开网页与程序两分钟内没做成就作废，不会等机器下次开机再弹出来；\n取诊断包会一直等到机器上线。",
+        "operationId": "request_machine_action_api_v1_admin_machine_actions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MachineActionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Machine Action",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/machine-actions/apps": {
+      "get": {
+        "description": "能远程启动的程序：各台考试机系统应用菜单里已有的，来自最近一份诊断包。",
+        "operationId": "list_machine_apps_api_v1_admin_machine_actions_apps_get",
+        "parameters": [
+          {
+            "description": "每页条数",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "每页条数",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "起始位置",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "起始位置",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_MachineAppOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Machine Apps",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/machine-actions/machines": {
+      "get": {
+        "description": "全部考试机：在不在线、是不是正在比赛、最近一次操作的结果。",
+        "operationId": "list_action_machines_api_v1_admin_machine_actions_machines_get",
+        "parameters": [
+          {
+            "description": "每页条数",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "每页条数",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "起始位置",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "起始位置",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_MachineActionRowOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Action Machines",
         "tags": [
           "admin"
         ]

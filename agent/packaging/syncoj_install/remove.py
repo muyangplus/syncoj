@@ -367,6 +367,18 @@ class RemoveSteps:
                 failed = True
                 continue
             self.report.action("已删除 %s" % unit)
+        # 正在跑的助手随选手注销结束；它自己不删任何东西
+        if self.autostart_path.is_file():
+            removed = True
+            if self.report.dry_run:
+                self.report.plan("删除 %s" % self.autostart_path)
+            else:
+                try:
+                    self.autostart_path.unlink()
+                    self.report.action("已删除 %s" % self.autostart_path)
+                except OSError as exc:
+                    self.report.warn("删除 %s 失败：%s" % (self.autostart_path, exc))
+                    failed = True
         if removed and not self.report.dry_run and _which("systemctl"):
             run(["systemctl", "daemon-reload"], check=False)
             self.report.action("已执行 systemctl daemon-reload")

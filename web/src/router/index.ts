@@ -105,6 +105,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '机器配对' },
       },
       {
+        path: 'machines/actions',
+        name: 'machine-actions',
+        component: () => import('@/views/MachineActionsView.vue'),
+        meta: { title: '远程操作' },
+      },
+      {
         path: 'files',
         name: 'files',
         component: () => import('@/views/FilesView.vue'),

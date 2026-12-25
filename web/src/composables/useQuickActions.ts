@@ -81,6 +81,12 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
         match: ['seats'],
       },
       { name: 'files', label: '代码台账', icon: 'Document', keywords: '补交' },
+      {
+        name: 'machine-actions',
+        label: '远程操作',
+        icon: 'Pointer',
+        keywords: '考生页 启动程序 调试 诊断',
+      },
     ],
   },
   {

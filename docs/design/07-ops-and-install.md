@@ -234,3 +234,19 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 - **考生页登录限速只数失败的**（30 次 / 分钟），开考时几十人从一个 IP 登录不会被挡；含成功的总数另有上限（300 次 / 分钟），因为每次都要算 scrypt。
 - 启动时两种配法会提醒：对外地址是 `https://` 而管理端口仍对外明文监听；对外地址是公网 IP 且没有 HTTPS。
 - UDP 发现与通告只在局域网内有效，公网部署时关掉。服务端换 IP 靠改域名解析。
+
+## 7.12 远程操作考试机
+
+操作见 [`../exam-day.md`](../exam-day.md)「在考试机上打开考生页或程序」。代码在 `services/machine_actions.py` 与 `agent/syncoj_agent/desktop.py`；报文见 [`../reference/protocol.md`](../reference/protocol.md) §5.3。
+
+- **边界：服务端只能说“哪种动作 + 应用菜单里的哪一项”**，报文里没有命令、路径、参数与网址，也不该加。服务端或教师账号被盗时，对方能在选手屏幕上弹窗口，不能执行代码。
+    - 考生页网址由考试机按自己连着的服务端拼；服务端只告诉它公开端口，设了 `--public-url` 时不告诉，用同一个地址。
+    - 程序按 id 在系统级应用菜单里找：Linux 是 `/usr/share/applications` 等四个目录，Windows 是所有用户的开始菜单。都要管理员权限才写得进去，所以下发的文件与选手自己加的菜单项启动不了。
+- **没有做远程命令行**：理由见 [`08-milestones-and-open.md`](08-milestones-and-open.md) §10.4。要进系统查问题用 SSH。
+- **Linux 由桌面助手执行**：Agent 是系统服务，沙箱里连不上图形会话，内存只有 200 MB，重启时会带走子进程。安装器在 `/etc/xdg/autostart/` 放一个启动项，选手登录后以选手身份运行 `run_agent.py --desktop-session`，与 Agent 经 `<状态目录>/desktop/` 里的文件交接。启动项由安装器写，自更新不会补，所以旧机器要重跑一次安装命令并重新登录。
+- **Windows 直接执行**：Agent 本来就在选手的桌面会话里。经 `explorer.exe` 打开，否则计划任务结束时会连带关掉选手正在用的程序；代价是打没打开看不出来，回执的成功只表示已交给系统。
+- **过期**：两分钟（心跳调慢时按 3 轮）内没做成就作废，机器后来开机不会突然弹窗口。取诊断包不影响屏幕，一直等到上线。
+- **比赛中要确认**：选中的机器里有正在比赛的，先回 409 `machine_in_contest`，教师确认后带 `during_contest` 重发。取诊断包不用。
+- **谁点的**：每次发起记一条审计（`machine_action` / `diagnostics_request`），没打开的另记一条。
+- 程序清单随诊断包来（[`03-agent.md`](03-agent.md) §3.7），没收到过诊断包的机器没有清单。
+- `scripts/smoke_systemd245.py` 在真 systemd 里走一遍“没人登录 → 助手起来 → 打开考生页”，浏览器是假的。真桌面环境与真 Windows 考试机没有实测。

@@ -55,6 +55,7 @@ from .constants import (
     REGISTRATION_POLL_SECONDS,
     WATCHDOG_MIN_SECONDS,
 )
+from .desktop import DesktopSteps, run_session
 from .download import sweep_stale_parts
 from .identity import IdentitySteps
 from .payload import (
@@ -96,7 +97,7 @@ __all__ = [
 log = logging.getLogger("syncoj.agent")
 
 
-class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, RelocateSteps):
+class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, RelocateSteps, DesktopSteps):
     def __init__(self, config: AgentConfig) -> None:
         self.config = config
         self.config.state_dir.mkdir(parents=True, exist_ok=True)
@@ -137,6 +138,8 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
         self._restore_report: List[dict] = []
         #: 考后清理的回执，同上
         self._cleanup_report: List[dict] = []
+        #: 桌面动作（打开考生页、启动程序）的回执，同上
+        self._action_report: List[dict] = []
         #: 上一轮服务端派下来的作业：进度就按它们去分片目录里看，不再遍历整个桌面
         self._deploy_jobs: List[dict] = []
         #: 每个目标最近一次失败的原因：只在原因变化时发审计事件（否则每轮一条）
@@ -402,6 +405,7 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
             ],
             restore_report=self._restore_report[:1000],
             cleanup_report=self._cleanup_report[:100],
+            action_report=self._action_report[:100],
             scan_complete=scan_complete,
             # 服务端据此决定"能不能发远程卸载授权"：没有信任锚的机器一定验不了签
             release_public_key=self._has_release_public_key(),
@@ -455,6 +459,7 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
             self._mark_unbound(exc.code or "pairing_required")
             return STATE_UNCLAIMED, self._clamp_wait(None)
         del self._cleanup_report[:]
+        del self._action_report[:]
 
         remote_config = tick.get("config")
         if isinstance(remote_config, dict):
@@ -474,6 +479,7 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
             # 一段（那一段在扫描之后），所以在这里单独接一次。
             log.info("服务端要求回传一份诊断包（manual）")
             self.request_diagnostics("manual")
+        self._run_actions(tick.get("machine_actions"))
 
         upgrade = tick.get("upgrade")
         if upgrade:
@@ -594,6 +600,7 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
         self._deploy_failed.clear()
         del self._restore_report[:]
         del self._cleanup_report[:]
+        del self._action_report[:]
 
         # 诊断包需要的几个计数：tick 成功一轮、服务端给的下一轮间隔、最近一次错误
         self._diag_tick_count += 1
@@ -604,6 +611,8 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
             # 到点了立刻发 —— 请求会一直留着，不会被丢掉）
             log.info("服务端要求回传一份诊断包（manual）")
             self.request_diagnostics("manual")
+        # 放在判断身份变化之前：下面几处会提前返回，动作不该跟着丢
+        self._run_actions(tick.get("machine_actions"))
 
         remote_state = state_from_payload(tick)
         if remote_state != STATE_READY:
@@ -965,6 +974,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--pair-code", action="store_true", help="打印本机的配对短码（未配对时才有）"
     )
+    parser.add_argument(
+        "--desktop-session", action="store_true",
+        help="（由选手登录时自动启动）桌面助手：在桌面里打开考生页、启动程序",
+    )
     return parser
 
 
@@ -1113,6 +1126,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.provision:
             _print_provision_hint()
         return 2
+
+    if args.desktop_session:
+        return run_session(config)
 
     # --provision 以 root 跑：日志只进 journal（stderr），不碰状态目录里的 agent.log ——
     # 那个目录属选手，root 按路径打开它会顺着选手放的符号链接追加写任意文件；

@@ -169,5 +169,6 @@ ReadWritePaths=-/var/lib/syncoj
 - **服务端限速 60 秒一份**：收到 `429` 视为本次未传，不重试、不报错。
 - 压缩后超过 256 KB 先丢日志尾部再压；`log_tail` 取最后 200 行与最后 64 KB 中更小者。
 - **待配对 / 无场次的机器同样回传**（定期与被点名两种）：该心跳路径在 `cycle()` 里提前返回，单独处理。
+- 除了 Agent 自己的状态，还带整机的开机时长、负载、内存（`system`），选手的桌面在不在（`desktop`），以及应用菜单清单（`apps`，最多 300 项，供 §7.12 选程序）。
 
 报文形状冻结在 `agent/syncoj_agent/diagnostics.py` 的 docstring；服务端见 `../reference/protocol.md` §6.1。

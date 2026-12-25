@@ -6,7 +6,7 @@ import logging
 import socket
 from typing import Optional
 
-from . import __version__, diagnostics
+from . import __version__, desktop, diagnostics
 from .client import AgentError, AuthError, RateLimited
 from .constants import (
     DIAGNOSTICS_MIN_INTERVAL_SECONDS,
@@ -62,6 +62,8 @@ class ReportingSteps:
             policy=self.policy,
             config=self.config,
             log_path=self.config.resolved_log_file,
+            desktop=desktop.session_ready(self.config.state_dir),
+            apps=desktop.list_apps(),
         )
         blob, dropped = diagnostics.encode_bundle(bundle)
         if dropped:

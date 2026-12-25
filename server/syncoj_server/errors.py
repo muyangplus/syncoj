@@ -118,6 +118,8 @@ ERROR_CODES = {
     "player_no_machine": "这名选手还没有配对机器",
     "contest_not_finished": "场次还没有结束",
     "nothing_to_clean": "没有需要清理的考试机",
+    "machine_in_contest": "有机器正在比赛，需要确认",
+    "app_not_installed": "所选机器上都没有这个程序",
     "cleanup_not_blocked": "这台机器没有等待确认的文件",
     "nothing_to_restore": "没有可恢复的代码",
     "upload_not_requested": "这个文件当前不在待上传列表里",

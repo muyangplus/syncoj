@@ -10,6 +10,7 @@ import { computed, ref, watch } from 'vue'
 import { contestApi, scoreApi } from '@/api'
 import { describeError } from '@/api/crud'
 import type { ScorePublicationOut } from '@/api/types'
+import { publicMode } from '@/publicMode'
 import { useMutation } from '@/composables/useMutation'
 import { formatTime } from '@/utils/format'
 
@@ -66,7 +67,7 @@ const withdraw = useMutation(
   { success: '已撤回', onDone: (result) => void (state.value = result) },
 )
 
-const playerUrl = `${window.location.origin}/player`
+const playerUrl = `${publicMode.serverUrl || window.location.origin}/player`
 </script>
 
 <template>

@@ -2,7 +2,7 @@
 
 | 面 | 措施 |
 |---|---|
-| 传输 | **明文 HTTP，只适用于可信二层网络**（见本文 §6.2）。服务端不终结 TLS；Agent 能连 `https://`（标准 CA 校验 + `ca_file`），无证书 pinning |
+| 传输 | **明文 HTTP，只适用于可信二层网络**（见本文 §6.2）；经公网时由前面的反向代理提供 HTTPS（../design/07-ops-and-install.md §7.11）。服务端不终结 TLS；Agent 能连 `https://`（标准 CA 校验 + `ca_file`），无证书 pinning |
 | 认证 | 服务端只存 `sha256(token)`；按机吊销；机器身份靠 `machine_uuid`（首选）+ 硬件指纹（兜底） |
 | 配对 | 六位数字配对码只存哈希、限时 30 分钟、一次性、需管理员鉴权；认领机器 = 决定“谁的成绩算谁的” |
 | 对外访问令牌 | 给出题工作台等外部程序：只能列场次、预览与确认导入，其余管理接口 403；可吊销、设有效期、限定场次；只存哈希，使用记审计（[`../reference/integration-api.md`](../reference/integration-api.md)） |
@@ -47,7 +47,7 @@
 - `syncoj-server serve` 只开 HTTP（无 TLS 参数）；装机页、自举命令、文档示例均为 `http://`。
 - 云控配置随心跳下发、不签名：能冒充服务端的人可以改机器的回收 / 下发目录与自动升级开关（限运行账号的权限内，升级包仍要验签；连接与信任类配置不可云控，[ADR-0019](../decisions/ADR-0019-cloud-machine-config.md)）。
 - 明文过网：机器 token 与统一注册密钥（注册时）、六位配对码、上传的选手代码、下发的题面与 `password.txt`、管理端登录口令与会话、考生页密码与考生页令牌。
-- Agent 支持 `https://` + `ca_file`（`verify_tls`，标准 CA 校验，非 pinning）；需自行在服务端前架 TLS 反向代理，仓库无现成配置、无测试覆盖。
+- Agent 支持 `https://` + `ca_file`（`verify_tls`，标准 CA 校验，非 pinning）。TLS 由服务端前面的反向代理提供，配置见 [`../operate.md`](../operate.md)「部署到公网」。
 
 **2. 自举链对中间人没有保护。**
 

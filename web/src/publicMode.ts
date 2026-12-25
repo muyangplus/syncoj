@@ -1,15 +1,16 @@
 /**
  * 服务端注入的"这一份前端跑在哪个端口上"。
  *
- * 只有**公开端口**（默认 80）上才有这个对象，见 server/syncoj_server/main.py 的
- * `_public_mode_script`。管理端口上没有它，`publicMode` 因此是空对象 —— 管理界面
- * 完全不受影响。
+ * 见 server/syncoj_server/main.py 的 `_public_mode_script`。管理端口上只在配置了对外地址时
+ * 才有它，且只带 `serverUrl`。
  */
 export interface SyncojPublicMode {
   /** 跑在公开端口上：只提供考生页与装机页，默认路由也压到考生页。 */
   publicOnly?: boolean
   /** API（管理）端口。装机命令要嵌它，理由见 `apiOrigin()`。 */
   adminPort?: number
+  /** 显式配置的对外地址（`--public-url`）。管理端口上也有；没配置就没有。 */
+  serverUrl?: string
 }
 
 declare global {
@@ -36,4 +37,14 @@ export function apiOrigin(): string {
   const port = publicMode.adminPort
   if (!port || !/^https?:$/.test(protocol)) return origin
   return `${protocol}//${hostname}:${port}`
+}
+
+/**
+ * 装机命令、考生页网址里用的服务端地址：显式配置的对外地址优先。
+ *
+ * 服务端在反向代理后面时，地址栏里的端口与服务端监听的端口没有关系，
+ * `apiOrigin()` 拼出来的地址打不开。
+ */
+export function machineServerUrl(): string {
+  return publicMode.serverUrl || apiOrigin()
 }

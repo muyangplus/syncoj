@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import ipaddress
 import logging
 import os
 import re
@@ -376,6 +377,24 @@ def _cmd_build_web(args: argparse.Namespace) -> int:
     return code
 
 
+def _online_warnings(public_url: str, host: str, port: int) -> List[str]:
+    """部署到公网时两种会把口令与代码明文暴露出去的配法（§7.11）。"""
+    parts = urllib.parse.urlsplit(public_url)
+    if parts.scheme == "https":
+        if host in ("127.0.0.1", "localhost", "::1"):
+            return []
+        return ["[!] 对外地址是 https，但 %d 端口仍在 %s 上明文监听。反向代理在本机时加 --host 127.0.0.1"
+                % (port, host)]
+    try:
+        exposed = ipaddress.ip_address(parts.hostname or "").is_global
+    except ValueError:
+        return []
+    if not exposed:
+        return []
+    return ["[!] 对外地址是公网 IP 且没有 HTTPS：登录口令、机器凭据与选手代码会明文经过公网 "
+            "→ 见 docs/operate.md「部署到公网」"]
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -393,6 +412,8 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         if re.match(r"^[0-9.]+$", host) and not lan.is_own_address(host):
             print("[!] %s 不是本机现在的地址。换了 IP 的话去掉 --public-url / SYNCOJ_PUBLIC_URL 再启动，"
                   "否则考试机与评测机会一直去连它；端口映射、反向代理不用管" % host, file=sys.stderr)
+        for line in _online_warnings(settings.public_url, args.host, args.port):
+            print(line, file=sys.stderr)
     elif args.host not in ("127.0.0.1", "localhost", "::1"):
         # 没显式配、又确实在对外监听：地址将从"教师浏览器用过的那个 Host"或
         # "请求来源反推"里学出来。这件事必须说出来 —— 否则"包里的地址是从哪来的"

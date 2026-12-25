@@ -346,6 +346,20 @@ def advertised_url_with_source(
     return None, "还没有"
 
 
+def external_scheme(ctx: AppContext, host: str, scheme: str) -> str:
+    """请求方是用 ``http`` 还是 ``https`` 打开 ``host`` 的（§7.11）。
+
+    服务端自己不跑 TLS，HTTPS 由前面的反向代理终结。``host`` 就是显式配置的那个对外地址时
+    以配置为准；否则用 ``scheme``（``request.url.scheme``）—— uvicorn 只对可信代理
+    （``FORWARDED_ALLOW_IPS``，默认 127.0.0.1）按 ``X-Forwarded-Proto`` 改写它，
+    客户端自己写的这个头不起作用。
+    """
+    configured = urllib.parse.urlsplit((ctx.settings.public_url or "").strip())
+    if configured.scheme in ("http", "https") and configured.netloc.lower() == host.strip().lower():
+        return configured.scheme
+    return "https" if scheme == "https" else "http"
+
+
 def describe_advertised_url(ctx: AppContext, peer_ip: Optional[str] = None) -> Optional[str]:
     """这台服务端该对外说自己是哪个地址；说不出来就 ``None``。
 

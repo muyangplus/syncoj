@@ -65,6 +65,81 @@ sudo systemctl daemon-reload && sudo systemctl enable --now syncoj-server
 - The program directory and the data directory must belong to this account, otherwise 「系统更新」 (System update) cannot install new versions.
 - Set environment variables as `Environment=SYNCOJ_DATA_ROOT=/srv/syncoj`, one per line.
 
+### Deploying on the internet
+
+The server runs on a cloud machine; exam machines, judge workers and teachers reach it over the internet by domain name. A reverse proxy on the same machine handles HTTPS, and SyncOJ only listens locally.
+
+| Domain (use your own) | Goes to | Used by |
+|---|---|---|
+| `exam.example.com` | public port `8080` | Exam machines, the contestant page, the install page; the admin interface does not exist here |
+| `admin.example.com` | admin port `8000` | Teachers, judge workers |
+
+1. Point both domains at the server. On cloud servers in mainland China a domain needs an ICP filing before it can use ports 80 / 443.
+2. In the firewall and the cloud provider's security group, open only 80, 443 and your own SSH port.
+3. Use these lines in the systemd unit, then restart the server:
+
+```ini
+ExecStart=/opt/syncoj-server/.venv/bin/syncoj-server serve --host 127.0.0.1 --public-url https://exam.example.com
+Environment=SYNCOJ_PUBLIC_PORT=8080
+Environment=SYNCOJ_DISCOVERY=false
+Environment=SYNCOJ_ANNOUNCE=false
+```
+
+4. Install [Caddy](https://caddyserver.com/docs/install), write `/etc/caddy/Caddyfile` as below, then run `sudo systemctl reload caddy`. It obtains and renews the certificates itself.
+
+```text
+exam.example.com {
+    reverse_proxy 127.0.0.1:8080 {
+        transport http {
+            keepalive 30s
+        }
+    }
+}
+
+admin.example.com {
+    reverse_proxy 127.0.0.1:8000 {
+        transport http {
+            keepalive 30s
+        }
+    }
+}
+```
+
+5. Open `https://admin.example.com` and log in. Expected: the install command under 「Agent 发布」 (Agent releases) starts with `https://exam.example.com`.
+6. Set a contestant page password for every contest: when exam machines share one outgoing IP, the contestant page cannot tell them apart, so contestants log in with their number and the password.
+7. Run 「发布当前版本」 (Release the current version) again and roll it out, then install the exam machines. On machines installed from a server on the local network, rerun the install command with `--force-config` (⚠️ scan directories edited by hand are lost).
+
+If you already run Nginx, use this instead of step 4, with your own certificates; copy it for `admin.example.com` with port `8000`:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name exam.example.com;
+    ssl_certificate     /etc/nginx/certs/exam.example.com.pem;
+    ssl_certificate_key /etc/nginx/certs/exam.example.com.key;
+    client_max_body_size 0;
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+⚠️ Do not tick 「附带统一注册密钥」 (Include the shared enrolment key) when releasing the agent: the install entry needs no login, so anyone on the internet could download the key. Pass it with `--bootstrap-key` when installing.
+
+⚠️ Do not open port 8000 to the internet directly: without HTTPS, the admin password, machine credentials and contestants' code cross the internet in plain text.
+
+| Symptom | What to do |
+|---|---|
+| The install command shows `http://` or a private IP | `--public-url` is not set, or does not start with `https://` |
+| Every machine shows the same IP, `127.0.0.1` | The proxy does not pass `X-Forwarded-For` |
+| Every machine shows the proxy's private IP | The proxy is not on this machine (for example, in another container): set `FORWARDED_ALLOW_IPS=<the proxy's IP>` for the server. ⚠️ Do not use `*`; anyone could then forge their source IP |
+| `413` when uploading a data package | Nginx lacks `client_max_body_size 0` |
+| 「召集机器」 (Call machines) does nothing | Expected: announcements only work on a local network. If the server's IP changes, update the DNS record; exam machines and judge workers need no change |
+
 ### Environment variables
 
 | Variable | Default | Description |

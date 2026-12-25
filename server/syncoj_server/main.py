@@ -233,8 +233,8 @@ def _remember_public_url(app: FastAPI, ctx: AppContext) -> None:
       会内嵌那个地址、发现应答也会报它，等于让学生替全机房挑服务器。
       （更可信的那一路是"从来源 IP 反推本机地址"，它由内核给出，伪造不了，
       在 :func:`discovery.describe_advertised_url` 里排在前面。）
-    * 协议一律按 ``http`` 记，不信 ``X-Forwarded-Proto``：服务端本身不跑 TLS，
-      这个头只可能是客户端自己写的。
+    * 协议不直接读 ``X-Forwarded-Proto``：只有可信反向代理转来的才算数
+      （见 :func:`discovery.external_scheme`），客户端自己写的不算。
 
     只记最后一个，不做多数投票：教师在考场上换一次网线（比如从 Wi-Fi 换到
     有线）之后，**新的那个**才是对的。
@@ -244,7 +244,7 @@ def _remember_public_url(app: FastAPI, ctx: AppContext) -> None:
         host = (request.headers.get("host") or "").strip()
         if not host or _is_loopback_host(host):
             return
-        new_hint = "http://%s" % host
+        new_hint = "%s://%s" % (discovery.external_scheme(ctx, host, request.url.scheme), host)
         if new_hint == ctx.public_url_hint:
             return
         ctx.public_url_hint = new_hint
@@ -329,10 +329,24 @@ def _public_mode_script(app: FastAPI) -> str:
     admin_port = getattr(app.state, "admin_port", None)
     if admin_port:
         payload["adminPort"] = admin_port
-    # separators 去掉空格：这句话在 HTML 里越短越好，也便于人肉核对
-    return "<script>window.__SYNCOJ__=%s</script>" % json.dumps(
-        payload, separators=(",", ":")
-    )
+    payload.update(_server_url_flag(app))
+    return _flag_script(payload)
+
+
+def _server_url_flag(app: FastAPI) -> dict:
+    """显式配置的对外地址，给装机命令与考生页网址用（§7.11）。
+
+    反向代理后面，浏览器地址栏里的端口与服务端监听的端口没有关系，前端拼不出对的地址。
+    """
+    url = (app.state.ctx.settings.public_url or "").strip().rstrip("/")
+    return {"serverUrl": url} if url else {}
+
+
+def _flag_script(payload: dict) -> str:
+    # separators 去掉空格：这句话在 HTML 里越短越好，也便于人肉核对。
+    # "<" 转义：地址是操作员写的，但它进的是一段 <script>
+    text = json.dumps(payload, separators=(",", ":")).replace("<", "\\u003c")
+    return "<script>window.__SYNCOJ__=%s</script>" % text
 
 
 def _public_port_of(request: Request) -> Optional[int]:
@@ -543,6 +557,13 @@ def _mount_frontend(app: FastAPI, settings: Settings) -> None:
                 # 页面本身可以缓存，但**必须每次回源校验**：这个 HTML 里写着
                 # 构建产物的 asset 文件名，前端一旦重新构建，缓存里的旧名字
                 # 会指向一个不存在的文件 —— 表现是白屏。
+                headers={"Cache-Control": "no-cache"},
+            )
+        flag = _server_url_flag(request.app)
+        if flag:
+            return Response(
+                content=_public_index_html(index_file, _flag_script(flag)),
+                media_type="text/html",
                 headers={"Cache-Control": "no-cache"},
             )
         # 其余一律交给前端路由（history 模式需要这样兜底）。

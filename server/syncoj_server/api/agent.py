@@ -471,13 +471,15 @@ def whoami(
     )
 
 
-def _embedded_server(request: Request) -> str:
+def _embedded_server(request: Request, ctx: AppContext) -> str:
     """嵌进自举脚本的服务端地址；没有形状安全的就给空串（脚本退回要求给出地址）。
 
     Host 头是请求方给的，而它要被嵌进一段以 root / 管理员执行的脚本。
     """
     host = (request.headers.get("host") or "").strip()
-    return "http://%s" % host if host and _SAFE_HOST_RE.match(host) else ""
+    if not host or not _SAFE_HOST_RE.match(host):
+        return ""
+    return "%s://%s" % (discovery.external_scheme(ctx, host, request.url.scheme), host)
 
 
 @router.get("/install/bootstrap.sh")
@@ -497,7 +499,7 @@ def install_bootstrap(request: Request, ctx: AppContext = Depends(get_ctx)) -> R
         raise ApiError(404, "installer_unavailable", "%s发不出去：%s" % ("自举脚本", exc.detail))
     # 嵌进两样东西：**自己的地址**（就是 curl 用来下这个脚本的那个，脚本不必再
     # 从机器上的 agent.ini 里猜）与**安装器的 sha256**（下载后对一遍再执行）。
-    server = _embedded_server(request)
+    server = _embedded_server(request, ctx)
     script = path.read_text(encoding="utf-8")
     script = script.replace('EMBEDDED_SERVER="__SYNCOJ_SERVER__"', 'EMBEDDED_SERVER="%s"' % server, 1)
     script = script.replace(
@@ -525,7 +527,7 @@ def install_bootstrap_ps1(request: Request, ctx: AppContext = Depends(get_ctx)) 
         raise ApiError(404, "installer_unavailable", "自举脚本发不出去：%s" % exc.detail)
     script = path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
     script = script.replace("$EmbeddedServer = '__SYNCOJ_SERVER__'",
-                            "$EmbeddedServer = '%s'" % _embedded_server(request), 1)
+                            "$EmbeddedServer = '%s'" % _embedded_server(request, ctx), 1)
     script = script.replace("$InstallerSha256 = '__SYNCOJ_INSTALLER_SHA256__'",
                             "$InstallerSha256 = '%s'" % hashlib.sha256(installer).hexdigest(), 1)
     return Response(

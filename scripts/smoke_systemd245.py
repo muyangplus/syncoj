@@ -91,7 +91,8 @@ def free_port() -> int:
 
 
 def bump(version: str) -> str:
-    parts = version.split(".")
+    """比它高一号的版本。测试版（``0.7.0-beta1``）先去掉后缀：Agent 比版本号时不看后缀。"""
+    parts = version.split("-")[0].split(".")
     parts[-1] = str(int(parts[-1]) + 1)
     return ".".join(parts)
 

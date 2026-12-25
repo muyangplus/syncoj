@@ -148,14 +148,14 @@ class Routes:
             {way["id"] for way in found} <= self._tested
         )
 
-    def rank(self, found: List[Way], measure: Callable[[str, Optional[int], Dict[str, int]], float]) -> List[Way]:
+    def rank(self, found: List[Way], measure: Callable[[str, Optional[int], Dict[str, int], int], float]) -> List[Way]:
         """从快到慢排。只有一条、或者一天内比过就不再比。"""
         if len(found) < 2 or self._is_fresh(found):
             return found
         speeds: Dict[str, float] = {}
 
-        def noted(url: str, size: Optional[int], probe: Dict[str, int]) -> float:
-            speeds[url] = measure(url, size, probe)
+        def noted(url: str, size: Optional[int], probe: Dict[str, int], many: int) -> float:
+            speeds[url] = measure(url, size, probe, many)
             return speeds[url]
 
         result = lines.fastest(found, None, self.lines()["probe"], noted)

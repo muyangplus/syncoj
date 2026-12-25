@@ -234,7 +234,7 @@ def test_自动线路_不通就换镜像(monkeypatch, tmp_path: Path) -> None:
     release = self_update.fetch_latest(_settings(), routes)
     assert self_update.download_package(release, _settings(), tmp_path / "p", routes=routes) == "b.example.cn"
     assert (tmp_path / "p").read_bytes() == package
-    # 回错误页的那条不算测通，不会再去下
+    # 回错误页的那条不算测通，排在后面，没轮到它下载
     assert web.seen.count(first) == 1
 
 
@@ -316,7 +316,7 @@ class _Slow(_Response):
     step, size = 1.0, 1024
 
     def read1(self, _size=-1):
-        type(self).clock += self.step
+        _Slow.clock += self.step
         return super().read(self.size)
 
 
@@ -333,7 +333,32 @@ def test_太慢就换_只有一条时不嫌慢(monkeypatch, tmp_path: Path, unra
         _release(package), direct, tmp_path / "p", routes=Routes(builtin=LINES)) == "github.com"
 
 
-def test_测速_到点没下完算不通(monkeypatch) -> None:
+def test_别的都不通_回到最快的那条慢的下完(monkeypatch, tmp_path: Path, unranked: Routes) -> None:
+    package, asked = b"\x1f\x8b" + b"x" * 200000, []
+    speeds = {GITHUB_PACKAGE: 1024, MIRRORS[0] + GITHUB_PACKAGE: 4096}
+
+    class Paced(_Slow):
+        def __init__(self, url: str) -> None:
+            super().__init__(package)
+            self.size = speeds[url]
+
+    def fake(url, settings, headers=None, timeout=None):
+        asked.append(url)
+        if url not in speeds:
+            raise OSError("连不上")
+        return Paced(url)
+
+    monkeypatch.setattr(_Slow, "clock", 0.0)
+    monkeypatch.setattr(self_update.time, "monotonic", lambda: _Slow.clock)
+    monkeypatch.setattr(self_update, "_open", fake)
+    settings = _settings(source="github")
+    assert self_update.download_package(
+        _release(package), settings, tmp_path / "p", routes=unranked) == "a.example.cn"
+    assert [url.split("/")[2] for url in asked] == ["github.com", "a.example.cn", "b.example.cn", "a.example.cn"]
+    assert (tmp_path / "p").read_bytes() == package
+
+
+def test_测速_到点没下完按已下到的算(monkeypatch) -> None:
     probe = Routes(builtin=LINES).lines()["probe"]
     monkeypatch.setattr(_Slow, "clock", 0.0)
     monkeypatch.setattr(self_update.time, "monotonic", lambda: _Slow.clock)
@@ -343,7 +368,9 @@ def test_测速_到点没下完算不通(monkeypatch) -> None:
     monkeypatch.setattr(self_update, "_open", lambda *args: _Slow(b"\x1f\x8b" + b"x" * 999999))
     assert measure("https://site.test/p", None, probe) == pytest.approx(128 * 1024)
     monkeypatch.setattr(_Slow, "size", 16 * 1024)
-    assert measure("https://slow.test/p", None, probe) == 0
+    assert measure("https://slow.test/p", None, probe) == pytest.approx(16 * 1024)
+    monkeypatch.setattr(self_update, "_open", lambda *args: _Slow(b"<html>" + b"x" * 999999))
+    assert measure("https://error.test/p", None, probe) == 0
 
 
 def test_自建来源不走公共镜像(monkeypatch, tmp_path: Path) -> None:

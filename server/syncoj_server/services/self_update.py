@@ -592,21 +592,23 @@ def _by_route(
     raise UpdateError("；".join(failures) + ("。可以把来源和镜像改回自动再试" if pinned else ""))
 
 
-def _measure(settings: Dict[str, Any]) -> Callable[[str, Optional[int], Dict[str, int]], float]:
-    """真的下安装包开头一小段，返回每秒字节数，不通是 0。
+def _measure(settings: Dict[str, Any]) -> Callable[[str, Optional[int], Dict[str, int], int], float]:
+    """真的下安装包开头一小段，返回每秒字节数，不通是 0；到点没下完的按已经下到的算。
+
+    下载只开一条连接，测的时候也只开一条。
 
     不用 ``lines.speed``：要走设置里的 HTTP 代理；签名清单里也没有大小，改看是不是 gzip ——
     镜像的错误页也可能是 200，还特别快。
     """
 
-    def measure(url: str, _size: Optional[int], probe: Dict[str, int]) -> float:
+    def measure(url: str, _size: Optional[int], probe: Dict[str, int], _many: int = 1) -> float:
         want, seconds = probe["bytes"], probe["timeout_ms"] / 1000
         started, got = time.monotonic(), 0
         try:
             with _open(url, settings, {"Range": "bytes=0-%d" % (want - 1)}, seconds) as response:
-                while got < want:
+                while got < want and time.monotonic() - started < seconds:
                     chunk = response.read1(min(64 * 1024, want - got))
-                    if time.monotonic() - started > seconds or (got == 0 and not chunk.startswith(b"\x1f\x8b")):
+                    if got == 0 and not chunk.startswith(b"\x1f\x8b"):
                         return 0
                     if not chunk:
                         break
@@ -634,18 +636,37 @@ def download_package(
         _measure(settings),
     )
     probe = routes.lines()["probe"]
-    slow = (probe["min_bytes_per_second"], probe["slow_seconds"]) if len(ways) > 1 else None
+    slow = (probe["min_bytes_per_second"], probe["slow_seconds"])
+    crawling: List[Tuple[float, Way]] = []
 
     def attempt(way: Way) -> bool:
         try:
-            _download(way["url"], release.sha256, settings, target, progress, slow)
-        except UpdateError:
-            if slow:
+            # 只剩这一条没试过时，再慢也接着下
+            _download(way["url"], release.sha256, settings, target, progress, None if way is ways[-1] else slow)
+        except UpdateError as exc:
+            if len(ways) > 1:
                 routes.rest(way)
+            if isinstance(exc, _TooSlow):
+                crawling.append((exc.speed, way))
             raise
         return True
 
-    return host_of(_by_route(settings, ways, attempt)[1])
+    try:
+        return host_of(_by_route(settings, ways, attempt)[1])
+    except UpdateError:
+        if not crawling:
+            raise
+    # 别的都不通：回到因为慢换掉的里最快的那条，把它下完
+    way = max(crawling, key=lambda item: item[0])[1]
+    log.info("别的线路都不通，回到 %s", way["id"])
+    _download(way["url"], release.sha256, settings, target, progress, None)
+    return host_of(way)
+
+
+class _TooSlow(UpdateError):
+    def __init__(self, speed: float) -> None:
+        super().__init__("下载太慢（%d KB/s）" % (speed / 1024))
+        self.speed = speed
 
 
 def _download(
@@ -680,8 +701,9 @@ def _download(
                     progress(done, total)
                     now = time.monotonic()
                     if slow and now - since >= slow[1]:
-                        if (done - before) / (now - since) < slow[0]:
-                            raise UpdateError("下载太慢")
+                        speed = (done - before) / (now - since)
+                        if speed < slow[0]:
+                            raise _TooSlow(speed)
                         since, before = now, done
     except urllib.error.HTTPError as exc:
         if exc.code == 416:

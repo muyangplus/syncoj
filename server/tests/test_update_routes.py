@@ -184,20 +184,21 @@ def test_比一次留一天_出错的先歇着(monkeypatch) -> None:
     speeds = {"site": 128, "github": 0, "github/a.cn": 900, "github/b.cn": 0}
     by_url = {way["url"]: speeds[way["id"]] for way in routes.ways(_settings(), URLS)}
 
-    def measure(url, size, probe):
+    def measure(url, size, probe, many):
         measured.append(url)
         return by_url[url]
 
     def go() -> list:
         return [way["id"] for way in routes.rank(routes.ways(_settings(), URLS), measure)]
 
-    # 没测通的镜像不再试，直连留着垫底
-    assert go() == ["github/a.cn", "site", "github"] and len(measured) == 4
+    # 没测通的排最后，照清单先后
+    ranked = ["github/a.cn", "site", "github", "github/b.cn"]
+    assert go() == ranked and len(measured) == 4
     assert go() == _ids(routes) and len(measured) == 4
     routes.rest(routes.ways(_settings(), URLS)[0])
-    assert _ids(routes) == ["site", "github"]
+    assert _ids(routes) == ranked[1:]
     now[0] += 3601
-    assert _ids(routes) == ["github/a.cn", "site", "github"]
+    assert _ids(routes) == ranked
     now[0] += 24 * 3600
     go()
     assert len(measured) == 8

@@ -840,7 +840,7 @@
    ]
   },
   {
-   "说明": "都不通，只剩直连的",
+   "说明": "都没测通，直连和镜像照清单的先后各试一次",
    "speeds": {
     "site": 0,
     "github": 0,
@@ -848,7 +848,21 @@
    },
    "order": [
     "site",
-    "github"
+    "github",
+    "github/a.example.cn"
+   ]
+  },
+  {
+   "说明": "没测通的镜像排在测通的后面，不丢掉",
+   "speeds": {
+    "site": 100,
+    "github": 0,
+    "github/a.example.cn": 0
+   },
+   "order": [
+    "site",
+    "github",
+    "github/a.example.cn"
    ]
   }
  ]

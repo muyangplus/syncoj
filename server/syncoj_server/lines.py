@@ -116,14 +116,14 @@ def choose(found, source="auto", mirror="auto"):
 def order(found, speeds):
     """先后。speeds 是每条测出来的每秒字节数，没测通的是 0。差不到两成的算一样快，照清单里的先后。
 
-    没测通的放最后，而且只留直连的，镜像不再试。"""
+    没测通的放最后，直连和镜像都留着，照清单里的先后，真下载时各试一次。"""
     left, out = [w for w in found if speeds.get(w["id"])], []
     while left:
         top = max(speeds[w["id"]] for w in left)
         pick = next(w for w in left if speeds[w["id"]] >= top * 0.8)
         left.remove(pick)
         out.append(pick)
-    return out + [w for w in found if not speeds.get(w["id"]) and "/" not in w["id"]]
+    return out + [w for w in found if not speeds.get(w["id"])]
 
 
 class _Https(urllib.request.HTTPRedirectHandler):
@@ -133,37 +133,45 @@ class _Https(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def speed(url, size, probe):
-    """真的下这个文件的开头一小段，返回每秒字节数，不通、太慢、大小不对都是 0。
-
-    size 是可信的清单里写的大小。索引页这种事先不知道大小的写 None，读到完或者够一段为止。"""
-    want, begin = min(probe["bytes"], size or probe["bytes"]), time.monotonic()
-    late = begin + probe["timeout_ms"] / 1000
-    ask = urllib.request.Request(url, headers={"Range": f"bytes=0-{want - 1}", "Accept-Encoding": "identity", "User-Agent": "updater"})
+def _part(url, first, last, size, late, timeout, whole_ok):
+    """下 first 到 last 这一段，返回下到多少字节。到点了没下完也算，按下到的算；不通、不是这个文件是 0。"""
+    want, have = last - first + 1, 0
+    ask = urllib.request.Request(url, headers={"Range": f"bytes={first}-{last}", "Accept-Encoding": "identity", "User-Agent": "updater"})
     try:
-        with urllib.request.build_opener(_Https()).open(ask, timeout=probe["timeout_ms"] / 1000) as res:
+        with urllib.request.build_opener(_Https()).open(ask, timeout=timeout) as res:
+            if res.status != 206 and not whole_ok:  # 不认 Range，没法分几条下
+                return 0
             told = res.headers.get("Content-Range", "").rpartition("/")[2] if res.status == 206 else res.headers.get("Content-Length", "")
             if size is not None and told != str(size):  # 多半是一页报错，不是文件
                 return 0
-            have = 0
-            while have < want:
+            while have < want and time.monotonic() < late:
                 block = res.read1(min(65536, want - have))
-                if time.monotonic() > late or (not block and (size is not None or not have)):
-                    return 0
                 if not block:
-                    break
+                    return have if size is None else 0
                 have += len(block)
     except (OSError, ValueError, urllib.request.http.client.HTTPException):
         return 0
-    return have / max(time.monotonic() - begin, 0.001)
+    return have
 
 
-def fastest(found, size, probe, measure=speed):
-    """一起测，最多同时 4 条，返回该走的先后。文件比一段还小就不测，照清单来。"""
+def speed(url, size, probe, many=1):
+    """真的下这个文件的开头一小段，返回每秒字节数，不通、大小不对是 0。到点了没下完，按已经下到的算，慢的网络也比得出先后。
+
+    many 是真下载时开几条连接，这一段平分给它们。size 是可信的清单里写的大小；索引页这种事先不知道的写 None，只开一条，读到完或者够一段为止。"""
+    want, begin, timeout = min(probe["bytes"], size or probe["bytes"]), time.monotonic(), probe["timeout_ms"] / 1000
+    many = 1 if size is None else max(1, min(many, 8, want))
+    cuts = [want * i // many for i in range(many + 1)]
+    with concurrent.futures.ThreadPoolExecutor(many) as pool:
+        got = list(pool.map(lambda i: _part(url, cuts[i], cuts[i + 1] - 1, size, begin + timeout, timeout, many == 1), range(many)))
+    return sum(got) / max(time.monotonic() - begin, 0.001) if all(got) else 0
+
+
+def fastest(found, size, probe, measure=speed, many=1):
+    """一起测，最多同时 4 条线路，返回该走的先后。文件比一段还小就不测，照清单来。many 是真下载时每条线路开几条连接。"""
     if (size is not None and size <= probe["bytes"]) or len(found) < 2:
         return found
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        got = list(pool.map(lambda w: measure(w["url"], size, probe), found))
+        got = list(pool.map(lambda w: measure(w["url"], size, probe, many), found))
     return order(found, {w["id"]: s for w, s in zip(found, got)})  # noqa: B905 要兼容 3.8
 
 

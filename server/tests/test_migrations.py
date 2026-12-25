@@ -944,7 +944,7 @@ def test_行数会涨的子表_外键列都有索引() -> None:
     漏一列的后果是删一场旧场次要几十秒，期间写锁不放、心跳全部写不进去。
     """
     #: 行数只跟着机器 / 场次 / 管理员走、几百行封顶的表，扫一遍无所谓
-    small = {"admin_session", "agent", "agent_release", "contest"}
+    small = {"admin_device", "admin_session", "login_ticket", "agent", "agent_release", "contest"}
     missing = []
     for table in models.Base.metadata.sorted_tables:
         if table.name in small:

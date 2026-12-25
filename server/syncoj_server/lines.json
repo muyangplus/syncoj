@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "version": 0,
- "updated": "2026-12-25T00:00:00Z",
+ "version": 2,
+ "updated": "2026-12-25T17:30:00Z",
  "sources": [
   {
    "id": "site",
@@ -20,6 +20,14 @@
    },
    "mirrors": [
     {
+     "id": "ghproxy.net",
+     "name": "ghproxy.net",
+     "urls": {
+      "release": "https://ghproxy.net/{url}",
+      "raw": "https://ghproxy.net/{url}"
+     }
+    },
+    {
      "id": "gh-proxy.com",
      "name": "gh-proxy.com",
      "urls": {
@@ -34,14 +42,6 @@
       "release": "https://ghfast.top/{url}",
       "raw": "https://ghfast.top/{url}"
      }
-    },
-    {
-     "id": "ghproxy.net",
-     "name": "ghproxy.net",
-     "urls": {
-      "release": "https://ghproxy.net/{url}",
-      "raw": "https://ghproxy.net/{url}"
-     }
     }
    ]
   },
@@ -52,6 +52,20 @@
     "package": "https://registry.npmjs.org/"
    },
    "mirrors": [
+    {
+     "id": "repo.huaweicloud.com",
+     "name": "华为云",
+     "urls": {
+      "package": "https://repo.huaweicloud.com/repository/npm/{path}"
+     }
+    },
+    {
+     "id": "mirrors.cloud.tencent.com",
+     "name": "腾讯云",
+     "urls": {
+      "package": "https://mirrors.cloud.tencent.com/npm/{path}"
+     }
+    },
     {
      "id": "registry.npmmirror.com",
      "name": "npmmirror",
@@ -78,11 +92,19 @@
      }
     },
     {
-     "id": "mirrors.ustc.edu.cn",
-     "name": "中科大",
+     "id": "repo.huaweicloud.com",
+     "name": "华为云",
      "urls": {
-      "index": "https://mirrors.ustc.edu.cn/pypi/simple/{path}",
-      "file": "https://mirrors.ustc.edu.cn/pypi/packages/{path}"
+      "index": "https://repo.huaweicloud.com/repository/pypi/simple/{path}",
+      "file": "https://repo.huaweicloud.com/repository/pypi/packages/{path}"
+     }
+    },
+    {
+     "id": "mirrors.cloud.tencent.com",
+     "name": "腾讯云",
+     "urls": {
+      "index": "https://mirrors.cloud.tencent.com/pypi/simple/{path}",
+      "file": "https://mirrors.cloud.tencent.com/pypi/packages/{path}"
      }
     },
     {

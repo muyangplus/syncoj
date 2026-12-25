@@ -38,4 +38,4 @@
 - **选手对自己的机器有 root**：本地篡改与侧信道不在防护范围（Agent 可被替换，见 [`docs/design/06-security.md`](docs/design/06-security.md)）；同步上来的代码作参考，不作证据；不做违规判定（[`docs/design/08-milestones-and-open.md`](docs/design/08-milestones-and-open.md)）。
 - **zip 密码只挡随手翻看**：ZipCrypto，不是加密保护（[`ADR-0011`](docs/decisions/ADR-0011-zipcrypto-not-aes.md)）。
 - 内网明文 HTTP 部署、管理端口暴露到公网：属部署选择；公开端口只放装机页与考生页（[`ADR-0005`](docs/decisions/ADR-0005-public-port.md)）。
-- 单机 SQLite，无多副本、无高可用（v1 为单机内网部署）。
+- 单机 SQLite，无多副本、无高可用（只按单机部署设计）。

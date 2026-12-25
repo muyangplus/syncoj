@@ -6,8 +6,9 @@ Deployment, updates, backups and troubleshooting. Installing the agent → see [
 
 | To do | Section |
 |---|---|
-| Install the server | [Deployment](#deployment) · [Keys](#where-the-keys-live-key) · [Resetting the admin password](#resetting-the-admin-password) |
-| Get machines connected | [How machines find the server](#how-machines-find-the-server) · [When heartbeats stop](#when-heartbeats-stop) |
+| Install the server | [Deployment](#deployment) · [Deploying on the internet](#deploying-on-the-internet) · [Keys](#where-the-keys-live-key) |
+| Sign in | [Signing in and forgotten passwords](#signing-in-and-forgotten-passwords) · [Resetting the admin password](#resetting-the-admin-password) |
+| Get machines connected | [How machines find the server](#how-machines-find-the-server) · [When the server's IP changes](#when-the-servers-ip-changes) · [When heartbeats stop](#when-heartbeats-stop) |
 | Move to a new version | [Releasing an agent version](#releasing-an-agent-version) · [System update](#system-update) |
 | Avoid losing data | [Backup and restore](#backup-and-restore) · [Disk space on the server](#disk-space-on-the-server) · [Alerts](#alerts) |
 | Work without the web interface | [Doing it from the command line](#doing-it-from-the-command-line) |
@@ -356,7 +357,7 @@ The website, GitHub and any mirror used see the server's public IP address, and 
 
 | Symptom | What to do |
 |---|---|
-| 「不能在这里安装：程序目录是 git 检出」 (the program directory is a git checkout) | `git pull`, then `syncoj-server build-web`, then restart |
+| 「不能在这里安装：程序目录是 git 检出」 (the program directory is a git checkout) | `git pull`, then `pip install -e server` and `syncoj-server build-web`, then restart. `main` may hold a beta; for stable releases only, run `git fetch --tags` and `git checkout v<version>` instead |
 | 「数据目录在程序目录的 server 里」 (the data directory is inside the program's `server` directory) and similar | Move data or keys out of directories that get replaced, and point `SYNCOJ_DATA_ROOT` / `SYNCOJ_KEY_DIR` there |
 | Checking fails because there is no direct connection | Set the source and the GitHub mirror to automatic, or try another mirror; use an HTTP proxy if the source is another repository |
 | 「发布清单的签名不对」 (wrong signature on the release manifest) | Try another source or mirror. If it also happens with a direct connection to GitHub, do not install, and report it in the repository |

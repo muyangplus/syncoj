@@ -15,6 +15,7 @@ from .config import Settings
 from .db import Database
 from .registry import AgentRegistry
 from .services.disk import DiskWatch
+from .services.login_seal import LoginSealer
 from .services.diagnostics import DiagnosticsRateLimiter
 from .services.notify import Notifier
 from .services.paircodes import PairCodeCache
@@ -50,6 +51,8 @@ class AppContext:
     #: 管理端登录、考生页登录：按 IP、每分钟计
     login_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(limit=0))
     player_lookup_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(limit=0))
+    #: 登录口令过网前的加密（§6.3）：临时密钥只在内存里
+    login_sealer: LoginSealer = field(default_factory=LoginSealer)
     player_login_total_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(limit=0))
     #: 未配对机器的配对码明文。**只在内存里** —— 协议要求每一轮 tick 都带上
     #: 当前有效的码，而库里只存哈希（见 ``services/paircodes.py``）

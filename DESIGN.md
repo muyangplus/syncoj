@@ -38,7 +38,7 @@
 | §4.5 代码归题与目录约定 / §4.6 注册与配对 / §4.7 名单 / §4.8 库结构演进 / §4.9 场次归档 / §4.10 个别选手延时 / §4.11 换机恢复代码 / §4.12 复制场次 / §4.13 开考前检查 / §4.14 手工补交代码 / §4.15 座位图 / §4.16 从其他场次选题 / §4.17 考后清理考试机 / §4.18 选手删掉的代码 / §4.19 导入其他评测系统的成绩表 | [`docs/design/04-server.md`](docs/design/04-server.md) |
 | §5.1 契约测试 / §5.2 信封与错误体 / §5.3 前端架构 / §5.4 删除语义 | [`docs/design/05-api-and-frontend.md`](docs/design/05-api-and-frontend.md) |
 | §5.5 下发资产不解压 / §5.6 两个免登录页面 / §5.7 公开端口 / §5.8 定时下发 | [`docs/design/05-api-and-frontend.md`](docs/design/05-api-and-frontend.md) |
-| §6.1 签名算法 / §6.2 信任边界的现状 | [`docs/design/06-security.md`](docs/design/06-security.md) |
+| §6.1 签名算法 / §6.2 信任边界的现状 / §6.3 管理端登录 | [`docs/design/06-security.md`](docs/design/06-security.md) |
 | §7.1 密钥从哪来 / §7.2 发布当前版本 / §7.2.1 安装策略 | [`docs/design/07-ops-and-install.md`](docs/design/07-ops-and-install.md) |
 | §7.3 机器怎么知道服务端在哪 / §7.4 远程卸载 / §7.5 发布（CD） / §7.6 服务端自更新 / §7.7 整站备份与恢复 / §7.8 服务端磁盘余量 / §7.9 异常通知 / §7.10 Windows 考试机 / §7.11 部署到公网 | [`docs/design/07-ops-and-install.md`](docs/design/07-ops-and-install.md) |
 | §10.5 推迟的事 | [`docs/design/08-milestones-and-open.md`](docs/design/08-milestones-and-open.md) |

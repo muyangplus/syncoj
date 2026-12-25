@@ -161,7 +161,12 @@ def test_every_server_path_is_declared_in_the_frontend() -> None:
     这一条抓的是"接口加了但没人接"：它会**完全静默** —— 服务端测试全绿、
     前端构建也全绿，只有教师在界面上找不到那个功能。
     """
-    undeclared = sorted(set(load_admin_paths()) - {ADMIN_PREFIX + p for p in load_declared_paths()})
+    undeclared = sorted(
+        set(load_admin_paths())
+        - {ADMIN_PREFIX + p for p in load_declared_paths()}
+        # 明文口令登录留给脚本，网页只用加密的 /login/sealed（§6.3）
+        - {ADMIN_PREFIX + "/login"}
+    )
     assert not undeclared, (
         "服务端有这些管理端接口，但 web/src/api/endpoints.ts 里没有声明"
         "（等于没有入口）：\n"

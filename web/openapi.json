@@ -303,6 +303,11 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "needs_current_password": {
+            "default": true,
+            "title": "Needs Current Password",
+            "type": "boolean"
+          },
           "username": {
             "title": "Username",
             "type": "string"
@@ -3494,6 +3499,51 @@
           "created_at"
         ],
         "title": "DeployTaskOut",
+        "type": "object"
+      },
+      "DeviceOut": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ip"
+          },
+          "last_used_at": {
+            "title": "Last Used At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "last_used_at",
+          "expires_at",
+          "current"
+        ],
+        "title": "DeviceOut",
         "type": "object"
       },
       "DiagnosticsOut": {
@@ -7186,6 +7236,26 @@
         "title": "LocalJudgeOut",
         "type": "object"
       },
+      "LoginKeyOut": {
+        "additionalProperties": false,
+        "description": "加密登录用的服务端临时公钥（§6.3）。",
+        "properties": {
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "public": {
+            "title": "Public",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key_id",
+          "public"
+        ],
+        "title": "LoginKeyOut",
+        "type": "object"
+      },
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8075,6 +8145,34 @@
           }
         },
         "title": "Page[DeployTaskOut]",
+        "type": "object"
+      },
+      "Page_DeviceOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "title": "Page[DeviceOut]",
         "type": "object"
       },
       "Page_EventOut_": {
@@ -12447,6 +12545,37 @@
           }
         },
         "title": "ScoreSummaryOut",
+        "type": "object"
+      },
+      "SealedRequest": {
+        "additionalProperties": false,
+        "description": "加密后的请求体。明文的形状见 ``SealedLogin`` / ``PasswordChange``。",
+        "properties": {
+          "key_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Key Id",
+            "type": "string"
+          },
+          "public": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Public",
+            "type": "string"
+          },
+          "sealed": {
+            "maxLength": 8192,
+            "minLength": 1,
+            "title": "Sealed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key_id",
+          "public",
+          "sealed"
+        ],
+        "title": "SealedRequest",
         "type": "object"
       },
       "SeatMapOut": {
@@ -20054,6 +20183,110 @@
         ]
       }
     },
+    "/api/v1/admin/devices": {
+      "get": {
+        "description": "记住的设备，最近用过的在前。",
+        "operationId": "list_devices_api_v1_admin_devices_get",
+        "parameters": [
+          {
+            "description": "每页条数",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "每页条数",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "起始位置",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "起始位置",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DeviceOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Devices",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/devices/{device_id}": {
+      "delete": {
+        "description": "移除一台记住的设备：它立即退出登录，下次要输密码。",
+        "operationId": "remove_device_api_v1_admin_devices__device_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "title": "Device Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Device",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/events": {
       "get": {
         "description": "不按场次过滤的审计事件。\n\n有些事件**根本不属于任何场次**，而它们恰恰是最需要被看到的：\n\"有机器用统一密钥注册上来了\"、\"某台机器报的硬件指纹与一台**在线**机器相同\"。\n注册发生在配对之前，那台机器那时还没有场次归属 —— 如果只能按场次查，\n这些告警会写进库然后永远没人看见。那和没记录没有区别。",
@@ -20878,6 +21111,7 @@
     },
     "/api/v1/admin/login": {
       "post": {
+        "description": "明文口令登录，给脚本用。网页走 ``/login/sealed``（``admin_login.py``）。",
         "operationId": "login_api_v1_admin_login_post",
         "requestBody": {
           "content": {
@@ -20912,6 +21146,70 @@
           }
         },
         "summary": "Login",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/login/key": {
+      "get": {
+        "description": "加密登录用的服务端临时公钥。",
+        "operationId": "login_key_api_v1_admin_login_key_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginKeyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Login Key",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/login/sealed": {
+      "post": {
+        "description": "加密后的登录：用户名 + 口令、记住的设备，或服务端电脑上生成的一次性链接。",
+        "operationId": "sealed_login_api_v1_admin_login_sealed_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SealedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sealed Login",
         "tags": [
           "admin"
         ]
@@ -21372,6 +21670,48 @@
           }
         },
         "summary": "Me",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/password": {
+      "post": {
+        "description": "改自己的密码。从服务端电脑上登录进来的不用旧密码。",
+        "operationId": "change_password_api_v1_admin_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SealedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Password",
         "tags": [
           "admin"
         ]

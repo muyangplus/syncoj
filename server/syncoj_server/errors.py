@@ -92,6 +92,11 @@ ERROR_CODES = {
     "forbidden": "没有权限执行这个操作",
     "token_expired": "登录已过期，请重新登录",
     "bad_credentials": "用户名或密码不对",
+    #: 加密登录（§6.3）。临时密钥换过了：前端重取一把自动重试，人看不到这一条
+    "login_key_expired": "登录页打开太久了，请重试",
+    "login_ticket_invalid": "登录链接已失效，请在服务端电脑上重新打开",
+    "device_login_expired": "这台设备的登录已失效，请重新登录",
+    "current_password_wrong": "当前密码不对",
     #: 对外访问令牌（出题工作台等外部程序，docs/reference/integration-api.md）
     "access_token_invalid": "访问令牌无效或已被吊销",
     "access_token_expired": "访问令牌已过期",

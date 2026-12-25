@@ -35,7 +35,9 @@ __all__ = [
     "iso_utc",
     "local_clock",
     "Admin",
+    "AdminDevice",
     "AdminSession",
+    "LoginTicket",
     "Contest",
     "Player",
     "Problem",
@@ -158,8 +160,40 @@ class AdminSession(Base):
     created_at = Column(DateTime, default=utcnow, nullable=False)
     expires_at = Column(DateTime, nullable=False)
     revoked_at = Column(DateTime, nullable=True)
+    #: 怎么登录的：``password`` / ``device``（记住的设备）/ ``local``（服务端电脑上生成的链接）。
+    #: NULL = 加这一列之前的会话
+    via = Column(String(16), nullable=True)
+    #: 从哪台记住的设备登录的。移除设备时据此注销它的会话
+    device_id = Column(Integer, nullable=True)
 
     admin = relationship("Admin", back_populates="sessions")
+
+
+class AdminDevice(Base):
+    """记住的设备（§6.3）：凭据由浏览器生成，库里只存哈希。"""
+
+    __tablename__ = "admin_device"
+
+    id = Column(Integer, primary_key=True)
+    admin_id = Column(Integer, ForeignKey("admin.id", ondelete="CASCADE"), nullable=False)
+    token_hash = Column(String(64), nullable=False, unique=True)
+    label = Column(String(64), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    last_used_at = Column(DateTime, nullable=False)
+    last_ip = Column(String(64), nullable=True)
+    #: 每次用都往后推；这么久没用过就要重新输密码
+    expires_at = Column(DateTime, nullable=False)
+
+
+class LoginTicket(Base):
+    """``syncoj-server login`` 生成的一次性登录链接（§6.3）。用掉即删。"""
+
+    __tablename__ = "login_ticket"
+
+    id = Column(Integer, primary_key=True)
+    admin_id = Column(Integer, ForeignKey("admin.id", ondelete="CASCADE"), nullable=False)
+    token_hash = Column(String(64), nullable=False, unique=True)
+    expires_at = Column(DateTime, nullable=False)
 
 
 # --------------------------------------------------------------------------- #

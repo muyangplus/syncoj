@@ -46,6 +46,17 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 会话过期时先用记住的设备换一个新会话（`stores/auth.ts` 注册）。
+ * 返回 true = 换好了，刚才那次请求可以重发。
+ */
+type SessionRenewer = () => Promise<boolean>
+let renewSession: SessionRenewer | null = null
+
+export function setSessionRenewer(renewer: SessionRenewer): void {
+  renewSession = renewer
+}
+
 /** 401 时的回调。由 App 注册 —— 直接 import router 会造成循环依赖。 */
 type UnauthorizedHandler = () => void
 let onUnauthorized: UnauthorizedHandler | null = null
@@ -84,6 +95,8 @@ interface RequestOptions {
   signal?: AbortSignal
   /** 额外的请求头（考生页的 `X-Player-Token`）。 */
   headers?: Record<string, string>
+  /** 登录类接口：不带会话，401 原样报出来，也不当成「会话失效」处理。 */
+  anonymous?: boolean
 }
 
 function authHeaders(): Record<string, string> {
@@ -104,13 +117,8 @@ function authHeaders(): Record<string, string> {
  * 错误体**一律当 JSON 解析**，二进制的下载接口也一样：服务端所有错误走的都是
  * 同一个错误体，所以"下载失败"也能拿到那句中文，而不是一个 HTTP 状态码。
  */
-async function ensureOk(response: Response): Promise<void> {
-  if (response.status === 401) {
-    // 登录时口令输错也是 401，但那时没有会话可失效：显示服务端的原话
-    const denied = await readJson(response)
-    if (denied?.code === 'bad_credentials' && typeof denied.detail === 'string') {
-      throw new ApiError(401, denied.detail, denied.code)
-    }
+async function ensureOk(response: Response, anonymous = false): Promise<void> {
+  if (response.status === 401 && !anonymous) {
     setToken(null)
     onUnauthorized?.()
     throw new ApiError(401, '登录已失效，请重新登录', 'unauthorized')
@@ -142,8 +150,26 @@ async function readJson(response: Response): Promise<ErrorBody | undefined> {
   }
 }
 
+/** 发请求；会话过期而这台设备被记住时，换个会话再发一次。 */
+async function send(
+  path: string,
+  init: RequestInit,
+  extra: Record<string, string>,
+  anonymous = false,
+): Promise<Response> {
+  if (anonymous) return fetch(path, { ...init, headers: { Accept: 'application/json', ...extra } })
+  const attempt = () => fetch(path, { ...init, headers: { ...authHeaders(), ...extra } })
+  const used = getToken()
+  const response = await attempt()
+  if (response.status !== 401 || !used) return response
+  // 几个请求一起过期时，前一个可能已经换好了
+  const current = getToken()
+  const renewed = current && current !== used ? true : await renewSession?.()
+  return renewed ? attempt() : response
+}
+
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const headers = { ...authHeaders(), ...options.headers }
+  const headers = { ...options.headers }
   let body: BodyInit | undefined
   if (options.form) {
     // 不要手动设 Content-Type：浏览器要自己补 multipart 的 boundary
@@ -155,19 +181,19 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   let response: Response
   try {
-    response = await fetch(path, {
-      method: options.method ?? 'GET',
+    response = await send(
+      path,
+      { method: options.method ?? 'GET', body, signal: options.signal },
       headers,
-      body,
-      signal: options.signal,
-    })
+      options.anonymous,
+    )
   } catch (error) {
     if ((error as Error).name === 'AbortError') throw error
     throw new ApiError(0, '无法连接服务端，请检查网络或服务是否在运行', 'network_error')
   }
 
   if (response.status === 204) return undefined as T
-  await ensureOk(response)
+  await ensureOk(response, options.anonymous)
 
   const text = await response.text()
   if (!text) return undefined as T
@@ -200,7 +226,7 @@ export function query(params: Record<string, string | number | boolean | undefin
 async function fetchRaw(path: string, extra: Record<string, string> = {}): Promise<Response> {
   let response: Response
   try {
-    response = await fetch(path, { headers: { ...authHeaders(), ...extra } })
+    response = await send(path, {}, extra)
   } catch {
     throw new ApiError(0, '无法连接服务端，请检查网络或服务是否在运行', 'network_error')
   }

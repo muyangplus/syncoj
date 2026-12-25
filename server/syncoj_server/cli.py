@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import csv
 import ipaddress
+import json
 import logging
 import os
 import re
@@ -17,11 +18,16 @@ import secrets
 import socket
 import subprocess
 import sys
+import time
 import urllib.parse
+import urllib.request
+import webbrowser
+from datetime import timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import OperationalError
 
 from . import __version__
 from . import keys as keypaths
@@ -35,6 +41,7 @@ from .models import (
     Contest,
     ContestStatus,
     EventLog,
+    LoginTicket,
     Player,
     utcnow,
 )
@@ -45,7 +52,9 @@ from .services.player_no import player_no_problem
 from .security import (
     hash_bootstrap_key,
     hash_password,
+    hash_token,
     new_bootstrap_key,
+    new_token,
 )
 
 __all__ = ["main"]
@@ -790,6 +799,16 @@ def build_parser() -> argparse.ArgumentParser:
     a_reset.add_argument("--generate", action="store_true", help="随机生成新密码并打印")
     a_reset.set_defaults(func=_cmd_admin)
 
+    p_login = sub.add_parser("login", help="在这台电脑上不输密码登录管理端（服务端要在运行）")
+    p_login.add_argument("--user", default="admin", help="账号（默认 admin）")
+    p_login.add_argument("--port", type=int, default=8000, help="serve 用的端口（默认 8000）")
+    p_login.add_argument("--url", default=None,
+                         help="链接里的地址，要在别的电脑上打开时填，如 http://10.0.0.5:8000")
+    p_login.add_argument("--no-browser", action="store_true", help="只打印链接，不打开浏览器")
+    p_login.add_argument("--wait", type=float, default=0, metavar="秒",
+                         help="服务端还没起来时最多等多久（默认不等）")
+    p_login.set_defaults(func=_cmd_login)
+
     p_db = sub.add_parser("db", help="数据库维护")
     db_sub = p_db.add_subparsers(dest="db_action", required=True)
 
@@ -1108,6 +1127,78 @@ def _cmd_admin(args: argparse.Namespace) -> int:
         print()
         print("    新密码: %s" % password)
         print("    （只显示这一次）")
+    return 0
+
+
+#: ``login`` 生成的链接多久内有效（秒）
+LOGIN_TICKET_SECONDS = 300
+
+
+def _server_running(url: str) -> bool:
+    """``url`` 上是不是有一台 SyncOJ 服务端在应答。"""
+    # 不走系统代理：要连的是本机
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(url + "/healthz", timeout=3) as response:
+            return "integration_api" in json.loads(response.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return False
+
+
+def _can_open_browser() -> bool:
+    """有没有图形界面。没有时 ``webbrowser`` 会在终端里起文字浏览器，或者什么都不做。"""
+    if os.name == "nt" or sys.platform == "darwin":
+        return True
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def _cmd_login(args: argparse.Namespace) -> int:
+    """在服务端电脑上不输密码登录管理端：生成一次性链接并用浏览器打开（§6.3）。
+
+    凭的是能写数据目录：做得到这一点的人本来就能重置密码。
+    """
+    settings = _build_settings(args)
+    if not settings.db_path.is_file():
+        print("错误：数据库不存在（%s），先运行 init" % settings.db_path, file=sys.stderr)
+        return 1
+    url = (args.url or "http://127.0.0.1:%d" % args.port).rstrip("/")
+    deadline = time.monotonic() + args.wait
+    while not _server_running(url):
+        if time.monotonic() >= deadline:
+            print("错误：%s 上没有运行中的服务端。先启动 serve；端口不是 %d 时加 --port"
+                  % (url, args.port), file=sys.stderr)
+            return 1
+        time.sleep(0.5)
+
+    raw = new_token()
+    now = utcnow()
+    ctx = AppContext.create(settings)
+    try:
+        with ctx.db.session() as session:
+            admin = session.execute(
+                select(Admin).where(Admin.username == args.user)
+            ).scalar_one_or_none()
+            if admin is None or not admin.is_active:
+                print("错误：没有启用的管理员 %s（用 admin list 查看）" % args.user, file=sys.stderr)
+                return 1
+            session.execute(delete(LoginTicket).where(LoginTicket.expires_at < now))
+            session.add(LoginTicket(
+                admin_id=admin.id, token_hash=hash_token(raw),
+                expires_at=now + timedelta(seconds=LOGIN_TICKET_SECONDS),
+            ))
+    except OperationalError as exc:
+        print("错误：数据库写不进去或还没升级（%s）。先用现在这个版本启动一次服务端" % exc.orig, file=sys.stderr)
+        return 1
+    finally:
+        ctx.db.dispose()
+
+    # 放在 # 后面：这一段浏览器不会发给服务端，不进访问日志
+    link = "%s/login#ticket=%s" % (url, raw)
+    if not args.no_browser and _can_open_browser() and webbrowser.open(link):
+        print("[+] 已在浏览器里打开管理端")
+        return 0
+    print("[+] 在浏览器里打开（%d 分钟内有效，只能用一次）:" % (LOGIN_TICKET_SECONDS // 60))
+    print("    %s" % link)
     return 0
 
 

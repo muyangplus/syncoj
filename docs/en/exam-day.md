@@ -101,7 +101,7 @@ For a machine that lost its network or broke, when the code can only be copied o
 - 「没有选手登录桌面」 (Nobody is logged in to the desktop) although the contestant is logged in: the machine was set up by an older installer. Run the install command again, then log out and back in.
 - On Windows, 「已打开」 only means the request was handed to the system. Look at the screen to be sure.
 
-The screenshot is from the beta 0.14.0-beta1; the stable release 0.13.0 does not have this page yet:
+This page is available from 0.14.0:
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../images/beta-machine-actions-dark.png"><img alt="Remote actions page" src="../images/beta-machine-actions-light.png" width="800"></picture>
 

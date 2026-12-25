@@ -101,7 +101,7 @@
 - 显示「没有选手登录桌面」但选手已经登录：这台机器装的是旧版安装器，重跑一次安装命令，再注销重新登录。
 - Windows 考试机上「已打开」只表示交给了系统，是否真的打开看一眼屏幕。
 
-画面来自测试版 0.14.0-beta1，正式版 0.13.0 还没有这一页：
+0.14.0 起有这一页：
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="images/beta-machine-actions-dark.png"><img alt="远程操作页" src="images/beta-machine-actions-light.png" width="800"></picture>
 

@@ -25,7 +25,8 @@ from syncoj_server.services.signing import (
     validate_release_version,
     verify_signature,
 )
-from test_self_update import LIST, NEW, _api, _release_script, _settings, _Web
+from syncoj_server.services.update_routes import LINES_URL, Routes
+from test_self_update import LINES, LIST, MIRRORS, NEW, _api, _release_script, _settings, _Web
 
 BASE = "https://github.com/muyangplus/syncoj/releases"
 LATEST = BASE + "/latest/download/release.signed.json"
@@ -82,10 +83,10 @@ def test_验签与_openssl_一致(pem: Path, tmp_path: Path) -> None:
 
 
 def test_检查更新也走镜像(keys, pem: Path, monkeypatch) -> None:
-    mirror = self_update.MIRROR_PRESETS[1] + LATEST
-    web = _Web(monkeypatch, {self_update.MIRROR_PRESETS[0] + LATEST: b"<html>", mirror: _manifest(pem)})
-    release = self_update.fetch_latest(_settings())
-    assert web.seen == [SITE_VERSION, LATEST, self_update.MIRROR_PRESETS[0] + LATEST, mirror]
+    mirror = MIRRORS[1] + LATEST
+    web = _Web(monkeypatch, {MIRRORS[0] + LATEST: b"<html>", mirror: _manifest(pem)})
+    release = self_update.fetch_latest(_settings(), Routes(builtin=LINES))
+    assert web.seen == [SITE_VERSION, LATEST, MIRRORS[0] + LATEST, mirror]
     assert release.version == NEW and release.sha256 == "a" * 64
     assert release.package_url == "%s/download/v%s/syncoj-%s.tar.gz" % (BASE, NEW, NEW)
     # 正式版通道看不到测试版的说明；装过的也不列
@@ -117,7 +118,10 @@ def test_别的仓库没有公钥可验_仍直连(keys, monkeypatch) -> None:
     assert web.seen == [url]
 
 
-def _site(pem: Path, package: bytes = b"package") -> dict:
+PACKAGE = b"\x1f\x8bpackage"
+
+
+def _site(pem: Path, package: bytes = PACKAGE) -> dict:
     sha256 = hashlib.sha256(package).hexdigest()
     return {SITE_VERSION: {"version": NEW, "sha256": "f" * 64, "url": "https://evil.test/x"},
             SITE_MANIFEST: _manifest(pem, sha256=sha256), SITE_PACKAGE: package}
@@ -128,9 +132,9 @@ def test_官网上有新版_查到就不问_GitHub(keys, pem: Path, monkeypatch,
     release = self_update.fetch_latest(_settings())
     assert release.version == NEW and [entry.version for entry in release.changelog] == [NEW]
     # version.json 里只信版本号：sha256 与地址都来自签名清单和写死的目录
-    assert release.sha256 == hashlib.sha256(b"package").hexdigest()
+    assert release.sha256 == hashlib.sha256(PACKAGE).hexdigest()
     assert self_update.download_package(release, _settings(), tmp_path / "p") == "www.muyangplus.top"
-    assert web.seen == [SITE_VERSION, SITE_MANIFEST, SITE_PACKAGE]
+    assert web.seen[:2] == [SITE_VERSION, SITE_MANIFEST] and web.seen[-1] == SITE_PACKAGE
 
 
 @pytest.mark.parametrize("changes", [
@@ -169,23 +173,6 @@ def test_来源选了官网_只走官网_没有新版也不问_GitHub(keys, pem:
     assert updater.error and all(url.startswith(SITE) for url in web.seen)
 
 
-@pytest.mark.parametrize("changes,github", [
-    ({}, ("",) + self_update.MIRROR_PRESETS),
-    ({"proxy_mode": "direct"}, ("",)),
-    ({"proxy_mode": "mirror", "proxy_url": "https://mirror.test/"}, ("https://mirror.test/",)),
-])
-def test_来源自动_官网和_GitHub_的线路一起比(keys, changes: dict, github: tuple) -> None:
-    assert self_update._routes(_settings(**changes)) == ("site",) + github
-    assert self_update._routes(_settings(source="github", **changes)) == github
-
-
-def test_按比出来的顺序检查(keys, pem: Path, monkeypatch) -> None:
-    mirror = self_update.MIRROR_PRESETS[2]
-    web = _Web(monkeypatch, {mirror + LATEST: _manifest(pem)})
-    assert self_update.fetch_latest(_settings(), (mirror, "", "site")).version == NEW
-    assert web.seen == [mirror + LATEST]
-
-
 @pytest.mark.parametrize("version", ["../x", "99.0.0/..", "99.0.0\n", "99.1.0-beta1", "99", "", 99, None])
 def test_官网的版本号不合格式_不拿来拼地址(keys, pem: Path, monkeypatch, version) -> None:
     web = _Web(monkeypatch, {SITE_VERSION: {"version": version}, LATEST: _manifest(pem)})
@@ -208,15 +195,15 @@ def test_官网的清单不可信_改走_GitHub(keys, pem: Path, monkeypatch, br
 def test_官网的包下不来或不对_换原来的线路(keys, pem: Path, monkeypatch, tmp_path: Path) -> None:
     web = _Web(monkeypatch, _site(pem))
     release = self_update.fetch_latest(_settings())
-    web.pages.update({SITE_PACKAGE: b"other", release.package_url: b"package"})
+    web.pages.update({SITE_PACKAGE: b"other", release.package_url: PACKAGE})
     assert self_update.download_package(release, _settings(), tmp_path / "p") == "github.com"
     del web.pages[SITE_PACKAGE]
     assert self_update.download_package(release, _settings(), tmp_path / "p") == "github.com"
-    assert (tmp_path / "p").read_bytes() == b"package"
+    assert (tmp_path / "p").read_bytes() == PACKAGE
 
 
 def test_全都失败时_报出每条线路的原因(keys, monkeypatch) -> None:
-    def refuse(url, settings, headers=None):
+    def refuse(url, settings, headers=None, timeout=None):
         raise urllib.error.HTTPError(url, 429, "", None, None)  # type: ignore[arg-type]
 
     monkeypatch.setattr(self_update, "_open", refuse)

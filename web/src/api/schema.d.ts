@@ -10112,6 +10112,11 @@ export interface components {
             /** Latest Version */
             latest_version?: string | null;
             /**
+             * Mirrors
+             * @default []
+             */
+            mirrors: components["schemas"]["UpdateMirrorOut"][];
+            /**
              * Phase
              * @default idle
              * @enum {string}
@@ -10596,6 +10601,13 @@ export interface components {
              * @default 2
              */
             python: number;
+        };
+        /** UpdateMirrorOut */
+        UpdateMirrorOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** UpgradeInfo */
         UpgradeInfo: {

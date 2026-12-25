@@ -13291,6 +13291,14 @@
             ],
             "title": "Latest Version"
           },
+          "mirrors": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/UpdateMirrorOut"
+            },
+            "title": "Mirrors",
+            "type": "array"
+          },
           "phase": {
             "default": "idle",
             "enum": [
@@ -14512,6 +14520,25 @@
           }
         },
         "title": "TimeFactors",
+        "type": "object"
+      },
+      "UpdateMirrorOut": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "UpdateMirrorOut",
         "type": "object"
       },
       "UpgradeInfo": {

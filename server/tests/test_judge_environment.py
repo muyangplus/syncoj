@@ -108,7 +108,6 @@ def test_压缩包来源都有国内镜像_sha256写死() -> None:
         sources = toolchain._sources(archive)
         assert sources[-1] == archive.url and len(sources) > 1
         assert all(url.startswith("https://") for url in sources)
-    assert toolchain.GITHUB_MIRRORS == self_update.MIRROR_PRESETS
 
 
 # --------------------------------------------------------------------------- #

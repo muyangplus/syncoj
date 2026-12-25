@@ -65,6 +65,81 @@ sudo systemctl daemon-reload && sudo systemctl enable --now syncoj-server
 - 程序目录与数据目录都要归这个账号，否则「系统更新」装不了新版本。
 - 环境变量写成 `Environment=SYNCOJ_DATA_ROOT=/srv/syncoj`，每个一行。
 
+### 部署到公网
+
+服务端装在云服务器上，考试机、评测机和教师经互联网用域名访问。HTTPS 由同一台机器上的反向代理负责，SyncOJ 只监听本机。
+
+| 域名（换成自己的） | 转到 | 谁用 |
+|---|---|---|
+| `exam.example.com` | 公开端口 `8080` | 考试机、考生页、装机页；管理端在这里打不开 |
+| `admin.example.com` | 管理端口 `8000` | 教师、评测机 |
+
+1. 把两个域名解析到服务器。中国大陆的云服务器上，域名要先备案才能用 80 / 443。
+2. 防火墙与云厂商的安全组只放行 80、443 和自己用的 SSH 端口。
+3. systemd 单元里换成下面几行，重启服务端：
+
+```ini
+ExecStart=/opt/syncoj-server/.venv/bin/syncoj-server serve --host 127.0.0.1 --public-url https://exam.example.com
+Environment=SYNCOJ_PUBLIC_PORT=8080
+Environment=SYNCOJ_DISCOVERY=false
+Environment=SYNCOJ_ANNOUNCE=false
+```
+
+4. 装 [Caddy](https://caddyserver.com/docs/install)，`/etc/caddy/Caddyfile` 写成下面这样，再 `sudo systemctl reload caddy`。证书由它自动申请、续期。
+
+```text
+exam.example.com {
+    reverse_proxy 127.0.0.1:8080 {
+        transport http {
+            keepalive 30s
+        }
+    }
+}
+
+admin.example.com {
+    reverse_proxy 127.0.0.1:8000 {
+        transport http {
+            keepalive 30s
+        }
+    }
+}
+```
+
+5. 打开 `https://admin.example.com` 登录。预期：「Agent 发布」里的安装命令以 `https://exam.example.com` 开头。
+6. 给每个场次设考生页密码：考试机共用一个出口 IP 时，考生页认不出是哪一台，要用准考证号加密码登录。
+7. 重新「发布当前版本」并铺开，再装考试机。以前装在内网服务端上的，重跑安装命令并加 `--force-config`（⚠️ 丢失手工改过的扫描目录）。
+
+已经有 Nginx 的，用下面这段代替第 4 步，证书自己准备；`admin.example.com` 照抄一份，端口换成 `8000`：
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name exam.example.com;
+    ssl_certificate     /etc/nginx/certs/exam.example.com.pem;
+    ssl_certificate_key /etc/nginx/certs/exam.example.com.key;
+    client_max_body_size 0;
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+⚠️ 发布 Agent 时不要勾「附带统一注册密钥」：装机入口不用登录，公网上任何人都能下载到密钥。装机时用 `--bootstrap-key` 给。
+
+⚠️ 不要把 8000 端口直接开到公网：没有 HTTPS，管理员口令、机器凭据和选手代码都会明文经过公网。
+
+| 现象 | 处理 |
+|---|---|
+| 安装命令里是 `http://` 或内网 IP | 没有设 `--public-url`，或写的不是 `https://` 开头的地址 |
+| 所有机器显示同一个 IP `127.0.0.1` | 代理没有传 `X-Forwarded-For` |
+| 所有机器显示代理的内网 IP | 代理不在本机（例如在另一个容器里）：给服务端设 `FORWARDED_ALLOW_IPS=<代理的 IP>`。⚠️ 不要写 `*`，那样谁都能伪造来源 IP |
+| 上传数据包时 `413` | Nginx 少了 `client_max_body_size 0` |
+| 「召集机器」没有反应 | 正常：通告只在局域网内有效。服务器换了 IP 就改域名解析，考试机与评测机不用动 |
+
 ### 环境变量
 
 | 环境变量 | 默认 | 说明 |

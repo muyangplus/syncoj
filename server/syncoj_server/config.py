@@ -290,7 +290,10 @@ class Settings:
     login_per_ip_per_minute: int = 10
     #: 单 IP 每分钟允许的考生页**登录尝试**（场次 + 考号 + 考生页密码）。考号通常连号，
     #: 不限的话一个循环就能把整场的下发清单都翻一遍。
+    #: 登录成功的不计：整间机房可能共用一个出口 IP（服务端部署在公网，§7.11）。
     player_lookup_per_ip_per_minute: int = 30
+    #: 单 IP 每分钟允许的考生页登录总次数（含成功的）。每次都要算一遍 scrypt，不能不设上限。
+    player_login_per_ip_per_minute: int = 300
 
     # ---- 上传 ----
     # 单次 multipart 请求体上限，略高于 max_file_size 以容纳 multipart 开销。

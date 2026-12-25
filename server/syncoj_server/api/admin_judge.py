@@ -816,7 +816,9 @@ def create_judge_worker(
         session.add(row)
         session.flush()
         out = _workers_out(session, [row])[0]
-    server = judge_dist.base_url(request.headers.get("host"), request.url.scheme, ctx.settings.http_port)
+    host = request.headers.get("host") or ""
+    scheme = discovery.external_scheme(ctx, host, request.url.scheme)
+    server = judge_dist.base_url(host, scheme, ctx.settings.http_port)
     if relocate.is_loopback(server):
         # 教师在服务端这台电脑上用 localhost 打开的：这个地址拿到别的机器上就错了
         client_ip = request.client.host if request.client else None

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse, Response
 
 from ..context import AppContext
-from ..services import judge_dist
+from ..services import discovery, judge_dist
 from .deps import get_ctx
 
 router = APIRouter(prefix="/judge", tags=["judge"])
@@ -22,7 +22,9 @@ def _cache_root(ctx: AppContext):
 
 
 def _server(request: Request, ctx: AppContext) -> str:
-    return judge_dist.base_url(request.headers.get("host"), request.url.scheme, ctx.settings.http_port)
+    host = request.headers.get("host") or ""
+    scheme = discovery.external_scheme(ctx, host, request.url.scheme)
+    return judge_dist.base_url(host, scheme, ctx.settings.http_port)
 
 
 @router.get("/worker.pyz", response_class=FileResponse)

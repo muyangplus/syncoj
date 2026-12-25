@@ -13291,6 +13291,14 @@
             ],
             "title": "Latest Version"
           },
+          "mirrors": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/UpdateMirrorOut"
+            },
+            "title": "Mirrors",
+            "type": "array"
+          },
           "phase": {
             "default": "idle",
             "enum": [
@@ -13439,7 +13447,7 @@
             "type": "string"
           },
           "source": {
-            "default": "muyangplus/syncoj",
+            "default": "auto",
             "maxLength": 512,
             "title": "Source",
             "type": "string"
@@ -14514,6 +14522,25 @@
         "title": "TimeFactors",
         "type": "object"
       },
+      "UpdateMirrorOut": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "UpdateMirrorOut",
+        "type": "object"
+      },
       "UpgradeInfo": {
         "additionalProperties": false,
         "properties": {
@@ -14881,7 +14908,7 @@
   "info": {
     "description": "通用编程考试与竞赛模拟的在线同步评测系统",
     "title": "SyncOJ",
-    "version": "0.14.0-beta1"
+    "version": "0.14.0"
   },
   "openapi": "3.1.0",
   "paths": {

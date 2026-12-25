@@ -15,6 +15,9 @@
 # server/syncoj_server/release_keys.json。这里**没有** Agent 的发布签名私钥：Agent 的信任锚是每台服务端自己的私钥，Release 里的 Agent
 # 离线包不带公钥。教室里的机器始终从自己的服务端升级（「发布当前版本」或上传这个包）。
 
+# 官网：正式版发布后再推一份到官网（secret DOWNLOADS_URL / DOWNLOADS_TOKEN / DOWNLOADS_SIGNING_KEY），
+# 没配或没推成都不影响发版，之后用 push-site.yml 补推。
+
 name: release
 
 on:
@@ -169,3 +172,23 @@ jobs:
           gh release create "$TAG" dist/* \
             --title "SyncOJ ${VERSION}" \
             --notes-file notes.md --generate-notes "${flags[@]}"
+      - name: 推到官网
+        if: needs.versions.outputs.prerelease == 'false'
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          VERSION: ${{ needs.versions.outputs.version }}
+          DOWNLOADS_URL: ${{ secrets.DOWNLOADS_URL }}
+          DOWNLOADS_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
+          SIGNING_KEY: ${{ secrets.DOWNLOADS_SIGNING_KEY }}
+        run: |
+          if [ -z "$DOWNLOADS_URL" ] || [ -z "$DOWNLOADS_TOKEN" ] || [ -z "$SIGNING_KEY" ]; then
+            echo "::warning::没有配官网的 secret，跳过推送"
+            exit 0
+          fi
+          # 与 push-site.yml 相同。文件名不要改：官网的下载按钮与服务端自更新都按名字找
+          mkdir site
+          cp "dist/syncoj-$VERSION.tar.gz" "dist/syncoj-agent-$VERSION.tar.gz" site/
+          cp dist/release.signed.json "site/syncoj-$VERSION.release.signed.json"
+          python3 scripts/site_sign.py --channel release --version "$VERSION" site/
+          python3 scripts/site_push.py --to "$DOWNLOADS_URL" --channel release site/

@@ -55,6 +55,8 @@
 - 「选手状态」→「座位图」：按名单里的座位号排出考场，标出离线、未配对、报错、磁盘不足和没交齐的座位。座位号写成 `A12`、`3排5座`、`机房1-A12` 都认得；认不出的单独列出。
 - 不想一直盯着：让机器大量掉线时发到群里 → 见 [`operate.md`](operate.md)「异常通知」。
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/seats-dark.png"><img alt="座位图：离线、磁盘不足与没交齐的座位" src="images/seats-light.png" width="800"></picture>
+
 ## 给一名选手延时
 
 1. 「选手状态」→ 该行「延时」，填**总共**延多少分钟（不是再加多少），保存。预期：该行显示「延时 N 分钟」，考生页的倒计时跟着变。
@@ -99,6 +101,10 @@
 - 显示「没有选手登录桌面」但选手已经登录：这台机器装的是旧版安装器，重跑一次安装命令，再注销重新登录。
 - Windows 考试机上「已打开」只表示交给了系统，是否真的打开看一眼屏幕。
 
+0.14.0 起有这一页：
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/beta-machine-actions-dark.png"><img alt="远程操作页" src="images/beta-machine-actions-light.png" width="800"></picture>
+
 ## 导入其他评测系统的成绩
 
 不装评测机，用 LemonLime、Arbiter、CCR-Plus 或在线评测系统评的场次：
@@ -135,6 +141,8 @@
 | 统计与排名 | 平均、中位数、得分率分布、各题情况与名次，可按分组看，可导出 CSV |
 | 跨场次汇总 | 同一份名单在多场考试里的总分、名次与变化，可导出 CSV |
 | 代码相似度 | 同一题里两两相似的代码，可并排对照。只列数字，不作判定 |
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/score-stats-dark.png"><img alt="统计与排名：平均分与各题得分分布" src="images/score-stats-light.png" width="800"></picture>
 
 ## 清理考试机
 

@@ -55,6 +55,8 @@ The check only informs you. It never blocks the start.
 - 「选手状态」 → 「座位图」 (Seat map) lays out the room from the seat numbers in the roster and marks seats that are offline, unpaired, reporting errors, short of disk space or missing submissions. It understands seats such as `A12`, `3排5座` and `机房1-A12`, and lists those it cannot read separately.
 - Rather not watch the screen? Get a chat message when many machines drop out → see [Alerts](operate.md#alerts).
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/seats-dark.png"><img alt="Seat map: seats that are offline, short of disk or missing files" src="../images/seats-light.png" width="800"></picture>
+
 ## Extra time for one contestant
 
 1. 「选手状态」 (Contestant status) → 「延时」 (Extra time) in that row. Enter the **total** number of extra minutes, not an increment, and save. Expected: the row shows 「延时 N 分钟」 (N minutes extra) and the countdown on the contestant page changes.
@@ -99,6 +101,10 @@ For a machine that lost its network or broke, when the code can only be copied o
 - 「没有选手登录桌面」 (Nobody is logged in to the desktop) although the contestant is logged in: the machine was set up by an older installer. Run the install command again, then log out and back in.
 - On Windows, 「已打开」 only means the request was handed to the system. Look at the screen to be sure.
 
+This page is available from 0.14.0:
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/beta-machine-actions-dark.png"><img alt="Remote actions page" src="../images/beta-machine-actions-light.png" width="800"></picture>
+
 ## Importing scores from another judge
 
 For contests judged without a judge worker, in LemonLime, Arbiter, CCR-Plus or an online judge:
@@ -135,6 +141,8 @@ All are tabs of the 「成绩」 (Scores) page, and only the admin interface sho
 | 统计与排名 (Statistics and ranking) | Mean, median, score distribution, each problem and the ranking; by group if you like; CSV export |
 | 跨场次汇总 (Across contests) | Totals, ranks and changes for one roster over several contests; CSV export |
 | 代码相似度 (Code similarity) | Pairs of similar programs for the same problem, side by side. It reports numbers and draws no conclusion |
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/score-stats-dark.png"><img alt="Statistics and ranking: mean score and score distribution per problem" src="../images/score-stats-light.png" width="800"></picture>
 
 ## Cleaning contestant machines
 

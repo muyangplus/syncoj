@@ -11,8 +11,15 @@
 
 * **官方来源**（``release_keys.json`` 里有公钥）：每个发布带一份签名清单
   ``release.signed.json``，里面有版本号、安装包 sha256 与更新内容。验过签名的东西从哪条
-  线路来都一样，所以检查更新也能走加速镜像。没有签名、签名不对一律拒绝，不退回下面那种。
+  线路来都一样，所以检查更新也能走加速镜像和官网（:data:`SITE_URL`）。没有签名、签名不对
+  一律拒绝，不退回下面那种。
 * **其他来源**：没有公钥可验，**版本信息与 sha256 一律从来源用 HTTPS 直接取**，镜像只搬安装包。
+
+从哪条线路下
+------------
+「来源」（``source``）是从哪取包：GitHub、官网，或别的仓库 / 接口。「镜像」（``proxy_mode``）只管
+GitHub，来源为自动或官网时不看。能走的线路不止一条时，下载前比一次速度，从快到慢依次试，断了
+换一条接着下。清单与规则在 ``update_routes.py``。
 
 HTTP 代理走 CONNECT 隧道，TLS 仍是端到端的，两种都能用。
 
@@ -27,6 +34,7 @@ import 的模块会是新版的，新旧代码混在一个进程里。换完起�
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import logging
 import os
@@ -48,9 +56,10 @@ from urllib.parse import urlsplit
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from .. import __version__, keys
+from .. import __version__, keys, lines
 from ..models import Contest, ContestStatus, EventLog, JudgeTask, RuntimeSetting, iso_utc, utcnow
 from .signing import b64url_decode, validate_release_version, verify_signature
+from .update_routes import Routes, Way, host_of
 
 __all__ = [
     "DEFAULTS",
@@ -75,21 +84,15 @@ DEFAULTS: Dict[str, Any] = {
     "mode": "auto",
     "channel": "stable",
     "during_contest": False,
-    "source": "muyangplus/syncoj",
+    "source": "auto",
     "proxy_mode": "auto",
     "proxy_url": "",
 }
 MODES = ("off", "download", "auto")
 CHANNELS = ("stable", "beta")
 PROXY_MODES = ("auto", "direct", "mirror", "http")
-#: 国内常用的 GitHub 加速镜像：界面上可直接选，``auto`` 在直连失败后依次试。
-#: 这类站点常失效，换名单时同步 ``UpdateDialog.vue``；搬错或搬假都过不了 sha256
-MIRROR_PRESETS = (
-    "https://gh-proxy.com/",
-    "https://gh-proxy.org/",
-    "https://github.ednovas.xyz/",
-    "https://fastgit.cc/",
-)
+#: 官网上的官方正式版（没有测试版）。每条连接限 128 KB/s
+SITE_URL = "https://www.muyangplus.top/dl/syncoj/release/"
 
 CHECK_INTERVAL = timedelta(hours=24)
 #: 上次检查或下载失败时
@@ -98,8 +101,6 @@ RETRY_INTERVAL = timedelta(hours=6)
 CONTEST_LEAD = timedelta(hours=2)
 
 HTTP_TIMEOUT = 30
-#: 后面还有别的线路时，一条线路最多下这么久：直连常见的毛病是"连得上但几乎不动"
-ROUTE_SECONDS = 300
 MAX_METADATA_BYTES = 4 * 1024 * 1024
 MAX_PACKAGE_BYTES = 300 * 1024 * 1024
 MAX_UNPACKED_BYTES = 1024 * 1024 * 1024
@@ -117,7 +118,11 @@ PACKAGE_NAME = "package.tar.gz"
 PROTECTED = {".key", ".git", ".venv", "venv", "runtime", "data", WORK_DIR}
 
 #: 官方来源：只有它的发布用 ``release_keys.json`` 里的私钥签过
-OFFICIAL_SOURCE = DEFAULTS["source"]
+OFFICIAL_SOURCE = "muyangplus/syncoj"
+#: 官网。既是 ``source`` 的一个值，也是线路的代号
+SITE = "site"
+#: ``source`` 里表示官方发布的值。``auto`` = 官网与 GitHub 哪个快用哪个
+OFFICIAL_NAMES = ("auto", "github", SITE)
 MANIFEST_NAME = "release.signed.json"
 #: 签名对象 = 这一行 + 清单原文。与 Agent 安装包的签名格式不同名，互相冒充不了
 MANIFEST_TAG = b"syncoj-server-release-v1\n"
@@ -126,6 +131,7 @@ _REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$")
 #: 发布说明里"更新内容"与"部署步骤"的分界，与 ``.github/workflows/release.yml`` 一致
 DEPLOY_MARKER = "<!-- syncoj:deploy -->"
 _CHANGELOG_HEADING = re.compile(r"(?m)^## (\S+?)(?:（(\d{4}-\d{2}-\d{2})）)?[ \t]*$")
+_STABLE_VERSION = re.compile(r"[0-9]{1,6}(?:\.[0-9]{1,6}){1,3}")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _VERSION = re.compile(r"^([0-9]+(?:\.[0-9]+)*)(?:-(alpha|beta|rc)([0-9]+))?(?:\+.*)?$")
 
@@ -164,16 +170,25 @@ def _validate(values: Dict[str, Any]) -> Dict[str, Any]:
     if proxy_mode not in PROXY_MODES:
         raise UpdateError("代理方式只能是：%s" % "、".join(PROXY_MODES))
     source = str(values["source"] or "").strip()
-    if not _REPO.match(source):
+    if source.lower() == OFFICIAL_SOURCE:
+        # 0.14.0 之前的写法，也是当时的默认值：没指定过线路的改用自动，指定过的照旧只走那一条
+        source = "auto" if proxy_mode == "auto" else "github"
+    elif source not in OFFICIAL_NAMES and not _REPO.match(source):
         if "://" not in source:
             raise UpdateError("更新来源要填 GitHub 仓库（所有者/仓库名）或 https:// 开头的发布接口地址")
         # sha256 也从这里来：明文 HTTP 的来源等于让同网段的人决定服务端装什么
         source = _url("更新来源", source, ("https",))
     proxy_url = str(values["proxy_url"] or "").strip()
+    if source in ("auto", SITE) and proxy_mode != "http":
+        proxy_mode, proxy_url = "auto", ""
     if proxy_mode == "mirror":
-        proxy_url = _url("加速镜像", proxy_url, ("https", "http"))
+        # 线路清单里的代号，或自己填的地址
+        if not lines.CODE.fullmatch(proxy_url) or proxy_url in ("auto", "direct"):
+            proxy_url = _url("镜像", proxy_url, ("https", "http"))
     elif proxy_mode == "http":
         proxy_url = _url("HTTP 代理", proxy_url, ("http",))
+    if source == SITE and channel != "stable":
+        raise UpdateError("官网上只有正式版，要收测试版请换一个来源")
     return {
         "mode": mode, "channel": channel, "during_contest": bool(values["during_contest"]),
         "source": source, "proxy_mode": proxy_mode, "proxy_url": proxy_url,
@@ -297,16 +312,18 @@ class _HttpsStaysHttps(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _open(url: str, settings: Dict[str, Any]):
+def _open(
+    url: str, settings: Dict[str, Any], headers: Optional[Dict[str, str]] = None, timeout: float = HTTP_TIMEOUT
+):
     handlers: List[Any] = [_HttpsStaysHttps()]
     if settings["proxy_mode"] == "http":
         proxy = settings["proxy_url"]
         handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
     # 其余情况由 urllib 按环境变量（HTTPS_PROXY 等）处理
     request = urllib.request.Request(
-        url, headers={"User-Agent": "SyncOJ-Updater", "Accept": "application/json, */*"}
+        url, headers={"User-Agent": "SyncOJ-Updater", "Accept": "application/json, */*", **(headers or {})}
     )
-    return urllib.request.build_opener(*handlers).open(request, timeout=HTTP_TIMEOUT)
+    return urllib.request.build_opener(*handlers).open(request, timeout=timeout)
 
 
 def _network_error(what: str, exc: Exception) -> UpdateError:
@@ -363,31 +380,44 @@ def _list_url(source: str) -> str:
     return "https://api.github.com/repos/%s/releases?per_page=30" % source
 
 
-def fetch_latest(settings: Dict[str, Any]) -> Release:
+def is_official(settings: Dict[str, Any]) -> bool:
+    return settings["source"] in OFFICIAL_NAMES
+
+
+def _repository(settings: Dict[str, Any]) -> str:
+    return OFFICIAL_SOURCE if is_official(settings) else settings["source"]
+
+
+def fetch_latest(settings: Dict[str, Any], routes: Optional[Routes] = None) -> Release:
     """这个通道上的最新版。"""
-    if settings["source"].lower() == OFFICIAL_SOURCE and release_keys():
-        return _fetch_signed(settings)
+    if is_official(settings) and release_keys():
+        return _fetch_signed(settings, routes or Routes())
     return _fetch_unsigned(settings)
 
 
-def _fetch_signed(settings: Dict[str, Any]) -> Release:
+def _fetch_signed(settings: Dict[str, Any], routes: Routes) -> Release:
     base = "https://github.com/%s/releases" % OFFICIAL_SOURCE
     channel = settings["channel"]
     if channel == "stable":
         wanted, url = None, "%s/latest/download/%s" % (base, MANIFEST_NAME)
     else:
         # 列表没有签名，只用来知道有哪些标签；定下来的那一版仍要验清单
-        listed, _host = _by_route(
-            _list_url(OFFICIAL_SOURCE), settings,
-            lambda route, _limit: _parsed(_get(route, settings, "检查更新"), lambda data: _listed(data, channel)),
-        )
+        listed = _by_route(
+            settings, _ways(settings, routes, _list_url(OFFICIAL_SOURCE)),
+            lambda way: _parsed(_get(way["url"], settings, "检查更新"), lambda data: _listed(data, channel)),
+        )[0]
         if not listed:
             raise UpdateError("更新来源上还没有发布")
         wanted = listed[0][0]
         url = "%s/download/v%s/%s" % (base, wanted, MANIFEST_NAME)
-    manifest, _host = _by_route(
-        url, settings, lambda route, _limit: read_manifest(_get(route, settings, "检查更新"))
-    )
+    ways = _ways(settings, routes, url, SITE_URL + "version.json")
+
+    def attempt(way: Way) -> Optional[Dict[str, Any]]:
+        if way["id"] == SITE:
+            return _site_manifest(settings, only_newer=len(ways) > 1)
+        return read_manifest(_get(way["url"], settings, "检查更新"))
+
+    manifest = _by_route(settings, ways, attempt)[0]
     version = manifest["version"]
     if (wanted is not None and version != wanted) or (channel == "stable" and is_prerelease(version)):
         raise UpdateError("更新来源返回的清单不是要找的那个版本（%s）" % version)
@@ -403,6 +433,25 @@ def _fetch_signed(settings: Dict[str, Any]) -> Release:
             and (channel == "beta" or not is_prerelease(entry.version))
         ),
     )
+
+
+def _site_manifest(settings: Dict[str, Any], only_newer: bool) -> Optional[Dict[str, Any]]:
+    """官网上那一版的签名清单。``only_newer`` 时没有更新的就返回 ``None``：官网可能还没跟上，
+    由调用方再问 GitHub。
+
+    ``version.json`` 没有我们的签名，只用里面的版本号拼文件名，其余都以签名清单为准。
+    """
+    version = _parsed(_get(SITE_URL + "version.json", settings, "检查更新"), lambda data: data["version"])
+    if not isinstance(version, str) or not _STABLE_VERSION.fullmatch(version):
+        raise UpdateError("更新来源返回的不是发布信息")
+    if only_newer and version_key(version) <= version_key(__version__):
+        return None
+    manifest = read_manifest(
+        _get("%ssyncoj-%s.%s" % (SITE_URL, version, MANIFEST_NAME), settings, "检查更新")
+    )
+    if manifest["version"] != version:
+        raise UpdateError("更新来源返回的清单不是要找的那个版本（%s）" % manifest["version"])
+    return manifest
 
 
 def read_manifest(raw: bytes, trusted: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
@@ -446,7 +495,7 @@ def _parsed(raw: bytes, use: Callable[[Any], Any]) -> Any:
 
 def _fetch_unsigned(settings: Dict[str, Any]) -> Release:
     """没有公钥可验的来源：版本信息与 sha256 都**不经过加速镜像**。"""
-    source = settings["source"]
+    source = _repository(settings)
     api = source if "://" in source else _list_url(source)
     try:
         releases = _listed(json.loads(_get(api, settings, "检查更新").decode("utf-8")), settings["channel"])
@@ -508,33 +557,68 @@ def bundled_changelog(root: Optional[Path] = None) -> List[ChangelogEntry]:
     ]
 
 
-def _by_route(
-    url: str, settings: Dict[str, Any], attempt: Callable[[str, Optional[float]], Any]
-) -> Tuple[Any, str]:
-    """按代理源的线路逐条试 ``attempt(地址, 限时秒数)``，返回（结果，成功那条的主机名）。
+def _ways(settings: Dict[str, Any], routes: Routes, url: str, site_url: Optional[str] = None) -> List[Way]:
+    """同一个文件能走的线路；``url`` 是它在 GitHub（或自建来源）上的地址。"""
+    urls = {"github": url}
+    # 官网只有签过名的正式版
+    if site_url and is_official(settings) and settings["channel"] == "stable" and release_keys():
+        urls[SITE] = site_url
+    try:
+        return routes.ways(settings, urls)
+    except LookupError:
+        raise UpdateError("选定的线路现在用不了，把来源和镜像改回自动再试")
 
-    全部失败时把每条的原因合成一句。
+
+def _by_route(
+    settings: Dict[str, Any], ways: List[Way], attempt: Callable[[Way], Any]
+) -> Tuple[Any, Way]:
+    """逐条线路试，返回（结果，成功的那条）。
+
+    ``attempt`` 返回 ``None`` 表示这条没有要的东西，接着试下一条。全部失败时把每条的原因合成一句。
     """
-    prefixes: Tuple[str, ...]
-    if settings["source"].startswith("https://"):
-        # 镜像只认 GitHub 的地址；自建来源的地址也不该交给公共站点
-        prefixes = ("",)
-    elif settings["proxy_mode"] == "mirror":
-        prefixes = (settings["proxy_url"],)
-    elif settings["proxy_mode"] == "auto":
-        prefixes = ("",) + MIRROR_PRESETS
-    else:
-        prefixes = ("",)
     failures = []
-    for index, prefix in enumerate(prefixes):
-        route = prefix.rstrip("/") + "/" + url if prefix else url
-        host = urlsplit(route).hostname or ""
+    for way in ways:
         try:
-            return attempt(route, ROUTE_SECONDS if index + 1 < len(prefixes) else None), host
+            result = attempt(way)
         except UpdateError as exc:
-            log.warning("经 %s 失败：%s", host, exc.detail)
-            failures.append(exc.detail if len(prefixes) == 1 else "%s：%s" % (host, exc.detail))
-    raise UpdateError("；".join(failures))
+            log.warning("经 %s 失败：%s", way["id"], exc.detail)
+            failures.append(exc.detail if len(ways) == 1 else "%s：%s" % (host_of(way), exc.detail))
+            continue
+        if result is not None:
+            return result, way
+    pinned = settings["source"] == SITE or (
+        "://" not in settings["source"] and settings["proxy_mode"] in ("direct", "mirror")
+    )
+    raise UpdateError("；".join(failures) + ("。可以把来源和镜像改回自动再试" if pinned else ""))
+
+
+def _measure(settings: Dict[str, Any]) -> Callable[[str, Optional[int], Dict[str, int], int], float]:
+    """真的下安装包开头一小段，返回每秒字节数，不通是 0；到点没下完的按已经下到的算。
+
+    下载只开一条连接，测的时候也只开一条。
+
+    不用 ``lines.speed``：要走设置里的 HTTP 代理；签名清单里也没有大小，改看是不是 gzip ——
+    镜像的错误页也可能是 200，还特别快。
+    """
+
+    def measure(url: str, _size: Optional[int], probe: Dict[str, int], _many: int = 1) -> float:
+        want, seconds = probe["bytes"], probe["timeout_ms"] / 1000
+        started, got = time.monotonic(), 0
+        try:
+            with _open(url, settings, {"Range": "bytes=0-%d" % (want - 1)}, seconds) as response:
+                while got < want and time.monotonic() - started < seconds:
+                    chunk = response.read1(min(64 * 1024, want - got))
+                    if got == 0 and not chunk.startswith(b"\x1f\x8b"):
+                        return 0
+                    if not chunk:
+                        break
+                    got += len(chunk)
+        except Exception as exc:  # 探测失败只影响先后
+            log.info("探测 %s 失败：%s", urlsplit(url).hostname, exc)
+            return 0
+        return got / max(time.monotonic() - started, 0.001)
+
+    return measure
 
 
 def download_package(
@@ -542,12 +626,47 @@ def download_package(
     settings: Dict[str, Any],
     target: Path,
     progress: Callable[[int, Optional[int]], None] = lambda done, total: None,
+    routes: Optional[Routes] = None,
 ) -> str:
-    """下载并校验安装包，返回成功那条线路的主机名。"""
-    return _by_route(
-        release.package_url, settings,
-        lambda route, limit: _download(route, release.sha256, settings, target, progress, limit),
-    )[1]
+    """下载并校验安装包，返回成功那条线路的主机名。换线路时从断的地方接着下。"""
+    routes = routes or Routes()
+    _unlink(target)
+    ways = routes.rank(
+        _ways(settings, routes, release.package_url, "%ssyncoj-%s.tar.gz" % (SITE_URL, release.version)),
+        _measure(settings),
+    )
+    probe = routes.lines()["probe"]
+    slow = (probe["min_bytes_per_second"], probe["slow_seconds"])
+    crawling: List[Tuple[float, Way]] = []
+
+    def attempt(way: Way) -> bool:
+        try:
+            # 只剩这一条没试过时，再慢也接着下
+            _download(way["url"], release.sha256, settings, target, progress, None if way is ways[-1] else slow)
+        except UpdateError as exc:
+            if len(ways) > 1:
+                routes.rest(way)
+            if isinstance(exc, _TooSlow):
+                crawling.append((exc.speed, way))
+            raise
+        return True
+
+    try:
+        return host_of(_by_route(settings, ways, attempt)[1])
+    except UpdateError:
+        if not crawling:
+            raise
+    # 别的都不通：回到因为慢换掉的里最快的那条，把它下完
+    way = max(crawling, key=lambda item: item[0])[1]
+    log.info("别的线路都不通，回到 %s", way["id"])
+    _download(way["url"], release.sha256, settings, target, progress, None)
+    return host_of(way)
+
+
+class _TooSlow(UpdateError):
+    def __init__(self, speed: float) -> None:
+        super().__init__("下载太慢（%d KB/s）" % (speed / 1024))
+        self.speed = speed
 
 
 def _download(
@@ -556,30 +675,49 @@ def _download(
     settings: Dict[str, Any],
     target: Path,
     progress: Callable[[int, Optional[int]], None],
-    limit: Optional[float],
+    slow: Optional[Tuple[int, int]],
 ) -> None:
-    started = time.monotonic()
-    digest = hashlib.sha256()
-    done = 0
+    """接着 ``target`` 里已有的下。``slow`` 是（每秒字节数，秒数）：连着这么久都不到这个速度就放弃。"""
+    have = target.stat().st_size if target.exists() else 0
+    asked = {"Range": "bytes=%d-" % have} if have else {}
     try:
-        with _open(url, settings) as response, target.open("wb") as handle:
+        with _open(url, settings, asked, slow[1] if slow else HTTP_TIMEOUT) as response:
+            resumed = have > 0 and getattr(response, "status", 200) == 206 and (
+                (response.headers.get("Content-Range") or "").startswith("bytes %d-" % have)
+            )
+            done = have if resumed else 0
             length = response.headers.get("Content-Length") or ""
-            total = int(length) if length.isdigit() else None
-            while True:
-                chunk = response.read(256 * 1024)
-                if not chunk:
-                    break
-                done += len(chunk)
-                if done > MAX_PACKAGE_BYTES:
-                    raise UpdateError("安装包超过大小上限")
-                if limit is not None and time.monotonic() - started > limit:
-                    raise UpdateError("下载太慢，%d 秒没有下完" % limit)
-                digest.update(chunk)
-                handle.write(chunk)
-                progress(done, total)
-    except (OSError, ValueError) as exc:
+            total = done + int(length) if length.isdigit() else None
+            since, before = time.monotonic(), done
+            with target.open("ab" if resumed else "wb") as handle:
+                while True:
+                    chunk = response.read1(64 * 1024)
+                    if not chunk:
+                        break
+                    done += len(chunk)
+                    if done > MAX_PACKAGE_BYTES:
+                        raise UpdateError("安装包超过大小上限")
+                    handle.write(chunk)
+                    progress(done, total)
+                    now = time.monotonic()
+                    if slow and now - since >= slow[1]:
+                        speed = (done - before) / (now - since)
+                        if speed < slow[0]:
+                            raise _TooSlow(speed)
+                        since, before = now, done
+    except urllib.error.HTTPError as exc:
+        if exc.code == 416:
+            _unlink(target)  # 已有的比这条线路上的还长：不是同一个文件
         raise _network_error("下载安装包", exc)
-    if digest.hexdigest() != sha256:
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        raise _network_error("下载安装包", exc)
+    if total is not None and done < total:
+        raise UpdateError("下载安装包失败：连接中断")
+    if not _matches(target, sha256):
+        _unlink(target)
+        if resumed:
+            # 分不清是前一条还是这一条给错了：这条从头再来一次
+            return _download(url, sha256, settings, target, progress, slow)
         raise UpdateError("安装包校验不通过（sha256 不一致），没有安装")
 
 
@@ -799,7 +937,7 @@ def _read_json(path: Path) -> Optional[Dict[str, Any]]:
 class Updater:
     """一个进程一份，挂在 ``AppContext`` 上。检查与安装互斥。"""
 
-    def __init__(self, root: Optional[Path] = None) -> None:
+    def __init__(self, root: Optional[Path] = None, lines_cache: Optional[Path] = None) -> None:
         self._root = root if root is not None else keys.repo_root()
         self._lock = threading.Lock()
         self.phase = "idle"
@@ -816,6 +954,7 @@ class Updater:
         #: 解好包、等 uvicorn 退出后安装的那一份
         self.pending: Optional[PendingUpdate] = None
         self._auto_tried_at: Optional[datetime] = None
+        self.routes = Routes(lines_cache)
 
     # ---- 查询 ----
 
@@ -868,7 +1007,8 @@ class Updater:
                 return
             self.phase = "checking"
         try:
-            self.latest = fetch_latest(settings)
+            self.routes.refresh(settings, _open)
+            self.latest = fetch_latest(settings, self.routes)
             self.error = None
         except UpdateError as exc:
             self.error = exc.detail
@@ -909,7 +1049,8 @@ class Updater:
             # 服务端重启过也不必重下：同一个文件，sha256 对得上就能用
             if not _matches(package, release.sha256):
                 self.ready = None
-                self.route = download_package(release, settings, package, self._progress)
+                self.routes.refresh(settings, _open)
+                self.route = download_package(release, settings, package, self._progress, self.routes)
             self.ready = release.version
             if not install:
                 self._auto_tried_at = None
@@ -951,6 +1092,7 @@ class Updater:
             self.pending = None
             self.error = exc.detail if isinstance(exc, UpdateError) else "更新失败：%s" % exc
             log.error("更新到 %s 失败：%s", release.version, self.error)
+            self.routes.forget_ranking()
             # 没下完的、解不开的都不留
             self.ready = None
             _unlink(package)

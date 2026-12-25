@@ -17,6 +17,7 @@ from ..schemas import (
     SelfUpdateOut,
     SelfUpdateSettings,
     SupportInfoOut,
+    UpdateMirrorOut,
 )
 from ..services import self_update
 from ..services.support_info import support_info
@@ -35,6 +36,7 @@ def _status(ctx: AppContext) -> SelfUpdateOut:
     latest = updater.available()
     return SelfUpdateOut(
         settings=SelfUpdateSettings(**settings),
+        mirrors=[UpdateMirrorOut(**mirror) for mirror in updater.routes.mirrors()],
         current_version=__version__,
         latest_version=latest.version if latest else None,
         release_url=latest.page_url if latest else None,

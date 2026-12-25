@@ -36,6 +36,8 @@ Producing scores with SyncOJ's own judge worker, `syncoj-judge`. For another sys
 5. 「评测」 → 「任务」 (Tasks) card → choose 「全部自带评测题目」 (All built-in problems) or one problem → 「评测 / 重测」 (Judge / rejudge), or 「快捷操作」 (Quick actions) → 「评测全部题目」 (Judge all problems) in the top bar. If the contest has not ended, 「仍要评测？」 (Judge anyway?) asks first. Expected: the progress bar counts queued, running, finished and failed tasks. Failed rows show the player number, problem, reason and 「重测本题」 (Rejudge).
 6. 「成绩」 (Scores): the matrix fills with scores. Click a cell for the individual test cases.
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/scores-dark.png"><img alt="Score matrix: score and verdict for each contestant and problem" src="../images/scores-light.png" width="800"></picture>
+
 ## Choosing the C++ standard and optimization level
 
 「评测」 (Judging) → 「题目」 (Problems) card → 「设置」 (Settings) of the problem → 「C++ 标准」 (C++ standard) / 「优化级别」 (Optimization level) → 「保存」 (Save). Expected: code judged from now on is compiled with the new settings; code already judged has to be rejudged.

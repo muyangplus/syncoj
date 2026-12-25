@@ -3237,11 +3237,13 @@ class SelfUpdateSettings(_Base):
     channel: Literal["stable", "beta"] = "stable"
     #: 场次进行中（或两小时内开考）是否照常自动检查与安装
     during_contest: bool = False
-    #: GitHub 仓库 ``所有者/仓库名``，或返回同样 JSON 的 https 发布接口地址
-    source: str = Field(default="muyangplus/syncoj", max_length=512)
-    #: ``auto`` 先直连，失败依次换公共加速镜像 / ``direct`` 只直连 /
-    #: ``mirror`` 指定加速镜像（镜像都只搬安装包）/ ``http`` HTTP 代理
+    #: ``auto`` 官网与 GitHub 哪个快用哪个 / ``github`` / ``site`` 官网（只有正式版），
+    #: 或别的 GitHub 仓库 ``所有者/仓库名``，或返回同样 JSON 的 https 发布接口地址
+    source: str = Field(default="auto", max_length=512)
+    #: GitHub 的镜像：``auto`` 比过速度用最快的 / ``direct`` 直连 / ``mirror`` 指定一个 / ``http`` HTTP 代理。
+    #: 来源为 ``auto`` 或 ``site`` 时只有 ``http`` 起作用，其余存成 ``auto``
     proxy_mode: Literal["auto", "direct", "mirror", "http"] = "auto"
+    #: ``mirror`` 时是 ``SelfUpdateOut.mirrors`` 里的代号或自己填的地址，``http`` 时是代理地址
     proxy_url: str = Field(default="", max_length=512)
 
 
@@ -3255,8 +3257,15 @@ class SelfUpdateResult(_Base):
     finished_at: Optional[str] = None
 
 
+class UpdateMirrorOut(_Base):
+    id: str
+    name: str
+
+
 class SelfUpdateOut(_Base):
     settings: SelfUpdateSettings
+    #: 可选的 GitHub 镜像，来自官网维护的线路清单；取不到时是内置的那份
+    mirrors: List[UpdateMirrorOut] = []
     current_version: str
     #: 比当前新的版本；没检查过或已是最新时为 ``null``
     latest_version: Optional[str] = None

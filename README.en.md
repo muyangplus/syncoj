@@ -4,7 +4,7 @@
 
 [中文](README.md) | **English** | [Project page (Chinese)](https://www.muyangplus.top/projects/syncoj/)
 
-SyncOJ runs programming contests in an exam room: it collects code from the contestant machines, sends files to them, then judges the code and gathers the scores. The user interface is in Chinese only; the English docs [explain each label](docs/en/README.md#interface-labels).
+SyncOJ runs programming contests in an exam room: it collects code from the contestant machines, sends files to them, then judges the code and gathers the scores. The user interface is in Chinese only; the English docs [explain each label](docs/en/README.md#interface-labels).<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png"><img alt="Dashboard: how far a contest has got in eight steps" src="docs/images/dashboard-light.png" width="900"></picture>
 
 ## Components
 

@@ -16,9 +16,13 @@
 └──────────────┬──────────────────────────────────┘
                │  HTTP 轮询（有活 2s / 空闲 30s，可调）
 ┌──────────────▼──────────────────────────────────┐
-│  SyncOJ Agent  (systemd, Python 3.8, 零依赖)    │
+│  SyncOJ Agent  (Python 3.8, 零依赖)             │
+│   Linux: systemd   Windows: 计划任务            │
 │   扫描 → 上传 → tick → 下载 → 自更新             │
 └─────────────────────────────────────────────────┘
+
+自带评测机 syncoj-judge（可选，一台或多台，§12）
+   轮询 /api/v1/judge/* 领任务 → 沙箱里编译运行 → 交回，服务端写 judge_result/
 
 LemonLime / Arbiter (GUI, 教师手动操作)
    读 source/<contest>/<player_no>/...  →  写 judge_result/  →  服务端扫描回写

@@ -18,14 +18,6 @@ import { renderMarkdown } from '@/utils/markdown'
 const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ loaded: [value: SelfUpdateOut] }>()
 
-/** 国内常用的 GitHub 加速镜像，与服务端 `MIRROR_PRESETS` 一致。 */
-const MIRRORS = [
-  'https://gh-proxy.com/',
-  'https://gh-proxy.org/',
-  'https://github.ednovas.xyz/',
-  'https://fastgit.cc/',
-]
-
 const tab = ref<'changelog' | 'settings'>('changelog')
 const status = ref<SelfUpdateOut | null>(null)
 const entries = ref<ChangelogOut['entries']>([])
@@ -36,17 +28,31 @@ const form = reactive<SelfUpdateSettings>({
   mode: 'auto',
   channel: 'stable',
   during_contest: false,
-  source: '',
+  source: 'auto',
   proxy_mode: 'auto',
   proxy_url: '',
 })
 
-const fromGithub = computed(() => !form.source.trim().startsWith('https://'))
-/** 下拉框里的一项：`auto` / `direct` / `http` / `custom`，或者某个内置镜像的地址。 */
+const OFFICIAL = ['auto', 'github', 'site']
+/** 只有指定从 GitHub 取的才选镜像：自动是所有线路一起比，官网没有镜像。 */
+const mirrored = computed(
+  () => form.source !== 'auto' && form.source !== 'site' && !form.source.trim().startsWith('https://'),
+)
+const mirrors = computed(() => status.value?.mirrors ?? [])
+/** 下拉框里的一项：`auto` / `github` / `site` / `custom`（自己填）。 */
+const source = computed<string>({
+  get: () => (OFFICIAL.includes(form.source) ? form.source : 'custom'),
+  set: (value) => {
+    form.source = value === 'custom' ? '' : value
+  },
+})
+/** 下拉框里的一项：`auto` / `direct` / `http` / `custom`，或者某个镜像的代号。 */
 const proxy = computed<string>({
   get: () => {
     if (form.proxy_mode !== 'mirror') return form.proxy_mode
-    return MIRRORS.includes(form.proxy_url) ? form.proxy_url : 'custom'
+    // 存着的代号可能已经不在清单里：照样显示它，好让人改掉
+    const known = [...mirrors.value.map((item) => item.id), status.value?.settings.proxy_url]
+    return !form.proxy_url.includes(':') && form.proxy_url && known.includes(form.proxy_url) ? form.proxy_url : 'custom'
   },
   set: (value) => {
     if (value === 'auto' || value === 'direct' || value === 'http') {
@@ -58,6 +64,16 @@ const proxy = computed<string>({
     }
   },
 })
+
+watch(mirrored, (can) => {
+  if (!can && form.proxy_mode !== 'http') proxy.value = 'auto'
+})
+watch(
+  () => form.channel,
+  (channel) => {
+    if (channel === 'beta' && form.source === 'site') form.source = 'auto'
+  },
+)
 
 const phase = computed(() => status.value?.phase ?? 'idle')
 const working = computed(() => phase.value === 'downloading' || phase.value === 'restarting')
@@ -279,26 +295,34 @@ onBeforeUnmount(stopFollowing)
                   aria-label="比赛过程中照常自动更新"
                 />
               </el-form-item>
-              <el-form-item label="更新来源">
+              <el-form-item label="来源">
+                <el-select v-model="source" aria-label="来源">
+                  <el-option value="auto" label="自动" />
+                  <el-option value="github" label="GitHub" />
+                  <el-option v-if="form.channel === 'stable'" value="site" label="官网" />
+                  <el-option value="custom" label="其他" />
+                </el-select>
+              </el-form-item>
+              <el-form-item v-if="source === 'custom'" label="来源地址">
                 <el-input v-model="form.source" placeholder="所有者/仓库名，或 https:// 发布接口地址" />
               </el-form-item>
-              <el-form-item label="代理源">
-                <el-select v-model="proxy" aria-label="代理源">
-                  <el-option value="auto" :label="fromGithub ? '自动（直连不通时换镜像）' : '自动'" />
-                  <el-option value="direct" label="直连" />
-                  <template v-if="fromGithub">
+              <el-form-item :label="mirrored ? 'GitHub 镜像' : '代理'">
+                <el-select v-model="proxy" :aria-label="mirrored ? 'GitHub 镜像' : '代理'">
+                  <el-option value="auto" :label="mirrored ? '自动' : '不用'" />
+                  <template v-if="mirrored">
+                    <el-option value="direct" label="直连" />
                     <el-option
-                      v-for="item in MIRRORS"
-                      :key="item"
-                      :value="item"
-                      :label="`国内镜像 ${item.slice(8, -1)}`"
+                      v-for="item in mirrors"
+                      :key="item.id"
+                      :value="item.id"
+                      :label="item.name"
                     />
                     <el-option value="custom" label="其他镜像" />
                   </template>
                   <el-option value="http" label="HTTP 代理" />
                 </el-select>
               </el-form-item>
-              <el-form-item v-if="proxy === 'custom' && fromGithub" label="镜像地址">
+              <el-form-item v-if="proxy === 'custom' && mirrored" label="镜像地址">
                 <el-input v-model="form.proxy_url" placeholder="https://镜像地址/" />
               </el-form-item>
               <el-form-item v-else-if="proxy === 'http'" label="代理地址">

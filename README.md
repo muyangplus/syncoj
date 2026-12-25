@@ -4,7 +4,7 @@
 
 **中文** | [English](README.en.md) | [项目主页](https://www.muyangplus.top/projects/syncoj/)
 
-考场用的在线同步评测系统：自动回收考试机上的代码、下发文件，考完评测并汇总成绩。
+考场用的在线同步评测系统：自动回收考试机上的代码、下发文件，考完评测并汇总成绩。<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png"><img alt="工作台：一场考试的八步各到哪了" src="docs/images/dashboard-light.png" width="900"></picture>
 
 ## 组成
 

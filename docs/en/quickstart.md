@@ -10,11 +10,13 @@ From an empty server to the first set of scores. Server not installed yet → se
 |---|---|
 | 总览 (Overview) | 工作台 (Dashboard) |
 | 考前 (Before) | 场次管理 (Contests; tabs: contests / archived), 名单库 (Rosters), 机器配对 (Machine pairing), 文件下发 (File delivery), 开考前检查 (Pre-exam check) |
-| 考中 (During) | 选手状态 (Contestant status; tabs: list / seat map), 代码台账 (Collected code) |
-| 考后 (After) | 评测 (Judging), 成绩 (Scores; tabs: scores / statistics and ranking / across contests / code similarity), 考后清理 (Post-exam cleanup) |
+| 考中 (During) | 选手状态 (Contestant status; tabs: list / seat map), 代码台账 (Collected code), 远程操作 (Remote actions) |
+| 考后 (After) | 评测 (Judging; tabs: judging / environments), 成绩 (Scores; tabs: scores / statistics and ranking / across contests / code similarity), 考后清理 (Post-exam cleanup) |
 | 系统 (System) | Agent 发布 (Agent releases), 审计日志 (Audit log) |
 
 At the top of 「工作台」 (Dashboard), 「考试流程」 (Exam flow) shows how far the current contest has got in eight steps: problems, contestants, machines, delivery, exam, judging, scores, cleanup. Click a step to go and do it. The buttons that start and end the contest are at the top right of the same page.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/dashboard-dark.png"><img alt="Dashboard" src="../images/dashboard-light.png" width="800"></picture>
 
 The 「快捷操作」 (Quick actions) menu in the top bar and the Ctrl/⌘+K command palette offer: call machines, pair by code, install command, new contest, deliver a file, judge all problems, rescan scores, export scores as CSV.
 
@@ -122,3 +124,5 @@ Signing in with a player number, for machines whose agent is not running or whos
 4. To turn sign-in off: 「设置」 → tick 「清除密码」 (Clear password) → save. Anyone signed in is signed out at the next refresh. The same happens when you change the password.
 
 → API: see [`../reference/player-api.md`](../reference/player-api.md) (Chinese).
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/player-dark.png"><img alt="Contestant page: countdown, announcement, delivered files and collected code" src="../images/player-light.png" width="800"></picture>

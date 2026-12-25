@@ -78,6 +78,22 @@
 | [`design/10-builtin-judge.md`](design/10-builtin-judge.md) | 自带沙箱评测、题目配置导入导出、自动评测、题型、代码版本对比、标程验题、支持的语言（§12） |
 | [`design/11-score-analysis.md`](design/11-score-analysis.md) | 成绩分析：统计与排名、代码相似度比对、考生查成绩、跨场次汇总、打印（§13） |
 
+### 界面截图（`docs/images/`）
+
+README、操作手册与项目主页用，发布包里不带（离线看文档时不显示）。名单、题目、机器名与网址都是模拟数据；每个画面有 `-light.png`（浅色）与 `-dark.png`（深色）两张。
+
+| 文件 | 画面 | 版本 |
+|---|---|---|
+| `dashboard-*.png` | 工作台：一场考试的八步各到哪了 | 0.13.0 |
+| `seats-*.png` | 座位图：离线、磁盘不足与没交齐的座位 | 0.13.0 |
+| `files-*.png` | 代码台账：自动收上来的代码，按题归好 | 0.13.0 |
+| `judge-*.png` | 评测：自带评测的题目与进度 | 0.13.0 |
+| `scores-*.png` | 成绩：每人每题的得分与评测状态 | 0.13.0 |
+| `score-stats-*.png` | 统计与排名：平均分与各题得分分布 | 0.13.0 |
+| `player-*.png` | 考生页：倒计时、公告、下发文件与已收到的代码 | 0.13.0 |
+| `phone-player-*.png` | 手机上的考生页 | 0.13.0 |
+| `beta-machine-actions-*.png` | 远程操作：在考试机上打开考生页、启动程序 | 0.14.0 |
+
 ### 决策记录（ADR）
 
 格式：状态 / 背景 / 决定 / 后果 / 被否决的替代方案。
@@ -104,7 +120,7 @@
 | [`decisions/ADR-0017-problem-format-import.md`](decisions/ADR-0017-problem-format-import.md) | 题目配置导入导出：折算成现有数据包、只加 IO 文件名两列 |
 | [`decisions/ADR-0018-multi-roster-binding.md`](decisions/ADR-0018-multi-roster-binding.md) | 一机绑多份名单：按场次名单取人、同名建议 |
 | [`decisions/ADR-0019-cloud-machine-config.md`](decisions/ADR-0019-cloud-machine-config.md) | 机器配置由管理端云控：随心跳下发、不随包更新 |
-| [`decisions/ADR-0020-server-self-update.md`](decisions/ADR-0020-server-self-update.md) | 服务端自更新：默认开启、比赛过程中暂停、来源与代理源 |
+| [`decisions/ADR-0020-server-self-update.md`](decisions/ADR-0020-server-self-update.md) | 服务端自更新：默认开启、比赛过程中暂停、来源与镜像 |
 | [`decisions/ADR-0021-native-format-v3.md`](decisions/ADR-0021-native-format-v3.md) | 原生格式版本 3：子任务依赖、计分方式、栈限制与题面附件 |
 | [`decisions/ADR-0022-site-backup.md`](decisions/ADR-0022-site-backup.md) | 整站备份：内容共用一份、含密钥、恢复只走命令行 |
 | [`decisions/ADR-0023-windows-contestant-machines.md`](decisions/ADR-0023-windows-contestant-machines.md) | Windows 考试机：自带 Python、选手账号运行、计划任务代替 systemd |
@@ -125,6 +141,7 @@ docs/README.md            本页
 ├── report-bug.md         报告 Bug
 ├── release.md            维护者：发布
 ├── style.md              文档规范
+├── images/               界面截图（模拟数据）
 ├── en/                   英文版（根目录另有 README.en.md）
 ├── reference/            字段与约定（改代码同步改）
 ├── design/               现状设计

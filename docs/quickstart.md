@@ -10,11 +10,13 @@
 |---|---|
 | 总览 | 工作台 |
 | 考前 | 场次管理（页内二级菜单：场次 / 已归档）、名单库、机器配对、文件下发、开考前检查 |
-| 考中 | 选手状态（页内二级菜单：列表 / 座位图）、代码台账 |
-| 考后 | 评测、成绩（页内二级菜单：成绩 / 统计与排名 / 跨场次汇总 / 代码相似度）、考后清理 |
+| 考中 | 选手状态（页内二级菜单：列表 / 座位图）、代码台账、远程操作 |
+| 考后 | 评测（页内二级菜单：评测 / 环境管理）、成绩（页内二级菜单：成绩 / 统计与排名 / 跨场次汇总 / 代码相似度）、考后清理 |
 | 系统 | Agent 发布、审计日志 |
 
 「工作台」顶上的「考试流程」列出当前场次的八步（题目、选手、机器、下发、考试、评测、成绩、清理）各到哪了，点哪一步就去做哪一步；开始与结束场次也在这一页右上角。
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/dashboard-dark.png"><img alt="工作台" src="images/dashboard-light.png" width="800"></picture>
 
 顶栏「快捷操作」菜单与 Ctrl/⌘+K 命令面板：召集机器、按码配对、装机命令、新建场次、下发文件、评测全部题目、重扫成绩、导出成绩 CSV。
 
@@ -122,3 +124,5 @@
 4. 关闭登录：「设置」→ 勾「清除密码」→ 保存。已登录的考生下次刷新即失效；换密码同理。
 
 → 接口见 [`reference/player-api.md`](reference/player-api.md)。
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/player-dark.png"><img alt="考生页：倒计时、公告、下发文件与已收到的代码" src="images/player-light.png" width="800"></picture>

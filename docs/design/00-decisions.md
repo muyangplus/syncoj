@@ -17,9 +17,10 @@
 | 场次 | 多场次隔离（`contest_id`）；机器绑**人**（可同时绑多份名单），场次按所用名单动态解析；可归档 | [04-server.md §4.6](04-server.md) / [§4.9](04-server.md)（[`ADR-0002`](../decisions/ADR-0002-communication-and-identity.md)、[`ADR-0018`](../decisions/ADR-0018-multi-roster-binding.md)） |
 | 防篡改 | 完整性校验 + 审计日志，不干预选手 | [`ADR-0002`](../decisions/ADR-0002-communication-and-identity.md) |
 | 自更新 | **RSA-2048 + PKCS#1 v1.5 (SHA-256)** 验签；`upgrade.mode` **默认 `apply`**（下载→验签→切换→重启），发布「高级选项」可改 `stage`/`off`；服务端仍需**显式铺开** | 非 Ed25519 见 [06-security.md §6.1](06-security.md)，安装策略见 [07-ops-and-install.md §7.2](07-ops-and-install.md)（[`ADR-0013`](../decisions/ADR-0013-install-policy-defaults.md)） |
-| 服务端自更新 | 默认自动检查并安装 GitHub 正式版；比赛过程中默认暂停；更新来源与代理源可配 | [07-ops-and-install.md §7.6](07-ops-and-install.md)（[`ADR-0020`](../decisions/ADR-0020-server-self-update.md)） |
+| 服务端自更新 | 默认自动检查并安装正式版；比赛过程中默认暂停；来源（官网、GitHub）与镜像可配 | [07-ops-and-install.md §7.6](07-ops-and-install.md)（[`ADR-0020`](../decisions/ADR-0020-server-self-update.md)） |
 | 整站备份 | 默认每天一份、含密钥；恢复只走命令行且要停服务端 | [07-ops-and-install.md §7.7](07-ops-and-install.md)（[`ADR-0022`](../decisions/ADR-0022-site-backup.md)） |
 | 后台账号 | 单管理员 | [`ADR-0002`](../decisions/ADR-0002-communication-and-identity.md) |
+| 管理端登录 | 服务端本机免密、可记住设备、口令过网前加密；不做手机验证码 | [06-security.md §6.3](06-security.md)（[`ADR-0024`](../decisions/ADR-0024-admin-login.md)） |
 | 装机 | 镜像预装 / 离线包 / 在线自举，同一份幂等逻辑 | [`ADR-0013`](../decisions/ADR-0013-install-policy-defaults.md) |
 | 网络 | 考场同一内网，双向可达 | Ansible 留作赛前批量装机备选，v1 不用（[`ADR-0002`](../decisions/ADR-0002-communication-and-identity.md)） |
 | 目录约定 | `桌面/<准考证号>/<题目名>/<题目名>.cpp`；题面/样例默认下发到**桌面根**，**zip 原样落盘、不解压** | 只是默认值，三层可改，见 [04-server.md §4.5](04-server.md)（[`ADR-0011`](../decisions/ADR-0011-zipcrypto-not-aes.md)） |

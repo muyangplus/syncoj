@@ -140,6 +140,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 4. **升级演练**（`scripts/rehearse_update.py`）：装上一个正式版，建库、写数据，用它自己的「系统更新」升到刚打好的包，再确认版本号与数据。上一版没有自更新时把新包改成 0.0.1 当旧版本。`check.yml` 里也自己升自己跑一次。
 5. **签名清单**（`scripts/release.py sign`）：`release.signed.json`，私钥取自 secret `SYNCOJ_UPDATE_SIGNING_KEY`，公钥在 `server/syncoj_server/release_keys.json`。仓库里有公钥而没给私钥、或两者对不上时不发。
 6. **发布**：`gh release create`；说明 = `CHANGELOG.md` 里这一版的一节 + 分界线 `<!-- syncoj:deploy -->` + 部署命令 + 自动生成的变更列表。对账时没有这一节就不发。
+7. **推到官网**：只推正式版，没配 secret 或没推成都不影响发版；`push-site.yml` 手动补推。操作见 [`../release.md`](../release.md)「推到官网」。
 
 - 决定：**CI 不持有 Agent 的发布私钥，Release 里的 Agent 包不带公钥与服务端地址**；信任锚是每台服务端自己的私钥（§7.1）。否决 CI 统一签名：一把所有学校共用的私钥泄露一次即可给所有机房推包。
 - Release 是**服务端**的分发渠道；机房 Agent 从自己的服务端升级（「发布当前版本」，或「上传新版本」上传该离线包，由服务端签名铺开）。
@@ -148,12 +149,16 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 取舍见 [ADR-0020](../decisions/ADR-0020-server-self-update.md)；操作见 [`../operate.md`](../operate.md)「系统更新」。代码在 `services/self_update.py`，设置存 `runtime_setting.self_update`，状态只在内存里。
 
-1. **检查**：后台循环每分钟醒一次，距上次检查满 24 小时（上次失败则 6 小时）才联网（启动一分钟后第一次）。官方来源取签名清单 `release.signed.json`（正式版从 `releases/latest/download/`，测试通道先读发布列表定标签），按代理源的线路逐条试，验签后才用；其他来源直连读发布列表，取通道内版本号最高的。比当前新的各版说明一并带回。
+1. **检查**：后台循环每分钟醒一次，距上次检查满 24 小时（上次失败则 6 小时）才联网（启动一分钟后第一次）。官方来源取签名清单 `release.signed.json`，按线路逐条试，验签后才用：GitHub 上正式版从 `releases/latest/download/` 取，测试通道先读发布列表定标签；官网先读 `version.json`，只拿版本号拼文件名，没有更新的版本就再问 GitHub；其他来源直连读发布列表，取通道内版本号最高的。比当前新的各版说明一并带回。
 2. **暂停**：场次进行中 / 封榜，或草稿场次在开考前后两小时内、过了开考还没到结束时间时整轮跳过（`during_contest` 可改）；有评测任务在运行时先下载、不安装。
-3. **下载**：安装包 `syncoj-<版本>.tar.gz` 按 sha256（签名清单里的；其他来源取发布接口的 `digest`，没有则取 `SHA256SUMS`）校验，按代理源的线路逐条试，留在 `<程序目录>/.syncoj-update/package.tar.gz`；重启后 sha256 对得上就不重下。安装前解到同目录的 `new`，拒绝链接、越界路径与 `.key`、`runtime` 等同名项。自动安装在下载完后再确认一次没有场次开始。
+3. **下载**：安装包 `syncoj-<版本>.tar.gz` 按 sha256（签名清单里的；其他来源取发布接口的 `digest`，没有则取 `SHA256SUMS`）校验，按线路逐条试，留在 `<程序目录>/.syncoj-update/package.tar.gz`；重启后 sha256 对得上就不重下。安装前解到同目录的 `new`，拒绝链接、越界路径与 `.key`、`runtime` 等同名项。自动安装在下载完后再确认一次没有场次开始。
 4. **安装**：请 uvicorn 退出，逐个顶层目录改名换入，旧的留在 `.syncoj-update/old`；`server/pyproject.toml` 除版本号外有变化才 `pip install -e`；子进程确认新版本能载入。任何一步失败换回旧文件。
 5. **重启**：同样的参数 `exec` 自己。更新前在跑的本机评测机重新拉起；失败记审计。
 
+- **线路**（`services/update_routes.py`）：「来源」默认自动，官网（`SITE_URL`，只有正式版，每条连接限 128 KB/s）与 GitHub 的直连、各镜像一起挑最快的；官网是单独的来源，没有镜像。不止一条时，下载前各取安装包开头 256 KB 测速（最多同时 4 条，每条测 5 秒，没下完的按已下到的算），差不到两成按清单先后，没测通的排最后。断了、或连着 15 秒不到 20 KB/s 就换下一条接着下，换掉的歇 60 分钟；只剩最后一条时再慢也接着下，别的都不通就回到换掉的里最快的那条；接起来的文件校验不过就从头再下一次。顺序只在内存里留 24 小时，全部失败就重比。
+- **线路清单**：格式与挑选规则在 `lines.py`，与官网及其他项目共用同一份，不在这里单独改；例子在 `server/tests/lines_cases.json`。检查更新或下载前从 `https://www.muyangplus.top/dl/lines.json` 取，6 小时内取过不再取，超时 3 秒，存在 `<数据目录>/update-lines.json`；取不到就在存的和内置的 `lines.json` 里用版本号大的。清单不签名，只决定从哪下。设置只走固定一条时不取，也就不连官网。
+- 一处与共用规则不同：测速用自己的实现，因为要走设置里的 HTTP 代理；签名清单里没有安装包大小，改看是不是 gzip，免得把镜像的错误页当成最快的。
+- 0.14.0 之前保存的设置：官方仓库且代理源为自动的，来源变成自动；指定过直连、镜像或 HTTP 代理的，来源变成 GitHub，线路不变。
 - 签名对象是 `syncoj-server-release-v1\n` + 清单原文，RSA PKCS#1 v1.5 (SHA-256)，与 Agent 安装包的签名格式不同名、不同密钥。
 - 「复制诊断信息」（`GET /api/v1/admin/support-info`）给报问题用：版本、环境、更新设置与各类计数；不含人名、场次名、机器名与地址，最近的错误只给时间与类别。
 - 同一版本安装失败后不再自动重试，可手动再装；下载失败等下一次检查。

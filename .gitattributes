@@ -28,6 +28,9 @@
 # 它们同样落在这条规则里。
 web/**                    text eol=lf
 
+# 截图给项目主页用，不进发布包（release.py 用 git archive 打包）
+docs/images/  export-ignore
+
 # 二进制
 *.db      binary
 *.png     binary

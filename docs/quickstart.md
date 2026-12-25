@@ -16,6 +16,8 @@
 
 「工作台」顶上的「考试流程」列出当前场次的八步（题目、选手、机器、下发、考试、评测、成绩、清理）各到哪了，点哪一步就去做哪一步；开始与结束场次也在这一页右上角。
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/dashboard-dark.png"><img alt="工作台" src="images/dashboard-light.png" width="800"></picture>
+
 顶栏「快捷操作」菜单与 Ctrl/⌘+K 命令面板：召集机器、按码配对、装机命令、新建场次、下发文件、评测全部题目、重扫成绩、导出成绩 CSV。
 
 ## 开考流程
@@ -122,3 +124,5 @@
 4. 关闭登录：「设置」→ 勾「清除密码」→ 保存。已登录的考生下次刷新即失效；换密码同理。
 
 → 接口见 [`reference/player-api.md`](reference/player-api.md)。
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/player-dark.png"><img alt="考生页：倒计时、公告、下发文件与已收到的代码" src="images/player-light.png" width="800"></picture>

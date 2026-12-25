@@ -37,4 +37,4 @@ Open `http://<server IP>:8000`, sign in as `admin` with the password printed by 
 
 Teachers: [quick start](docs/en/quickstart.md) · [exam day](docs/en/exam-day.md) · [judging](docs/en/judge.md). Setup and operations: [contestant machines](docs/en/install-agent.md) · [server](docs/en/operate.md). Connecting another program: [integration API](docs/en/reference/integration-api.md). Everything else: [docs index](docs/en/README.md).
 
-[Report a bug](docs/en/report-bug.md) · [Contributing](CONTRIBUTING.md) (Chinese) · [Security](SECURITY.md) (Chinese) · [Changelog](CHANGELOG.md) (Chinese) · License: [Apache-2.0](LICENSE)
+[Report a bug](docs/en/report-bug.md) · [Contributing](CONTRIBUTING.md) (Chinese) · [Security](SECURITY.md) (Chinese) · [Changelog](CHANGELOG.md) (Chinese) · License: [Apache-2.0](LICENSE) · If SyncOJ helps you run an exam, a star is welcome.

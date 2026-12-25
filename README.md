@@ -37,4 +37,4 @@ python3 -m venv .venv && .venv/bin/pip install -e server
 
 教师：[快速上手](docs/quickstart.md) · [考试当天](docs/exam-day.md) · [评测](docs/judge.md)。装机与运维：[考试机](docs/install-agent.md) · [服务端](docs/operate.md)。其余 → 见[文档地图](docs/README.md)。
 
-[报告 Bug](docs/report-bug.md) · [参与开发](CONTRIBUTING.md) · [安全](SECURITY.md) · [更新日志](CHANGELOG.md) · 许可证 [Apache-2.0](LICENSE)
+[报告 Bug](docs/report-bug.md) · [参与开发](CONTRIBUTING.md) · [安全](SECURITY.md) · [更新日志](CHANGELOG.md) · 许可证 [Apache-2.0](LICENSE) · 考场上帮到你的话，欢迎点个 Star。

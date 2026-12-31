@@ -41,6 +41,7 @@ from .api import admin_judge as admin_judge_api
 from .api import admin_login as admin_login_api
 from .api import admin_players as admin_players_api
 from .api import admin_notify as admin_notify_api
+from .api import admin_player_page as admin_player_page_api
 from .api import admin_preflight as admin_preflight_api
 from .api import admin_problem_files as admin_problem_files_api
 from .api import admin_problem_copy as admin_problem_copy_api
@@ -168,6 +169,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_clone_api.router)
     app.include_router(admin_judge_api.router)
     app.include_router(admin_notify_api.router)
+    app.include_router(admin_player_page_api.router)
     app.include_router(admin_preflight_api.router)
     app.include_router(admin_cleanup_api.router)
     app.include_router(admin_problem_files_api.router)

@@ -128,6 +128,7 @@ export const paths = {
   machineConfig: () => `${ADMIN}/settings/machine`,
   backupSettings: () => `${ADMIN}/settings/backup`,
   notifySettings: () => `${ADMIN}/settings/notify`,
+  playerPageSettings: () => `${ADMIN}/settings/player-page`,
   notifyTest: () => `${ADMIN}/settings/notify/test`,
   backups: () => `${ADMIN}/backups`,
   updateSettings: () => `${ADMIN}/settings/update`,

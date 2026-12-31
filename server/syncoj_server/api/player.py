@@ -24,6 +24,9 @@
 
 后两条路回同一个模型，并如实告诉调用方是哪一种（``matched_by``）。
 
+整页、登录、下载、每块内容都可以在管理端关掉（``services/player_page.py``，全站一份）。
+关掉的内容不进响应；整页关掉时这里的每个接口都回 403 ``player_page_closed``。
+
 免登录带来的边界，全部在下面这几行里：
 
 * 考号**精确匹配**，不做模糊、不做"最近一个"这类兜底；登录失败**统一 403**，
@@ -31,7 +34,7 @@
 * 返回的只有这个选手自己的东西：下发给他的资产台账（按 ``DeployTarget.player_id``
   过滤）、**从他自己的下发目标里认出来的公告**（文件名 ``NOTICE.md``，见
   ``_notice_for``）、服务端已收到的他自己的代码的**路径、大小、收到时间**（见
-  ``_files_for``），以及他自己的考号/姓名/座位/分组。成绩默认是 null，教师公布且全场
+  ``_files_for``，默认不显示），以及他自己的考号/姓名/座位/分组。成绩默认是 null，教师公布且全场
   考完之后才给**本人的**各题得分（``services/score_publish.py``，§13.3）。代码内容、
   测试点明细、别的选手一律**不进模型**。前端不显示不是边界，
   服务端不返回才是。
@@ -92,7 +95,7 @@ from ..schemas import (
     PlayerScoresOut,
 )
 from ..security import verify_password
-from ..services import contest_time, player_tokens, score_publish
+from ..services import contest_time, player_page, player_tokens, score_publish
 from ..services.deploy import expand_dest_template
 from .attachments import blob_response
 from .deps import get_ctx, resolve_machine
@@ -179,13 +182,14 @@ def player_context(
     """
     now = utcnow()
     with ctx.db.session() as session:
+        page = _open_page(session)
         if x_player_token:
-            contest_row, player = _resolve_by_token(session, ctx, x_player_token)
+            contest_row, player = _resolve_by_token(session, ctx, x_player_token, page)
             matched_by = "token"
         else:
             contest_row, player, matched_by = _resolve_by_machine(session, request)
 
-        return _build_context(session, contest_row, player, ctx, matched_by, now)
+        return _build_context(session, contest_row, player, ctx, matched_by, now, page)
 
 
 @router.get("/preview", response_model=PlayerPreviewOut)
@@ -201,6 +205,7 @@ def player_preview(ctx: AppContext = Depends(get_ctx)) -> PlayerPreviewOut:
     """
     now = utcnow()
     with ctx.db.session() as session:
+        page = _open_page(session)
         contests = session.execute(
             select(Contest)
             .where(Contest.status.in_((ContestStatus.RUNNING, ContestStatus.FROZEN)))
@@ -217,10 +222,10 @@ def player_preview(ctx: AppContext = Depends(get_ctx)) -> PlayerPreviewOut:
                 slug=row.slug,
                 name=row.name,
                 status=row.status,
-                starts_at=_iso(row.starts_at),
-                ends_at=_iso(row.ends_at),
-                notice=_contest_wide_notice(session, ctx, row.id),
-                login_enabled=bool(row.player_password_hash),
+                starts_at=_iso(row.starts_at) if page.shows("contest") else None,
+                ends_at=_iso(row.ends_at) if page.shows("contest") else None,
+                notice=_contest_wide_notice(session, ctx, row.id) if page.shows("notice") else None,
+                login_enabled=page.login and bool(row.player_password_hash),
             )
             for row in live[:MAX_PREVIEW_CONTESTS]
         ]
@@ -229,20 +234,24 @@ def player_preview(ctx: AppContext = Depends(get_ctx)) -> PlayerPreviewOut:
             .where(Contest.scores_published_at.is_not(None), Contest.player_password_hash.is_not(None))
             .order_by(Contest.scores_published_at.desc(), Contest.id.desc())
         ).scalars().all()
-        visible = [row for row in published if score_publish.is_visible(session, row, now)]
+        # 列出来只为了登录查成绩：查不了就不列
+        visible = [
+            row for row in published
+            if page.can_check_scores and score_publish.is_visible(session, row, now)
+        ]
         items += [
             PlayerPreviewContestOut(
                 slug=row.slug,
                 name=row.name,
                 status=row.status,
-                starts_at=_iso(row.starts_at),
-                ends_at=_iso(row.ends_at),
+                starts_at=_iso(row.starts_at) if page.shows("contest") else None,
+                ends_at=_iso(row.ends_at) if page.shows("contest") else None,
                 login_enabled=True,
                 scores_published=True,
             )
             for row in visible[: MAX_PREVIEW_CONTESTS - len(items)]
         ]
-    return PlayerPreviewOut(contests=items, server_time=_unix(now))
+    return PlayerPreviewOut(contests=items, sections=page.visible, server_time=_unix(now))
 
 
 @router.post("/login", response_model=PlayerLoginOut)
@@ -256,7 +265,8 @@ def player_login(
     * 考号**精确匹配**（只去掉首尾空白：从准考证上抄过来多一个空格是常事）
     * 考号不存在与密码错**统一 403** ``player_login_failed``；两种情况都完整地算一遍
       scrypt，响应时间上也分不出来
-    * 场次没设密码 → 409 ``player_login_disabled``：这条路关着，页面只剩降级预览
+    * 场次没设密码，或管理端关掉了考生登录 → 409 ``player_login_disabled``：
+      这条路关着，页面只剩降级预览
     * 按来源 IP 限速，先限速再算 scrypt：没登录成功的（``player_lookup_per_ip_per_minute``）
       与全部尝试（``player_login_per_ip_per_minute``）各有一个上限
     """
@@ -273,6 +283,8 @@ def player_login(
     slug = payload.contest.strip()
     number = payload.player_no.strip()
     with ctx.db.session() as session:
+        if not _open_page(session).login:
+            raise ApiError(409, "player_login_disabled", "没有开放考生登录")
         contest_row = session.execute(
             select(Contest).where(Contest.slug == slug)
         ).scalar_one_or_none()
@@ -316,13 +328,17 @@ def player_download_asset(
     与 Agent 下载（``api/agent.py::download_asset``）同一个判据。
 
     * 认不出你是谁 → 403
+    * 管理端关掉了网页下载，或不显示「下发文件」→ 403
     * 资产不存在 / 不在你这一场 / 这一场里根本没下发过 → 404
     * 下发过、但不是给你（或已取消）→ 403
     * 内容已被清理 → 410
     """
     with ctx.db.session() as session:
+        page = _open_page(session)
+        if not page.can_download:
+            raise ApiError(403, "forbidden", "没有开放网页下载")
         if x_player_token:
-            contest_row, player = _resolve_by_token(session, ctx, x_player_token)
+            contest_row, player = _resolve_by_token(session, ctx, x_player_token, page)
         else:
             try:
                 contest_row, player, _ = _resolve_by_machine(session, request)
@@ -368,6 +384,14 @@ def player_download_asset(
 # --------------------------------------------------------------------------- #
 
 
+def _open_page(session: Session) -> player_page.PlayerPage:
+    """考生页设置；整页关掉时抛 403 ``player_page_closed``。"""
+    page = player_page.load(session)
+    if not page.enabled:
+        raise ApiError(403, "player_page_closed", "考生页已关闭")
+    return page
+
+
 def _token_secret(ctx: AppContext) -> bytes:
     """签令牌的密钥：第一次用到时从数据目录读出（没有就生成），之后记在 ctx 上。"""
     secret = ctx.player_token_secret
@@ -377,13 +401,16 @@ def _token_secret(ctx: AppContext) -> bytes:
     return secret
 
 
-def _resolve_by_token(session: Session, ctx: AppContext, token: str) -> Tuple[Contest, Player]:
+def _resolve_by_token(
+    session: Session, ctx: AppContext, token: str, page: player_page.PlayerPage
+) -> Tuple[Contest, Player]:
     """登录令牌 → (场次, 选手)。任何一步不对都是同一个 403 ``player_token_invalid``。
 
     验签用的是场次**当前**的密码哈希：密码换了 / 清了，旧令牌当场作废。
+    管理端关掉考生登录时，已经签出的令牌也不再认。
     """
     invalid = ApiError(403, "player_token_invalid", "考生登录已失效，请重新登录")
-    claims = player_tokens.parse_token(token)
+    claims = player_tokens.parse_token(token) if page.login else None
     if claims is None:
         raise invalid
     contest_row = session.get(Contest, claims.contest_id)
@@ -511,12 +538,15 @@ def _build_context(
     ctx: AppContext,
     matched_by: str,
     now,
+    page: player_page.PlayerPage,
 ) -> PlayerContextOut:
-    """两条定位路径共用的取数逻辑。"""
-    assets = _assets_for(session, contest_row.id, player.id, player.player_no)
+    """两条定位路径共用的取数逻辑。管理端关掉的内容不查也不回。"""
+    show_contest = page.shows("contest")
     # 公告与清单走**同一套过滤**（这个人 + 这一场），区别只在"挑出 NOTICE.md"：
     # 少了同一个过滤条件，页面就会把别人的公告、甚至别的场次的公告显示出来。
-    notice = _notice_for(session, ctx, contest_row.id, player.id)
+    notice = (
+        _notice_for(session, ctx, contest_row.id, player.id) if page.shows("notice") else None
+    )
 
     return PlayerContextOut(
         contest=PlayerContestOut(
@@ -525,10 +555,10 @@ def _build_context(
             status=contest_row.status,
             # 选手要能自己看到"几点开考、几点结束"：到点之后服务端会拒收文件，
             # 而他是唯一一个需要提前知道这件事的人。
-            starts_at=_iso(contest_row.starts_at),
+            starts_at=_iso(contest_row.starts_at) if show_contest else None,
             # 是**他自己的**结束时间（含单独延时），倒计时按它走
-            ends_at=_iso(contest_time.player_ends_at(contest_row, player)),
-            extra_minutes=int(player.extra_minutes or 0),
+            ends_at=_iso(contest_time.player_ends_at(contest_row, player)) if show_contest else None,
+            extra_minutes=int(player.extra_minutes or 0) if show_contest else 0,
         ),
         # 两条路都证明了"就是这个人"（本机 / 准考证号 + 密码），所以回全部。
         # 曾经那条不要密码的手填查找只回考号 —— 它已经删掉了。
@@ -537,17 +567,23 @@ def _build_context(
             name=player.name,
             seat=player.seat,
             group_name=player.group_name,
-        ),
+        )
+        if show_contest
+        else None,
         # 没下发公告就是 None（不是空对象）：前端只判一次"有没有"，
         # 不需要分辨"{} 和 null 哪个是没公告"。
         notice=notice,
-        assets=assets,
-        files=_files_for(session, player.id),
+        assets=_assets_for(session, contest_row.id, player.id, player.player_no)
+        if page.shows("assets")
+        else [],
+        files=_files_for(session, player.id) if page.shows("files") else [],
         scores=PlayerScoresOut(
             **score_publish.for_player(session, contest_row.id, player.id, ctx.settings)
         )
-        if score_publish.is_visible(session, contest_row, now)
+        if page.shows("scores") and score_publish.is_visible(session, contest_row, now)
         else None,
+        sections=page.visible,
+        download_enabled=page.can_download,
         matched_by=matched_by,
         server_time=_unix(now),
     )

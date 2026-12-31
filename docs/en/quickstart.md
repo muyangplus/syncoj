@@ -123,6 +123,18 @@ Signing in with a player number, for machines whose agent is not running or whos
 3. On the contestant page, under 「以选手身份查看」 (View as a contestant), the contestant enters player number and password → 「查看」 (View). Expected: their own list, with 「下载」 (Download) next to each file and 「退出」 (Sign out) at the top right.
 4. To turn sign-in off: 「设置」 → tick 「清除密码」 (Clear password) → save. Anyone signed in is signed out at the next refresh. The same happens when you change the password.
 
+### What the contestant page shows
+
+「场次管理」 (Contests) → 「考生页设置」 (Contestant page settings). The settings apply to all contests:
+
+1. Turn on or off: the whole page, sign-in with a player number, and downloads in the browser.
+2. 「显示内容与顺序」 (Content and order): use the switches to choose what is shown and the arrows to change the order. 「已收到的代码」 (Collected code) is hidden by default.
+3. Save. Expected: contestants see the change after refreshing the page.
+
+- With the whole page off, contestants only see 「考生页已关闭」 (The contestant page is closed).
+- Only the web page is affected: files are still delivered to the desktop and code is still collected.
+- With sign-in or 「我的成绩」 (My scores) off, contestants cannot see their scores even after you publish them.
+
 → API: see [`../reference/player-api.md`](../reference/player-api.md) (Chinese).
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../images/player-dark.png"><img alt="Contestant page: countdown, announcement, delivered files and collected code" src="../images/player-light.png" width="800"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/player-dark.png"><img alt="Contestant page: countdown, announcement, delivered files, and collected code (shown only when turned on)" src="../images/player-light.png" width="800"></picture>

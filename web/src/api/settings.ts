@@ -10,7 +10,7 @@
 
 import { request } from './client'
 import { paths } from './endpoints'
-import type { MachineConfig, RuntimeSettingsOut, RuntimeSettingsUpdate, WorkbenchSettings } from './types'
+import type { MachineConfig, PlayerPageSettings, RuntimeSettingsOut, RuntimeSettingsUpdate, WorkbenchSettings } from './types'
 
 export const settingsApi = {
   runtime: (signal?: AbortSignal) =>
@@ -30,6 +30,13 @@ export const settingsApi = {
   /** 整份替换；机器下一次心跳时生效。 */
   saveMachineConfig: (payload: MachineConfig) =>
     request<MachineConfig>(paths.machineConfig(), { method: 'PUT', body: payload }),
+
+  /** 考生页显示什么、能用什么。所有场次共用。 */
+  playerPage: () => request<PlayerPageSettings>(paths.playerPageSettings()),
+
+  /** 整份替换；考生刷新页面后生效。 */
+  savePlayerPage: (payload: PlayerPageSettings) =>
+    request<PlayerPageSettings>(paths.playerPageSettings(), { method: 'PUT', body: payload }),
 
   /** OI 工作台的启动命令。 */
   workbench: () => request<WorkbenchSettings>(paths.workbenchSettings()),

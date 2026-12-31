@@ -72,6 +72,8 @@ const selectedSlug = ref('')
 const loading = ref(false)
 /** 网络 / 服务端故障（不是"认不出你"）。 */
 const failure = ref('')
+/** 管理端把整页关掉了。 */
+const closed = ref(false)
 
 let inflight: AbortController | null = null
 
@@ -90,6 +92,7 @@ async function load(): Promise<void> {
   inflight = controller
   loading.value = true
   failure.value = ''
+  closed.value = false
 
   try {
     if (token.value) {
@@ -127,6 +130,12 @@ async function load(): Promise<void> {
     if (!slugs.includes(selectedSlug.value)) selectedSlug.value = slugs[0] ?? ''
   } catch (error) {
     if (isAbort(error)) return
+    if (error instanceof ApiError && error.code === 'player_page_closed') {
+      closed.value = true
+      context.value = null
+      preview.value = null
+      return
+    }
     failure.value = describeError(error)
   } finally {
     // 被取消说明有更新的请求在跑，它会把 loading 收掉，这里别抢着关
@@ -222,6 +231,9 @@ const assets = computed(() => context.value?.assets ?? [])
 const scores = computed(() => context.value?.scores ?? null)
 const files = computed(() => context.value?.files ?? [])
 
+/** 要显示的内容，按管理端定的顺序。关掉的内容服务端不返回，这里也就没有。 */
+const sections = computed(() => (context.value ?? preview.value)?.sections ?? [])
+
 /** 当前卡片上的场次：个人上下文优先，否则是降级预览里选中的那一场。 */
 const shownContest = computed(() => context.value?.contest ?? previewContest.value)
 
@@ -244,6 +256,16 @@ const notice = computed(() => {
  */
 const noticeHtml = computed(() =>
   notice.value ? renderMarkdown(notice.value.content) : '',
+)
+
+/** 留下的几块此刻都没东西（例如只显示公告、但还没下发公告）。 */
+const nothingToShow = computed(
+  () =>
+    !sections.value.includes('contest') &&
+    !notice.value &&
+    (context.value
+      ? !scores.value && !sections.value.includes('assets') && !sections.value.includes('files')
+      : !previewContest.value?.login_enabled),
 )
 
 /**
@@ -391,6 +413,10 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
           </div>
         </el-alert>
 
+        <section v-if="closed" class="panel block">
+          <el-empty :image-size="72" description="考生页已关闭" />
+        </section>
+
         <!-- 降级预览：场次切换 -->
         <template v-if="!context && preview">
           <div v-if="previewContests.length > 1" class="block contest-switch">
@@ -411,90 +437,180 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
         </template>
 
         <template v-if="shownContest">
-          <!-- 顺序：场次卡 → 考场公告 → 我的成绩 → 下发文件 → 已收到的代码 / 以选手身份查看 -->
-          <section class="panel block contest-card">
-            <div class="contest-main">
-              <div class="contest-title-row">
-                <span class="ident-name">{{ shownContest.name }}</span>
-                <el-tag :type="contestStatusType(shownContest.status)" effect="light">
-                  {{ contestStatusLabel(shownContest.status) }}
-                </el-tag>
-                <el-tag v-if="matchedLabel" type="info" effect="plain" size="small">{{ matchedLabel }}</el-tag>
+          <!-- 顺序由管理端「考生页设置」定；以选手身份查看固定在最后 -->
+          <template v-for="key in sections" :key="key">
+            <section v-if="key === 'contest'" class="panel block contest-card">
+              <div class="contest-main">
+                <div class="contest-title-row">
+                  <span class="ident-name">{{ shownContest.name }}</span>
+                  <el-tag :type="contestStatusType(shownContest.status)" effect="light">
+                    {{ contestStatusLabel(shownContest.status) }}
+                  </el-tag>
+                  <el-tag v-if="matchedLabel" type="info" effect="plain" size="small">{{ matchedLabel }}</el-tag>
+                </div>
+
+                <dl v-if="context?.player" class="ident-items">
+                  <div>
+                    <dt>考号</dt>
+                    <dd class="mono">{{ context.player.player_no }}</dd>
+                  </div>
+                  <div>
+                    <dt>姓名</dt>
+                    <dd>{{ context.player.name || '—' }}</dd>
+                  </div>
+                  <div>
+                    <dt>座位</dt>
+                    <dd>{{ context.player.seat || '—' }}</dd>
+                  </div>
+                  <div v-if="context.player.group_name">
+                    <dt>分组</dt>
+                    <dd>{{ context.player.group_name }}</dd>
+                  </div>
+                </dl>
+
+                <div class="time-meta">
+                  <span v-if="hasWindow">
+                    开考 <strong class="mono">{{ windowText(shownContest.starts_at) }}</strong>
+                    · 结束 <strong class="mono">{{ windowText(shownContest.ends_at) }}</strong>
+                    <template v-if="context?.contest.extra_minutes">
+                      （已延时 {{ context.contest.extra_minutes }} 分钟）
+                    </template>
+                  </span>
+                  <span v-if="serverClock">
+                    服务端时间 <strong class="mono">{{ serverClock }}</strong>
+                  </span>
+                  <span v-if="clockSkew" class="skew">{{ clockSkew }}</span>
+                </div>
               </div>
 
-              <dl v-if="context" class="ident-items">
-                <div>
-                  <dt>考号</dt>
-                  <dd class="mono">{{ context.player.player_no }}</dd>
-                </div>
-                <div>
-                  <dt>姓名</dt>
-                  <dd>{{ context.player.name || '—' }}</dd>
-                </div>
-                <div>
-                  <dt>座位</dt>
-                  <dd>{{ context.player.seat || '—' }}</dd>
-                </div>
-                <div v-if="context.player.group_name">
-                  <dt>分组</dt>
-                  <dd>{{ context.player.group_name }}</dd>
-                </div>
-              </dl>
-
-              <div class="time-meta">
-                <span v-if="hasWindow">
-                  开考 <strong class="mono">{{ windowText(shownContest.starts_at) }}</strong>
-                  · 结束 <strong class="mono">{{ windowText(shownContest.ends_at) }}</strong>
-                  <template v-if="context?.contest.extra_minutes">
-                    （已延时 {{ context.contest.extra_minutes }} 分钟）
-                  </template>
-                </span>
-                <span v-if="serverClock">
-                  服务端时间 <strong class="mono">{{ serverClock }}</strong>
-                </span>
-                <span v-if="clockSkew" class="skew">{{ clockSkew }}</span>
+              <!-- 倒计时：基准是服务端时间，改本机时钟无效 -->
+              <div v-if="countdown" class="countdown" :class="{ ended: !countdown.label }">
+                <span v-if="countdown.label" class="countdown-label">{{ countdown.label }}</span>
+                <span class="countdown-value mono">{{ countdown.text }}</span>
               </div>
-            </div>
+            </section>
 
-            <!-- 倒计时：基准是服务端时间，改本机时钟无效 -->
-            <div v-if="countdown" class="countdown" :class="{ ended: !countdown.label }">
-              <span v-if="countdown.label" class="countdown-label">{{ countdown.label }}</span>
-              <span class="countdown-value mono">{{ countdown.text }}</span>
-            </div>
-          </section>
+            <section v-else-if="key === 'notice' && notice" class="panel block">
+              <div class="panel-head">
+                <h2 class="block-title">考场公告</h2>
+                <span class="muted">{{ notice.filename }}</span>
+              </div>
+              <div class="notice-text md" v-html="noticeHtml"></div>
+            </section>
 
-          <section v-if="notice" class="panel block">
-            <div class="panel-head">
-              <h2 class="block-title">考场公告</h2>
-              <span class="muted">{{ notice.filename }}</span>
-            </div>
-            <div class="notice-text md" v-html="noticeHtml"></div>
-          </section>
-
-          <!-- 我的成绩：教师公布后才有 -->
-          <section v-if="scores" class="panel block panel-flush">
-            <div class="panel-head padded">
-              <h2 class="block-title">我的成绩</h2>
-              <span class="score-total">
-                <strong>{{ scores.total ?? '—' }}</strong>
-                <span v-if="scores.full_score" class="muted"> / {{ scores.full_score }}</span>
-              </span>
-            </div>
-            <el-table :data="scores.problems ?? []">
-              <el-table-column label="题目" min-width="160">
-                <template #default="{ row }">{{ row.title || row.problem }}</template>
-              </el-table-column>
-              <el-table-column label="得分" width="140" align="right">
-                <template #default="{ row }">
-                  <template v-if="row.state === 'scored'">
-                    <strong>{{ row.score }}</strong>
-                    <span v-if="row.max_score" class="muted"> / {{ row.max_score }}</span>
+            <!-- 我的成绩：教师公布后才有 -->
+            <section v-else-if="key === 'scores' && scores" class="panel block panel-flush">
+              <div class="panel-head padded">
+                <h2 class="block-title">我的成绩</h2>
+                <span class="score-total">
+                  <strong>{{ scores.total ?? '—' }}</strong>
+                  <span v-if="scores.full_score" class="muted"> / {{ scores.full_score }}</span>
+                </span>
+              </div>
+              <el-table :data="scores.problems ?? []">
+                <el-table-column label="题目" min-width="160">
+                  <template #default="{ row }">{{ row.title || row.problem }}</template>
+                </el-table-column>
+                <el-table-column label="得分" width="140" align="right">
+                  <template #default="{ row }">
+                    <template v-if="row.state === 'scored'">
+                      <strong>{{ row.score }}</strong>
+                      <span v-if="row.max_score" class="muted"> / {{ row.max_score }}</span>
+                    </template>
+                    <span v-else class="muted">{{ row.state === 'pending' ? '未出分' : '未交' }}</span>
                   </template>
-                  <span v-else class="muted">{{ row.state === 'pending' ? '未出分' : '未交' }}</span>
-                </template>
-              </el-table-column>
-            </el-table>
-          </section>
+                </el-table-column>
+              </el-table>
+            </section>
+
+            <section v-else-if="key === 'assets' && context" class="panel block panel-flush">
+              <div class="panel-head padded">
+                <h2 class="block-title">下发文件</h2>
+                <span class="muted">{{ assets.length }} 个</span>
+              </div>
+
+              <el-table v-if="assets.length" :data="assets">
+                <el-table-column label="文件名" min-width="220">
+                  <template #default="{ row }">
+                    <!-- sha256 太宽不占列，挂在文件名的悬浮提示里 -->
+                    <el-tooltip placement="top" popper-class="player-hash-popper">
+                      <template #content>
+                        <div class="hash-label">SHA256</div>
+                        <div class="hash-value">{{ row.sha256 }}</div>
+                      </template>
+                      <span class="file-name">{{ row.filename }}</span>
+                    </el-tooltip>
+                  </template>
+                </el-table-column>
+
+                <el-table-column label="存放位置" min-width="180">
+                  <template #default="{ row }">
+                    <span v-if="row.dest_dir" class="mono dir">{{ row.dest_dir }}</span>
+                    <span v-else class="muted">—</span>
+                  </template>
+                </el-table-column>
+
+                <el-table-column label="大小" width="96" align="right">
+                  <template #default="{ row }">{{ formatBytes(row.size) }}</template>
+                </el-table-column>
+
+                <el-table-column label="状态" width="96" align="center">
+                  <template #default="{ row }">
+                    <el-tag :type="assetState(row.status).type" size="small" effect="light">
+                      {{ assetState(row.status).label }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+
+                <el-table-column label="完成时间" width="166">
+                  <template #default="{ row }">
+                    <span class="cell-sub">{{ formatTime(row.finished_at) }}</span>
+                  </template>
+                </el-table-column>
+
+                <el-table-column v-if="context.download_enabled" label="" width="92" align="center">
+                  <template #default="{ row }">
+                    <el-button
+                      v-if="row.status !== 'cancelled'"
+                      link
+                      type="primary"
+                      :loading="downloading === row.id"
+                      @click="downloadAsset(row)"
+                    >
+                      <el-icon><Download /></el-icon>下载
+                    </el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+
+              <el-empty v-else :image-size="72" description="无下发文件" />
+            </section>
+
+            <section v-else-if="key === 'files' && context" class="panel block panel-flush">
+              <div class="panel-head padded">
+                <h2 class="block-title">已收到的代码</h2>
+                <span class="muted">{{ files.length }} 个</span>
+              </div>
+
+              <el-table v-if="files.length" :data="files">
+                <el-table-column label="文件" min-width="220">
+                  <template #default="{ row }">
+                    <span class="mono dir">{{ row.path }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="大小" width="96" align="right">
+                  <template #default="{ row }">{{ formatBytes(row.size) }}</template>
+                </el-table-column>
+                <el-table-column label="收到时间" width="166">
+                  <template #default="{ row }">
+                    <span class="cell-sub">{{ formatTime(row.received_at) }}</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+
+              <el-empty v-else :image-size="72" description="还没有收到代码" />
+            </section>
+          </template>
 
           <!-- 以选手身份查看：只在本场开放了考生登录时出现 -->
           <section v-if="!context && previewContest?.login_enabled" class="panel block">
@@ -531,92 +647,8 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
           </section>
           <p v-else-if="!context && machineNote" class="machine-note muted block">{{ machineNote }}</p>
 
-          <section v-if="context" class="panel block panel-flush">
-            <div class="panel-head padded">
-              <h2 class="block-title">下发文件</h2>
-              <span class="muted">{{ assets.length }} 个</span>
-            </div>
-
-            <el-table v-if="assets.length" :data="assets">
-              <el-table-column label="文件名" min-width="220">
-                <template #default="{ row }">
-                  <!-- sha256 太宽不占列，挂在文件名的悬浮提示里 -->
-                  <el-tooltip placement="top" popper-class="player-hash-popper">
-                    <template #content>
-                      <div class="hash-label">SHA256</div>
-                      <div class="hash-value">{{ row.sha256 }}</div>
-                    </template>
-                    <span class="file-name">{{ row.filename }}</span>
-                  </el-tooltip>
-                </template>
-              </el-table-column>
-
-              <el-table-column label="存放位置" min-width="180">
-                <template #default="{ row }">
-                  <span v-if="row.dest_dir" class="mono dir">{{ row.dest_dir }}</span>
-                  <span v-else class="muted">—</span>
-                </template>
-              </el-table-column>
-
-              <el-table-column label="大小" width="96" align="right">
-                <template #default="{ row }">{{ formatBytes(row.size) }}</template>
-              </el-table-column>
-
-              <el-table-column label="状态" width="96" align="center">
-                <template #default="{ row }">
-                  <el-tag :type="assetState(row.status).type" size="small" effect="light">
-                    {{ assetState(row.status).label }}
-                  </el-tag>
-                </template>
-              </el-table-column>
-
-              <el-table-column label="完成时间" width="166">
-                <template #default="{ row }">
-                  <span class="cell-sub">{{ formatTime(row.finished_at) }}</span>
-                </template>
-              </el-table-column>
-
-              <el-table-column label="" width="92" align="center">
-                <template #default="{ row }">
-                  <el-button
-                    v-if="row.status !== 'cancelled'"
-                    link
-                    type="primary"
-                    :loading="downloading === row.id"
-                    @click="downloadAsset(row)"
-                  >
-                    <el-icon><Download /></el-icon>下载
-                  </el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-
-            <el-empty v-else :image-size="72" description="无下发文件" />
-          </section>
-
-          <section v-if="context" class="panel block panel-flush">
-            <div class="panel-head padded">
-              <h2 class="block-title">已收到的代码</h2>
-              <span class="muted">{{ files.length }} 个</span>
-            </div>
-
-            <el-table v-if="files.length" :data="files">
-              <el-table-column label="文件" min-width="220">
-                <template #default="{ row }">
-                  <span class="mono dir">{{ row.path }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="大小" width="96" align="right">
-                <template #default="{ row }">{{ formatBytes(row.size) }}</template>
-              </el-table-column>
-              <el-table-column label="收到时间" width="166">
-                <template #default="{ row }">
-                  <span class="cell-sub">{{ formatTime(row.received_at) }}</span>
-                </template>
-              </el-table-column>
-            </el-table>
-
-            <el-empty v-else :image-size="72" description="还没有收到代码" />
+          <section v-if="nothingToShow" class="panel block">
+            <el-empty :image-size="72" description="暂无内容" />
           </section>
         </template>
       </div>

@@ -10,7 +10,7 @@ from ..context import AppContext
 from ..errors import ApiError
 from ..models import Contest, EventLog, Roster, utcnow
 from ..schemas import RosterScoresOut, ScorePublicationOut
-from ..services import score_publish, score_stats, score_summary
+from ..services import player_page, score_publish, score_stats, score_summary
 from .admin import AdminIdentity, _iso, require_admin
 from .deps import get_ctx
 
@@ -32,6 +32,7 @@ def _out(session, ctx: AppContext, contest: Contest) -> ScorePublicationOut:
         published_at=_iso(contest.scores_published_at),
         over=score_publish.is_over(session, contest, now),
         has_player_password=bool(contest.player_password_hash),
+        player_page_hidden=not player_page.load(session).can_check_scores,
         players=stats["players"],
         scored=stats["total"]["count"],
         incomplete=stats["incomplete"],

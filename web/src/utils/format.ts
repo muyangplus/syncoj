@@ -156,6 +156,7 @@ const EVENT_CATEGORY_LABELS: Record<string, string> = {
   disk_space: '磁盘空间',
   notify: '通知未发出',
   notify_settings: '修改通知设置',
+  player_page: '修改考生页设置',
   // 场次与选手
   contest_delete: '删除场次',
   contest_clone: '复制场次',

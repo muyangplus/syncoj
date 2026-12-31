@@ -12,6 +12,7 @@ import ContestSettingsDialog from '@/components/ContestSettingsDialog.vue'
 import DataTable from '@/components/DataTable.vue'
 import ContestTabs from '@/components/ContestTabs.vue'
 import PageShell from '@/components/PageShell.vue'
+import PlayerPageDialog from '@/components/PlayerPageDialog.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import ProblemManageDialog from '@/components/ProblemManageDialog.vue'
 import { useList } from '@/composables/useList'
@@ -66,6 +67,7 @@ function readyLabel(row: ContestOut): string {
 const createVisible = ref(false)
 const settingsVisible = ref(false)
 const cloneVisible = ref(false)
+const playerPageVisible = ref(false)
 const cloneSource = ref<ContestOut | null>(null)
 const settingsTarget = ref<ContestOut | null>(null)
 const problemVisible = ref(false)
@@ -215,6 +217,7 @@ function clearDetail(count: number): string {
 useRouteAction(
   {
     new: () => (createVisible.value = true),
+    'player-page': () => (playerPageVisible.value = true),
     problems: () => contest.currentId && openProblems(contest.currentId),
   },
   ['problems'],
@@ -227,6 +230,9 @@ useRouteAction(
     <template #toolbar>
       <el-button :loading="list.loading.value" @click="refreshAll">
         <el-icon><Refresh /></el-icon>刷新
+      </el-button>
+      <el-button @click="playerPageVisible = true">
+        <el-icon><View /></el-icon>考生页设置
       </el-button>
       <el-button type="primary" @click="createVisible = true">
         <el-icon><Plus /></el-icon>新建场次
@@ -358,6 +364,7 @@ useRouteAction(
 
     <ContestCreateDialog v-model="createVisible" @created="enterNew" />
     <ContestCloneDialog v-model="cloneVisible" :source="cloneSource" @cloned="enterNew" />
+    <PlayerPageDialog v-model="playerPageVisible" />
     <ContestSettingsDialog
       v-model="settingsVisible"
       :contest="settingsTarget"

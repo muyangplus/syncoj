@@ -9183,6 +9183,11 @@
           "contest": {
             "$ref": "#/components/schemas/PlayerContestOut"
           },
+          "download_enabled": {
+            "default": true,
+            "title": "Download Enabled",
+            "type": "boolean"
+          },
           "files": {
             "items": {
               "$ref": "#/components/schemas/PlayerFileOut"
@@ -9205,7 +9210,14 @@
             ]
           },
           "player": {
-            "$ref": "#/components/schemas/PlayerProfileOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlayerProfileOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "scores": {
             "anyOf": [
@@ -9217,6 +9229,20 @@
               }
             ]
           },
+          "sections": {
+            "items": {
+              "enum": [
+                "contest",
+                "notice",
+                "scores",
+                "assets",
+                "files"
+              ],
+              "type": "string"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
           "server_time": {
             "title": "Server Time",
             "type": "integer"
@@ -9224,7 +9250,6 @@
         },
         "required": [
           "contest",
-          "player",
           "matched_by",
           "server_time"
         ],
@@ -9473,6 +9498,37 @@
         "title": "PlayerOut",
         "type": "object"
       },
+      "PlayerPageSettings": {
+        "additionalProperties": false,
+        "description": "考生页显示什么、能用什么（§5.6）。所有场次共用；PUT 是整份替换。",
+        "properties": {
+          "download": {
+            "default": true,
+            "title": "Download",
+            "type": "boolean"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "login": {
+            "default": true,
+            "title": "Login",
+            "type": "boolean"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerSectionSetting"
+            },
+            "maxItems": 16,
+            "title": "Sections",
+            "type": "array"
+          }
+        },
+        "title": "PlayerPageSettings",
+        "type": "object"
+      },
       "PlayerPreviewContestOut": {
         "additionalProperties": false,
         "description": "降级预览里的一场：只有场次本身与**面向全场**的公告。\n\n降级预览是谁都能打开的（没认出本机、也没登录），所以这里**绝不**出现任何\n选手的信息或个人下发清单。公告只取\"目标是全场\"的 ``NOTICE.md`` 下发\n（``DeployTask.target_kind == \"all\"`` 且没取消）—— 只发给部分人的公告不算。",
@@ -9549,6 +9605,20 @@
               "$ref": "#/components/schemas/PlayerPreviewContestOut"
             },
             "title": "Contests",
+            "type": "array"
+          },
+          "sections": {
+            "items": {
+              "enum": [
+                "contest",
+                "notice",
+                "scores",
+                "assets",
+                "files"
+              ],
+              "type": "string"
+            },
+            "title": "Sections",
             "type": "array"
           },
           "server_time": {
@@ -9737,6 +9807,32 @@
           }
         },
         "title": "PlayerScoresOut",
+        "type": "object"
+      },
+      "PlayerSectionSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "enum": [
+              "contest",
+              "notice",
+              "scores",
+              "assets",
+              "files"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "visible": {
+            "title": "Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "visible"
+        ],
+        "title": "PlayerSectionSetting",
         "type": "object"
       },
       "PlayerUpsert": {
@@ -12719,6 +12815,11 @@
           "over": {
             "default": false,
             "title": "Over",
+            "type": "boolean"
+          },
+          "player_page_hidden": {
+            "default": false,
+            "title": "Player Page Hidden",
             "type": "boolean"
           },
           "players": {
@@ -24261,6 +24362,68 @@
         ]
       }
     },
+    "/api/v1/admin/settings/player-page": {
+      "get": {
+        "description": "考生页的开关、显示哪些内容、按什么顺序。所有场次共用。",
+        "operationId": "get_player_page_api_v1_admin_settings_player_page_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerPageSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Player Page",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "整份替换，立即生效；已经打开的考生页刷新后才变。",
+        "operationId": "save_player_page_api_v1_admin_settings_player_page_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerPageSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerPageSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Player Page",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/settings/runtime": {
       "get": {
         "description": "当前生效的运行参数。\n\n这三项决定\"机器多久心跳一次\"与\"多久没心跳算离线\"，都是**整间机房**的节奏，\n所以界面要能一眼看到当前值 —— 否则教师只能靠列表上的刷新间隔去猜。",
@@ -25470,7 +25633,7 @@
     },
     "/api/v1/player/assets/{asset_id}": {
       "get": {
-        "description": "网页下载一个下发给本人的文件。\n\n身份二选一：登录令牌，或来源 IP 自动匹配到本机。之后**必须**确实有一条\n\"这个资产 → 这个选手\"的下发目标，而且任务没取消、目标也没被取消 ——\n与 Agent 下载（``api/agent.py::download_asset``）同一个判据。\n\n* 认不出你是谁 → 403\n* 资产不存在 / 不在你这一场 / 这一场里根本没下发过 → 404\n* 下发过、但不是给你（或已取消）→ 403\n* 内容已被清理 → 410",
+        "description": "网页下载一个下发给本人的文件。\n\n身份二选一：登录令牌，或来源 IP 自动匹配到本机。之后**必须**确实有一条\n\"这个资产 → 这个选手\"的下发目标，而且任务没取消、目标也没被取消 ——\n与 Agent 下载（``api/agent.py::download_asset``）同一个判据。\n\n* 认不出你是谁 → 403\n* 管理端关掉了网页下载，或不显示「下发文件」→ 403\n* 资产不存在 / 不在你这一场 / 这一场里根本没下发过 → 404\n* 下发过、但不是给你（或已取消）→ 403\n* 内容已被清理 → 410",
         "operationId": "player_download_asset_api_v1_player_assets__asset_id__get",
         "parameters": [
           {
@@ -25581,7 +25744,7 @@
     },
     "/api/v1/player/login": {
       "post": {
-        "description": "准考证号 + 场次考生页密码 → 短期令牌。\n\n* 考号**精确匹配**（只去掉首尾空白：从准考证上抄过来多一个空格是常事）\n* 考号不存在与密码错**统一 403** ``player_login_failed``；两种情况都完整地算一遍\n  scrypt，响应时间上也分不出来\n* 场次没设密码 → 409 ``player_login_disabled``：这条路关着，页面只剩降级预览\n* 按来源 IP 限速，先限速再算 scrypt：没登录成功的（``player_lookup_per_ip_per_minute``）\n  与全部尝试（``player_login_per_ip_per_minute``）各有一个上限",
+        "description": "准考证号 + 场次考生页密码 → 短期令牌。\n\n* 考号**精确匹配**（只去掉首尾空白：从准考证上抄过来多一个空格是常事）\n* 考号不存在与密码错**统一 403** ``player_login_failed``；两种情况都完整地算一遍\n  scrypt，响应时间上也分不出来\n* 场次没设密码，或管理端关掉了考生登录 → 409 ``player_login_disabled``：\n  这条路关着，页面只剩降级预览\n* 按来源 IP 限速，先限速再算 scrypt：没登录成功的（``player_lookup_per_ip_per_minute``）\n  与全部尝试（``player_login_per_ip_per_minute``）各有一个上限",
         "operationId": "player_login_api_v1_player_login_post",
         "requestBody": {
           "content": {

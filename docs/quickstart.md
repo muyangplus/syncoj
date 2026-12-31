@@ -123,6 +123,18 @@
 3. 考生在考生页「以选手身份查看」填准考证号与密码 →「查看」。预期：显示本人清单，每个文件有「下载」；右上角「退出」。
 4. 关闭登录：「设置」→ 勾「清除密码」→ 保存。已登录的考生下次刷新即失效；换密码同理。
 
+### 考生页显示什么
+
+「场次管理」→「考生页设置」，所有场次共用：
+
+1. 打开或关掉：整个考生页、准考证号登录、网页下载文件。
+2. 「显示内容与顺序」：用开关选显示哪些，用箭头调整先后。默认不显示「已收到的代码」。
+3. 保存。预期：考生刷新页面后按新设置显示。
+
+- 关掉整页后，考生打开只看到「考生页已关闭」。
+- 只影响网页：下发的文件照样放到选手桌面，代码照样回收。
+- 关掉登录或「我的成绩」后，公布了成绩考生也查不到。
+
 → 接口见 [`reference/player-api.md`](reference/player-api.md)。
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="images/player-dark.png"><img alt="考生页：倒计时、公告、下发文件与已收到的代码" src="images/player-light.png" width="800"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/player-dark.png"><img alt="考生页：倒计时、公告、下发文件，以及打开后才显示的已收到的代码" src="images/player-light.png" width="800"></picture>

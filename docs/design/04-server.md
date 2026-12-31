@@ -36,7 +36,7 @@
 | `judge_run` | 成绩回写 |
 | `judge_worker` / `judge_task` | 自带评测的评测机与评测任务（§12、§12.10） |
 | `event_log` | 审计事件 |
-| `runtime_setting` | 管理端可改的运行参数（心跳节奏、离线判定、「评测服务」开关） |
+| `runtime_setting` | 管理端可改的运行参数（心跳节奏、离线判定、「评测服务」开关、考生页设置） |
 | `agent_release` | Agent 版本与签名 |
 | `machine_action` | 打开考生页 / 启动程序的请求与最近一次结果（§7.12） |
 | `problem_file` | 随原生题目包导入的题面与附件，只存档、不下发（§12.8） |

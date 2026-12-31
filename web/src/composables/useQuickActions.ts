@@ -190,6 +190,13 @@ export function useQuickActions() {
     },
     { key: 'contest', label: '新建场次', icon: 'Plus', group: '考务', run: () => go('contests', 'new') },
     {
+      key: 'player-page',
+      label: '考生页设置',
+      icon: 'View',
+      group: '考务',
+      run: () => go('contests', 'player-page'),
+    },
+    {
       key: 'deploy',
       label: '下发文件',
       icon: 'Upload',

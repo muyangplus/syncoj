@@ -1,8 +1,8 @@
-# AlgoGauge (算衡)
+<h1 align="center"><img alt="" src="web/src/assets/logo.svg" width="96"><br>AlgoGauge (算衡)</h1>
 
-<p align="center"><img alt="" src="web/src/assets/logo.svg" width="72"><br><br><a href="https://github.com/muyangplus/algogauge/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/muyangplus/algogauge?label=release&color=2F80ED"></a> <a href="https://github.com/muyangplus/algogauge/actions/workflows/check.yml?query=branch%3Adev"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/muyangplus/algogauge/check.yml?branch=dev&label=CI"></a> <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/muyangplus/algogauge?label=license"></a></p>
+<p align="center"><a href="https://github.com/muyangplus/algogauge/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/muyangplus/algogauge?label=release&color=2F80ED"></a> <a href="https://github.com/muyangplus/algogauge/actions/workflows/check.yml?query=branch%3Adev"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/muyangplus/algogauge/check.yml?branch=dev&label=CI"></a> <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/muyangplus/algogauge?label=license"></a></p>
 
-[中文](README.md) | **English** | [Project page (Chinese)](https://www.muyangplus.top/projects/algogauge/)
+<p align="center"><a href="README.md">中文</a> | <b>English</b> | <a href="https://www.muyangplus.top/projects/algogauge/">Project page (Chinese)</a></p>
 
 AlgoGauge, formerly SyncOJ, runs programming contests in an exam room: it collects code from the contestant machines, sends files to them, then judges the code and gathers the scores. The user interface is in Chinese only; the English docs [explain each label](docs/en/README.md#interface-labels).<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png"><img alt="Dashboard: how far a contest has got in eight steps" src="docs/images/dashboard-light.png" width="900"></picture>
 

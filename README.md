@@ -1,8 +1,8 @@
-# 算衡 AlgoGauge
+<h1 align="center"><img alt="" src="web/src/assets/logo.svg" width="96"><br>算衡 AlgoGauge</h1>
 
-<p align="center"><img alt="" src="web/src/assets/logo.svg" width="72"><br><br><a href="https://github.com/muyangplus/algogauge/releases/latest"><img alt="正式版" src="https://img.shields.io/github/v/release/muyangplus/algogauge?label=%E6%AD%A3%E5%BC%8F%E7%89%88&color=2F80ED"></a> <a href="https://github.com/muyangplus/algogauge/actions/workflows/check.yml?query=branch%3Adev"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/muyangplus/algogauge/check.yml?branch=dev&label=CI"></a> <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/github/license/muyangplus/algogauge?label=%E8%AE%B8%E5%8F%AF%E8%AF%81"></a></p>
+<p align="center"><a href="https://github.com/muyangplus/algogauge/releases/latest"><img alt="正式版" src="https://img.shields.io/github/v/release/muyangplus/algogauge?label=%E6%AD%A3%E5%BC%8F%E7%89%88&color=2F80ED"></a> <a href="https://github.com/muyangplus/algogauge/actions/workflows/check.yml?query=branch%3Adev"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/muyangplus/algogauge/check.yml?branch=dev&label=CI"></a> <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/github/license/muyangplus/algogauge?label=%E8%AE%B8%E5%8F%AF%E8%AF%81"></a></p>
 
-**中文** | [English](README.en.md) | [项目主页](https://www.muyangplus.top/projects/algogauge/)
+<p align="center"><b>中文</b> | <a href="README.en.md">English</a> | <a href="https://www.muyangplus.top/projects/algogauge/">项目主页</a></p>
 
 考场用的在线同步评测系统（原名 SyncOJ）：自动回收考试机上的代码、下发文件，考完评测并汇总成绩。<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png"><img alt="工作台：一场考试的八步各到哪了" src="docs/images/dashboard-light.png" width="900"></picture>
 

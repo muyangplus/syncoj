@@ -462,7 +462,7 @@ def _check_config_migration(base: Path) -> None:
        "mkdir -p /etc/systemd/system/algogauge-agent.service.d && "
        "printf '[Service]\\nEnvironment=SYNCOJ_LOG_STDERR=true\\n' "
        "> /etc/systemd/system/algogauge-agent.service.d/old.conf && "
-       "sed -i 's#/etc/algogauge#/etc/syncoj#g' /etc/syncoj/agent.ini /etc/systemd/system/algogauge-agent*.* "
+       "sed -i 's#/etc/algogauge#/etc/syncoj#g' /etc/syncoj/agent.ini /etc/systemd/system/algogauge-agent*.{service,path} "
        "/etc/xdg/autostart/syncoj-desktop.desktop && systemctl daemon-reload && "
        "systemctl reset-failed && systemctl start algogauge-agent algogauge-agent-admin.path")
     wait_for("新程序读旧目录也能跑",

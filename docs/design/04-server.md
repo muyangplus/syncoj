@@ -57,7 +57,7 @@
 - **维护循环**：`tasks/flush.py` 每 `flush_interval_seconds`（默认 5s）做离线判定与到点结束场次。在线状态**不落库**（`agent_status` 表无人读，迁移 017 已删）。
 - **其余写逐请求提交**：每次 tick 开一个会话（`db.py` 的 `Database.session()`，退出时 commit），对账台账、写审计、收下发回执、更新 `agent.last_seen_at` 都在其中；上传、注册、管理操作同理。连接来自 SQLAlchemy 默认连接池、`check_same_thread=False`，写锁由 SQLite 排队。
 - SQLite 参数（`db.py:_install_pragmas`）：`journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000`、`foreign_keys=ON`、`temp_store=MEMORY`；连接另有 30s 超时。写锁争抢由 WAL + `busy_timeout` 兜住。
-- **心跳与上传各有专用线程**（`context.py` 的 `tick_executor` 1 条、`upload_executor` 2 条），不进框架默认的 40 条线程池。心跳几乎全是 Python 与 SQLite 的细碎步骤，每取一行都要交还再抢一次 GIL，线程越多越慢：200 台机器的库、16 路并发，40 条线程约 60 次/s，1 条约 200 次/s；同时打开的成绩矩阵从等 8s 降到 0.5s 以内。上传要等 `fsync`，所以给 2 条。
+- **心跳与上传各有专用线程**（`context.py` 的 `tick_executor` 1 条、`upload_executor` 2 条），不进框架默认的 40 条线程池。心跳几乎全是 Python 与 SQLite 的细碎步骤，每取一行都要交还再抢一次 GIL，线程越多越慢：200 台机器的库、16 路并发，40 条线程约 60 次/s，1 条约 200 次/s；同时打开的成绩矩阵从等 8s 降到 0.5s 以内。上传要等 `fsync`，所以给 2 条。全场会在同一刻一起来的考生页（`/player/context`、`/player/preview`）与下发文件取用前的核对也排在心跳那一条上：300 台机器的库、300 个请求一起来，放默认线程池时全部返回要约 9s，心跳也跟着等 8s 多；排在同一条上，考生页约 1.7s、下发文件 2–4s，心跳最多等约 2s。另给它们一条线程会和心跳互相抢，都要 4s 以上。
 - **心跳的查询有上限**（`test_tick_queries.py` 看守）：一轮平稳的心跳至多 15 条语句。每轮都要跑的语句在模块级只构造一次，用 `bindparam` 传值 —— SQLAlchemy 拼一条语句比 SQLite 执行它还贵；机器、场次、选手一条连表查询取回，`runtime_setting` 整表读一次分着用。300 台机器的库上，每秒能处理的心跳从约 146 次提到约 226 次；300 台都按 2 秒节奏心跳时，等待的中位数从 4.1s 降到 18ms。
 - **整份下发与续传都按 256 KB 一块发**：框架默认 64 KB，每块都要经线程池往返一次。300 台同时取 8 MB 的文件，每秒发出量从约 265 MB 提到约 590 MB。
 - **外键列必须有索引**（行数会涨的子表）：SQLite 删父行时按外键列找子行，缺一列就是每删一行扫一遍子表。补齐前删一场 200 人的旧场次要 22s，期间写锁不放、心跳写不进库；补齐后 0.15s（迁移 027，`test_migrations.py` 看守）。

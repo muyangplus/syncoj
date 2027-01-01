@@ -5,7 +5,7 @@
 ## 背景
 
 - 教师手里的题目来自 LemonLime 比赛目录、HOJ / Hydro / QDUOJ 导出包、FPS XML，原来只能逐题手工整理数据包、再在「设置」里填时空限制。
-- 各格式的评测语义比 SyncOJ 多：逐点限制、子任务依赖、sum / max / average 子任务、小数分、栈限制、交互题。
+- 各格式的评测语义比算衡多：逐点限制、子任务依赖、sum / max / average 子任务、小数分、栈限制、交互题。
 - 约束：评测机、`runner.py`、成绩格式与前端已按 §12.5 的数据包语义上线；服务端零额外依赖（ADR-0001）。
 
 ## 决定
@@ -14,7 +14,7 @@
 2. 题目模型只加 `input_file` / `output_file` 两列（文件 IO 名与 ident 不同在 Lemon、HOJ、Hydro 里很常见，改 ident 会动收代码的文件名与成绩列）。其余差异折算并逐题警告：逐点 / 逐组限制取最大值，依赖丢弃，max / mul 按捆绑，average 拆点，小数分向下取整，栈限制丢弃。
 3. YAML 用自带的受限子集解析器 `yaml_lite`，不支持的写法报错。
 4. 随仓库带 testlib.h（MIT），checker 用了而包里没有时补上；实数比较与 HUSTOJ spj 外壳由服务端生成。
-5. 导出 SyncOJ 原生（无损）、HOJ、LemonLime、Hydro；QDUOJ 与 FPS 只导入。
+5. 导出算衡原生（无损）、HOJ、LemonLime、Hydro；QDUOJ 与 FPS 只导入。
 
 ## 后果
 

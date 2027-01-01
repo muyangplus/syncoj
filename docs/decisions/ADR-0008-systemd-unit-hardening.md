@@ -4,7 +4,7 @@
 
 ## 背景
 
-- 两个单元：`syncoj-agent.service`（常驻，以**运行账号**运行）与 `syncoj-agent-enroll.service`（oneshot，以 **root** 运行一次）。
+- 两个单元：`algogauge-agent.service`（常驻，以**运行账号**运行）与 `algogauge-agent-enroll.service`（oneshot，以 **root** 运行一次）。
 - 套用常规 systemd 加固清单后，真机出现多处加固选项与该语义冲突的故障。
 
 ## 决定

@@ -18,7 +18,7 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="images/dashboard-dark.png"><img alt="工作台" src="images/dashboard-light.png" width="800"></picture>
 
-顶栏「快捷操作」菜单与 Ctrl/⌘+K 命令面板：召集机器、按码配对、装机命令、新建场次、下发文件、评测全部题目、重扫成绩、导出成绩 CSV。
+顶栏「快捷操作」菜单与 Ctrl/⌘+K 命令面板：召集机器、按码配对、装机命令、新建场次、考生页设置、下发文件、评测全部题目、重扫成绩、导出成绩 CSV。
 
 ## 开考流程
 

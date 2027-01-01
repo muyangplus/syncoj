@@ -11,6 +11,7 @@ Deployment, updates, backups and troubleshooting. Installing the agent → see [
 | Get machines connected | [How machines find the server](#how-machines-find-the-server) · [When the server's IP changes](#when-the-servers-ip-changes) · [When heartbeats stop](#when-heartbeats-stop) |
 | Move to a new version | [Releasing an agent version](#releasing-an-agent-version) · [System update](#system-update) |
 | Avoid losing data | [Backup and restore](#backup-and-restore) · [Disk space on the server](#disk-space-on-the-server) · [Alerts](#alerts) |
+| Connect another program | [Access tokens for other programs](#access-tokens-for-other-programs) |
 | Work without the web interface | [Doing it from the command line](#doing-it-from-the-command-line) |
 
 ## Deployment
@@ -402,6 +403,7 @@ ALGOGAUGE_BACKUP_DIR=/mnt/backup/syncoj algogauge-server serve …     # with sy
 ### Restoring
 
 ```bash
+algogauge-server backup create                        # back up now; the server can keep running
 algogauge-server backup list                          # list backups
 algogauge-server backup restore                       # verify the latest one without changing anything
 algogauge-server backup restore <backup name> --yes   # restore, after stopping the server
@@ -457,6 +459,23 @@ Sends a message to a WeCom (企业微信) or DingTalk (钉钉) group when the se
 | 「返回的不是机器人接口的应答」 (the reply did not come from the bot API) | Most likely a network login page intercepted the request |
 
 ⚠️ Anyone with the bot's address can post to the group. It is stored in the database, and therefore in backups too. If it leaks, delete the bot in the group.
+
+## Access tokens for other programs
+
+Programs such as a problem-setting workbench or a score analysis tool connect with an access token instead of the admin password.
+
+1. 「评测」 (Judging) → 「题目」 (Problems) card → 「访问令牌」 (Access tokens) → 「签发」 (Issue).
+2. Enter a name, choose the contests, and tick the permissions one by one under 「只读」 (Read only), 「写入」 (Write) and 「高风险」 (High risk). Tick only what the program needs. By default only 「导入题目」 (Import problems) is ticked, for the current contest.
+3. Choose how long it is valid: 30 days by default when every permission is read-only, otherwise 7 days.
+4. Copy the token and give it to the program. Expected: a new row marked 「有效」 (Valid). The token is shown only once.
+5. No longer needed, or leaked: 「吊销」 (Revoke) in that row. It stops working at once.
+
+- Permissions for the roster library, contestant machines, judge workers and system settings can only be issued for 「全部场次」 (All contests).
+- Permissions cannot be changed afterwards. Issue a new token instead.
+- Before a program changes scores, deletes data, publishes scores or operates machines, it first receives what would be affected and must send the request again. ⚠️ The server cannot tell whether a person has looked at it; that is up to the program.
+- Every call, including refused ones, is in 「审计日志」 (Audit log) under 「访问令牌」.
+
+What each permission allows and how to call the API → see [`reference/integration-api.md`](reference/integration-api.md).
 
 ## Doing it from the command line
 

@@ -148,7 +148,7 @@ These results never count as scores. Contestants cannot see the reference soluti
    | 冷却 (cooldown) | 300 | 600 when workers are short |
    | 队列倍数 (queue factor) | 20 | 5–10 with a single one-slot worker and more than 50 contestants |
 2. To judge one person or one problem: choose the problem and the contestant in the 「任务」 card → 「评测 / 重测」. To really run it instead of reusing a result, tick 「不复用已有结果」 (Do not reuse results).
-3. To see how a score changed: 「成绩」 → the 「版本与分数」 (Versions and scores) icon in the contestant column (small charts for all problems), or a cell's details → 「版本」 (Versions), or 「版本」 in a row of 「评测」 → 「评测记录」. Click a point or a table row to select a version.
+3. To see how a score changed: 「成绩」 → the 「版本与分数」 (Versions and scores) icon in the contestant column (small charts for all problems), or a cell's details → 「版本」 (Versions), or 「版本」 in a row of 「评测」 → 「评测记录」. Click a point or a table row to select a version. 「下载」 (Download) saves the code of that version, judged or not.
 4. To rejudge an old version: 「重测」 (Rejudge) in its row. Expected: the result appears in the chart and in 「评测记录」 with the trigger “old version”. The score matrix does not change.
 5. To use the score of a particular version: 「采用」 (Use) in its row → confirm. Expected: the cell in the matrix takes that version's score, and the version table marks it 「计入成绩」 (Counts). If the score in the cell was entered by hand, clear it in 「成绩」 first.
 
@@ -230,5 +230,5 @@ Export: 「评测」 → 「题目」 card → 「导出」 (Export) → choose 
 
 ⚠️ The workbench runs local code without a sandbox. Do not install it on the exam server.
 
-- A token issued here can only list contests and import problems. For several contests or another program, use 「访问令牌」 → 「签发」 (Issue) → see [`reference/integration-api.md`](reference/integration-api.md).
+- A token issued here can only list contests and import problems. For several contests or another program, see [Access tokens for other programs](operate.md#access-tokens-for-other-programs).
 - You can edit the start command in the dialog; leave it empty to restore the default.

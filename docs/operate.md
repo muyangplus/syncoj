@@ -2,7 +2,7 @@
 
 **中文** | [English](en/operate.md)
 
-部署、更新、备份与排障。装 Agent → 见 [`install-agent.md`](install-agent.md)；评测机 → 见 [`judge.md`](judge.md)；考试当天的操作（换机器、补交、清理）→ 见 [`exam-day.md`](exam-day.md)；发布 SyncOJ 本身 → 见 [`release.md`](release.md)。
+部署、更新、备份与排障。装 Agent → 见 [`install-agent.md`](install-agent.md)；评测机 → 见 [`judge.md`](judge.md)；考试当天的操作（换机器、补交、清理）→ 见 [`exam-day.md`](exam-day.md)；发布算衡本身 → 见 [`release.md`](release.md)。
 
 | 要做的 | 章节 |
 |---|---|
@@ -17,12 +17,12 @@
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e server
-.venv/bin/syncoj-server init                    # 建库 + 管理员 + .key/ 下的密钥
-.venv/bin/syncoj-server serve --host 0.0.0.0    # 管理端 :8000，公开端口 :80
+.venv/bin/algogauge-server init                    # 建库 + 管理员 + .key/ 下的密钥
+.venv/bin/algogauge-server serve --host 0.0.0.0    # 管理端 :8000，公开端口 :80
 ```
 
-- 在解压 `syncoj-<版本>.tar.gz` 得到的目录里执行。发布包自带前端。
-- 从源码装：`git clone` 仓库后同样执行，另外要用 `.venv/bin/syncoj-server build-web` 构建前端（需要 npm）。以后更新了代码而前端过期时，启动会提示。
+- 在解压 `algogauge-<版本>.tar.gz` 得到的目录里执行。发布包自带前端。
+- 从源码装：`git clone` 仓库后同样执行，另外要用 `.venv/bin/algogauge-server build-web` 构建前端（需要 npm）。以后更新了代码而前端过期时，启动会提示。
 - `-e` 不能省：服务端按目录找 `web/dist` 与 `agent/`。
 - `init` 随机生成并打印管理员密码；要自己定就加 `--admin-password <密码>`。
 - Windows 上把 `.venv/bin/` 换成 `.venv/Scripts/`，`python3` 换成 `python`。
@@ -36,11 +36,11 @@ python3 -m venv .venv && .venv/bin/pip install -e server
 | `--quiet-access` | 关 | 关闭访问日志 |
 | `--rebuild-web` | 关 | 前端构建过期时先重新构建再启动（需要 npm） |
 
-全局参数：`--data-root`（默认 `runtime/server`）、`--verbose`。`syncoj-server info` 打印配置与统计。
+全局参数：`--data-root`（默认 `runtime/server`）、`--verbose`。`algogauge-server info` 打印配置与统计。
 
 ### 开机自启（systemd）
 
-`/etc/systemd/system/syncoj-server.service`，路径与账号换成自己的：
+`/etc/systemd/system/algogauge-server.service`，路径与账号换成自己的：
 
 ```ini
 [Unit]
@@ -50,7 +50,7 @@ Wants=network-online.target
 [Service]
 User=syncoj
 WorkingDirectory=/opt/syncoj-server
-ExecStart=/opt/syncoj-server/.venv/bin/syncoj-server serve --host 0.0.0.0
+ExecStart=/opt/syncoj-server/.venv/bin/algogauge-server serve --host 0.0.0.0
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=on-failure
 
@@ -59,7 +59,7 @@ WantedBy=multi-user.target
 ```
 
 ```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now syncoj-server
+sudo systemctl daemon-reload && sudo systemctl enable --now algogauge-server
 ```
 
 - `AmbientCapabilities`：普通账号绑 80 端口要它；没有时只是公开端口关闭，管理端照常。
@@ -68,7 +68,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now syncoj-server
 
 ### 部署到公网
 
-服务端装在云服务器上，考试机、评测机和教师经互联网用域名访问。HTTPS 由同一台机器上的反向代理负责，SyncOJ 只监听本机。
+服务端装在云服务器上，考试机、评测机和教师经互联网用域名访问。HTTPS 由同一台机器上的反向代理负责，算衡只监听本机。
 
 | 域名（换成自己的） | 转到 | 谁用 |
 |---|---|---|
@@ -80,7 +80,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now syncoj-server
 3. systemd 单元里换成下面几行，重启服务端：
 
 ```ini
-ExecStart=/opt/syncoj-server/.venv/bin/syncoj-server serve --host 127.0.0.1 --public-url https://exam.example.com
+ExecStart=/opt/syncoj-server/.venv/bin/algogauge-server serve --host 127.0.0.1 --public-url https://exam.example.com
 Environment=SYNCOJ_PUBLIC_PORT=8080
 Environment=SYNCOJ_DISCOVERY=false
 Environment=SYNCOJ_ANNOUNCE=false
@@ -175,8 +175,8 @@ server {
 重新构建（需要 Node.js）：
 
 ```bash
-.venv/bin/syncoj-server build-web            # 没有 node_modules 或 package-lock.json 更新过时先 npm ci，再 npm run build
-.venv/bin/syncoj-server build-web --install  # 强制先 npm ci
+.venv/bin/algogauge-server build-web            # 没有 node_modules 或 package-lock.json 更新过时先 npm ci，再 npm run build
+.venv/bin/algogauge-server build-web --install  # 强制先 npm ci
 ```
 
 或启动时加 `--rebuild-web`：过期则先构建再启动，构建失败不启动。发布包自带构建好的前端，版本一致时无提示。
@@ -192,11 +192,11 @@ server {
 
 | 环节 | 行为 |
 |---|---|
-| `syncoj-server init` | 缺哪把建哪把；已有的不覆盖、不轮换；输出建了 / 找到了什么 |
+| `algogauge-server init` | 缺哪把建哪把；已有的不覆盖、不轮换；输出建了 / 找到了什么 |
 | 服务端取私钥 | `SYNCOJ_RELEASE_KEY` > `.key/release-key.pem`；都没有则不提供升级 |
 | `build_bundle.py` | 默认打入 `.key/release-key.pub.json`（存在才用）；`--public-key` 路径错误时报错退出 |
 | `install.py` | 统一密钥：`--bootstrap-key` > `--bootstrap-key-file` > `.key/bootstrap.key`（存在才用）> 无；包内公钥落到机器配置目录，`agent.ini` 指向该副本 |
-| `syncoj-server db reset` | 服务端停着才能跑；只删库，不动 `.key/`；之后 `init` 补登记密钥哈希，已吊销的不恢复 |
+| `algogauge-server db reset` | 服务端停着才能跑；只删库，不动 `.key/`；之后 `init` 补登记密钥哈希，已吊销的不恢复 |
 
 生产部署：用 `SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` 指向仅服务端账号可读的目录。
 
@@ -205,7 +205,7 @@ server {
 手工生成发布密钥对：
 
 ```bash
-syncoj-server genkey --out /etc/syncoj/release-key.pem   # 公钥默认同目录 .pub.json；--bits 默认 2048；--force 覆盖
+algogauge-server genkey --out /etc/syncoj/release-key.pem   # 公钥默认同目录 .pub.json；--bits 默认 2048；--force 覆盖
 ```
 
 ## 登录管理端与忘记密码
@@ -213,7 +213,7 @@ syncoj-server genkey --out /etc/syncoj/release-key.pem   # 公钥默认同目录
 在服务端电脑上不用输密码（服务端要在运行，`--data-root` 与 `serve` 用的一致）：
 
 ```bash
-.venv/bin/syncoj-server login            # Windows：.venv\Scripts\syncoj-server login
+.venv/bin/algogauge-server login            # Windows：.venv\Scripts\algogauge-server login
 ```
 
 预期：浏览器打开并直接进入「工作台」。链接 5 分钟内有效，只能用一次。
@@ -242,9 +242,9 @@ syncoj-server genkey --out /etc/syncoj/release-key.pem   # 公钥默认同目录
 打不开浏览器或账号被停用时用这个，平时按上一节做。在服务端机器上运行（`--data-root` 与 `serve` 用的一致；服务端不必停）：
 
 ```bash
-.venv/bin/syncoj-server admin list                                   # 列出账号
-.venv/bin/syncoj-server admin reset-password                         # 重置 admin：终端里输两次新密码
-.venv/bin/syncoj-server admin reset-password --user <账号> --generate  # 随机生成新密码并打印一次
+.venv/bin/algogauge-server admin list                                   # 列出账号
+.venv/bin/algogauge-server admin reset-password                         # 重置 admin：终端里输两次新密码
+.venv/bin/algogauge-server admin reset-password --user <账号> --generate  # 随机生成新密码并打印一次
 ```
 
 | 参数 | 含义 |
@@ -326,7 +326,7 @@ sudo python3 install.py --bundle ./x.tar.gz --no-discover                 # 禁�
 命令行等价：
 
 ```bash
-python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
+python3 agent/packaging/build_bundle.py --out dist/algogauge-agent-<版本>.tar.gz
 ```
 
 | 拒绝情况 | 现象 | 处理 |
@@ -346,7 +346,7 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 | 自动更新 | 自动安装 | 每天检查一次（失败 6 小时后重试），先下载好，空闲时安装并重启；「只下载」等你点安装；「关闭」不联网，仍可手动检查 |
 | 更新通道 | 正式版 | 「测试版」也接收 `-beta1` 这类版本，出了正式版照样升上去 |
 | 比赛过程中 | 暂停 | 有场次进行中 / 封榜，或草稿场次临近开考、已到考试时间时不检查也不安装 |
-| 来源 | 自动 | 自动：官网和 GitHub 的各条线路里挑最快的；GitHub：官方仓库 `muyangplus/syncoj`；官网：`www.muyangplus.top`，只有正式版；其他：自己填 GitHub `所有者/仓库名`，或返回同样 JSON 的 `https://` 发布接口地址 |
+| 来源 | 自动 | 自动：官网和 GitHub 的各条线路里挑最快的；GitHub：官方仓库 `muyangplus/algogauge`；官网：`www.muyangplus.top`，只有正式版；其他：自己填 GitHub `所有者/仓库名`，或返回同样 JSON 的 `https://` 发布接口地址 |
 | GitHub 镜像 | 自动 | 来源选 GitHub 或别的仓库时才有。自动：直连和各镜像里挑最快的；直连；选一个镜像；其他镜像：自己填地址。来源是别的仓库时，镜像只搬安装包，检查更新仍直连 |
 | HTTP 代理 | 不用 | 在「GitHub 镜像」里选，来源是自动或官网时在「代理」里选。检查、下载与装依赖都走它，不再用公共镜像。没填时按 `HTTPS_PROXY` 环境变量 |
 
@@ -360,7 +360,7 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 
 | 现象 | 处理 |
 |---|---|
-| 「不能在这里安装：程序目录是 git 检出」 | `git pull` 后 `pip install -e server` 和 `syncoj-server build-web`，再重启。`main` 上可能是测试版，只要正式版就 `git fetch --tags` 后 `git checkout v<版本号>` |
+| 「不能在这里安装：程序目录是 git 检出」 | `git pull` 后 `pip install -e server` 和 `algogauge-server build-web`，再重启。`main` 上可能是测试版，只要正式版就 `git fetch --tags` 后 `git checkout v<版本号>` |
 | 「数据目录在程序目录的 server 里」等 | 把数据或密钥移出会被替换的目录，用 `SYNCOJ_DATA_ROOT` / `SYNCOJ_KEY_DIR` 指过去 |
 | 检查更新失败，直连不通 | 「来源」和「GitHub 镜像」用「自动」，或换一个镜像；来源是别的仓库时用 HTTP 代理 |
 | 「发布清单的签名不对」 | 换一个来源或镜像再试；直连 GitHub 也这样就不要安装，到仓库报告 |
@@ -378,7 +378,7 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 | 备份里有 | 备份里没有 |
 |---|---|
 | 数据库（场次、名单、机器配对、成绩、管理员账号） | 日志、缓存、本机评测机的工作目录 |
-| 选手代码（含删掉的）与历史版本、下发文件、评测数据包、`judge_result/` | 程序本身：恢复前装好同版本或更新的 SyncOJ |
+| 选手代码（含删掉的）与历史版本、下发文件、评测数据包、`judge_result/` | 程序本身：恢复前装好同版本或更新的算衡 |
 | 密钥：发布签名密钥对、统一注册密钥、考生页令牌密钥、服务端实例 ID | 环境变量、systemd 单元 |
 
 ### 放在哪
@@ -387,7 +387,7 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 
 ```bash
 sudo mkdir -p /mnt/backup/syncoj && sudo chown <服务端账号> /mnt/backup/syncoj
-SYNCOJ_BACKUP_DIR=/mnt/backup/syncoj syncoj-server serve …     # systemd 用 Environment=
+SYNCOJ_BACKUP_DIR=/mnt/backup/syncoj algogauge-server serve …     # systemd 用 Environment=
 ```
 
 ⚠️ **备份里有密钥**：拿到发布签名私钥就能签出考试机接受的升级包。
@@ -400,15 +400,15 @@ SYNCOJ_BACKUP_DIR=/mnt/backup/syncoj syncoj-server serve …     # systemd 用 E
 ### 恢复
 
 ```bash
-syncoj-server backup list                          # 列出备份
-syncoj-server backup restore                       # 校验最近一份，不改动任何文件
-syncoj-server backup restore <备份名> --yes         # 停掉服务端后恢复
+algogauge-server backup list                          # 列出备份
+algogauge-server backup restore                       # 校验最近一份，不改动任何文件
+algogauge-server backup restore <备份名> --yes         # 停掉服务端后恢复
 ```
 
-恢复到新服务器：装好 SyncOJ（不必 `init`），把备份目录拷过去，再：
+恢复到新服务器：装好算衡（不必 `init`），把备份目录拷过去，再：
 
 ```bash
-syncoj-server backup restore --from /拷到的位置/syncoj-backups --yes
+algogauge-server backup restore --from /拷到的位置/syncoj-backups --yes
 ```
 
 `--data-root`、`SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` 与 `serve` 用的一致，并用服务端账号运行。
@@ -423,7 +423,7 @@ syncoj-server backup restore --from /拷到的位置/syncoj-backups --yes
 | 现象 | 处理 |
 |---|---|
 | 「服务端还在运行」 | 停掉用同一数据目录的 `serve` |
-| 「备份来自更新的 SyncOJ」 | 把程序升级到同一版本或更新 |
+| 「备份来自更新的算衡」 | 把程序升级到同一版本或更新 |
 | 「有 N 份内容已损坏或缺失」 | 换一份备份；没有更好的就加 `--skip-damaged` 恢复其余的 |
 | 「数据目录属于另一个账号」 | 用提示里的账号运行 |
 | 「备份目录 … 不存在」 | 磁盘没有挂上 |
@@ -445,7 +445,7 @@ syncoj-server backup restore --from /拷到的位置/syncoj-backups --yes
 
 1. 在群里添加机器人，复制 Webhook 地址：
    - 企业微信：群设置 →「群机器人」。
-   - 钉钉：群设置 →「机器人」→「自定义」；安全设置选「加签」并记下 `SEC` 开头的密钥，或选「自定义关键词」填 `SyncOJ`。
+   - 钉钉：群设置 →「机器人」→「自定义」；安全设置选「加签」并记下 `SEC` 开头的密钥，或选「自定义关键词」填 `算衡`。
 2. 管理端右上角头像 →「异常通知」，填地址，保存，点「发送测试」。
 
 | 现象 | 处理 |
@@ -460,19 +460,19 @@ syncoj-server backup restore --from /拷到的位置/syncoj-backups --yes
 
 ```bash
 # 场次与选手
-syncoj-server contest create --name "2025 校内模拟赛"     # 可选 --slug / --status draft|running|frozen|closed（默认 running）/ --note
-syncoj-server contest import-players --contest 2025 --file roster.csv
-syncoj-server contest list
+algogauge-server contest create --name "2025 校内模拟赛"     # 可选 --slug / --status draft|running|frozen|closed（默认 running）/ --note
+algogauge-server contest import-players --contest 2025 --file roster.csv
+algogauge-server contest list
 
 # 统一注册密钥（明文只显示一次）
-syncoj-server bootstrap-key issue --label "2025 机房镜像" --expires-days 30 \
+algogauge-server bootstrap-key issue --label "2025 机房镜像" --expires-days 30 \
     --out /srv/syncoj/bootstrap.key      # 同时写成 root 只读文件
-syncoj-server bootstrap-key list
-syncoj-server bootstrap-key pending      # 未配对的机器（含配对码剩余时间）
-syncoj-server bootstrap-key revoke --id 1
+algogauge-server bootstrap-key list
+algogauge-server bootstrap-key pending      # 未配对的机器（含配对码剩余时间）
+algogauge-server bootstrap-key revoke --id 1
 
 # 删库重建（⚠️ 删除全部数据；不带 --yes 只打印计划）
-syncoj-server db reset --yes [--keep-admin]
+algogauge-server db reset --yes [--keep-admin]
 ```
 
 名单 CSV：列顺序 `选手编号,姓名,座位,分组`，仅编号必填；逗号或制表符分隔；自动跳过表头与 `#` 注释行。
@@ -496,25 +496,25 @@ syncoj-server db reset --yes [--keep-admin]
 ### 第二步：机器
 
 ```bash
-systemctl status syncoj-agent --no-pager -l | head -20
-systemctl status syncoj-agent-enroll.service --no-pager -l | head -20
-journalctl -u syncoj-agent -n 50 --no-pager
-journalctl -u syncoj-agent-enroll.service -n 50 --no-pager
+systemctl status algogauge-agent --no-pager -l | head -20
+systemctl status algogauge-agent-enroll.service --no-pager -l | head -20
+journalctl -u algogauge-agent -n 50 --no-pager
+journalctl -u algogauge-agent-enroll.service -n 50 --no-pager
 sudo tail -n 100 /var/lib/syncoj/agent.log
 sudo ls -l /etc/syncoj/ /var/lib/syncoj/
-df -h /; systemctl show syncoj-agent -p NRestarts -p ExecMainStatus -p User
+df -h /; systemctl show algogauge-agent -p NRestarts -p ExecMainStatus -p User
 ```
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | `226/NAMESPACE`，服务反复起不来 | `ReadWritePaths=` 含不存在的目录 | 升级到每条路径带 `-` 的版本 |
-| `统一密钥文件 … 读不出来` + exit 1 | 旧版 Agent 自己读 root 只读密钥 | 升级；新版由 `syncoj-agent-enroll.service` 注册 |
-| `Start request repeated too quickly` | systemd 重启额度用完 | 修根因后 `systemctl reset-failed syncoj-agent && systemctl start syncoj-agent` |
+| `统一密钥文件 … 读不出来` + exit 1 | 旧版 Agent 自己读 root 只读密钥 | 升级；新版由 `algogauge-agent-enroll.service` 注册 |
+| `Start request repeated too quickly` | systemd 重启额度用完 | 修根因后 `systemctl reset-failed algogauge-agent && systemctl start algogauge-agent` |
 | 注册单元 `HTTP 403 bootstrap_key_revoked` | 服务端不认机器上的密钥 | 重新签发 → 覆盖 `/etc/syncoj/bootstrap.key`（0600、属主 root）→ 重跑注册单元 |
 | 注册单元 `HTTP 409 machine_online` | 同一 `machine_uuid` 的机器还在线 | 原机重装：等它离线，自动重试；离线阈值调到 120 秒以上时要手工重跑注册单元。克隆机：删掉 `/etc/syncoj/machine_uuid` 与状态目录里的 `credential.json`、`machine_uuid` 后重跑安装器 |
 | 注册单元 `Permission denied: '/etc/syncoj/agent.ini'` | 老安装留下的 0600 配置，属主不是现在的运行账号 | 重跑安装器，再清限流状态 |
-| 服务在跑、日志安静、服务端无 tick | 无凭据，等待注册 | `systemctl status syncoj-agent-enroll` |
-| `activating (auto-restart)` | 起不来或起来就崩 | `journalctl -u syncoj-agent -n 50` |
+| 服务在跑、日志安静、服务端无 tick | 无凭据，等待注册 | `systemctl status algogauge-agent-enroll` |
+| `activating (auto-restart)` | 起不来或起来就崩 | `journalctl -u algogauge-agent -n 50` |
 | 机器时间偏差大 | 配对码 / 令牌时效判断错误 | 校时（开 NTP） |
 | 服务端换了 IP | 一分钟后机器仍没连回来 | 先看启动命令：带着写了旧 IP 的 `--public-url` 就去掉再启动；没有就点「机器配对」→「召集机器」，再看上面「服务端换了 IP」一节 |
 | `agent.log` 出现 `实例 ID 与本机记住的不同` / `不认得这台机器` | 局域网里应答的不是原来那台服务端（数据目录重建过、或隔壁考场），或原来那台已删除这台机器 | 确认要连新服务端：改 `agent.ini` 的地址（连上后实例 ID 自动更新）或重装；实例 ID 在 `<data_root>/server-id`，迁移服务端时连数据目录一起搬 |

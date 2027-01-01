@@ -390,7 +390,7 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
     <div class="player-container">
       <header class="page-head">
         <div class="brand">
-          <span class="brand-mark">S</span>
+          <span class="brand-mark">衡</span>
           <h1 class="page-heading">考生须知</h1>
         </div>
         <div class="head-actions">

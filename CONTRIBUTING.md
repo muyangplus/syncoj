@@ -1,11 +1,11 @@
-# 参与 SyncOJ
+# 参与算衡
 
 给想报告问题、提建议或改代码的人。
 
 | 想做的 | 怎么做 |
 |---|---|
-| 报告 Bug | 照 [`docs/report-bug.md`](docs/report-bug.md) 取信息，再[开 issue](https://github.com/muyangplus/syncoj/issues/new?template=bug.yml) |
-| 提建议 | [说清遇到的不便](https://github.com/muyangplus/syncoj/issues/new?template=feature.yml) |
+| 报告 Bug | 照 [`docs/report-bug.md`](docs/report-bug.md) 取信息，再[开 issue](https://github.com/muyangplus/algogauge/issues/new?template=bug.yml) |
+| 提建议 | [说清遇到的不便](https://github.com/muyangplus/algogauge/issues/new?template=feature.yml) |
 | 报告安全问题 | 走 [`SECURITY.md`](SECURITY.md) 的私密报告，不开公开 issue |
 | 改文档里的小错 | 直接开 PR |
 | 改代码 | 照下面的步骤 |
@@ -17,7 +17,7 @@
 
    ```bash
    git clone https://github.com/<你的账号>/syncoj.git && cd syncoj
-   git remote add upstream https://github.com/muyangplus/syncoj.git
+   git remote add upstream https://github.com/muyangplus/algogauge.git
    git fetch upstream && git switch -c <分支名> upstream/dev
    ```
 
@@ -34,8 +34,8 @@
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -e "server[dev]"
-syncoj-server init                 # 建库 + 生成管理员口令
-syncoj-server serve --host 0.0.0.0
+algogauge-server init                 # 建库 + 生成管理员口令
+algogauge-server serve --host 0.0.0.0
 
 # 管理界面（热更新）
 cd web && npm install

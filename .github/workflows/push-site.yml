@@ -56,7 +56,7 @@ jobs:
           fi
           # 与 release.yml 相同。文件名不要改：官网的下载按钮与服务端自更新都按名字找
           mkdir site
-          cp "dist/syncoj-$VERSION.tar.gz" "dist/syncoj-agent-$VERSION.tar.gz" site/
+          cp "dist/algogauge-$VERSION.tar.gz" "dist/syncoj-$VERSION.tar.gz" "dist/algogauge-agent-$VERSION.tar.gz" site/
           cp dist/release.signed.json "site/syncoj-$VERSION.release.signed.json"
           python3 scripts/site_sign.py --channel release --version "$VERSION" site/
           python3 scripts/site_push.py --to "$DOWNLOADS_URL" --channel release site/

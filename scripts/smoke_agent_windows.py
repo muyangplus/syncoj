@@ -7,7 +7,7 @@
 所以要设了环境变量 CI 才肯跑。
 
 与真机有一处不同：CI 上没有人登录，“登录后才运行”的计划任务起不来，所以装完之后把
-「SyncOJ Agent」改成用 student 的密码运行。其余（权限、SYSTEM 任务、升级、回滚、卸载）都是真的。
+「AlgoGauge Agent」改成用 student 的密码运行。其余（权限、SYSTEM 任务、升级、回滚、卸载）都是真的。
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ PASSWORD = "Sm0-" + secrets.token_hex(5)  # 不超过 14 位，否则 net user �
 ROOT = Path(os.environ.get("ProgramW6432") or r"C:\Program Files") / "SyncOJ" / "agent"
 STATE = ROOT / "state"
 CURRENT = ROOT / "app" / "current"
-TASKS = ("SyncOJ Agent", "SyncOJ Agent Enroll", "SyncOJ Agent Admin")
+TASKS = ("AlgoGauge Agent", "AlgoGauge Agent Enroll", "AlgoGauge Agent Admin")
 POWERSHELL = os.environ.get("SystemRoot", r"C:\Windows") + r"\System32\WindowsPowerShell\v1.0\powershell.exe"
 
 #: 以选手身份逐条试；每条都应该失败
@@ -165,9 +165,9 @@ def smoke(work: Path) -> None:
     data = work / "data"
     url = "http://127.0.0.1:%d" % free_port()
     log("初始化并启动服务端")
-    run(["syncoj-server", "--data-root", str(data), "init", "--admin-password", ADMIN_PASSWORD])
+    run(["algogauge-server", "--data-root", str(data), "init", "--admin-password", ADMIN_PASSWORD])
     server = subprocess.Popen(
-        ["syncoj-server", "--data-root", str(data), "serve", "--host", "127.0.0.1",
+        ["algogauge-server", "--data-root", str(data), "serve", "--host", "127.0.0.1",
          "--port", url.rsplit(":", 1)[1], "--public-url", url, "--quiet-access"],
         stdout=open(str(work / "server.log"), "a"), stderr=subprocess.STDOUT,
     )
@@ -188,7 +188,7 @@ def smoke(work: Path) -> None:
         expect(current() == base_version, "current 指向 %s" % base_version)
         for name in TASKS:
             expect(task_exists(name), "计划任务「%s」注册好了" % name)
-        expect("SyncOJ Agent" in run(["netsh", "advfirewall", "firewall", "show", "rule", "name=SyncOJ Agent"], check=False),
+        expect("AlgoGauge Agent" in run(["netsh", "advfirewall", "firewall", "show", "rule", "name=AlgoGauge Agent"], check=False),
                "防火墙放行了（选手桌面不会弹询问框）")
         expect((STATE / "credential.json").is_file(), "装机时就注册上了")
         machine_uuid = read(ROOT / "etc" / "machine_uuid").strip()
@@ -216,7 +216,7 @@ def smoke(work: Path) -> None:
         admin.rollout(admin.upload_release(upgrade, next_version))
         wait_for("切到 %s" % next_version, lambda: current() == next_version, timeout=240)
         wait_for("以 %s 重启" % next_version,
-                 lambda: "SyncOJ Agent %s 启动" % next_version in read(agent_log), timeout=120)
+                 lambda: "算衡 Agent %s 启动" % next_version in read(agent_log), timeout=120)
         wait_for("平稳运行几轮后回滚状态被清掉",
                  lambda: not (ROOT / "app" / "upgrade-state.json").exists(), timeout=300)
 
@@ -226,9 +226,9 @@ def smoke(work: Path) -> None:
         wait_for("回滚到 %s" % next_version, lambda: current() == next_version, timeout=300)
         expect(broken_version in read(ROOT / "app" / "rolled-back.json"), "回滚过的版本记下来了")
         expect("故意起不来" in read(STATE / "crash.log"), "起不来的原因留在 crash.log")
-        starts = read(agent_log).count("SyncOJ Agent %s 启动" % next_version)
+        starts = read(agent_log).count("算衡 Agent %s 启动" % next_version)
         wait_for("旧版本重新起来",
-                 lambda: read(agent_log).count("SyncOJ Agent %s 启动" % next_version) > starts
+                 lambda: read(agent_log).count("算衡 Agent %s 启动" % next_version) > starts
                  or (admin.pending_by_uuid(machine_uuid) or {}).get("seconds_since_seen", 99) < 15, timeout=120)
         time.sleep(70)  # 管理任务每分钟一次：多等一轮，确认没有再切回去
         expect(current() == next_version, "回滚之后没有再切回坏版本")

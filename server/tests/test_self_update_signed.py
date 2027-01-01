@@ -28,13 +28,14 @@ from syncoj_server.services.signing import (
 from syncoj_server.services.update_routes import LINES_URL, Routes
 from test_self_update import LINES, LIST, MIRRORS, NEW, _api, _release_script, _settings, _Web
 
-BASE = "https://github.com/muyangplus/syncoj/releases"
+BASE = "https://github.com/muyangplus/algogauge/releases"
 LATEST = BASE + "/latest/download/release.signed.json"
 BETA = "99.1.0-beta2"
 SITE = self_update.SITE_URL
 SITE_VERSION = SITE + "version.json"
 SITE_MANIFEST = "%ssyncoj-%s.release.signed.json" % (SITE, NEW)
-SITE_PACKAGE = "%ssyncoj-%s.tar.gz" % (SITE, NEW)
+PACKAGE_NAME = "algogauge-%s.tar.gz" % NEW
+SITE_PACKAGE = SITE + PACKAGE_NAME
 
 pytestmark = pytest.mark.skipif(not openssl_available(), reason="要 openssl 生成密钥")
 
@@ -53,9 +54,10 @@ def keys(pem: Path, monkeypatch) -> list:
     return found
 
 
-def _manifest(pem: Path, version: str = NEW, sign=None, **changes) -> bytes:
+def _manifest(pem: Path, version: str = NEW, sign=None, package: str = "a" * 64, **changes) -> bytes:
     payload = json.dumps({
-        "version": version, "sha256": "a" * 64, "published_at": "2027-01-02",
+        "version": version, "sha256": "b" * 64, "published_at": "2027-01-02",
+        "packages": {"algogauge-%s.tar.gz" % version: package},
         "changelog": [
             {"version": version, "notes": "新的", "published_at": "2027-01-02"},
             {"version": "98.0.0-rc1", "notes": "测试", "published_at": None},
@@ -88,9 +90,15 @@ def test_检查更新也走镜像(keys, pem: Path, monkeypatch) -> None:
     release = self_update.fetch_latest(_settings(), Routes(builtin=LINES))
     assert web.seen == [SITE_VERSION, LATEST, MIRRORS[0] + LATEST, mirror]
     assert release.version == NEW and release.sha256 == "a" * 64
-    assert release.package_url == "%s/download/v%s/syncoj-%s.tar.gz" % (BASE, NEW, NEW)
+    assert release.package_url == "%s/download/v%s/%s" % (BASE, NEW, PACKAGE_NAME)
     # 正式版通道看不到测试版的说明；装过的也不列
     assert [entry.version for entry in release.changelog] == [NEW]
+
+
+def test_清单里没有新名的包_按旧名找(keys, pem: Path, monkeypatch) -> None:
+    _Web(monkeypatch, {LATEST: _manifest(pem, packages={})})
+    release = self_update.fetch_latest(_settings(source="github", proxy_mode="direct"))
+    assert release.package_url.endswith("/syncoj-%s.tar.gz" % NEW) and release.sha256 == "b" * 64
 
 
 def test_签名不对或没有签名就拒绝_不退回未签名的列表(keys, pem: Path, monkeypatch) -> None:
@@ -112,7 +120,7 @@ def test_别的私钥签的不认(keys, tmp_path: Path, monkeypatch) -> None:
 
 
 def test_别的仓库没有公钥可验_仍直连(keys, monkeypatch) -> None:
-    url = LIST.replace("muyangplus/syncoj", "school/fork")
+    url = LIST.replace("muyangplus/algogauge", "school/fork")
     web = _Web(monkeypatch, {url: [_api()]})
     assert self_update.fetch_latest(_settings(source="school/fork")).version == NEW
     assert web.seen == [url]
@@ -124,7 +132,7 @@ PACKAGE = b"\x1f\x8bpackage"
 def _site(pem: Path, package: bytes = PACKAGE) -> dict:
     sha256 = hashlib.sha256(package).hexdigest()
     return {SITE_VERSION: {"version": NEW, "sha256": "f" * 64, "url": "https://evil.test/x"},
-            SITE_MANIFEST: _manifest(pem, sha256=sha256), SITE_PACKAGE: package}
+            SITE_MANIFEST: _manifest(pem, package=sha256), SITE_PACKAGE: package}
 
 
 def test_官网上有新版_查到就不问_GitHub(keys, pem: Path, monkeypatch, tmp_path: Path) -> None:
@@ -236,7 +244,7 @@ def test_正式通道不收测试版的清单(keys, pem: Path, monkeypatch) -> N
 
 @pytest.mark.parametrize("channel,expected", [("stable", NEW), ("beta", BETA)])
 def test_未签名的来源也分通道(monkeypatch, channel: str, expected: str) -> None:
-    url = LIST.replace("muyangplus/syncoj", "school/fork")
+    url = LIST.replace("muyangplus/algogauge", "school/fork")
     _Web(monkeypatch, {url: [_api(), _api(BETA, prerelease=True)]})
     assert self_update.fetch_latest(_settings(source="school/fork", channel=channel)).version == expected
 
@@ -272,13 +280,18 @@ def test_发版脚本认的测试版号_服务端也认_且_Agent_不会当成�
 def test_发版脚本签的清单服务端认(pem: Path, tmp_path: Path) -> None:
     script = _release_script()
     assert script.MANIFEST_NAME == self_update.MANIFEST_NAME
-    package = tmp_path / "p.tar.gz"
+    package = tmp_path / ("algogauge-%s.tar.gz" % __version__)
     package.write_bytes(b"package")
+    former = tmp_path / ("syncoj-%s.tar.gz" % __version__)
+    former.write_bytes(b"former")
     trusted = [load_signing_key(pem).public_key_dict()]
-    raw = script.signed_manifest(package, __version__, pem.read_text(), trusted)
+    raw = script.signed_manifest(package, __version__, pem.read_text(), trusted, former)
     manifest = self_update.read_manifest(raw, trusted)
     assert manifest["version"] == __version__ and manifest["published_at"]
+    assert manifest["package"] == package.name
     assert manifest["sha256"] == hashlib.sha256(b"package").hexdigest()
+    # 0.14.0 及以前只看这一项，它们下的是旧名的包
+    assert json.loads(json.loads(raw)["payload"])["sha256"] == hashlib.sha256(b"former").hexdigest()
     assert manifest["changelog"][0] == self_update.bundled_changelog(self_update.keys.repo_root())[0]
     with pytest.raises(script.ReleaseError, match="公钥不在"):
         script.signed_manifest(package, __version__, pem.read_text(), [])
@@ -327,7 +340,7 @@ def test_诊断信息不含人名场次名与地址(app, client: TestClient, adm
         session.add(EventLog(level="error", category="some_error", message="选手张三出错"))
     ctx.updater.error = "连不上 secret.example"
     text = client.get(url, headers=admin_headers).json()["text"]
-    assert "SyncOJ：%s\n" % __version__ in text
+    assert "算衡：%s\n" % __version__ in text
     assert "running 1" in text and "some_error" in text and "来源 自定义" in text
     for hidden in ("机密", "jimi", "张三", "secret", "10.1.2.3", "pass", str(ctx.settings.data_root)):
         assert hidden not in text

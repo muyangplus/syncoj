@@ -1,5 +1,5 @@
 ﻿<#
-SyncOJ 全量检查（Windows 入口）。
+算衡全量检查（Windows 入口）。
 
 步骤只写在 scripts/check.py 里；这个壳和 scripts/check.sh 一样，只负责挑一个
 能用的 Python，再把参数原样转过去：

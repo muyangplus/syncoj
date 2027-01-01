@@ -851,7 +851,7 @@ def test_bootstrap_key_rejection_fails_provision_without_hammering(
     err = capsys.readouterr().err
     assert "已吊销" in err
     # 失败必须带"下一步怎么办"（现场最贵的成本是"失败了却一个字都没有"）
-    assert "systemctl start syncoj-agent-enroll.service" in err
+    assert "systemctl start algogauge-agent-enroll.service" in err
 
 
 def test_rate_limit_is_reported_by_provision(

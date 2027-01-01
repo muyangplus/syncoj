@@ -388,7 +388,7 @@ def test_安装脚本带环境管理的单元与任务(client) -> None:
     assert "PathExists=$SETUP_MARKER" in shell and "setup-env --requested $SETUP_MARKER" in shell
     assert '"setup_marker": "$SETUP_MARKER"' in shell
     powershell = client.get("/judge/install.ps1").content.decode("utf-8-sig")
-    assert "setup-env --requested" in powershell and "SyncOJ Judge Setup" in powershell
+    assert "setup-env --requested" in powershell and "AlgoGauge Judge Setup" in powershell
     assert "O=Python Software Foundation" in powershell
     # SYSTEM 运行的那份 Python：不在 Program Files 下就用安装目录里的副本，不直接用原来的
     assert '`"$SetupPython`" -I' in powershell and '`"$PythonExe`" -I' not in powershell

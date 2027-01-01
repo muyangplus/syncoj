@@ -1690,7 +1690,7 @@ class JudgeWorkerCreatedOut(JudgeWorkerOut):
     #: 一行安装命令：Linux（bash + systemd）与 Windows（PowerShell + 计划任务），已嵌入令牌与服务端地址
     linux_command: str
     windows_command: str
-    #: 已装好 syncoj-judge 时直接运行的命令（令牌写进文件后）
+    #: 已装好 algogauge-judge 时直接运行的命令（令牌写进文件后）
     manual_command: str
 
 

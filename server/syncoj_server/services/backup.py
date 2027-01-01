@@ -18,7 +18,7 @@
 ``source/``、``source_removed/`` 与 ``judge_result/`` 可能被评测器或教师就地改，一律拷贝；0.6.0 及以前的 blob 还与
 ``source/`` 硬链接着（链接数大于 1），也拷贝。
 
-恢复只在命令行做，而且服务端必须停着（``syncoj-server backup restore``）。先把整份备份校验完、
+恢复只在命令行做，而且服务端必须停着（``algogauge-server backup restore``）。先把整份备份校验完、
 在数据目录里拼好，再改名换入；原来的数据挪进 ``before-restore-<时间>/``，一个文件都不删。
 """
 
@@ -536,7 +536,7 @@ def verify(snapshot: Path) -> Tuple[Dict[str, Any], List[str]]:
         if manifest["format"] != FORMAT:
             raise BackupError("这份备份的格式（%s）当前版本不认识" % manifest["format"])
         if manifest["schema"] > LATEST_VERSION:
-            raise BackupError("备份来自更新的 SyncOJ %s，先把服务端升级到同一版本" % manifest["version"])
+            raise BackupError("备份来自更新的算衡 %s，先把服务端升级到同一版本" % manifest["version"])
         contents = {sha256: size for sha256, size in manifest["blobs"]}
         manifest["trees"].setdefault("source_removed", [])  # 0.8.0 及以前的备份没有这一棵
         for tree in TREES:

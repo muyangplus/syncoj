@@ -29,9 +29,9 @@ def _server(request: Request, ctx: AppContext) -> str:
 
 @router.get("/worker.pyz", response_class=FileResponse)
 def worker_pyz(ctx: AppContext = Depends(get_ctx)) -> FileResponse:
-    """评测机程序（zipapp）：``python3 syncoj-judge.pyz --server … --token-file …``。"""
+    """评测机程序（zipapp）：``python3 algogauge-judge.pyz --server … --token-file …``。"""
     path = judge_dist.worker_pyz(_cache_root(ctx))
-    return FileResponse(str(path), media_type="application/zip", filename="syncoj-judge.pyz")
+    return FileResponse(str(path), media_type="application/zip", filename="algogauge-judge.pyz")
 
 
 def _script(request: Request, ctx: AppContext, name: str, media_type: str) -> Response:

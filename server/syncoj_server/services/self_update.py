@@ -118,12 +118,17 @@ PACKAGE_NAME = "package.tar.gz"
 PROTECTED = {".key", ".git", ".venv", "venv", "runtime", "data", WORK_DIR}
 
 #: 官方来源：只有它的发布用 ``release_keys.json`` 里的私钥签过
-OFFICIAL_SOURCE = "muyangplus/syncoj"
+OFFICIAL_SOURCE = "muyangplus/algogauge"
+#: 仓库改名（ADR-0025）前的官方来源。0.14.0 之前的默认设置里存的就是它，要继续当官方来源
+FORMER_SOURCE = "muyangplus/syncoj"
 #: 官网。既是 ``source`` 的一个值，也是线路的代号
 SITE = "site"
 #: ``source`` 里表示官方发布的值。``auto`` = 官网与 GitHub 哪个快用哪个
 OFFICIAL_NAMES = ("auto", "github", SITE)
 MANIFEST_NAME = "release.signed.json"
+#: 安装包文件名，也是包内顶层目录名。0.14.0 及以前的自更新只认旧名字，所以每次发布都另附一个旧名的包
+PACKAGE_FILE = "algogauge-%s.tar.gz"
+FORMER_PACKAGE_FILE = "syncoj-%s.tar.gz"
 #: 签名对象 = 这一行 + 清单原文。与 Agent 安装包的签名格式不同名，互相冒充不了
 MANIFEST_TAG = b"syncoj-server-release-v1\n"
 
@@ -170,7 +175,7 @@ def _validate(values: Dict[str, Any]) -> Dict[str, Any]:
     if proxy_mode not in PROXY_MODES:
         raise UpdateError("代理方式只能是：%s" % "、".join(PROXY_MODES))
     source = str(values["source"] or "").strip()
-    if source.lower() == OFFICIAL_SOURCE:
+    if source.lower() in (OFFICIAL_SOURCE, FORMER_SOURCE):
         # 0.14.0 之前的写法，也是当时的默认值：没指定过线路的改用自动，指定过的照旧只走那一条
         source = "auto" if proxy_mode == "auto" else "github"
     elif source not in OFFICIAL_NAMES and not _REPO.match(source):
@@ -281,6 +286,8 @@ class Release:
     version: str
     package_url: str
     sha256: str
+    #: 安装包文件名：官网上按它找
+    package_name: str = ""
     page_url: Optional[str] = None
     published_at: Optional[str] = None
     #: 比当前新的各版（新的在前），给界面逐版本显示更新内容
@@ -423,8 +430,9 @@ def _fetch_signed(settings: Dict[str, Any], routes: Routes) -> Release:
         raise UpdateError("更新来源返回的清单不是要找的那个版本（%s）" % version)
     return Release(
         version=version,
-        package_url="%s/download/v%s/syncoj-%s.tar.gz" % (base, version, version),
+        package_url="%s/download/v%s/%s" % (base, version, manifest["package"]),
         sha256=manifest["sha256"],
+        package_name=manifest["package"],
         page_url="%s/tag/v%s" % (base, version),
         published_at=manifest["published_at"],
         changelog=tuple(
@@ -471,11 +479,17 @@ def read_manifest(raw: bytes, trusted: Optional[List[Dict[str, Any]]] = None) ->
             raise UpdateError("发布清单的签名不对，已拒绝")
         data = json.loads(payload.decode("utf-8"))
         validate_release_version(data["version"])
-        if not _SHA256.match(data["sha256"]):
+        # ``sha256`` 是旧名那个包的，给 0.14.0 及以前用；新名的包记在 ``packages`` 里
+        package, sha256 = FORMER_PACKAGE_FILE % data["version"], data["sha256"]
+        renamed = PACKAGE_FILE % data["version"]
+        if renamed in data.get("packages", {}):
+            package, sha256 = renamed, data["packages"][renamed]
+        if not _SHA256.match(sha256):
             raise ValueError("sha256")
         return {
             "version": data["version"],
-            "sha256": data["sha256"],
+            "package": package,
+            "sha256": sha256,
             "published_at": data.get("published_at"),
             "changelog": [
                 ChangelogEntry(str(item["version"]), _notes(item["notes"]), item.get("published_at"))
@@ -506,7 +520,9 @@ def _fetch_unsigned(settings: Dict[str, Any]) -> Release:
     except (ValueError, KeyError, TypeError, AttributeError):
         raise UpdateError("更新来源返回的不是发布信息")
 
-    name = "syncoj-%s.tar.gz" % version
+    name = PACKAGE_FILE % version
+    if name not in assets and FORMER_PACKAGE_FILE % version in assets:
+        name = FORMER_PACKAGE_FILE % version
     package = assets.get(name)
     if package is None:
         raise UpdateError("版本 %s 的发布里没有安装包 %s" % (version, name))
@@ -530,6 +546,7 @@ def _fetch_unsigned(settings: Dict[str, Any]) -> Release:
         version=version,
         package_url=package_url,
         sha256=sha256,
+        package_name=name,
         page_url=page if page.startswith("https://") else None,
         published_at=str(data.get("published_at") or "") or None,
         changelog=tuple(
@@ -632,7 +649,7 @@ def download_package(
     routes = routes or Routes()
     _unlink(target)
     ways = routes.rank(
-        _ways(settings, routes, release.package_url, "%ssyncoj-%s.tar.gz" % (SITE_URL, release.version)),
+        _ways(settings, routes, release.package_url, SITE_URL + release.package_name),
         _measure(settings),
     )
     probe = routes.lines()["probe"]
@@ -733,13 +750,16 @@ def _matches(path: Path, sha256: str) -> bool:
 
 
 def unpack(package: Path, version: str, target: Path) -> None:
-    """解到 ``target``（去掉顶层 ``syncoj-<版本>/``），并确认它是这个版本的部署包。"""
-    prefix = "syncoj-%s/" % version
+    """解到 ``target``（去掉顶层 ``algogauge-<版本>/`` 或 ``syncoj-<版本>/``），并确认它是这个版本的部署包。"""
+    prefixes = tuple(name[:-len(".tar.gz")] % version + "/" for name in (PACKAGE_FILE, FORMER_PACKAGE_FILE))
+    prefix = ""
     total = 0
     try:
         with tarfile.open(str(package), "r:gz") as archive:
             for member in archive:
                 name = member.name.rstrip("/") + ("/" if member.isdir() else "")
+                # 第一项定下顶层目录，后面的都得在它里面
+                prefix = prefix or next((item for item in prefixes if name.startswith(item)), prefixes[0])
                 if not name.startswith(prefix):
                     raise UpdateError("安装包里有不该出现的路径：%s" % member.name)
                 relative = name[len(prefix):].rstrip("/")
@@ -801,9 +821,14 @@ class PendingUpdate:
 
 
 def _requirements(root: Path) -> str:
-    """``pyproject.toml`` 去掉版本号那一行：其余没变就不必重装。"""
+    """``pyproject.toml`` 里的依赖清单：没变就不必重装。
+
+    别的（许可证、命令名、随包文件）改了都不用跑 pip：可编辑安装直接读程序目录，命令名由
+    ``commands.py`` 补。0.14.0 及以前比的是除版本号外的全文。
+    """
     text = (root / "server" / "pyproject.toml").read_text(encoding="utf-8")
-    return re.sub(r'(?m)^version\s*=.*$', "", text)
+    block = re.search(r"(?ms)^dependencies\s*=\s*\[.*?^\]", text)
+    return block.group(0) if block else re.sub(r'(?m)^version\s*=.*$', "", text)
 
 
 def _run(argv: List[str], cwd: Path, timeout: int, env: Optional[Dict[str, str]] = None) -> None:
@@ -976,7 +1001,7 @@ class Updater:
         if (root / ".git").exists():
             return "程序目录是 git 检出，请用 git 更新"
         if self.request_exit is None:
-            return "服务端不是用 syncoj-server serve 启动的"
+            return "服务端不是用 algogauge-server serve 启动的"
         if not os.access(str(root), os.W_OK):
             return "服务端账号对程序目录没有写权限"
         # 整个子目录会被换掉：里面不能有这台服务端自己的数据

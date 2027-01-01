@@ -118,7 +118,7 @@ ALLOWED_TOP_LEVEL: Set[str] = {
     "resource", "runpy", "secrets", "select", "selectors", "shlex", "shutil",
     "signal", "site", "smtplib", "socket", "socketserver", "sqlite3",
     "ssl", "stat", "statistics", "string", "struct", "subprocess", "sys",
-    "syslog", "tarfile", "tempfile", "textwrap", "threading", "time",
+    "sysconfig", "syslog", "tarfile", "tempfile", "textwrap", "threading", "time",
     "timeit", "tokenize", "traceback", "types", "typing", "unicodedata",
     "unittest", "urllib", "uuid", "venv", "warnings", "weakref",
     "webbrowser", "winreg", "msvcrt", "xml", "zipfile", "zlib",

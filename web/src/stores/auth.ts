@@ -53,7 +53,7 @@ export const useAuthStore = defineStore('auth', () => {
     writeDevice(device ?? null)
   }
 
-  /** 服务端电脑上 `syncoj-server login` 打开的一次性链接。 */
+  /** 服务端电脑上 `algogauge-server login` 打开的一次性链接。 */
   const loginWithTicket = (ticket: string) => enter({ ticket })
 
   let renewing: Promise<boolean> | null = null

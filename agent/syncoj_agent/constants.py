@@ -71,12 +71,22 @@ UPGRADE_RETRY_MAX_SECONDS = 3600.0
 #: 它以选手身份运行，读不到 root 只读的统一密钥；撞上去只会 PermissionError →
 #: 退出 → 被 systemd 反复重启（真机上就这么卡住过）。所以没凭据时它只等这个
 #: 单元把凭据放进来。
-ENROLL_UNIT_NAME = "syncoj-agent-enroll.service"
+ENROLL_UNIT_NAME = "algogauge-agent-enroll.service"
+#: 自更新不改单元：0.15.0 之前装、之后没重跑过安装命令的机器，单元还叫旧名字。提示要照着那台机器写
+LEGACY_ENROLL_UNIT_NAME = "syncoj-agent-enroll.service"
+
+
+def enroll_unit_name(unit_dir: str = "/etc/systemd/system") -> str:
+    if os.path.exists(os.path.join(unit_dir, LEGACY_ENROLL_UNIT_NAME)):
+        return LEGACY_ENROLL_UNIT_NAME
+    return ENROLL_UNIT_NAME
+
+
 #: “让注册马上再跑一次”的做法，写进日志与报错给现场照着敲
 ENROLL_AGAIN_HINT = (
-    'schtasks /run /tn "SyncOJ Agent Enroll"（管理员；不管它也会每 5 分钟自动重试）'
+    'schtasks /run /tn "AlgoGauge Agent Enroll"（管理员；0.15.0 之前装的机器叫 "SyncOJ Agent Enroll"。不管它也会每 5 分钟自动重试）'
     if os.name == "nt"
-    else "systemctl reset-failed %s; systemctl start %s" % (ENROLL_UNIT_NAME, ENROLL_UNIT_NAME)
+    else "systemctl reset-failed %s; systemctl start %s" % (enroll_unit_name(), enroll_unit_name())
 )
 
 #: 等注册凭据的轮询间隔（秒）。一分钟足够及时，也不会刷日志。

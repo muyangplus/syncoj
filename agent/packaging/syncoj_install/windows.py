@@ -45,11 +45,14 @@ from .installer import Installer
 from .report import InstallError
 from .system import _is_root, _write_binary_file, run, winplat
 
-AGENT_TASK = "SyncOJ Agent"
-ENROLL_TASK = "SyncOJ Agent Enroll"
-ADMIN_TASK = "SyncOJ Agent Admin"
+AGENT_TASK = "AlgoGauge Agent"
+ENROLL_TASK = "AlgoGauge Agent Enroll"
+ADMIN_TASK = "AlgoGauge Agent Admin"
+#: 0.15.0 之前的任务名与防火墙规则名（ADR-0025）：重跑安装器或卸载时删掉
+LEGACY_TASKS = ("SyncOJ Agent", "SyncOJ Agent Enroll", "SyncOJ Agent Admin")
+LEGACY_FIREWALL_RULE = "SyncOJ Agent"
 
-FIREWALL_RULE = "SyncOJ Agent"
+FIREWALL_RULE = "AlgoGauge Agent"
 
 LAUNCHER_FILENAME = "launch.py"
 #: 占位文件：让目录非空，且运行账号删不掉
@@ -65,7 +68,7 @@ ADMINISTRATORS_SID = "S-1-5-32-544"
 
 #: 以运行账号身份跑的启动器。只做三件事：回滚期内记一次启动、告诉 Agent 版本切换不归它管、
 #: 跑 ``current`` 里的 Agent。pythonw 没有输出，起不来的原因写进状态目录。
-LAUNCHER = r'''"""SyncOJ Agent 启动器（计划任务「SyncOJ Agent」，由安装器写入）。
+LAUNCHER = r'''"""算衡 Agent 启动器（计划任务「AlgoGauge Agent」，由安装器写入）。
 
 launch.py <安装根> <agent.ini> <状态目录>
 """
@@ -343,7 +346,7 @@ class WindowsInstaller(Installer):
                 self.admin_dir / LAUNCHER_FILENAME, self.prefix, self.config_path, self.state_dir)]
         )
         return render_task(
-            "SyncOJ Agent：回收代码、接收下发文件",
+            "算衡 Agent：回收代码、接收下发文件",
             "<LogonTrigger><Enabled>true</Enabled><UserId>%s</UserId></LogonTrigger>%s" % (sid, _every(1)),
             "<UserId>%s</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel>" % sid,
             [(str(pythonw), arguments)],
@@ -355,7 +358,7 @@ class WindowsInstaller(Installer):
 
     def enroll_task_xml(self) -> str:
         return render_task(
-            "SyncOJ Agent：没有凭据时用统一密钥注册本机",
+            "算衡 Agent：没有凭据时用统一密钥注册本机",
             "<BootTrigger><Enabled>true</Enabled></BootTrigger>%s" % _every(5),
             _SYSTEM_PRINCIPAL,
             [self._cmd("if not exist %s %s > %s 2>&1" % (
@@ -370,7 +373,7 @@ class WindowsInstaller(Installer):
             self._admin_command("--boot-guard", *self._layout_args()), quote(self.log_dir / "guard.log"))
         marker = quote(self.root / REMOVE_MARKER)
         return render_task(
-            "SyncOJ Agent：以 SYSTEM 处理升级、回滚与卸载",
+            "算衡 Agent：以 SYSTEM 处理升级、回滚与卸载",
             _every(1),
             _SYSTEM_PRINCIPAL,
             [
@@ -395,7 +398,7 @@ class WindowsInstaller(Installer):
         last = [
             "del /q %s" % quote(self.root / REMOVE_MARKER),
             "rmdir %s" % quote(self.root),
-            # 上一级只在空了时删得掉（同一台机器上可能还装着别的 SyncOJ 组件）
+            # 上一级只在空了时删得掉（同一台机器上可能还装着别的算衡组件）
             "rmdir %s" % quote(self.root.parent),
             "schtasks /delete /tn %s /f" % quote(ADMIN_TASK),
         ]
@@ -437,7 +440,8 @@ class WindowsInstaller(Installer):
 
     @staticmethod
     def _drop_firewall() -> None:
-        run(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + FIREWALL_RULE], check=False)
+        for name in (FIREWALL_RULE, LEGACY_FIREWALL_RULE):
+            run(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + name], check=False)
 
     def install_enroll_unit(self, has_bootstrap_key: bool) -> None:
         self.report.section("注册")
@@ -475,11 +479,29 @@ class WindowsInstaller(Installer):
         self._register_task(ADMIN_TASK, self.admin_task_xml())
 
     def _stop_agent(self) -> None:
-        run(["schtasks", "/end", "/tn", AGENT_TASK], check=False)
+        for name in (AGENT_TASK, LEGACY_TASKS[0]):
+            run(["schtasks", "/end", "/tn", name], check=False)
         time.sleep(2)  # 等进程真正退出、松开打开的文件
 
     def _stop_service_for_replace(self) -> None:
         self._stop_agent()
+
+    def retire_legacy_service(self) -> None:
+        """删掉旧名字的任务（ADR-0025）：新任务都注册好了才走到这里。"""
+        if self.options.skip_service or getattr(self, "_handoff_in_progress", False):
+            return
+        old = [name for name in LEGACY_TASKS if self._task_exists(name)]
+        if not old:
+            return
+        self.report.section("旧名字的计划任务")
+        for name in old:
+            if self.report.dry_run:
+                self.report.plan("删除计划任务「%s」" % name)
+                continue
+            self._delete_task(name)
+            self.report.action("已删除计划任务「%s」" % name)
+        if not self.report.dry_run:
+            self._service_stale = True
 
     def start_service(self) -> None:
         if self.options.skip_service or self.report.dry_run:
@@ -604,8 +626,10 @@ class WindowsInstaller(Installer):
     def _uninstall_units(self) -> "Tuple[bool, bool]":
         self.report.section("停止并删除计划任务")
         removed = False
-        for name in (AGENT_TASK, ENROLL_TASK):
+        for name in (AGENT_TASK, ENROLL_TASK) + LEGACY_TASKS:
             if not self._task_exists(name):
+                if name in LEGACY_TASKS:
+                    continue
                 self.report.skip("计划任务不存在，跳过：%s" % name)
                 continue
             removed = True

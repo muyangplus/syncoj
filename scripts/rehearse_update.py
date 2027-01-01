@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """发版前的升级演练：用旧版本自己的「系统更新」升到刚打好的包。
 
-    python scripts/rehearse_update.py --new dist/syncoj-0.7.0.tar.gz --old syncoj-0.6.1.tar.gz
-    python scripts/rehearse_update.py --new dist/syncoj-0.7.0.tar.gz     # 没有旧包：自己升自己
+    python scripts/rehearse_update.py --new dist/algogauge-0.15.0.tar.gz --old syncoj-0.14.0.tar.gz
+    python scripts/rehearse_update.py --new dist/algogauge-0.15.0.tar.gz     # 没有旧包：自己升自己
 
 负责安装的是**旧版本**的代码，新版本的测试测不到它；包的目录结构、依赖或迁移只要有一处
 旧版本处理不了，发出去之后所有服务端都升不上来。所以这里真的装一份旧版本、建库、写数据，
@@ -51,9 +51,9 @@ def free_port() -> int:
 
 
 def package_version(package: Path) -> str:
-    match = re.match(r"^syncoj-([0-9].*)\.tar\.gz$", package.name)
+    match = re.match(r"^(?:algogauge|syncoj)-([0-9].*)\.tar\.gz$", package.name)
     if match is None:
-        raise Failed("文件名要是 syncoj-<版本>.tar.gz：%s" % package)
+        raise Failed("文件名要是 algogauge-<版本>.tar.gz：%s" % package)
     return match.group(1)
 
 
@@ -64,7 +64,7 @@ def extract(package: Path, into: Path) -> Path:
             archive.extractall(str(into), filter="data")
         else:
             archive.extractall(str(into))
-    return into / ("syncoj-%s" % package_version(package))
+    return into / package.name[:-len(".tar.gz")]
 
 
 def restamp(root: Path, before: str, after: str) -> None:
@@ -116,6 +116,14 @@ def serve_release(work: Path, package: Path) -> str:
     }]), encoding="utf-8")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return base + "/releases.json"
+
+
+def server_command(scripts: Path) -> str:
+    """装出来的服务端命令：0.15.0 起叫 ``algogauge-server``，以前叫 ``syncoj-server``。"""
+    for name in ("algogauge-server", "syncoj-server"):
+        if (scripts / (name + (".exe" if os.name == "nt" else ""))).is_file():
+            return name
+    raise Failed("%s 里没有服务端命令" % scripts)
 
 
 class Api:
@@ -183,14 +191,17 @@ def rehearse(new: Path, old: Optional[Path], work: Path) -> None:
 
     print("安装 %s" % before, flush=True)
     subprocess.run([sys.executable, "-m", "venv", str(root / ".venv")], check=True)
-    python = str(root / ".venv" / "bin" / "python")
+    scripts = root / ".venv" / ("Scripts" if os.name == "nt" else "bin")
+    python = str(scripts / "python")
     subprocess.run([python, "-m", "pip", "install", "-q", "--disable-pip-version-check", "-e",
                     str(root / "server")], check=True)
     source = serve_release(work, new)
     port, public_port = free_port(), free_port()
     env = {**os.environ, "SYNCOJ_PUBLIC_PORT": str(public_port), "NO_PROXY": "localhost,127.0.0.1",
            "no_proxy": "localhost,127.0.0.1"}
-    cli = [python, "-m", "syncoj_server.cli"]
+    # 像现场那样用命令启动：Windows 上更新时 pip 要换掉的就是正在运行的这个 exe
+    command = server_command(scripts)
+    cli = [str(scripts / command)]
     subprocess.run(cli + ["init", "--admin-password", PASSWORD], cwd=str(root), env=env, check=True,
                    stdout=subprocess.DEVNULL)
     log = work / "server.log"
@@ -222,10 +233,17 @@ def rehearse(new: Path, old: Optional[Path], work: Path) -> None:
         slugs = [item["slug"] for item in api("GET", "/api/v1/admin/contests")["items"]]
         if "rehearse" not in slugs:
             raise Failed("升级后场次不见了：%s" % slugs)
+        # 更新后新命令要在、要能跑（ADR-0025）
+        subprocess.run([str(scripts / "algogauge-server"), "--help"], check=True, stdout=subprocess.DEVNULL)
+        # 原来那个启动命令也还在：写着它的 systemd 单元、计划任务下次开机才起得来
+        subprocess.run([str(scripts / command), "--help"], check=True, stdout=subprocess.DEVNULL)
     except BaseException:
         print(log.read_text(encoding="utf-8", errors="replace")[-6000:], file=sys.stderr)
         raise
     finally:
+        if os.name == "nt":
+            # 更新过的服务端是原进程的子进程，要连着整棵树结束
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], stdout=subprocess.DEVNULL)
         process.terminate()
         try:
             process.wait(timeout=60)

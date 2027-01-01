@@ -194,9 +194,9 @@ function onScroll(event: Event): void {
   <div class="shell" :class="{ collapsed }">
     <aside class="sidebar">
       <RouterLink class="brand" :to="{ name: 'dashboard' }" aria-label="工作台">
-        <span class="brand-mark">S</span>
+        <span class="brand-mark">衡</span>
         <span v-if="!collapsed" class="brand-text">
-          <span class="brand-name">SyncOJ</span>
+          <span class="brand-name">算衡</span>
           <span class="brand-sub">考场同步评测</span>
         </span>
       </RouterLink>

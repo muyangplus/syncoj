@@ -189,7 +189,7 @@ def smoke(work: Path) -> None:
         wait_for("评测机重新上线", admin.settled, 60)
         count = subprocess.run(
             install[:4] + ["-Command", "@(Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
-                           "Where-Object { $_.CommandLine -like '*syncoj-judge.pyz*--server*' }).Count"],
+                           "Where-Object { $_.CommandLine -like '*algogauge-judge.pyz*--server*' }).Count"],
             env=env, stdout=subprocess.PIPE, check=True).stdout.decode().strip()
         expect(count == "1", "只有一个评测机进程（%s）" % count)
         expect((INSTALL_DIR / "python" / "python.exe").is_file(), "安装目录里有一份 Python")

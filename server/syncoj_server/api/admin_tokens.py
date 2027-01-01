@@ -1,6 +1,6 @@
 """管理端：对外访问令牌的签发、列出、吊销（docs/reference/integration-api.md），以及工作台启动命令。
 
-只有登录的管理员能进这里；令牌自己不能签发或吊销令牌。
+令牌自己不能签发、列出或吊销令牌，只能查自己。
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from ..context import AppContext
 from ..errors import ApiError
 from ..models import AccessToken, AccessTokenContest, Contest, EventLog, utcnow
-from ..schemas import AccessTokenIn, AccessTokenIssuedOut, AccessTokenOut, Page, WorkbenchSettings
+from ..schemas import AccessTokenIn, AccessTokenIssuedOut, AccessTokenOut, AccessTokenSelfOut, Page, WorkbenchSettings
 from ..security import hash_token
 from ..services import access_tokens, workbench
 from ..schemas import page_of
@@ -62,6 +62,22 @@ def list_access_tokens(
         return page_of([_out(row, None if row.all_contests else scopes.get(row.id, [])) for row in rows], total, page)
 
 
+@router.get("/access-tokens/self", response_model=AccessTokenSelfOut)
+def get_own_token(
+    ctx: AppContext = Depends(get_ctx),
+    admin: AdminIdentity = Depends(require_admin),
+) -> AccessTokenSelfOut:
+    """令牌查自己的权限、场次范围和到期时间。只给访问令牌用。"""
+    if admin.token is None:
+        raise ApiError(400, "bad_request", "这个接口要用访问令牌调用")
+    with ctx.db.session() as session:
+        token = session.get(AccessToken, admin.token.id)
+        return AccessTokenSelfOut(
+            name=token.name, permissions=access_tokens.permissions_of(token),
+            contest_ids=admin.contest_ids, expires_at=_iso(token.expires_at),
+        )
+
+
 @router.post("/access-tokens", response_model=AccessTokenIssuedOut)
 def issue_access_token(
     payload: AccessTokenIn,
@@ -72,6 +88,14 @@ def issue_access_token(
     name = payload.name.strip()
     if not name:
         raise ApiError(400, "validation_error", "名称不能为空")
+    if payload.contest_ids is not None:
+        whole = [item for item in payload.permissions if item in access_tokens.ALL_CONTESTS_ONLY]
+        if whole:
+            raise ApiError(
+                400, "validation_error", "「%s」不分场次，只能签发给全部场次" % "」「".join(
+                    access_tokens.PERMISSIONS[item] for item in whole),
+                {"permissions": whole},
+            )
     wanted = None if payload.contest_ids is None else sorted(set(payload.contest_ids))
     raw = access_tokens.new_raw(ctx.settings.token_bytes)
     with ctx.db.session() as session:

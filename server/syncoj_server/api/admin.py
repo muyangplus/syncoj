@@ -7,13 +7,15 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import delete, func, select, update
 
 from ..context import AppContext
@@ -34,6 +36,8 @@ from ..models import (
 from ..schemas import AdminHealthOut, AdminInfo, DiskOut, LoginRequest, LoginResponse, SimpleAck
 from ..security import hash_password, hash_token, new_token, verify_password
 from ..services import access_tokens, disk
+from ..services.confirmations import HEADER as CONFIRM_HEADER
+from ..services.confirmations import MAX_LISTED, Confirmations, digest
 from ..services.ratelimit import RateLimitExceeded
 from .deps import get_ctx
 
@@ -124,12 +128,79 @@ def require_confirm(actual: Optional[str], given: Optional[str], label: str) -> 
 
 @dataclass
 class AdminIdentity:
+    """谁在操作：登录的管理员，或者一枚访问令牌（docs/reference/integration-api.md）。"""
+
     id: int
+    #: 写进审计日志和“创建人”的称呼。令牌写自己的名称，不冒用签发人
     username: str
     session_id: int = 0
     #: 怎么登录的（``AdminSession.via``）；从哪台记住的设备登录的
     via: Optional[str] = None
     device_id: Optional[int] = None
+    #: 用访问令牌调用时的令牌；登录的管理员是 None
+    token: Optional[access_tokens.TokenCaller] = None
+    _confirmations: Optional[Confirmations] = None
+    #: 请求的指纹与带来的确认码：只有要确认的接口才算
+    _request: Optional[str] = None
+    _confirm_code: Optional[str] = None
+
+    @property
+    def contest_ids(self) -> Optional[List[int]]:
+        """能碰的场次；None = 全部（登录的管理员恒为 None）。"""
+        return self.token.contest_ids if self.token is not None else None
+
+    def require_contest(self, contest_id: int) -> None:
+        """请求里另外提到的场次（复制来源、抄题来源）也要在令牌的范围内。"""
+        if self.contest_ids is not None and contest_id not in self.contest_ids:
+            raise ApiError(403, "access_token_scope", details={"contest_id": contest_id})
+
+    def require_all_contests(self, what: str) -> None:
+        if self.contest_ids is not None:
+            raise ApiError(403, "access_token_scope", "%s，只有「全部场次」的访问令牌能用" % what)
+
+    def confirm(
+        self,
+        title: str,
+        *,
+        contests: Iterable[str] = (),
+        players: Iterable[str] = (),
+        problems: Iterable[str] = (),
+        machines: Iterable[str] = (),
+        counts: Optional[Dict[str, int]] = None,
+        changes: Iterable[str] = (),
+        typed: Optional[str] = None,
+        state: Any = None,
+    ) -> None:
+        """访问令牌的重要操作：没带有效的确认码就抛 409，附上影响范围。登录的管理员不受影响。
+
+        **在提交之前调**，这样抛出去时会话整个回滚；写文件、发命令之类回滚不了的事放在它后面。
+
+        ``players`` 给考号（不给姓名），``counts`` 是“什么 → 多少”，``typed`` 是请求里原样输入的名称。
+        列表最多给 :data:`MAX_LISTED` 个，数量照实；``state`` 是会被改动的完整内容，只用来判断
+        预演之后有没有变过，不返回。
+        """
+        if self.token is None:
+            return
+        if self._confirmations is None or self._request is None:
+            raise RuntimeError("这个接口没有在 access_tokens.ACTIONS 里标明要确认")
+        full = {
+            "contests": list(contests), "players": list(players),
+            "problems": list(problems), "machines": list(machines),
+        }
+        summary: Dict[str, Any] = {"title": title}
+        for key, names in full.items():
+            if names:
+                summary[key] = {"total": len(names), "items": names[:MAX_LISTED]}
+        if counts:
+            summary["counts"] = counts
+        listed = list(changes)
+        if listed:
+            summary["changes"] = listed[:MAX_LISTED]
+        if typed is not None:
+            summary["confirm_text"] = typed
+        self._confirmations.require(
+            self.token.id, self._request, self._confirm_code, summary, [full, listed, state]
+        )
 
 
 def _unauthorized(detail: str, code: str = "unauthorized") -> ApiError:
@@ -141,7 +212,51 @@ def _unauthorized(detail: str, code: str = "unauthorized") -> ApiError:
     )
 
 
-def require_admin(request: Request, ctx: AppContext = Depends(get_ctx)) -> AdminIdentity:
+def _token_identity(request: Request, ctx: AppContext, raw: str) -> AdminIdentity:
+    """访问令牌：能不能调这个接口、这个场次由 ``access_tokens.authorize`` 判断。"""
+    name = request.scope["endpoint"].__name__
+    code = (request.headers.get(CONFIRM_HEADER) or "").strip() or None
+    caller = access_tokens.authorize(
+        ctx, raw, name, request.path_params, request.client.host if request.client else None,
+        confirmed=code is not None,
+    )
+    # 失败时异常处理器据此把结果补进那一行日志（errors.py）
+    request.state.token_event_id = caller.event_id
+    return AdminIdentity(
+        id=0, username="访问令牌「%s」" % caller.name, token=caller,
+        _confirmations=ctx.confirmations if access_tokens.ACTIONS[name].confirm else None,
+        _confirm_code=code,
+    )
+
+
+def _file_digest(handle) -> str:
+    handle.seek(0)
+    found = hashlib.sha256()
+    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+        found.update(chunk)
+    handle.seek(0)
+    return found.hexdigest()
+
+
+async def _request_digest(request: Request) -> str:
+    """请求本身的指纹：方法、路径、查询参数、正文；上传的文件按内容算。"""
+    body: Any
+    kind = request.headers.get("content-type", "")
+    if kind.startswith(("multipart/form-data", "application/x-www-form-urlencoded")):
+        # 表单的分隔串每次都不同，不能直接算原始正文
+        body = []
+        for key, value in (await request.form()).multi_items():
+            if isinstance(value, str):
+                body.append([key, value])
+            else:
+                body.append([key, value.filename, await run_in_threadpool(_file_digest, value.file)])
+        body.sort(key=str)
+    else:
+        body = hashlib.sha256(await request.body()).hexdigest()
+    return digest([request.method, request.url.path, sorted(request.query_params.multi_items()), body])
+
+
+def _identify(request: Request, ctx: AppContext = Depends(get_ctx)) -> AdminIdentity:
     header = request.headers.get("authorization") or ""
     if not header.lower().startswith("bearer "):
         raise _unauthorized("缺少 Bearer 凭据")
@@ -149,8 +264,7 @@ def require_admin(request: Request, ctx: AppContext = Depends(get_ctx)) -> Admin
     if not raw:
         raise _unauthorized("凭据为空")
     if access_tokens.is_access_token(raw):
-        # 只有声明了 integration_access 的接口认访问令牌，走到这里的都不认
-        raise ApiError(403, "forbidden", "访问令牌不能使用这个接口")
+        return _token_identity(request, ctx, raw)
 
     now = utcnow()
     with ctx.db.session() as session:
@@ -180,35 +294,11 @@ def require_admin(request: Request, ctx: AppContext = Depends(get_ctx)) -> Admin
     )
 
 
-@dataclass
-class IntegrationCaller:
-    """对外接口的调用者：登录的管理员，或者一枚访问令牌。"""
-
-    #: 写进审计日志的称呼
-    label: str
-    #: 能碰的场次；None = 全部（管理员恒为 None）
-    contest_ids: Optional[List[int]] = None
-
-
-def integration_access(action: str):
-    """对外稳定接口的鉴权：管理员会话或访问令牌都行（docs/reference/integration-api.md）。
-
-    令牌还要过场次范围（路径里的 ``contest_id``），并记一笔使用。``action`` 见 ``access_tokens.ACTIONS``。
-    """
-
-    def dependency(request: Request, ctx: AppContext = Depends(get_ctx)) -> IntegrationCaller:
-        header = request.headers.get("authorization") or ""
-        raw = header[7:].strip() if header.lower().startswith("bearer ") else ""
-        if not access_tokens.is_access_token(raw):
-            return IntegrationCaller(label=require_admin(request, ctx).username)
-        contest_id = request.path_params.get("contest_id")
-        caller = access_tokens.authorize(
-            ctx, raw, action, int(contest_id) if contest_id and str(contest_id).isdigit() else None,
-            request.client.host if request.client else None,
-        )
-        return IntegrationCaller(label="访问令牌「%s」" % caller.name, contest_ids=caller.contest_ids)
-
-    return dependency
+async def require_admin(request: Request, admin: AdminIdentity = Depends(_identify)) -> AdminIdentity:
+    """管理端接口的鉴权：登录的管理员，或者有这项权限的访问令牌（``access_tokens.ACTIONS``）。"""
+    if admin._confirmations is not None:
+        admin._request = await _request_digest(request)
+    return admin
 
 
 # --------------------------------------------------------------------------- #

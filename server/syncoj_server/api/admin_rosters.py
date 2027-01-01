@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from ..context import AppContext
 from ..errors import ApiError
-from ..models import AgentBinding, Contest, EventLog, Roster, RosterEntry
+from ..models import AgentBinding, Contest, EventLog, Roster, RosterEntry, utcnow
 from ..schemas import (
     ApplyRosterIn,
     ApplyRosterOut,
@@ -24,7 +24,7 @@ from ..schemas import (
     SimpleAck,
     page_of,
 )
-from ..services import rosters
+from ..services import contest_time, rosters
 from ..services.player_no import player_no_problem
 from .admin import (
     AdminIdentity,
@@ -218,6 +218,11 @@ def delete_roster(
         referenced = session.execute(
             select(func.count(Contest.id)).where(Contest.default_roster_id == roster_id)
         ).scalar_one()
+        entries = _count(session, RosterEntry, RosterEntry.roster_id == roster_id)
+        admin.confirm(
+            "删除名单", counts={"名单条目": entries, "引用它的场次": int(referenced)},
+            changes=["删除名单「%s」" % name], typed=confirm,
+        )
         session.delete(roster)
     detail = "已删除名单 %s" % name
     if referenced:
@@ -356,6 +361,12 @@ def clear_roster_entries(
         bound = _bound_player_nos(session, roster_id)
         if bound:
             raise _roster_in_use_error(bound, "这份名单")
+        doomed = list(session.execute(
+            select(RosterEntry.player_no).where(RosterEntry.roster_id == roster_id).order_by(RosterEntry.player_no)
+        ).scalars())
+        admin.confirm(
+            "清空名单条目", players=doomed, changes=["清空名单「%s」" % roster.name], typed=payload.confirm
+        )
         # 一条 DELETE：条目没有挂 ORM 级联（机器那一侧的外键是库里的 SET NULL，
         # 而且上面已经拒绝了有机器绑着的情况），不用逐行载入再删
         removed = _bulk_delete(session, RosterEntry, RosterEntry.roster_id == roster_id)
@@ -397,6 +408,10 @@ def delete_roster_entry(
             ).scalar_one()
             == 1
         )
+        admin.confirm(
+            "从名单里删掉一个人", players=[player_no], counts={"回到未配对的机器": orphaned, "解除配对": len(holders)},
+            typed=confirm, state=holders,
+        )
         session.delete(entry)
     detail = "已从名单中移除 %s" % player_no
     if orphaned:
@@ -432,6 +447,8 @@ def apply_roster_to_contest(
                 status_code=400,
                 detail="这个场次还没指定名单，也没有传 roster_id —— 没什么可应用的",
             )
+        if roster_id != contest.default_roster_id:
+            admin.require_all_contests("应用本场默认名单以外的名单")
         roster = session.get(Roster, roster_id)
         if roster is None:
             raise HTTPException(status_code=404, detail="名单不存在: %s" % roster_id)
@@ -444,6 +461,13 @@ def apply_roster_to_contest(
             ).scalars()
         )
         report = rosters.apply_roster(session, contest_id, roster, entries, payload.prune)
+        if report.pruned or contest_time.in_progress(contest, utcnow()):
+            admin.confirm(
+                "应用名单", contests=[contest.slug],
+                counts={"新增选手": report.created, "更新选手": report.updated, "删除选手": report.pruned},
+                changes=["应用名单「%s」" % roster.name],
+                state=[(row.player_no, row.name, row.seat, row.group_name) for row in entries],
+            )
 
         session.add(
             EventLog(

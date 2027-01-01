@@ -25,10 +25,9 @@ from ..schemas import (
     SimilaritySkippedOut,
     slice_page,
 )
-from ..services import similarity_jobs
+from ..services import contest_time, similarity_jobs
 from ..services.code_similarity import matching_lines
 from .admin import AdminIdentity, require_admin
-from .admin_problem_io import _in_progress
 from .deps import PageParams, get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -106,7 +105,11 @@ def start_similarity(
     with ctx.db.session() as session:
         contest = _load_contest(session, contest_id)
         if not payload.force:
-            busy = [row.name for row in session.execute(select(Contest)).scalars() if _in_progress(row, now)]
+            busy = [
+                # 限定场次的访问令牌看不到别的场次叫什么
+                row.name if admin.contest_ids is None or row.id in admin.contest_ids else "其他场次"
+                for row in session.execute(select(Contest)).scalars() if contest_time.in_progress(row, now)
+            ]
             if busy:
                 raise ApiError(
                     409, "contest_in_progress", "有场次正在进行：%s" % "、".join(busy[:3]),

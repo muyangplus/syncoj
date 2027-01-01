@@ -86,7 +86,8 @@ def create_deploy_schedule(
         asset = session.get(Asset, payload.asset_id)
         if asset is None or asset.contest_id != contest_id:
             raise ApiError(404, "not_found", "资源不存在或不属于本场次")
-        if not _resolve_target_players(session, contest_id, payload):
+        players = _resolve_target_players(session, contest_id, payload)
+        if not players:
             raise ApiError(400, "bad_request", "下发目标为空，没有匹配到任何选手")
 
         schedule = DeploySchedule(
@@ -109,6 +110,11 @@ def create_deploy_schedule(
         session.add(schedule)
         session.flush()
         effective = deploy_schedule.effective_release_at(schedule, contest)
+        admin.confirm(
+            "定时下发", contests=[contest.slug], players=[player.player_no for player in players],
+            changes=["%s 下发「%s」到 %s" % (iso_utc(effective), asset.filename, dest_dir)],
+            typed=payload.confirm_before_start, state=asset.sha256,
+        )
         session.add(
             EventLog(
                 level="info",
@@ -201,6 +207,7 @@ def delete_deploy_schedule(
         filename = schedule.asset.filename if schedule is not None else ""
         if schedule is None or not deploy_schedule.claim(session, schedule_id):
             raise ApiError(409, "conflict", "这条定时下发已经发出或撤销，请看下发任务")
+        admin.confirm("撤销定时下发", changes=["撤销「%s」的定时下发" % filename])
         session.add(
             EventLog(
                 level="info",

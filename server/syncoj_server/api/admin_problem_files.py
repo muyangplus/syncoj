@@ -78,6 +78,8 @@ def delete_problem_file(
     with ctx.db.session() as session:
         row = _load(session, problem_id, file_id)
         sha256, path = row.sha256, row.path
+        problem = session.get(Problem, problem_id)
+        admin.confirm("删除题面或附件", problems=[problem.ident], changes=["删除 %s" % path], state=sha256)
         session.delete(row)
     _reclaim_blobs(ctx, [sha256])
     return SimpleAck(ok=True, detail="已删除 %s" % path)

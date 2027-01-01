@@ -123,6 +123,12 @@ def update_machine_config(
             raise ApiError(400, "bad_request", exc.detail)
         changed = [key for key in machine_config.KEYS if before.get(key) != after.get(key)]
         if changed:
+            admin.confirm("修改云控配置", changes=[
+                "%s：%s → %s" % (key, *(
+                    "机器自己的" if values.get(key) is None else json.dumps(values[key], ensure_ascii=False)
+                    for values in (before, after)
+                )) for key in changed
+            ])
             session.add(
                 EventLog(
                     level="warning",

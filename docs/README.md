@@ -58,7 +58,8 @@
 | [`reference/judge-result.md`](reference/judge-result.md) | 成绩目录与格式、三条解析规则、自带评测数据包与评测机接口 |
 | [`reference/config-keys.md`](reference/config-keys.md) | `agent.ini` 逐键说明（与 `agent/config.example.ini` 对账） |
 | [`reference/player-api.md`](reference/player-api.md) | 考生页接口：降级预览、准考证号 + 密码登录与令牌、本人上下文、网页下载 |
-| [`reference/integration-api.md`](reference/integration-api.md) | 对外稳定接口（出题工作台）：访问令牌、场次列表、导入、`/healthz`、错误码 |
+| [`reference/integration-api.md`](reference/integration-api.md) | 对外接口（出题工作台、成绩分析）：访问令牌与权限、场次列表、导入、先预演再确认、`/healthz`、错误码 |
+| [`reference/token-endpoints.md`](reference/token-endpoints.md) | 访问令牌每项权限能调的接口、哪些要确认（由代码生成） |
 | [`reference/problem-formats.md`](reference/problem-formats.md) | 题目配置导入导出：识别顺序、各格式映射、原生格式、提示代码、上限 |
 
 ### 设计（原 `DESIGN.md` 拆分，编号不变）

@@ -28,6 +28,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/access-tokens/self": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Own Token
+         * @description 令牌查自己的权限、场次范围和到期时间。只给访问令牌用。
+         */
+        get: operations["get_own_token_api_v1_admin_access_tokens_self_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/access-tokens/{token_id}/revoke": {
         parameters: {
             query?: never;
@@ -4400,7 +4420,7 @@ export interface components {
             /** Name */
             name: string;
             /** Permissions */
-            permissions?: ("import" | "read_results")[];
+            permissions?: ("import" | "read_results" | "read_submissions" | "read_contests" | "manage_contests" | "manage_problems" | "export_problems" | "read_rosters" | "manage_players" | "manage_files" | "run_judge" | "edit_scores" | "publish_scores" | "read_machines" | "manage_machines" | "manage_judges" | "delete_data" | "read_logs" | "read_system" | "manage_system")[];
         };
         /**
          * AccessTokenIssuedOut
@@ -4424,7 +4444,7 @@ export interface components {
             /** Name */
             name: string;
             /** Permissions */
-            permissions: ("import" | "read_results")[];
+            permissions: ("import" | "read_results" | "read_submissions" | "read_contests" | "manage_contests" | "manage_problems" | "export_problems" | "read_rosters" | "manage_players" | "manage_files" | "run_judge" | "edit_scores" | "publish_scores" | "read_machines" | "manage_machines" | "manage_judges" | "delete_data" | "read_logs" | "read_system" | "manage_system")[];
             /** Revoked At */
             revoked_at?: string | null;
             /**
@@ -4459,7 +4479,7 @@ export interface components {
             /** Name */
             name: string;
             /** Permissions */
-            permissions: ("import" | "read_results")[];
+            permissions: ("import" | "read_results" | "read_submissions" | "read_contests" | "manage_contests" | "manage_problems" | "export_problems" | "read_rosters" | "manage_players" | "manage_files" | "run_judge" | "edit_scores" | "publish_scores" | "read_machines" | "manage_machines" | "manage_judges" | "delete_data" | "read_logs" | "read_system" | "manage_system")[];
             /** Revoked At */
             revoked_at?: string | null;
             /**
@@ -4472,6 +4492,20 @@ export interface components {
              * @default 0
              */
             use_count: number;
+        };
+        /**
+         * AccessTokenSelfOut
+         * @description 令牌查自己：能做什么、能碰哪几场、什么时候到期。
+         */
+        AccessTokenSelfOut: {
+            /** Contest Ids */
+            contest_ids?: number[] | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Name */
+            name: string;
+            /** Permissions */
+            permissions: ("import" | "read_results" | "read_submissions" | "read_contests" | "manage_contests" | "manage_problems" | "export_problems" | "read_rosters" | "manage_players" | "manage_files" | "run_judge" | "edit_scores" | "publish_scores" | "read_machines" | "manage_machines" | "manage_judges" | "delete_data" | "read_logs" | "read_system" | "manage_system")[];
         };
         /**
          * ActionReport
@@ -10936,6 +10970,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_own_token_api_v1_admin_access_tokens_self_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessTokenSelfOut"];
                 };
             };
         };

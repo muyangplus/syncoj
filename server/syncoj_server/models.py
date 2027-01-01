@@ -99,7 +99,7 @@ def local_clock(value: datetime) -> str:
     """把库里的 naive UTC 折算成**显示时区**的 ``HH:MM``。
 
     真正的实现在 :mod:`syncoj_server.timeutil`（那里解释了为什么不能再用进程
-    本地时区、以及 ``SYNCOJ_TZ`` 怎么配）。这里留一层转出，是为了让 ``models``
+    本地时区、以及 ``ALGOGAUGE_TZ`` 怎么配）。这里留一层转出，是为了让 ``models``
     的读者仍然一眼看得到"这个模块提供哪些时间工具"，同时避免两处各写一份格式化。
     """
     from .timeutil import local_clock as _render
@@ -361,7 +361,7 @@ class BootstrapKey(Base, TimestampMixin):
     """镜像内置的统一注册密钥。
 
     它是**服务端级**的：泄漏一把等于交出"注册任意多台机器"的能力 ——
-    所以它不该出现在选手读得到的地方（``/etc/syncoj/agent.ini``
+    所以它不该出现在选手读得到的地方（``/etc/algogauge/agent.ini``
     对选手账号可读，密钥必须放到 root 只读的单独文件里）。
 
     只存哈希，明文只在签发时打印一次；带 ``use_count`` 便于事后看"这把钥匙

@@ -80,7 +80,7 @@
 | 层 | 配置 | 默认 | 管什么 |
 |---|---|---|---|
 | ① Agent | `deploy_root` / `scan.roots` / `scan.prefix` | `{desktop}` / `{desktop}/{player_no}` / `none` | 下发落哪、从哪收、上报路径加不加前缀 |
-| ② 服务端 | `SYNCOJ_DEFAULT_FILE_PATTERN` | `{ident}/{ident}.cpp` | 题目**没配**模式时怎么认领 |
+| ② 服务端 | `ALGOGAUGE_DEFAULT_FILE_PATTERN` | `{ident}/{ident}.cpp` | 题目**没配**模式时怎么认领 |
 | ③ 每道题 | `problem.file_patterns` | 跟随 ② | 这道题**特意**怎么认领 |
 
 目录树（默认值）：
@@ -171,7 +171,7 @@ bootstrap.key  ──换凭据──▶  桌面「配对码.txt」 ──读码/
 
 规则：
 
-1. **密钥只给 root 读**（`/etc/syncoj/bootstrap.key`，0600）；不放选手账号可读的 `agent.ini`（泄露即无限注册）。
+1. **密钥只给 root 读**（`/etc/algogauge/bootstrap.key`，0600）；不放选手账号可读的 `agent.ini`（泄露即无限注册）。
 2. **配对码六位数字**，只存哈希，限时 30 分钟（`pair_code_ttl_seconds`），**一次性**，绑定即作废；配对后认机器只靠 `machine_uuid`。否决更长的码：人工在屏幕与教师之间传递，越长越易抄错；“限时 + 一次性 + 管理员鉴权”已消除爆破空间。
    `claimed=false` 的机器**每次 tick 都回发此码**，明文在服务端内存留到过期或配对（库里只有哈希）；缓存规则见 [`../reference/protocol.md`](../reference/protocol.md) §3。
 3. **未配对不另立表**：机器在 `agent_binding` 里没有行。

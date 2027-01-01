@@ -142,7 +142,7 @@ def _require_signing_key(ctx: AppContext) -> None:
             503,
             "release_not_signed",
             "未配置发布签名私钥，无法签发升级包：%s"
-            % (ctx.signing_key_error or "请设置 SYNCOJ_RELEASE_KEY"),
+            % (ctx.signing_key_error or "请设置 ALGOGAUGE_RELEASE_KEY"),
         )
 
 
@@ -282,7 +282,7 @@ def _expected_public_key_path(ctx: AppContext) -> Path:
     """"本该在那儿的公钥文件"的路径，只用来写错误消息。
 
     优先从密钥目录推（那才是真实布局）；退而用私钥文件旁边的位置，好在"私钥
-    来自 ``SYNCOJ_RELEASE_KEY`` 指向的别处"时仍然给出一个**说得通**的建议路径。
+    来自 ``ALGOGAUGE_RELEASE_KEY`` 指向的别处"时仍然给出一个**说得通**的建议路径。
     绝不去读这个文件 —— 它只是在报错时用来告诉人"该把文件放哪"。
     """
     where = keys.key_dir()

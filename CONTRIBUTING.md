@@ -51,7 +51,7 @@ python agent/run_agent.py --once
 | 情况 | 结果 |
 |---|---|
 | `--check` 不带 `--config` | 用内置默认值（`ca_file` 空、服务端 `https://127.0.0.1:8000`） |
-| 带 `agent/config.example.ini` | 读取 `/etc/syncoj/ca.pem`；先填真实路径 |
+| 带 `agent/config.example.ini` | 读取 `/etc/algogauge/ca.pem`；先填真实路径 |
 | 直接运行 `syncoj_agent/main.py` | `ImportError: attempted relative import with no known parent package`；须经 `run_agent.py` 启动 |
 
 ## 先跑检查
@@ -93,11 +93,11 @@ python server/tools/parallel_tests.py --root server --pattern "tests/test_docs.p
 ```bash
 python3.8 -m venv .venv38 && .venv38/bin/pip install -e "server[dev]"
 ./scripts/check.sh --only py38-tests --py38 .venv38/bin/python                # 全部服务端测试
-SYNCOJ_PY38=.venv38/bin/python ./scripts/check.sh --only py38-tests \
+ALGOGAUGE_PY38=.venv38/bin/python ./scripts/check.sh --only py38-tests \
   --py38-pattern "tests/test_problem_io_*.py"                                  # 只跑一部分
 ```
 
-`py38-tests` 只有给了解释器（`--py38` 或环境变量 `SYNCOJ_PY38`）才跑，否则记为跳过；CI 的 py38 任务直接用 3.8 跑全量检查。`parallel_tests` 会把 `server/` 放在 `PYTHONPATH` 最前面，所以那个 venv 的可编辑安装指向别的检出（如另一个 worktree）也没关系。与 CI 一样，这一步不对账 `openapi.json`（3.8 只能装较老的 pydantic，生成结果有无害差异）。以 root 跑时评测沙箱会降权到普通用户执行 `sys.executable`，venv 要放在该用户能进入的目录（不要放在 700 的私有目录下），否则 `test_judging_runner` 等评测用例会报 Permission denied。
+`py38-tests` 只有给了解释器（`--py38` 或环境变量 `ALGOGAUGE_PY38`）才跑，否则记为跳过；CI 的 py38 任务直接用 3.8 跑全量检查。`parallel_tests` 会把 `server/` 放在 `PYTHONPATH` 最前面，所以那个 venv 的可编辑安装指向别的检出（如另一个 worktree）也没关系。与 CI 一样，这一步不对账 `openapi.json`（3.8 只能装较老的 pydantic，生成结果有无害差异）。以 root 跑时评测沙箱会降权到普通用户执行 `sys.executable`，venv 要放在该用户能进入的目录（不要放在 700 的私有目录下），否则 `test_judging_runner` 等评测用例会报 Permission denied。
 
 ## 硬规则
 

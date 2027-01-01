@@ -31,4 +31,4 @@
 - **不用沙箱**：丢掉以选手身份运行的常驻进程唯一的边界。
 - **用 `%h` 表示家目录**（v1 写法）：系统单元里 `%h` 是服务管理器（root）的家目录 `/root`，**不受 `User=` 影响**（`systemd.unit(5)` Specifiers）；写配对码与下发文件报 `EROFS`。
 - **只放开家目录**：`/opt/syncoj` 与 `/var/lib/syncoj` 不在家目录下，服务写不了状态目录。
-- **为远程卸载再放开 `/etc/syncoj`、`/etc/systemd/system`、`/etc/sudoers.d`、`/usr/local/lib/syncoj`**（v1 做法）：卸载已改由 root 管理单元执行（[ADR-0012](ADR-0012-remote-uninstall-authorization.md)），不再需要。
+- **为远程卸载再放开 `/etc/algogauge`、`/etc/systemd/system`、`/etc/sudoers.d`、`/usr/local/lib/syncoj`**（v1 做法）：卸载已改由 root 管理单元执行（[ADR-0012](ADR-0012-remote-uninstall-authorization.md)），不再需要。

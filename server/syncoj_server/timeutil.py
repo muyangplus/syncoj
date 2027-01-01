@@ -14,7 +14,7 @@ UTC 的容器里时，教师看到的就是 UTC 时间 —— 而中国考场的
 
 只支持固定偏移，刻意不碰 tzdata
 -------------------------------
-``SYNCOJ_TZ`` 只认三种写法：
+``ALGOGAUGE_TZ`` 只认三种写法：
 
 * 固定偏移：``+08:00`` / ``-05:30`` / ``+0800`` / ``+8``；
 * ``UTC`` / ``Z`` / ``GMT``（= ``+00:00``）；
@@ -26,7 +26,7 @@ UTC 的容器里时，教师看到的就是 UTC 时间 —— 而中国考场的
 没有，现场的服务端也就无从验证。为"几个小时的显示差"引入一个会静默降级的依赖，
 不如把考区那个偏移写死：中国没有夏令时，这几个别名在任何日期都等于 ``+08:00``。
 
-需要别的时区时，**写固定偏移**（``SYNCOJ_TZ=-05:00``）就能立刻用；真要按
+需要别的时区时，**写固定偏移**（``ALGOGAUGE_TZ=-05:00``）就能立刻用；真要按
 "某地夏令时规则自动切换"，那是一件比这个配置项大得多的事，不该藏在一个显示开关里。
 """
 
@@ -40,7 +40,7 @@ from typing import Dict, Optional, Tuple
 
 __all__ = [
     "DEFAULT_OFFSET_MINUTES",
-    "SYNCOJ_TZ_ENV",
+    "ALGOGAUGE_TZ_ENV",
     "NAMED_OFFSETS",
     "display_label",
     "display_offset",
@@ -56,7 +56,7 @@ __all__ = [
 log = logging.getLogger(__name__)
 
 #: 覆盖显示时区的环境变量。留空 = 用默认值。
-SYNCOJ_TZ_ENV = "SYNCOJ_TZ"
+ALGOGAUGE_TZ_ENV = "ALGOGAUGE_TZ"
 
 #: 默认显示时区：UTC+8（Asia/Shanghai）。中国考场墙上那只钟就是它。
 DEFAULT_OFFSET_MINUTES = 8 * 60
@@ -99,7 +99,7 @@ def parse_offset_minutes(raw: str) -> Optional[int]:
 
 
 def parse_timezone(raw: str) -> Optional[int]:
-    """``SYNCOJ_TZ`` 的取值 → 偏移分钟数；不认识就 ``None``。
+    """``ALGOGAUGE_TZ`` 的取值 → 偏移分钟数；不认识就 ``None``。
 
     两种写法：固定偏移（``+08:00``）与 :data:`NAMED_OFFSETS` 里那几个名字
     （``UTC`` / ``Asia/Shanghai`` …）。名字不区分大小写 —— 现场有人在环境变量里
@@ -124,7 +124,7 @@ _CACHE: Optional[Tuple[str, int, bool]] = None
 
 def display_timezone_name() -> str:
     """生效的显示时区名：配置的原始值（没配就是 ``+08:00``）。"""
-    return (os.environ.get(SYNCOJ_TZ_ENV) or "").strip() or offset_label(
+    return (os.environ.get(ALGOGAUGE_TZ_ENV) or "").strip() or offset_label(
         DEFAULT_OFFSET_MINUTES
     )
 

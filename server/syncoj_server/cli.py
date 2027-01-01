@@ -33,7 +33,7 @@ from . import __version__, commands as command_names
 from . import keys as keypaths
 from .config import Settings
 from .context import AppContext
-from .judging import lan
+from .judging import envnames, lan
 from .models import (
     Admin,
     Agent,
@@ -103,9 +103,9 @@ def _cmd_init(args: argparse.Namespace) -> int:
     print("  1. algogauge-server serve --host 0.0.0.0 --port 8000")
     print("  2. 用 /api/v1/admin/login 登录，创建场次并导入名单（名单可复用）")
     if bootstrap_state == "no-dir":
-        print("  3. 签发统一密钥: algogauge-server bootstrap-key issue --out /etc/syncoj/bootstrap.key")
+        print("  3. 签发统一密钥: algogauge-server bootstrap-key issue --out /etc/algogauge/bootstrap.key")
     else:
-        print("  3. 装机时让 Agent 读统一密钥（默认 /etc/syncoj/bootstrap.key，属主 root 0600）")
+        print("  3. 装机时让 Agent 读统一密钥（默认 /etc/algogauge/bootstrap.key，属主 root 0600）")
         print("     它就在 %s，装镜像时把这个文件放进去" % _bootstrap_key_display())
     print("  4. 机器装完 Agent 后会自动出现「配对码」，在管理界面「机器配对」页绑定选手")
     if release_state in ("created", "exists"):
@@ -338,7 +338,7 @@ def _warn_public_port_unavailable(port: int, admin_port: int) -> None:
         file=sys.stderr,
     )
     print(
-        "      2) 换一个非特权端口：SYNCOJ_PUBLIC_PORT=8080 algogauge-server serve …",
+        "      2) 换一个非特权端口：ALGOGAUGE_PUBLIC_PORT=8080 algogauge-server serve …",
         file=sys.stderr,
     )
 
@@ -364,7 +364,7 @@ def _check_web_dist(settings: Settings, rebuild: bool = False) -> int:
             file=sys.stderr,
         )
     else:
-        print("    产物目录 %s：换用同版本的发布包，或改 SYNCOJ_WEB_DIST 指向新构建" % status.dist, file=sys.stderr)
+        print("    产物目录 %s：换用同版本的发布包，或改 ALGOGAUGE_WEB_DIST 指向新构建" % status.dist, file=sys.stderr)
     return 0
 
 
@@ -420,7 +420,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         print("[i] 对外地址: %s（显式配置）" % settings.public_url)
         host = urllib.parse.urlsplit(settings.public_url).hostname or ""
         if re.match(r"^[0-9.]+$", host) and not lan.is_own_address(host):
-            print("[!] %s 不是本机现在的地址。换了 IP 的话去掉 --public-url / SYNCOJ_PUBLIC_URL 再启动，"
+            print("[!] %s 不是本机现在的地址。换了 IP 的话去掉 --public-url / ALGOGAUGE_PUBLIC_URL 再启动，"
                   "否则考试机与评测机会一直去连它；端口映射、反向代理不用管" % host, file=sys.stderr)
         for line in _online_warnings(settings.public_url, args.host, args.port):
             print(line, file=sys.stderr)
@@ -546,7 +546,7 @@ def _cmd_genkey(args: argparse.Namespace) -> int:
     """生成发布签名密钥对。
 
     私钥留在服务端（用于签发升级包），公钥要分发到每台考试机的
-    ``/etc/syncoj/release-key.pub.json`` —— 它就是 Agent 的信任锚。
+    ``/etc/algogauge/release-key.pub.json`` —— 它就是 Agent 的信任锚。
     """
     from .services.signing import DerError, generate_keypair, openssl_available
 
@@ -586,8 +586,8 @@ def _cmd_genkey(args: argparse.Namespace) -> int:
     print("    密钥长度: %d 位    key_id: %s" % (key.bits, key.key_id))
     print()
     print("下一步:")
-    print("  1. 服务端启动时带上私钥: SYNCOJ_RELEASE_KEY=%s algogauge-server serve" % out)
-    print("  2. 把公钥分发到每台考试机: /etc/syncoj/release-key.pub.json")
+    print("  1. 服务端启动时带上私钥: ALGOGAUGE_RELEASE_KEY=%s algogauge-server serve" % out)
+    print("  2. 把公钥分发到每台考试机: /etc/algogauge/release-key.pub.json")
     print("     并在 agent.ini 的 [upgrade] 段写 public_key = <该路径>")
     print("  3. 未配置这两项时自更新整体关闭 —— 这是安全的默认状态")
     return 0
@@ -847,8 +847,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_key = sub.add_parser("genkey", help="生成发布签名密钥对（自更新用）")
     p_key.add_argument(
         "--out",
-        default="/etc/syncoj/release-key.pem",
-        help="私钥输出路径（默认 /etc/syncoj/release-key.pem）",
+        default="/etc/algogauge/release-key.pem",
+        help="私钥输出路径（默认 /etc/algogauge/release-key.pem）",
     )
     p_key.add_argument("--public-out", default=None, help="公钥输出路径（默认同目录 .pub.json）")
     p_key.add_argument("--bits", type=int, default=2048, help="密钥长度，不得低于 2048")
@@ -962,8 +962,8 @@ def _cmd_bootstrap_key(args: argparse.Namespace) -> int:
         print("  %s" % raw)
         print()
         print("  明文只显示这一次，库里只存哈希。装机时把它放进镜像：")
-        print("    /etc/syncoj/bootstrap.key   （0600，属主 root）")
-        print("  然后装 Agent 时带上 --bootstrap-key-file /etc/syncoj/bootstrap.key")
+        print("    /etc/algogauge/bootstrap.key   （0600，属主 root）")
+        print("  然后装 Agent 时带上 --bootstrap-key-file /etc/algogauge/bootstrap.key")
         return 0
 
     if action == "list":
@@ -1332,7 +1332,7 @@ def _backup_create(settings: Settings) -> int:
     for problem in summary["problems"]:
         print("[!] %s" % problem, file=sys.stderr)
     if backup.same_disk(settings):
-        print("[!] 备份与数据在同一块磁盘上，用 SYNCOJ_BACKUP_DIR 换到另一块盘", file=sys.stderr)
+        print("[!] 备份与数据在同一块磁盘上，用 ALGOGAUGE_BACKUP_DIR 换到另一块盘", file=sys.stderr)
     return 0
 
 
@@ -1376,7 +1376,7 @@ def _backup_restore(settings: Settings, root: Path, args: argparse.Namespace) ->
         print("[+] 密钥目录: %s" % result["key_dir"])
     elif manifest["keys"]:
         print(
-            "[!] 不知道密钥该放哪，没有恢复：设 SYNCOJ_KEY_DIR，再从 %s 里拷过去" % (snapshot / "keys"),
+            "[!] 不知道密钥该放哪，没有恢复：设 ALGOGAUGE_KEY_DIR，再从 %s 里拷过去" % (snapshot / "keys"),
             file=sys.stderr,
         )
     print("下一步：启动服务端；数据库结构较旧时会自动升级")
@@ -1384,6 +1384,9 @@ def _backup_restore(settings: Settings, root: Path, args: argparse.Namespace) ->
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    adopted = envnames.adopt_legacy()  # 在读任何设置之前
+    if adopted:
+        print("[!] " + envnames.notice(adopted), file=sys.stderr)
     parser = build_parser()
     args = parser.parse_args(argv)
     args.raw_argv = list(sys.argv[1:] if argv is None else argv)

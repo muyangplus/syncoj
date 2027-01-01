@@ -21,8 +21,8 @@ bootstrap.key ─credential─▶ 配对码.txt on the desktop ─code─▶ bou
 
 | Item | Value |
 |---|---|
-| Shared enrolment key | `/etc/syncoj/bootstrap.key`, mode 0600, owned by root. Never put it in `agent.ini`, which contestants can read |
-| Issue it | `algogauge-server bootstrap-key issue --out /etc/syncoj/bootstrap.key` (shown only once) |
+| Shared enrolment key | `/etc/algogauge/bootstrap.key`, mode 0600, owned by root. Never put it in `agent.ini`, which contestants can read |
+| Issue it | `algogauge-server bootstrap-key issue --out /etc/algogauge/bootstrap.key` (shown only once) |
 | Machine credential (token) | Obtained at enrolment; used from then on to collect code, receive files, record scores and receive upgrades |
 | Pairing code | Six digits, valid for 30 minutes, single use. Not a credential, and not used again after pairing |
 | Paired with | A roster entry (a person). Afterwards the machine is recognised by `machine_uuid` |
@@ -42,7 +42,7 @@ bootstrap.key ─credential─▶ 配对码.txt on the desktop ─code─▶ bou
 To read the pairing code:
 
 ```bash
-python3 /opt/syncoj/current/run_agent.py --config /etc/syncoj/agent.ini --pair-code
+python3 /opt/syncoj/current/run_agent.py --config /etc/algogauge/agent.ini --pair-code
 ```
 
 ### Restored snapshots and clones
@@ -105,7 +105,7 @@ python3 install.py --from-server --server http://x --dry-run
 | `--force-config` | off | Overwrite an existing `agent.ini`, losing manual changes |
 | `--upgrade-mode` | policy in the package, otherwise `apply` | `off` / `stage` / `apply` |
 | `--public-key` | — | Path of the release signing public key; signatures are checked only if given |
-| `--prefix` / `--config-dir` / `--state-dir` / `--unit-dir` | `/opt/syncoj` / `/etc/syncoj` / `/var/lib/syncoj` / `/etc/systemd/system` | Layout |
+| `--prefix` / `--config-dir` / `--state-dir` / `--unit-dir` | `/opt/syncoj` / `/etc/algogauge` / `/var/lib/syncoj` / `/etc/systemd/system` | Layout |
 | `--dry-run` / `--quiet` / `--skip-user` / `--skip-service` / `--skip-python-check` | off | Behaviour switches |
 | `--uninstall` / `--yes` / `--keep-user` / `--keep-state` | off | Uninstalling, see “Uninstalling the agent” |
 
@@ -191,7 +191,7 @@ Installation, upgrade, rollback of a broken version and uninstallation are teste
 
 | Unit | Runs as | Purpose |
 |---|---|---|
-| `algogauge-agent-enroll.service` | root, oneshot; enabled and run once during installation | Runs `/usr/lib/syncoj/install.py --provision` (the agent code shipped with the installer, not the code in the release directory): exchanges `/etc/syncoj/bootstrap.key` for a machine credential, writes it to the state directory and gives it to the agent's account. Retries up to 5 times, 30 seconds apart |
+| `algogauge-agent-enroll.service` | root, oneshot; enabled and run once during installation | Runs `/usr/lib/syncoj/install.py --provision` (the agent code shipped with the installer, not the code in the release directory): exchanges `/etc/algogauge/bootstrap.key` for a machine credential, writes it to the state directory and gives it to the agent's account. Retries up to 5 times, 30 seconds apart |
 | `algogauge-agent.service` | the agent's account | Reads only the credential; waits if there is none; never reads the key |
 | `algogauge-agent-admin.path` / `.service` | root | Handles upgrade switches and remote uninstall requests |
 
@@ -221,9 +221,9 @@ On machines installed before 0.15.0 the units are named `syncoj-agent*` (「Sync
 
 | Log | Cause | What to do |
 |---|---|---|
-| `HTTP 403 bootstrap_key_revoked` / `bootstrap_key_invalid` | The server does not accept the key on the machine (revoked, new database, another server) | 「机器配对」 → 「装机设置」 (Install settings): issue a new key → overwrite `/etc/syncoj/bootstrap.key` (0600, owned by root; the installer does not replace an existing key by default) → run the enrolment unit again |
+| `HTTP 403 bootstrap_key_revoked` / `bootstrap_key_invalid` | The server does not accept the key on the machine (revoked, new database, another server) | 「机器配对」 → 「装机设置」 (Install settings): issue a new key → overwrite `/etc/algogauge/bootstrap.key` (0600, owned by root; the installer does not replace an existing key by default) → run the enrolment unit again |
 | `HTTP 403 pairing_required` | The credential is valid but bound to nobody | 「机器配对」 → 「配对」 in that row |
-| `Permission denied: '/etc/syncoj/agent.ini'` | A 0600 file left by an old installation and owned by another account | Run the installer again (it sets root:root 0644) → clear the limit |
+| `Permission denied: '/etc/algogauge/agent.ini'` | A 0600 file left by an old installation and owned by another account | Run the installer again (it sets root:root 0644) → clear the limit |
 | `注册被限速（… 秒后可重试）` | Many machines enrolling at once hit the server's rate limit | Wait the number of seconds shown |
 | `扫描目录的父目录不存在: /root/...` | An old enrolment unit expanded paths with root's home directory | Upgrade. Workaround: `sudo HOME=/home/<agent account> … run_agent.py --provision` |
 | Service running, quiet log, no ticks on the server | No credential, waiting for enrolment | Check `algogauge-agent-enroll.service` |
@@ -286,9 +286,9 @@ Placeholders, how `{desktop}` is detected and how to write `agent.ini` → see [
 │   └── 0.1.1/...
 └── current -> releases/0.1.1    symbolic link, switched atomically
 
-/etc/syncoj/agent.ini            configuration (never overwritten if present)
-/etc/syncoj/bootstrap.key        shared enrolment key
-/etc/syncoj/release-key.pub.json trust anchor for upgrades
+/etc/algogauge/agent.ini            configuration (never overwritten if present; before 0.17.0 it was in /etc/syncoj, and running the install command again moves it)
+/etc/algogauge/bootstrap.key        shared enrolment key
+/etc/algogauge/release-key.pub.json trust anchor for upgrades
 /var/lib/syncoj/                 credential, hash cache, log, partial downloads
 /usr/lib/syncoj/                 code of the root admin unit
 /etc/xdg/autostart/syncoj-desktop.desktop
@@ -309,7 +309,7 @@ Placeholders, how `{desktop}` is detected and how to write `agent.ini` → see [
 
 ```bash
 python3 build_bundle.py                                             # creates dist/algogauge-agent-<version>.tar.gz
-python3 build_bundle.py --verify-signature /etc/syncoj/release-key.pem   # also creates .sig
+python3 build_bundle.py --verify-signature /etc/algogauge/release-key.pem   # also creates .sig
 ```
 
 | Option | Description |
@@ -390,7 +390,7 @@ sudo python3 install.py --uninstall --yes       # uninstall
 | `--keep-state` | Keep the state directory and the log |
 | `--keep-user` | Keep the system account the installer created with `--user` |
 
-⚠️ This deletes `/etc/syncoj/bootstrap.key`, `release-key.pub.json`, and the machine identity and token in the state directory. It does not delete files delivered to the desktop, temporary directories in `/tmp`, or the agent's account and its home directory.
+⚠️ This deletes `/etc/algogauge/bootstrap.key`, `release-key.pub.json`, and the machine identity and token in the state directory. It does not delete files delivered to the desktop, temporary directories in `/tmp`, or the agent's account and its home directory.
 
 The offline bundle does not contain the installer. If the server is already gone, uninstall by hand:
 
@@ -404,7 +404,7 @@ sudo rm -f /etc/systemd/system/algogauge-agent-admin.path /etc/systemd/system/al
 sudo rm -rf /usr/lib/syncoj                     # code of the root admin unit
 sudo rm -f /etc/sudoers.d/syncoj-uninstall      # sudoers rule of old versions
 sudo rm -rf /usr/local/lib/syncoj               # remote uninstall script of old versions
-sudo rm -rf /opt/syncoj /etc/syncoj             # program, configuration, enrolment key, trust anchor
+sudo rm -rf /opt/syncoj /etc/algogauge             # program, configuration, enrolment key, trust anchor
 sudo rm -rf /var/lib/syncoj                     # ⚠️ credential and log; delete only if you need no record
 ```
 
@@ -417,9 +417,9 @@ systemctl status algogauge-agent          # process state
 journalctl -u algogauge-agent -n 100      # output during systemd startup
 tail -f /var/lib/syncoj/agent.log      # agent log (rotated)
 /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
-    --config /etc/syncoj/agent.ini --check      # only check the configuration
+    --config /etc/algogauge/agent.ini --check      # only check the configuration
 /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
-    --config /etc/syncoj/agent.ini --once       # run one cycle in the foreground
+    --config /etc/algogauge/agent.ini --once       # run one cycle in the foreground
 ```
 
 | Rule | Otherwise |

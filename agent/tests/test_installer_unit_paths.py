@@ -47,7 +47,7 @@ PATH_DIRECTIVES = (
 def unit_of(installer_module, **overrides) -> str:
     args = dict(
         prefix=Path("/opt/syncoj"),
-        config_path=Path("/etc/syncoj/agent.ini"),
+        config_path=Path("/etc/algogauge/agent.ini"),
         state_dir=Path("/var/lib/syncoj"),
         # 故意给"选手的代码/桌面目录"，而且它们在真机上不存在
         deploy_root="/home/student/exam",
@@ -65,7 +65,7 @@ def unit_of(installer_module, **overrides) -> str:
 def enroll_unit_of(installer_module) -> str:
     return installer_module.render_enroll_unit(
         admin_script=Path("/usr/lib/syncoj/install.py"),
-        config_path=Path("/etc/syncoj/agent.ini"),
+        config_path=Path("/etc/algogauge/agent.ini"),
         state_dir=Path("/var/lib/syncoj"),
         run_user="noi",
         python="/usr/bin/python3",
@@ -114,7 +114,7 @@ def test_不再放开只为_sudo_卸载开的四条系统目录(installer_module
     配置目录、单元目录、sudoers、辅助脚本目录 —— 少放开一条就少一个写系统目录的面。"""
     text = unit_of(installer_module)
     line = [x for x in text.splitlines() if x.startswith("ReadWritePaths=")][0]
-    for path in ("/etc/syncoj", "/etc/systemd/system", "/etc/sudoers.d", "/usr/local/lib/syncoj"):
+    for path in ("/etc/algogauge", "/etc/systemd/system", "/etc/sudoers.d", "/usr/local/lib/syncoj"):
         assert path not in line, line
 
 
@@ -239,7 +239,7 @@ def test_provision_那个_oneshot_单元不带_Restart(installer_module) -> None
 def test_没给家目录时按账号解析成绝对路径(installer_module) -> None:
     """不给 home 时由安装器按 pwd 解析（查不到按 /home/<账号>），单元里绝不出现 %h。"""
     args = dict(
-        prefix=Path("/opt/syncoj"), config_path=Path("/etc/syncoj/agent.ini"),
+        prefix=Path("/opt/syncoj"), config_path=Path("/etc/algogauge/agent.ini"),
         state_dir=Path("/var/lib/syncoj"), deploy_root="", scan_roots="",
         run_user="no-such-user-xyz", python="/usr/bin/python3",
         unit_dir=Path("/etc/systemd/system"), helper_dir=Path("/usr/local/lib/syncoj"),

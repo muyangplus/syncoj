@@ -164,7 +164,7 @@ Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\algog
 
    | 那台机器 | 多久后 | 删掉什么 |
    |---|---|---|
-   | Linux | 几秒 | 单元 `algogauge-judge`、`algogauge-judge-setup`，「环境管理」装的 Kotlin，`/opt/syncoj-judge`、`/etc/syncoj-judge`、`/var/cache/syncoj-judge`，账号 `syncoj-judge` / `syncoj-judge-run` |
+   | Linux | 几秒 | 单元 `algogauge-judge`、`algogauge-judge-setup`，「环境管理」装的 Kotlin，`/opt/syncoj-judge`、`/etc/algogauge-judge`、`/var/cache/syncoj-judge`，账号 `syncoj-judge` / `syncoj-judge-run` |
    | Windows | 2 分钟内 | 计划任务「AlgoGauge Judge」「AlgoGauge Judge Setup」「AlgoGauge Judge Cleanup」，`%ProgramData%\SyncOJ\judge`（含「环境管理」装的环境） |
    | 本机评测机（没在跑） | 立即 | 这一行与 `<数据目录>/judge-local` |
 

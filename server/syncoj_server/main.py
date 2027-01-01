@@ -70,7 +70,7 @@ from .api import meta as meta_api
 from .api import player as player_api
 from .config import Settings, default_settings
 from .context import AppContext
-from .judging import lan
+from .judging import envnames, lan
 from .paths import PathValidationError
 from .services import discovery
 from .services.access_tokens import INTEGRATION_API_VERSION
@@ -89,6 +89,9 @@ log = logging.getLogger(__name__)
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
+    adopted = envnames.adopt_legacy()  # 不经命令行启动（直接用 uvicorn）时在这里补
+    if adopted:
+        log.warning("%s", envnames.notice(adopted))
     settings = settings or default_settings()
     ctx = AppContext.create(settings)
     ctx.db.create_all()
@@ -259,7 +262,7 @@ def _remember_public_url(app: FastAPI, ctx: AppContext) -> None:
         # **把算出来的地址直接打出来**：现场第一个问题永远是"这台服务端
         # 认为自己是哪个地址"，而它只在第一次从局域网打开界面之后才有值。
         # 顺带印出来源 —— 来源决定了这个地址有多可信，也决定了要不要改用
-        # SYNCOJ_PUBLIC_URL 固定下来。变了才打，避免每翻一页刷一行。
+        # ALGOGAUGE_PUBLIC_URL 固定下来。变了才打，避免每翻一页刷一行。
         url, source = discovery.advertised_url_with_source(
             ctx, request.client.host if request.client else None
         )

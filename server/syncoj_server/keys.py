@@ -2,13 +2,13 @@
 
 **这里是"私钥在哪"的唯一定义。** 在它之前，同一件事散在三个地方：``Settings``
 里的环境变量、``genkey --out`` 的默认值、以及文档里让人手工往
-``/etc/syncoj/release-key.pub.json`` 拷公钥的那句话。三处各自演进的结果是没人
+``/etc/algogauge/release-key.pub.json`` 拷公钥的那句话。三处各自演进的结果是没人
 说得清当前这台机器到底信任哪把公钥 —— 而自更新失败时，最先要回答的就是这个
 问题，偏偏那时最没有线索。
 
 ## 读：解析顺序
 
-1. ``SYNCOJ_KEY_DIR`` —— 设了就听它的
+1. ``ALGOGAUGE_KEY_DIR`` —— 设了就听它的
 2. ``<仓库根>/.key`` —— **只有它已经存在**时才用
 3. 都没有 → ``None``，也就是"没有隐式密钥"：服务端不提供升级、Agent 拒绝未签名包，
    与加入 ``.key/`` 之前完全一样
@@ -52,7 +52,7 @@ __all__ = [
 ]
 
 #: 覆盖密钥目录的环境变量。设了它就完全按它走，不再猜仓库根。
-KEY_DIR_ENV = "SYNCOJ_KEY_DIR"
+KEY_DIR_ENV = "ALGOGAUGE_KEY_DIR"
 
 #: ``.key/`` 下的文件名。三个都要一致地引用，不要再在别处写字面量。
 RELEASE_SIGNING_KEY_NAME = "release-key.pem"
@@ -104,14 +104,14 @@ def key_dir_for_write() -> Optional[Path]:
 def release_signing_key_path() -> Optional[Path]:
     """服务端该加载的发布签名私钥；没有就是 ``None``。
 
-    ``SYNCOJ_RELEASE_KEY`` 仍然最优先 —— 生产上密钥常在
-    ``/etc/syncoj/release-key.pem``，那是仓库布局之外的路径。
+    ``ALGOGAUGE_RELEASE_KEY`` 仍然最优先 —— 生产上密钥常在
+    ``/etc/algogauge/release-key.pem``，那是仓库布局之外的路径。
 
     退回到 ``<key_dir>/release-key.pem`` 时**要求文件真的存在**：存在才加载，
     不存在就当没有密钥（服务端因此不提供任何升级）。这条是安全默认值的核心 ——
     "配了个路径但文件不在"如果也算启用，那启用就成了猜测。
     """
-    raw = os.environ.get("SYNCOJ_RELEASE_KEY")
+    raw = os.environ.get("ALGOGAUGE_RELEASE_KEY")
     if raw:
         return Path(raw).expanduser()
     where = key_dir()
@@ -125,8 +125,8 @@ def release_public_key_path() -> Optional[Path]:
     """随包带走的发布**公钥**（``<密钥目录>/release-key.pub.json``）；没有就是 ``None``。
 
     与 :func:`release_signing_key_path` 有一处刻意的不对称：**没有单独的环境变量
-    能指向它**。私钥在生产上常在仓库布局之外（``/etc/syncoj/release-key.pem``），
-    所以它需要 ``SYNCOJ_RELEASE_KEY`` 这条逃生通道；公钥则是要被内嵌进升级包、
+    能指向它**。私钥在生产上常在仓库布局之外（``/etc/algogauge/release-key.pem``），
+    所以它需要 ``ALGOGAUGE_RELEASE_KEY`` 这条逃生通道；公钥则是要被内嵌进升级包、
     跟着包走到每一台目标机上的信任锚，它只能是"密钥目录里那一个文件"。给它再加
     一个覆盖入口，只会多出"私钥是 A、公钥是 B"这种谁也没法从现场看出来的错配。
 

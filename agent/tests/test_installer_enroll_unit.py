@@ -26,7 +26,7 @@ if str(AGENT_ROOT) not in sys.path:
     sys.path.insert(0, str(AGENT_ROOT))
 
 PREFIX = Path("/opt/syncoj")
-CONFIG = Path("/etc/syncoj/agent.ini")
+CONFIG = Path("/etc/algogauge/agent.ini")
 STATE = Path("/var/lib/syncoj")
 ENROLL_UNIT = "algogauge-agent-enroll.service"
 
@@ -87,7 +87,7 @@ def test_失败文案给出能直接抄的手工步骤(installer_module) -> None
     ):
         assert step in text, "失败文案里没有可执行的下一步：%s" % step
     assert "bootstrap.key" in text, "要提示去检查统一密钥"
-    assert "/etc/syncoj/agent.ini" in text, "要提示去检查配置"
+    assert "/etc/algogauge/agent.ini" in text, "要提示去检查配置"
 
 
 def test_单元自己算得清超时时间(installer_module) -> None:
@@ -126,7 +126,7 @@ def build_loop(installer_module, tmp: Path, ok_at: int) -> "tuple":
     inner = inner_shell(text)
     real_command = (
         "/usr/bin/python3 -E -s /usr/lib/syncoj/install.py "
-        "--provision --config /etc/syncoj/agent.ini --chown-to noi"
+        "--provision --config /etc/algogauge/agent.ini --chown-to noi"
     )
     assert real_command in inner, inner
     shell_script = tmp / "enroll.sh"

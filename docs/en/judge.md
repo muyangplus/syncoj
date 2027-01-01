@@ -164,7 +164,7 @@ Command-line options of `algogauge-judge` → see section 6 of [`../reference/ju
 
    | Machine | After | What is removed |
    |---|---|---|
-   | Linux | A few seconds | The units `algogauge-judge` and `algogauge-judge-setup`; Kotlin installed from 「环境管理」; `/opt/syncoj-judge`, `/etc/syncoj-judge`, `/var/cache/syncoj-judge`; the accounts `syncoj-judge` and `syncoj-judge-run` |
+   | Linux | A few seconds | The units `algogauge-judge` and `algogauge-judge-setup`; Kotlin installed from 「环境管理」; `/opt/syncoj-judge`, `/etc/algogauge-judge`, `/var/cache/syncoj-judge`; the accounts `syncoj-judge` and `syncoj-judge-run` |
    | Windows | Up to 2 minutes | The scheduled tasks 「AlgoGauge Judge」, 「AlgoGauge Judge Setup」 and 「AlgoGauge Judge Cleanup」; `%ProgramData%\SyncOJ\judge`, including everything installed from 「环境管理」 |
    | Local worker, not running | At once | This row and `<data directory>/judge-local` |
 

@@ -228,7 +228,7 @@ def resolve_bootstrap_key(options: argparse.Namespace, report: Reporter) -> Opti
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    # 钉死 umask：安装器以 root 跑，建出来的 /opt/syncoj、/etc/syncoj、/usr/lib/syncoj
+    # 钉死 umask：安装器以 root 跑，建出来的 /opt/syncoj、/etc/algogauge、/usr/lib/syncoj
     # 只在少数地方显式 chmod，其余靠 umask。调用方的 umask 可能是 0（docker exec、
     # 某些镜像构建器、cloud-init）—— 在 systemd 245 容器冒烟里实测装出来的是 0777，
     # 选手能替换 root 管理单元信任的公钥与代码，等于提权。进程内调用（测试）结束后还原。

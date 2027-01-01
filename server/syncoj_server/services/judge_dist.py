@@ -102,8 +102,8 @@ def base_url(host: Optional[str], scheme: str, fallback_port: int) -> str:
 
 
 #: 卸载脚本嵌进安装脚本的位置：sh 是一个带引号的 heredoc（内容不展开），ps1 是单引号 here-string
-SH_UNINSTALL_SLOT = "\n__SYNCOJ_UNINSTALL_SH__\nSYNCOJ_UNINSTALL_EOF\n"
-PS1_UNINSTALL_SLOT = "@'\n__SYNCOJ_UNINSTALL_PS1__\n'@\n"
+SH_UNINSTALL_SLOT = "\n__ALGOGAUGE_UNINSTALL_SH__\nALGOGAUGE_UNINSTALL_EOF\n"
+PS1_UNINSTALL_SLOT = "@'\n__ALGOGAUGE_UNINSTALL_PS1__\n'@\n"
 
 
 def _template(name: str) -> str:
@@ -116,8 +116,8 @@ def uninstall_script(name: str) -> str:
     if not text.endswith("\n"):
         text += "\n"
     lines = text.split("\n")
-    if name.endswith(".sh") and "SYNCOJ_UNINSTALL_EOF" in lines:
-        raise RuntimeError("uninstall.sh 里不能有 heredoc 的结束行 SYNCOJ_UNINSTALL_EOF")
+    if name.endswith(".sh") and "ALGOGAUGE_UNINSTALL_EOF" in lines:
+        raise RuntimeError("uninstall.sh 里不能有 heredoc 的结束行 ALGOGAUGE_UNINSTALL_EOF")
     if name.endswith(".ps1") and [line for line in lines if line.startswith("'@")]:
         raise RuntimeError("uninstall.ps1 里不能有以 '@ 开头的行（会提前结束 here-string）")
     return text
@@ -127,14 +127,14 @@ def render_script(name: str, server: str, pyz_sha256: str) -> bytes:
     """``install.sh`` / ``install.ps1``：嵌入地址、pyz 指纹与卸载脚本。ps1 带 UTF-8 BOM（PowerShell 5.1 要它）。"""
     text = _template(name)
     if name.endswith(".sh"):
-        text = text.replace('EMBEDDED_SERVER="__SYNCOJ_SERVER__"', 'EMBEDDED_SERVER="%s"' % server, 1)
-        text = text.replace('PYZ_SHA256="__SYNCOJ_PYZ_SHA256__"', 'PYZ_SHA256="%s"' % pyz_sha256, 1)
+        text = text.replace('EMBEDDED_SERVER="__ALGOGAUGE_SERVER__"', 'EMBEDDED_SERVER="%s"' % server, 1)
+        text = text.replace('PYZ_SHA256="__ALGOGAUGE_PYZ_SHA256__"', 'PYZ_SHA256="%s"' % pyz_sha256, 1)
         if SH_UNINSTALL_SLOT in text:
             text = text.replace(
-                SH_UNINSTALL_SLOT, "\n" + uninstall_script("uninstall.sh") + "SYNCOJ_UNINSTALL_EOF\n", 1)
+                SH_UNINSTALL_SLOT, "\n" + uninstall_script("uninstall.sh") + "ALGOGAUGE_UNINSTALL_EOF\n", 1)
         return text.encode("utf-8")
-    text = text.replace("$EmbeddedServer = '__SYNCOJ_SERVER__'", "$EmbeddedServer = '%s'" % server, 1)
-    text = text.replace("$PyzSha256 = '__SYNCOJ_PYZ_SHA256__'", "$PyzSha256 = '%s'" % pyz_sha256, 1)
+    text = text.replace("$EmbeddedServer = '__ALGOGAUGE_SERVER__'", "$EmbeddedServer = '%s'" % server, 1)
+    text = text.replace("$PyzSha256 = '__ALGOGAUGE_PYZ_SHA256__'", "$PyzSha256 = '%s'" % pyz_sha256, 1)
     if PS1_UNINSTALL_SLOT in text:
         text = text.replace(PS1_UNINSTALL_SLOT, "@'\n" + uninstall_script("uninstall.ps1") + "'@\n", 1)
     return b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode("utf-8")

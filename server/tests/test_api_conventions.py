@@ -538,7 +538,7 @@ def test_placeholders_are_declared_once(spec: Dict[str, Any]) -> None:
 
 
 @pytest.mark.skipif(
-    os.environ.get("SYNCOJ_SKIP_OPENAPI_PARITY") == "1",
+    os.environ.get("ALGOGAUGE_SKIP_OPENAPI_PARITY") == "1",
     reason="web/openapi.json 是在规范环境（最新依赖）下生成的；pydantic 版本不同时"
            "生成结果会有无害差异（如 additionalProperties），CI 的 py38 那一路显式跳过",
 )

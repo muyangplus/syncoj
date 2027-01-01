@@ -222,7 +222,7 @@ class ConfigSteps:
         三种来源，优先级从高到低：
 
         1. ``--public-key <路径>`` —— 操作员明确指定，**原样写进配置**，我们不搬动它
-           （生产上这通常是运维自己发到 ``/etc/syncoj/`` 的那份）
+           （生产上这通常是运维自己发到 ``/etc/algogauge/`` 的那份）
         2. 安装包自带 ``release-key.pub.json`` —— 由 ``build_bundle.py`` 从仓库
            ``.key/`` 打进去的。复制到 ``<config-dir>/`` 并把配置指向这份副本
         3. 都没有 → 空串 → 没有信任锚，自更新装不起来（``upgrade.mode`` 写的是

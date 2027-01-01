@@ -47,7 +47,9 @@ HEALTHY_CYCLES_BEFORE_TRUST = 3
 #: self_uninstall.sh` —— systemd 245 上隐式的 NoNewPrivileges 让它必然失败。
 HANDOFF_DIRNAME = "handoff"
 #: 设了它就不自己切换版本、不自己数启动次数，一律走交接目录（Windows 的启动器会设）
-HANDOFF_ONLY_ENV = "SYNCOJ_HANDOFF_ONLY"
+HANDOFF_ONLY_ENV = "ALGOGAUGE_HANDOFF_ONLY"
+#: 0.17.0 之前装的启动器设的是这个名字，自更新不换启动器
+LEGACY_HANDOFF_ONLY_ENV = "SYNCOJ_HANDOFF_ONLY"
 
 HANDOFF_REQUEST = "request.json"
 

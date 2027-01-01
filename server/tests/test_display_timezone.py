@@ -3,7 +3,7 @@
 这一组测试守的是一条**只影响显示**的约定：
 
 * 库里继续是 naive UTC，排序与范围查询一个字都不动；
-* 给人看的那串数字默认按 UTC+8 渲染（考区墙上那只钟），``SYNCOJ_TZ`` 可改；
+* 给人看的那串数字默认按 UTC+8 渲染（考区墙上那只钟），``ALGOGAUGE_TZ`` 可改；
 * 取不到配置里的 IANA 名时**降级**而不是崩 —— Windows 上没装 tzdata、
   Python 3.8 上没有 ``zoneinfo``，这两种情况在真机上都会遇到。
 
@@ -28,12 +28,12 @@ from syncoj_server.models import local_clock as models_local_clock
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """每个用例都从"没配 SYNCOJ_TZ"开始。
+    """每个用例都从"没配 ALGOGAUGE_TZ"开始。
 
     解析结果按配置串缓存（见 ``display_offset_minutes``），所以只要环境变量变了
     就会自然失效；但仍然要清干净，否则上一条用例设的值会漏到下一条里。
     """
-    monkeypatch.delenv(timeutil.SYNCOJ_TZ_ENV, raising=False)
+    monkeypatch.delenv(timeutil.ALGOGAUGE_TZ_ENV, raising=False)
 
 
 def naive_utc(text: str) -> datetime:
@@ -53,7 +53,7 @@ def test_显示时区不影响库里那个时刻(monkeypatch: pytest.MonkeyPatch
     开始出现"某些时刻前后不一致"这种查不出来的问题。
     """
     stored = naive_utc("2026-03-01T01:00:00")
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, "+08:00")
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, "+08:00")
 
     shown = timeutil.to_display(stored)
 
@@ -64,7 +64,7 @@ def test_显示时区不影响库里那个时刻(monkeypatch: pytest.MonkeyPatch
 
 
 def test_utc_偏移为零时原样(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, "+00:00")
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, "+00:00")
     assert timeutil.local_clock(naive_utc("2026-03-01T01:00:00")) == "01:00"
 
 
@@ -107,7 +107,7 @@ def test_models_里的_local_clock_与_timeutil_同一份(monkeypatch: pytest.Mo
     （``api/agent.py``、``tasks/flush.py``）不用改 import；但它必须与 timeutil
     给出**同一个**答案，否则同一句话在两处会显示成两个钟点。
     """
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, "+05:30")
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, "+05:30")
     stored = naive_utc("2026-03-01T01:00:00")
 
     assert models_local_clock(stored) == timeutil.local_clock(stored) == "06:30"
@@ -124,7 +124,7 @@ def test_跨日边界_UTC_23_30_是次日_07_30(monkeypatch: pytest.MonkeyPatch)
     这是最容易写错的一种：只加时区、不处理日期进位，页面上会显示成"23:30 的
     09:30"，而教师在晚上核对时间窗时完全看不出来。
     """
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, "+08:00")
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, "+08:00")
     shown = timeutil.to_display(naive_utc("2026-03-01T23:30:00"))
 
     assert shown is not None
@@ -134,7 +134,7 @@ def test_跨日边界_UTC_23_30_是次日_07_30(monkeypatch: pytest.MonkeyPatch)
 
 def test_跨日边界往负方向(monkeypatch: pytest.MonkeyPatch) -> None:
     """UTC 00:30 在 -05:00 上是**前一天** 19:30（对称的另一半）。"""
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, "-05:00")
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, "-05:00")
     shown = timeutil.to_display(naive_utc("2026-03-01T00:30:00"))
 
     assert shown is not None
@@ -142,7 +142,7 @@ def test_跨日边界往负方向(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# SYNCOJ_TZ 覆盖
+# ALGOGAUGE_TZ 覆盖
 # --------------------------------------------------------------------------- #
 
 
@@ -160,7 +160,7 @@ def test_跨日边界往负方向(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_固定偏移各种写法(
     monkeypatch: pytest.MonkeyPatch, raw: str, expected: str
 ) -> None:
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, raw)
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, raw)
     assert timeutil.local_clock(naive_utc("2026-03-01T01:00:00")) == expected
 
 
@@ -170,7 +170,7 @@ def test_偏移越界不算合法(monkeypatch: pytest.MonkeyPatch) -> None:
     assert timeutil.parse_offset_minutes("+08:99") is None
     assert timeutil.parse_offset_minutes("随便写点什么") is None
 
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, "+25:00")
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, "+25:00")
     assert timeutil.display_offset_minutes() == timeutil.DEFAULT_OFFSET_MINUTES
 
 
@@ -188,7 +188,7 @@ def test_中国的几个时区名硬编码为加_8(monkeypatch: pytest.MonkeyPat
     在任何日期都等于 +08:00。
     """
     for name in ("Asia/Shanghai", "Asia/Chongqing", "Asia/Harbin", "PRC", "CST"):
-        monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, name)
+        monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, name)
         assert timeutil.display_offset_minutes() == 8 * 60, name
         assert timeutil.local_clock(naive_utc("2026-03-01T01:00:00")) == "09:00", name
 
@@ -196,13 +196,13 @@ def test_中国的几个时区名硬编码为加_8(monkeypatch: pytest.MonkeyPat
 def test_名字不区分大小写(monkeypatch: pytest.MonkeyPatch) -> None:
     """现场有人在环境变量里写 ``utc`` 或 ``prc`` 是常事。"""
     for name, expected in (("utc", 0), ("PRC", 8 * 60), ("Asia/Shanghai", 8 * 60)):
-        monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, name)
+        monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, name)
         assert timeutil.display_offset_minutes() == expected, name
 
 
 def test_零偏移的几个写法(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("UTC", "Z", "GMT"):
-        monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, name)
+        monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, name)
         assert timeutil.display_offset_minutes() == 0, name
         assert timeutil.local_clock(naive_utc("2026-03-01T01:00:00")) == "01:00"
 
@@ -213,7 +213,7 @@ def test_不认识的名字退回默认值(monkeypatch: pytest.MonkeyPatch) -> N
     **静默按 +08:00 处理是不行的**：教师以为配置生效了，而屏幕上那个钟点其实
     是他刚写错的时区。所以这条同时断言"值退回默认"与"说了一句"。
     """
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, "America/New_York")
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, "America/New_York")
 
     records = []
 
@@ -271,7 +271,7 @@ def test_这个模块不依赖_zoneinfo() -> None:
 
 
 def test_显示标签在固定偏移时不编一个时区名(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, "+05:30")
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, "+05:30")
     assert timeutil.display_label() == "+05:30"
 
 
@@ -304,7 +304,7 @@ def test_meta_接口不鉴权(client) -> None:
 
 
 def test_meta_接口跟着配置走(client, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, "+05:30")
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, "+05:30")
 
     body = client.get("/api/v1/meta").json()
     assert body["display_utc_offset_minutes"] == 330
@@ -334,9 +334,9 @@ def test_选手页的_server_time_不受显示时区影响(monkeypatch: pytest.M
     from syncoj_server.models import unix_seconds, utcnow
 
     moment = utcnow()
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, "+08:00")
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, "+08:00")
     east = unix_seconds(moment)
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, "-05:00")
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, "-05:00")
     west = unix_seconds(moment)
 
     assert east == west
@@ -345,7 +345,7 @@ def test_选手页的_server_time_不受显示时区影响(monkeypatch: pytest.M
 
 def test_模块可以被重复导入而不改变行为(monkeypatch: pytest.MonkeyPatch) -> None:
     """解析结果有缓存，重新 import 不该让它算出另一个值。"""
-    monkeypatch.setenv(timeutil.SYNCOJ_TZ_ENV, "+09:00")
+    monkeypatch.setenv(timeutil.ALGOGAUGE_TZ_ENV, "+09:00")
     first = timeutil.display_offset_minutes()
     importlib.reload(timeutil)
     assert timeutil.display_offset_minutes() == first == 9 * 60

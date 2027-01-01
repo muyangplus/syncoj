@@ -38,7 +38,9 @@ __all__ = [
 ]
 
 #: 令牌前缀：一眼认得出是什么（泄漏扫描、日志排查），服务端也据此把它和管理员会话分开
-PREFIX = "syncoj_"
+PREFIX = "algogauge_"
+#: 0.17.0 之前签发的令牌用的前缀。库里只有哈希，没法替人改名，一直认到它们过期或被吊销
+LEGACY_PREFIX = "syncoj_"
 #: 对外稳定接口的版本，``/healthz`` 里报
 INTEGRATION_API_VERSION = 1
 CATEGORY = "access_token"
@@ -321,7 +323,7 @@ def new_raw(nbytes: int = 32) -> str:
 
 
 def is_access_token(raw: str) -> bool:
-    return raw.startswith(PREFIX)
+    return raw.startswith((PREFIX, LEGACY_PREFIX))
 
 
 def join_permissions(permissions: Iterable[str]) -> str:

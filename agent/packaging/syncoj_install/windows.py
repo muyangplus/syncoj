@@ -102,7 +102,8 @@ def note_boot(prefix, state_dir):
 def main():
     prefix, config, state_dir = sys.argv[1:4]
     note_boot(prefix, state_dir)
-    os.environ["SYNCOJ_HANDOFF_ONLY"] = "1"
+    os.environ["ALGOGAUGE_HANDOFF_ONLY"] = "1"
+    os.environ["SYNCOJ_HANDOFF_ONLY"] = "1"  # 装进来的可能是 0.17.0 之前的 Agent
     script = os.path.join(prefix, "current", "run_agent.py")
     sys.argv = [script, "--config", config]
     try:

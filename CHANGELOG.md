@@ -6,9 +6,20 @@
 
 ## 未发布
 
+### 升级须知
+
+- **自己设过 `SYNCOJ_` 开头的环境变量的，请改成 `ALGOGAUGE_` 开头**（启动脚本、计划任务、systemd 单元、镜像里的）。没改也能启动，旧名字的值照样生效，启动时逐个提示。改过之后要退回旧版本，得先改回旧名字。
+- **考试机、评测机不用马上动**：自动更新后照旧读 `/etc/syncoj`、`/etc/syncoj-judge`。下次重跑安装命令时，配置、密钥和机器身份自动搬到 `/etc/algogauge`、`/etc/algogauge-judge`，不用重新配对；自己的脚本里写了旧路径的，那时一起改。
+- **已经签发的访问令牌照常能用**，不用重签。
+
 ### 变化
 
+- **配置目录、环境变量和访问令牌也换成新名字**：Linux 上的配置目录是 `/etc/algogauge`、`/etc/algogauge-judge`，环境变量以 `ALGOGAUGE_` 开头，新签发的访问令牌以 `algogauge_` 开头。程序目录 `/opt/syncoj`、数据目录 `/var/lib/syncoj` 与 Windows 上的目录没有变。
 - **官网的下载地址换成新名字**：`https://www.muyangplus.top/dl/algogauge/release/`。旧地址照常能用，以前的版本不受影响，更新设置不用改。
+
+### 对外接口
+
+- 新签发的访问令牌以 `algogauge_` 开头，`syncoj_` 开头的照常能用。按前缀识别令牌的程序两个都要认。
 
 ## 0.16.0（2027-01-01）
 

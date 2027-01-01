@@ -33,6 +33,7 @@ import {
   formatBytes,
   formatTime,
 } from '@/utils/format'
+import BrandMark from '@/components/BrandMark.vue'
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import { renderMarkdown } from '@/utils/markdown'
 
@@ -390,7 +391,7 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
     <div class="player-container">
       <header class="page-head">
         <div class="brand">
-          <span class="brand-mark">衡</span>
+          <BrandMark class="brand-mark" />
           <h1 class="page-heading">考生须知</h1>
         </div>
         <div class="head-actions">
@@ -687,17 +688,8 @@ function assetState(status: string): { label: string; type: 'success' | 'info' |
 
 /* 与 AppLayout 侧栏的品牌方块一致 */
 .brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 36px;
   height: 36px;
-  flex: none;
-  border-radius: 10px;
-  background: var(--sj-brand-gradient);
-  color: var(--el-color-white);
-  font-weight: 700;
-  font-size: 17px;
 }
 
 .page-heading {

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 
+import BrandMark from '@/components/BrandMark.vue'
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import { useAuthStore } from '@/stores/auth'
 import { writeClipboard } from '@/utils/clipboard'
@@ -86,7 +87,7 @@ async function copyCommand(): Promise<void> {
     <ThemeSwitch class="theme" />
     <div class="login-card" :class="{ rejected }" @animationend="rejected = false">
       <div class="brand">
-        <span class="brand-mark">衡</span>
+        <BrandMark class="brand-mark" />
         <div class="brand-title">算衡</div>
         <div class="brand-sub">考场同步评测 · 管理台</div>
       </div>
@@ -182,18 +183,9 @@ async function copyCommand(): Promise<void> {
 
 /* 与 AppLayout 侧栏的品牌方块一致 */
 .brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 48px;
   height: 48px;
   margin-bottom: 14px;
-  border-radius: 13px;
-  background: var(--sj-brand-gradient);
-  color: var(--el-color-white);
-  font-weight: 700;
-  font-size: 22px;
-  box-shadow: var(--sj-shadow-primary);
 }
 
 .brand-title {

@@ -2,6 +2,7 @@
 /** 关于与第三方许可：版本、项目许可证、依赖清单与许可证全文入口。 */
 import { computed } from 'vue'
 
+import BrandMark from '@/components/BrandMark.vue'
 import { RUNTIME_CREDITS } from '@/legal/credits.generated'
 
 const props = defineProps<{ modelValue: boolean }>()
@@ -19,7 +20,7 @@ const REPO = 'https://github.com/muyangplus/algogauge'
 <template>
   <el-dialog v-model="visible" title="关于与许可" width="640px">
     <div class="head">
-      <span class="mark">衡</span>
+      <BrandMark class="mark" />
       <div>
         <div class="name">算衡 AlgoGauge <span class="muted">{{ version }}</span></div>
         <div class="muted">
@@ -58,16 +59,8 @@ const REPO = 'https://github.com/muyangplus/algogauge'
   margin-bottom: 8px;
 }
 .mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 40px;
   height: 40px;
-  border-radius: 10px;
-  background: var(--sj-brand-gradient);
-  color: #fff;
-  font-weight: 700;
-  font-size: 18px;
 }
 .name {
   font-size: 16px;

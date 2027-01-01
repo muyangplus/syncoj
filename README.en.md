@@ -1,6 +1,6 @@
 # AlgoGauge (算衡)
 
-<p align="center"><a href="https://github.com/muyangplus/algogauge/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/muyangplus/algogauge?label=release&color=2F80ED"></a> <a href="https://github.com/muyangplus/algogauge/actions/workflows/check.yml?query=branch%3Adev"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/muyangplus/algogauge/check.yml?branch=dev&label=CI"></a> <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/muyangplus/algogauge?label=license"></a></p>
+<p align="center"><img alt="" src="web/src/assets/logo.svg" width="72"><br><br><a href="https://github.com/muyangplus/algogauge/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/muyangplus/algogauge?label=release&color=2F80ED"></a> <a href="https://github.com/muyangplus/algogauge/actions/workflows/check.yml?query=branch%3Adev"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/muyangplus/algogauge/check.yml?branch=dev&label=CI"></a> <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/muyangplus/algogauge?label=license"></a></p>
 
 [中文](README.md) | **English** | [Project page (Chinese)](https://www.muyangplus.top/projects/algogauge/)
 

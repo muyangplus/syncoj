@@ -8,6 +8,7 @@ import type { DiskOut } from '@/api/types'
 import AboutDialog from '@/components/AboutDialog.vue'
 import AccountDialog from '@/components/AccountDialog.vue'
 import BackupDialog from '@/components/BackupDialog.vue'
+import BrandMark from '@/components/BrandMark.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import NotifyDialog from '@/components/NotifyDialog.vue'
 import SupportInfoDialog from '@/components/SupportInfoDialog.vue'
@@ -194,7 +195,7 @@ function onScroll(event: Event): void {
   <div class="shell" :class="{ collapsed }">
     <aside class="sidebar">
       <RouterLink class="brand" :to="{ name: 'dashboard' }" aria-label="工作台">
-        <span class="brand-mark">衡</span>
+        <BrandMark class="brand-mark" />
         <span v-if="!collapsed" class="brand-text">
           <span class="brand-name">算衡</span>
           <span class="brand-sub">考场同步评测</span>
@@ -497,18 +498,8 @@ function onScroll(event: Event): void {
   text-decoration: none;
 }
 .brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 32px;
   height: 32px;
-  flex-shrink: 0;
-  border-radius: 9px;
-  background: var(--sj-brand-gradient);
-  color: #fff;
-  font-weight: 700;
-  font-size: 16px;
-  box-shadow: var(--sj-shadow-primary);
   transition: transform var(--sj-normal) var(--sj-ease);
 }
 .brand:hover .brand-mark {

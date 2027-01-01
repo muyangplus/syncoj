@@ -45,7 +45,7 @@
 
 ## 推到官网
 
-正式版发布后，`release.yml` 的「推到官网」把两个名字的部署包、Agent 离线包与 `syncoj-<版本>.release.signed.json` 推到 `https://www.muyangplus.top/dl/syncoj/release/`，服务端的「系统更新」从那里取。测试版不推。没推成不影响发版。
+正式版发布后，`release.yml` 的「推到官网」把两个名字的部署包、Agent 离线包与 `syncoj-<版本>.release.signed.json` 推到 `https://www.muyangplus.top/dl/algogauge/release/`，服务端的「系统更新」从那里取。旧地址 `/dl/syncoj/release/` 由官网同时更新，0.14.0 到 0.16.0 从那里取，不能停。测试版不推。没推成不影响发版。
 
 要三个 Actions secret，缺一个就跳过：
 

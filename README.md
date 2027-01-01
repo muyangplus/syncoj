@@ -1,6 +1,6 @@
 # 算衡 AlgoGauge
 
-<p align="center"><a href="https://github.com/muyangplus/algogauge/releases/latest"><img alt="正式版" src="https://img.shields.io/github/v/release/muyangplus/algogauge?label=%E6%AD%A3%E5%BC%8F%E7%89%88&color=2F80ED"></a> <a href="https://github.com/muyangplus/algogauge/actions/workflows/check.yml?query=branch%3Adev"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/muyangplus/algogauge/check.yml?branch=dev&label=CI"></a> <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/github/license/muyangplus/algogauge?label=%E8%AE%B8%E5%8F%AF%E8%AF%81"></a></p>
+<p align="center"><img alt="" src="web/src/assets/logo.svg" width="72"><br><br><a href="https://github.com/muyangplus/algogauge/releases/latest"><img alt="正式版" src="https://img.shields.io/github/v/release/muyangplus/algogauge?label=%E6%AD%A3%E5%BC%8F%E7%89%88&color=2F80ED"></a> <a href="https://github.com/muyangplus/algogauge/actions/workflows/check.yml?query=branch%3Adev"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/muyangplus/algogauge/check.yml?branch=dev&label=CI"></a> <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/github/license/muyangplus/algogauge?label=%E8%AE%B8%E5%8F%AF%E8%AF%81"></a></p>
 
 **中文** | [English](README.en.md) | [项目主页](https://www.muyangplus.top/projects/algogauge/)
 

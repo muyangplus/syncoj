@@ -62,6 +62,7 @@ web/src/api/schema.d.ts                ← 生成物，不要手改
 - 新增资源 = 一个资源模块 + 一个页面（+ `index.ts` 一行转出），不重复 loading/error/分页/轮询。
 - 按资源拆模块。否决全部堆进 `index.ts`：几十个方法挤在一个文件里，漏接入口难以发现。
 - 颜色、圆角、阴影只在 `web/src/styles.css` 定义。主色分两档：`--sj-primary` 用于填充、图标与描边，`--sj-primary-text` 用于浅色底上的文字与链接（对比度 ≥ 4.5）；次要文字与状态色同样按 4.5 取值。
+- **项目图标只有 `web/src/assets/logo.svg` 一份**：网页标签、各页的 `BrandMark` 与 README 都引用它；`web/index.html` 的启动画面在脚本到达前就要显示，内嵌了同一图形，改图标时两处一起改。底色 `#2563eb`、白线粗 6、一个 `#fbbf24` 圆点，与算迹、算砚同一套画法。
 - 明暗主题三档：浅色 / 深色 / 跟随系统（默认），选择存 `localStorage` 的 `syncoj.theme`。`web/index.html` 的首屏脚本在样式加载前先定好明暗，规则与 `composables/useTheme.ts` 一致。切换入口在顶栏与登录、装机、考生页。
 - 动效的时长与曲线也只在 `styles.css` 定义（`--sj-fast` / `--sj-normal` / `--sj-slow` / `--sj-ease`），只动 `opacity` 与 `transform`；系统开了「减弱动态效果」时全部关掉。考生页要在考场的旧浏览器上能用：`:has()`、View Transitions 这类新特性只能当锦上添花，缺了不影响使用。
 - **后台轮询不亮加载遮罩、内容没变不重绘**：`useList` / `useContestData` 的轮询走 `silent`，并比对返回内容的指纹。页面自己写的轮询用 `useList` 给的 `poll()`，不要用 `reload()`。

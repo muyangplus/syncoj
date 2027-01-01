@@ -33,6 +33,7 @@
 | [`report-bug.md`](report-bug.md) | 报告 Bug：报到哪、报之前查什么、各处日志、贴出去之前去掉什么 |
 | [`release.md`](release.md) | 发布算衡到 GitHub Release、更新的签名密钥、systemd 冒烟 |
 | [`style.md`](style.md) | 文档规范：放哪、结构、用词、标点、自动检查 |
+| [`site-kit.md`](site-kit.md) | 项目介绍与素材：图标、功能与截图对照、中英文功能介绍 |
 
 ### 英文版（`docs/en/`）
 
@@ -93,7 +94,12 @@ README、操作手册与项目主页用，发布包里不带（离线看文档�
 | `score-stats-*.png` | 统计与排名：平均分与各题得分分布 | 0.16.0 |
 | `player-*.png` | 考生页：倒计时、公告、下发文件与已收到的代码（后一项默认不显示） | 0.16.0 |
 | `phone-player-*.png` | 手机上的考生页 | 0.16.0 |
-| `beta-machine-actions-*.png` | 远程操作：在考试机上打开考生页、启动程序 | 0.16.0 |
+| `machine-actions-*.png` | 远程操作：在考试机上打开考生页、启动程序（原名 `beta-machine-actions-*.png`） | 0.16.0 |
+| `deploys-*.png` | 文件下发：可下发的文件与每次下发的进度 | 0.16.0 |
+| `preflight-*.png` | 开考前检查：离线与磁盘不足的机器 | 0.16.0 |
+| `judge-environment-*.png` | 环境管理：每台评测机的编译器与版本 | 0.16.0 |
+| `access-tokens-*.png` | 签发访问令牌：按只读、写入、高风险勾选权限 | 0.16.0 |
+| `player-settings-*.png` | 考生页设置：开关、显示内容与顺序 | 0.16.0 |
 
 ### 决策记录（ADR）
 
@@ -144,6 +150,7 @@ docs/README.md            本页
 ├── report-bug.md         报告 Bug
 ├── release.md            维护者：发布
 ├── style.md              文档规范
+├── site-kit.md           项目介绍与素材
 ├── images/               界面截图（模拟数据）
 ├── en/                   英文版（根目录另有 README.en.md）
 ├── reference/            字段与约定（改代码同步改）

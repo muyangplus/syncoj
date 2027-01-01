@@ -106,6 +106,8 @@ sudo python3 /opt/syncoj-judge/algogauge-judge.pyz setup-env install kotlin --fr
 
 On Windows, run `python "$env:ProgramData\SyncOJ\judge\algogauge-judge.pyz" setup-env install java --from <folder>` as administrator. Then click 「重新检测」.
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/judge-environment-dark.png"><img alt="Environment page: compilers and versions on each judge worker" src="../images/judge-environment-light.png" width="800"></picture>
+
 ## Testing the data with a reference solution
 
 1. 「评测」 → 「题目」 card → 「设置」 of the problem → 「标程」 (Reference solution) → 「上传源文件」 (Upload source; `.cpp` / `.cc` / `.cxx` / `.c` / `.py` / `.java` / `.kt`, at most 1 MB). Expected: if the problem has a data package, the check starts by itself. It also runs again when you change the package, the limits and so on, except during a contest.

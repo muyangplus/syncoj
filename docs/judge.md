@@ -106,6 +106,8 @@ sudo python3 /opt/syncoj-judge/algogauge-judge.pyz setup-env install kotlin --fr
 
 Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\algogauge-judge.pyz" setup-env install java --from <目录>`。装完点「重新检测」。
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/judge-environment-dark.png"><img alt="环境管理：每台评测机装了哪些编译器与版本" src="images/judge-environment-light.png" width="800"></picture>
+
 ## 考前用标程验题
 
 1. 「评测」→「题目」卡片 → 该题「设置」→「标程」→「上传源文件」（`.cpp` / `.cc` / `.cxx` / `.c` / `.py` / `.java` / `.kt`，≤ 1 MB）。预期：题目已有数据包时自动开始验题；之后换数据包、改时限等也会自动重验，比赛进行中除外。

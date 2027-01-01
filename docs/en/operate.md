@@ -477,6 +477,8 @@ Programs such as a problem-setting workbench or a score analysis tool connect wi
 
 What each permission allows and how to call the API → see [`reference/integration-api.md`](reference/integration-api.md).
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/access-tokens-dark.png"><img alt="Issuing an access token: permissions grouped as read-only, write and high risk" src="../images/access-tokens-light.png" width="800"></picture>
+
 ## Doing it from the command line
 
 ```bash

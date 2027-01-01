@@ -27,6 +27,8 @@
 
 ⚠️ zip 密码只挡随手翻看，不是加密保护 → 见 [ADR-0011](decisions/ADR-0011-zipcrypto-not-aes.md)。
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/deploys-dark.png"><img alt="文件下发：可下发的文件，以及每次下发送到了几台机器" src="images/deploys-light.png" width="800"></picture>
+
 ## 开考前检查
 
 「开考前检查」每 8 秒刷新，只列有问题的项，处理到显示「全部通过」。
@@ -41,6 +43,8 @@
 | 缺数据包、标程未通过的题 | 「评测」→「题目」→ 见 [`judge.md`](judge.md) |
 
 检查只提示，不会拦住开考。
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/preflight-dark.png"><img alt="开考前检查：离线与磁盘不足的机器" src="images/preflight-light.png" width="800"></picture>
 
 ## 开始与结束
 
@@ -101,7 +105,7 @@
 - 显示「没有选手登录桌面」但选手已经登录：这台机器装的是旧版安装器，重跑一次安装命令，再注销重新登录。
 - Windows 考试机上「已打开」只表示交给了系统，是否真的打开看一眼屏幕。
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="images/beta-machine-actions-dark.png"><img alt="远程操作页" src="images/beta-machine-actions-light.png" width="800"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/machine-actions-dark.png"><img alt="远程操作页" src="images/machine-actions-light.png" width="800"></picture>
 
 ## 导入其他评测系统的成绩
 

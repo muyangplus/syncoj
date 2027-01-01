@@ -588,3 +588,26 @@ def test_已取消的下发改正文后不重排(
     assert saved.status_code == 200, saved.text
     assert saved.json()["requeued"] == 0
     assert target_states(client, asset["id"]) == before
+
+
+def test_改成与另一个文件同名同内容_409_且不动(
+    client: TestClient, admin_headers: dict, contest: dict
+) -> None:
+    """库里 (场次, 内容, 文件名) 唯一：曾经直接撞上约束，回 500。"""
+    first = create_text(client, admin_headers, contest["id"], content="甲\n")
+    same_name = create_text(client, admin_headers, contest["id"], content="乙\n")
+    same_content = create_text(client, admin_headers, contest["id"], filename="另一份.txt", content="甲\n")
+    before = [stored(client, item["id"]) for item in (same_name, same_content)]
+
+    edited = save_text(client, admin_headers, contest["id"], same_name["id"], "甲\n")
+    renamed = client.patch(
+        "/api/v1/admin/assets/%d" % same_content["id"], json={"filename": ESSAY}, headers=admin_headers
+    )
+
+    for response in (edited, renamed):
+        assert response.status_code == 409, response.text
+        assert response.json()["code"] == "asset_duplicate"
+    assert [stored(client, item["id"]) for item in (same_name, same_content)] == before
+    # 改成自己现在的名字不算重复
+    kept = client.patch("/api/v1/admin/assets/%d" % first["id"], json={"filename": ESSAY}, headers=admin_headers)
+    assert kept.status_code == 200, kept.text

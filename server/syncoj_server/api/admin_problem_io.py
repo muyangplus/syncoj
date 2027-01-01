@@ -19,7 +19,6 @@ import secrets
 import threading
 import time
 from contextlib import contextmanager
-from datetime import datetime
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Set, Tuple
 
@@ -43,7 +42,7 @@ from ..schemas import (
     JudgeImportPreviewOut,
     NoticeOut,
 )
-from ..services import builtin_judge, disk, problem_io, std_verify, time_factors
+from ..services import builtin_judge, contest_time, disk, problem_io, std_verify, time_factors
 from ..services.builtin_judge import needs_subtask_rules
 from ..services.problem_io.build import BuildBudget, try_build, try_summarize
 from ..services.problem_io.bundle import BundleFile, ExportFile, ExportProblem, Notice, ProblemBundle
@@ -52,8 +51,6 @@ from ..services.problem_rules import patterns_for
 from ..storage import BlobTooLarge, HashMismatch
 from .admin import (
     AdminIdentity,
-    IntegrationCaller,
-    integration_access,
     _problem_file_hashes,
     _reclaim_blobs,
     require_admin,
@@ -243,7 +240,7 @@ def judge_import_preview(
     file: UploadFile = File(...),
     format: JudgeImportFormat = Query("auto"),
     ctx: AppContext = Depends(get_ctx),
-    caller: IntegrationCaller = Depends(integration_access("import_preview")),
+    admin: AdminIdentity = Depends(require_admin),
 ) -> JudgeImportPreviewOut:
     """上传题目配置包（zip / FPS xml）：识别格式、解析、试构建数据包，返回预览与暂存 token。
 
@@ -283,7 +280,7 @@ def judge_import_preview(
     )
     _sweep(folder, contest_id)
     with ctx.db.session() as session:
-        in_progress = _in_progress(_load_contest(session, contest_id), utcnow())
+        in_progress = contest_time.in_progress(_load_contest(session, contest_id), utcnow())
         existing = _existing(session, contest_id)
         problems = [_item_out(b, existing, summaries[b.key]) for b in parsed.result.problems]
     return JudgeImportPreviewOut(
@@ -341,31 +338,18 @@ def judge_import_apply(
     contest_id: int,
     payload: JudgeImportApplyIn,
     ctx: AppContext = Depends(get_ctx),
-    caller: IntegrationCaller = Depends(integration_access("import_apply")),
+    admin: AdminIdentity = Depends(require_admin),
 ) -> JudgeImportOut:
     """按预览时的 token 应用导入。每题只采用客户端给的 ident 与动作（新建 / 覆盖 / 跳过）。
 
     场次进行中覆盖已有题目要带 ``confirm_overwrite``，否则 409 ``contest_in_progress``
     （``details.idents`` 是会被覆盖的题目）；只新建不受影响。对外稳定接口：访问令牌也能调。"""
     with _token_lock(payload.token):
-        return _apply(contest_id, payload, ctx, caller.label)
-
-
-def _in_progress(contest: Contest, now: datetime) -> bool:
-    """换题会不会影响正在考的人：状态是进行中 / 封榜，或者正处在考试时间窗里。
-
-    比 ``builtin_judge.contest_in_progress`` 窄：那边"结束时间没到"就算，而考前把题导进一场
-    定好了时间的草稿场次是正常备赛，不该拦。"""
-    if contest.is_active:
-        return True
-    return (
-        contest.starts_at is not None and contest.starts_at <= now
-        and contest.ends_at is not None and now < contest.ends_at
-    )
+        return _apply(contest_id, payload, ctx, admin.username)
 
 
 def _require_overwrite_confirm(contest: Contest, idents: List[str], confirmed: bool) -> None:
-    if idents and not confirmed and _in_progress(contest, utcnow()):
+    if idents and not confirmed and contest_time.in_progress(contest, utcnow()):
         raise ApiError(
             409, "contest_in_progress", "场次还在进行，会覆盖已有题目：%s" % "、".join(idents),
             details={"idents": idents, "confirm": "confirm_overwrite"},

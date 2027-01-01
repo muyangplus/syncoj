@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
@@ -25,12 +25,10 @@ from ..models import (
 from ..paths import slugify
 from ..schemas import ContestCreate, ContestOut, ContestUpdate, Page, SimpleAck, slice_page
 from ..security import hash_password
-from ..services import contest_time, score_publish, smart_judge
+from ..services import access_tokens, contest_time, score_publish, smart_judge
 from .admin import (
     AdminIdentity,
-    IntegrationCaller,
     _count,
-    integration_access,
     _iso,
     _parse_iso,
     _player_code_hashes,
@@ -64,6 +62,8 @@ def create_contest(
         if session.execute(select(Contest).where(Contest.slug == slug)).scalar_one_or_none():
             raise HTTPException(status_code=409, detail="场次标识已存在: %s" % slug)
         roster = _resolve_roster(session, payload.default_roster_id)
+        if roster is not None:
+            admin.require_all_contests("指定默认名单")
         contest = Contest(
             slug=slug,
             name=payload.name,
@@ -75,6 +75,8 @@ def create_contest(
         )
         session.add(contest)
         session.flush()
+        if admin.token is not None:
+            access_tokens.adopt_contest(session, admin.token, contest.id, contest.name)
         return _contest_out(contest, player_count=0, online_count=0, roster=roster)
 
 
@@ -85,7 +87,7 @@ def list_contests(
         None, description="true 只列已归档的；false 只列未归档的；不传列全部"
     ),
     ctx: AppContext = Depends(get_ctx),
-    caller: IntegrationCaller = Depends(integration_access("list_contests")),
+    admin: AdminIdentity = Depends(require_admin),
 ) -> Page[ContestOut]:
     """场次列表。对外稳定接口：访问令牌也能调，只列它限定的场次。"""
     with ctx.db.session() as session:
@@ -100,8 +102,8 @@ def list_contests(
             stmt = stmt.where(Contest.status == ContestStatus.ARCHIVED)
         elif archived is False:
             stmt = stmt.where(Contest.status != ContestStatus.ARCHIVED)
-        if caller.contest_ids is not None:
-            stmt = stmt.where(Contest.id.in_(caller.contest_ids))
+        if admin.contest_ids is not None:
+            stmt = stmt.where(Contest.id.in_(admin.contest_ids))
         contests = list(session.execute(stmt).scalars())
         extended = contest_time.extensions(session, [contest.id for contest in contests])
         result = []
@@ -142,6 +144,9 @@ def update_contest(
         contest = session.get(Contest, contest_id)
         if contest is None:
             raise HTTPException(status_code=404, detail="场次不存在")
+        now = utcnow()
+        before = _settings_of(contest)
+        live = contest_time.in_progress(contest, now)
 
         if payload.name is not None:
             contest.name = payload.name
@@ -166,7 +171,7 @@ def update_contest(
         _require_valid_window(starts_at, ends_at)
         contest.starts_at = starts_at
         contest.ends_at = ends_at
-        score_publish.withdraw_if_reopened(session, contest, utcnow())
+        withdrawn = score_publish.withdraw_if_reopened(session, contest, now)
 
         # 考生页密码只写不读：清除优先（关掉「准考证号 + 密码」登录、旧令牌一并失效），
         # 否则给了新密码就换掉 —— 令牌里签了密码指纹，换密码同样吊销全部旧令牌。
@@ -182,11 +187,21 @@ def update_contest(
             contest.default_roster_id = None
         elif payload.default_roster_id is not None:
             roster = _resolve_roster(session, payload.default_roster_id)
+            if roster.id != contest.default_roster_id:
+                admin.require_all_contests("换默认名单")
             contest.default_roster_id = roster.id
         elif contest.default_roster_id is not None:
             roster = session.get(Roster, contest.default_roster_id)
 
         session.flush()
+        after = _settings_of(contest)
+        if withdrawn or live or contest_time.in_progress(contest, now):
+            changes = ["%s：%s → %s" % (name, before[name], after[name]) for name in after if before[name] != after[name]]
+            if payload.player_password is not None and not payload.clear_player_password:
+                changes.append("换考生页密码")
+            if withdrawn:
+                changes.append("撤回已公布的成绩")
+            admin.confirm("修改场次", contests=[contest.slug], changes=changes, state=[before, live])
         player_count = session.execute(
             select(func.count(Player.id)).where(Player.contest_id == contest_id)
         ).scalar_one()
@@ -198,6 +213,19 @@ def update_contest(
             roster=roster,
             extension=contest_time.extensions(session, [contest_id]).get(contest_id),
         )
+
+
+def _settings_of(contest: Contest) -> Dict[str, str]:
+    """修改前后对照用：设置 → 现在的值。密码只说有没有。"""
+    return {
+        "名称": contest.name,
+        "备注": contest.note or "无",
+        "状态": contest.status,
+        "开考时间": _iso(contest.starts_at) or "不限",
+        "结束时间": _iso(contest.ends_at) or "不限",
+        "考生页密码": "有" if contest.player_password_hash else "无",
+        "默认名单": "#%d" % contest.default_roster_id if contest.default_roster_id else "无",
+    }
 
 
 def _resolve_roster(session, roster_id: Optional[int]) -> Optional[Roster]:
@@ -287,6 +315,7 @@ def delete_contest(
         ).scalars()) + _problem_blob_hashes(
             session, select(Problem.id).where(Problem.contest_id == contest_id)
         )
+        admin.confirm("删除场次", contests=[slug], counts=counts, typed=confirm, state=sorted(hashes))
         session.delete(contest)
         session.add(
             EventLog(

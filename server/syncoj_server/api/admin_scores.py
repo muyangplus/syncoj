@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
@@ -30,11 +30,9 @@ from ..schemas import (
 from ..services import matching, problem_rules, submissions
 from .admin import (
     AdminIdentity,
-    IntegrationCaller,
     _bulk_delete,
     _count,
     _iso,
-    integration_access,
     require_admin,
     require_confirm,
 )
@@ -52,7 +50,7 @@ HAS_CASES = func.instr(JudgeRun.raw_json, '"cases"') > 0
 def score_matrix(
     contest_id: int,
     ctx: AppContext = Depends(get_ctx),
-    caller: IntegrationCaller = Depends(integration_access("read_scores")),
+    admin: AdminIdentity = Depends(require_admin),
 ) -> ScoreMatrixOut:
     """「选手 × 题目」成绩矩阵。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。
 
@@ -445,6 +443,16 @@ def rescan_judge_results(
         )
 
 
+def scores_state(session, contest_id: int) -> Dict[Tuple[int, str], Optional[int]]:
+    """(选手, 题目) → 现在的得分：预演之后成绩变没变过，按它判断。"""
+    return {
+        (player_id, problem): score for player_id, problem, score in session.execute(
+            select(JudgeRun.player_id, JudgeRun.problem, JudgeRun.score)
+            .where(JudgeRun.contest_id == contest_id).order_by(JudgeRun.player_id, JudgeRun.problem)
+        )
+    }
+
+
 @router.put("/contests/{contest_id}/judge/score", response_model=JudgeRunOut)
 def set_judge_score(
     contest_id: int,
@@ -474,6 +482,12 @@ def set_judge_score(
             )
         ).scalar_one_or_none()
 
+        admin.confirm(
+            "录入成绩", players=[player.player_no], problems=[problem],
+            changes=["成绩：%s → %s/%s" % (
+                "无" if run is None else "%s/%s" % (run.score, run.max_score), payload.score, payload.max_score)],
+            state=run.parse_status if run is not None else None,
+        )
         if run is None:
             run = JudgeRun(
                 contest_id=contest_id,
@@ -487,7 +501,7 @@ def set_judge_score(
         run.max_score = payload.max_score
         run.status = payload.status
         run.parse_status = "manual"
-        run.detail = "教师手工录入"
+        run.detail = "教师手工录入" if admin.token is None else "%s录入" % admin.username
         run.updated_at = utcnow()
         session.flush()
 
@@ -497,8 +511,8 @@ def set_judge_score(
                 category="judge_manual",
                 contest_id=contest_id,
                 player_id=payload.player_id,
-                message="手工录入成绩：%s %s = %s"
-                % (player.player_no, problem, payload.score),
+                message="%s录入成绩：%s %s = %s"
+                % ("手工" if admin.token is None else admin.username, player.player_no, problem, payload.score),
             )
         )
 
@@ -533,6 +547,10 @@ def clear_judge_score(
             return SimpleAck(ok=True, detail="没有该记录")
         player = session.get(Player, player_id)
         require_confirm(player.player_no if player else None, confirm, "考号")
+        admin.confirm(
+            "清除一条成绩", players=[confirm], problems=[problem], typed=confirm,
+            changes=["删除成绩 %s/%s" % (run.score, run.max_score)], state=run.parse_status,
+        )
         session.delete(run)
     ctx.judge_dirty_contests.add(contest_id)
     return SimpleAck(ok=True, detail="已清除")
@@ -572,6 +590,17 @@ def clear_judge_runs(
         if keep_manual:
             kept = _count(session, JudgeRun, *conditions, JudgeRun.parse_status == "manual")
             conditions.append(JudgeRun.parse_status != "manual")
+        if admin.token is not None:
+            doomed = session.execute(
+                select(Player.player_no, JudgeRun.problem, JudgeRun.score)
+                .join(Player, JudgeRun.player_id == Player.id).where(*conditions)
+                .order_by(Player.player_no, JudgeRun.problem)
+            ).all()
+            admin.confirm(
+                "清空成绩", contests=[contest.slug], players=sorted({row[0] for row in doomed}),
+                problems=sorted({row[1] for row in doomed}), counts={"删除成绩": len(doomed), "保留手工录入": kept},
+                typed=payload.confirm, state=[tuple(row) for row in doomed],
+            )
         removed = _bulk_delete(session, JudgeRun, *conditions)
 
         session.add(

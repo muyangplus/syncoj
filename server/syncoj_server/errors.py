@@ -25,6 +25,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -36,6 +37,7 @@ __all__ = [
     "ERROR_CODES",
     "error_response",
     "install_error_handlers",
+    "note_token_outcome",
 ]
 
 log = logging.getLogger("syncoj")
@@ -101,6 +103,9 @@ ERROR_CODES = {
     "access_token_invalid": "访问令牌无效或已被吊销",
     "access_token_expired": "访问令牌已过期",
     "access_token_scope": "访问令牌不能用于这个场次",
+    #: 令牌的重要操作先预演再确认（同上第 4 节）。``details``：confirm / expires_at / summary
+    "confirmation_required": "这个操作要先确认，请核对影响范围后带上确认码重试",
+    "confirmation_changed": "确认码已失效，或内容在预演之后变过，请重新核对",
     # 机器注册与配对
     "pairing_required": "这台机器还没有配对到名单里的任何人",
     "machine_revoked": "这台机器已被作废",
@@ -512,6 +517,19 @@ def error_response(
     return response
 
 
+async def note_token_outcome(request: Request, status_code: int, code: str) -> None:
+    """用访问令牌发来的调用失败了：把结果补进它的审计日志。"""
+    event_id = getattr(request.state, "token_event_id", None)
+    if event_id is None:
+        return
+    from .services.access_tokens import note_outcome  # 延迟 import：那边要用 ApiError
+
+    try:
+        await run_in_threadpool(note_outcome, request.app.state.ctx, event_id, status_code, code)
+    except Exception:  # noqa: BLE001 - 日志补不上不能盖掉原来的错误
+        log.exception("访问令牌的调用结果没写进日志")
+
+
 def install_error_handlers(app: FastAPI) -> None:
     """把四类异常统一成同一种响应体。
 
@@ -523,6 +541,7 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, exc: ApiError) -> JSONResponse:
+        await note_token_outcome(request, exc.status_code, exc.code)
         response = _body(exc.status_code, exc.code, exc.detail, exc.details)
         for key, value in (exc.headers or {}).items():
             response.headers[key] = value
@@ -533,6 +552,7 @@ def install_error_handlers(app: FastAPI) -> None:
         # 兼容仍然在抛 HTTPException 的老代码：detail 可能是任何东西，压成字符串
         detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
         code = CODE_BY_STATUS.get(exc.status_code, "error")
+        await note_token_outcome(request, exc.status_code, code)
         response = _body(exc.status_code, code, detail)
         # 429 的 Retry-After 是接口契约的一部分，别在统一过程中丢掉
         if exc.headers:
@@ -547,6 +567,7 @@ def install_error_handlers(app: FastAPI) -> None:
         outdated = _outdated_agent(request, exc)
         if outdated is not None:
             return _body(426, "agent_outdated", outdated_detail(outdated), {"protocol_version": outdated})
+        await note_token_outcome(request, 422, "validation_error")
         # 回显原始错误列表：前端表单要据此把红框标到具体某个输入框上，
         # 而那句汇总的中文只够放在提示条的标题里
         return _body(
@@ -559,6 +580,7 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
         log.exception("未处理的异常：%s %s", request.method, request.url.path)
+        await note_token_outcome(request, 500, "internal_error")
         return _body(500, "internal_error", ERROR_CODES["internal_error"])
 
 

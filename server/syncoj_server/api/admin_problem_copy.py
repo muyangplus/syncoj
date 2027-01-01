@@ -13,7 +13,7 @@ from ..services import builtin_judge, std_verify
 from ..services.problem_copy import copy_problems
 from .admin import AdminIdentity, require_admin
 from .admin_judge import _check_grader_names
-from .admin_problems import _problem_out, _validate_problem_ident
+from .admin_problems import _problem_out, _validate_problem_ident, confirm_if_live
 from .deps import get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -43,6 +43,8 @@ def copy_problems_from(
         }
         if any(item.problem_id not in found for item in payload.items):
             raise ApiError(404, "not_found", "有题目已被删除，刷新后重选")
+        for row in found.values():
+            admin.require_contest(row.contest_id)
         if len(found) != len(payload.items):
             raise ApiError(400, "validation_error", "同一道题选了多次")
 
@@ -68,6 +70,7 @@ def copy_problems_from(
             # 换了标识可能正好和 grader 的文件重名
             _check_grader_names(row, builtin_judge.problem_type_of(row))
             std_verify.refresh(session, row, admin.username)
+        confirm_if_live(admin, session, "从其他场次选题", contest_id, [row.ident for row in rows])
         names = dict(session.execute(
             select(Contest.id, Contest.name).where(Contest.id.in_({source.contest_id for source, _ in picked}))
         ).all())

@@ -44,11 +44,29 @@
             "items": {
               "enum": [
                 "import",
-                "read_results"
+                "read_results",
+                "read_submissions",
+                "read_contests",
+                "manage_contests",
+                "manage_problems",
+                "export_problems",
+                "read_rosters",
+                "manage_players",
+                "manage_files",
+                "run_judge",
+                "edit_scores",
+                "publish_scores",
+                "read_machines",
+                "manage_machines",
+                "manage_judges",
+                "delete_data",
+                "read_logs",
+                "read_system",
+                "manage_system"
               ],
               "type": "string"
             },
-            "maxItems": 8,
+            "maxItems": 64,
             "minItems": 1,
             "title": "Permissions",
             "type": "array"
@@ -133,7 +151,25 @@
             "items": {
               "enum": [
                 "import",
-                "read_results"
+                "read_results",
+                "read_submissions",
+                "read_contests",
+                "manage_contests",
+                "manage_problems",
+                "export_problems",
+                "read_rosters",
+                "manage_players",
+                "manage_files",
+                "run_judge",
+                "edit_scores",
+                "publish_scores",
+                "read_machines",
+                "manage_machines",
+                "manage_judges",
+                "delete_data",
+                "read_logs",
+                "read_system",
+                "manage_system"
               ],
               "type": "string"
             },
@@ -252,7 +288,25 @@
             "items": {
               "enum": [
                 "import",
-                "read_results"
+                "read_results",
+                "read_submissions",
+                "read_contests",
+                "manage_contests",
+                "manage_problems",
+                "export_problems",
+                "read_rosters",
+                "manage_players",
+                "manage_files",
+                "run_judge",
+                "edit_scores",
+                "publish_scores",
+                "read_machines",
+                "manage_machines",
+                "manage_judges",
+                "delete_data",
+                "read_logs",
+                "read_system",
+                "manage_system"
               ],
               "type": "string"
             },
@@ -294,6 +348,76 @@
           "created_at"
         ],
         "title": "AccessTokenOut",
+        "type": "object"
+      },
+      "AccessTokenSelfOut": {
+        "additionalProperties": false,
+        "description": "令牌查自己：能做什么、能碰哪几场、什么时候到期。",
+        "properties": {
+          "contest_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contest Ids"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "enum": [
+                "import",
+                "read_results",
+                "read_submissions",
+                "read_contests",
+                "manage_contests",
+                "manage_problems",
+                "export_problems",
+                "read_rosters",
+                "manage_players",
+                "manage_files",
+                "run_judge",
+                "edit_scores",
+                "publish_scores",
+                "read_machines",
+                "manage_machines",
+                "manage_judges",
+                "delete_data",
+                "read_logs",
+                "read_system",
+                "manage_system"
+              ],
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "permissions"
+        ],
+        "title": "AccessTokenSelfOut",
         "type": "object"
       },
       "ActionReport": {
@@ -15146,6 +15270,28 @@
           }
         },
         "summary": "Issue Access Token",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/access-tokens/self": {
+      "get": {
+        "description": "令牌查自己的权限、场次范围和到期时间。只给访问令牌用。",
+        "operationId": "get_own_token_api_v1_admin_access_tokens_self_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTokenSelfOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Own Token",
         "tags": [
           "admin"
         ]

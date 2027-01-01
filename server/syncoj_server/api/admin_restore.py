@@ -41,6 +41,7 @@ def restore_code(
         count = code_restore.request(session, player_id, now, include_deleted=payload.include_deleted)
         if not count:
             raise ApiError(409, "nothing_to_restore", "%s 没有可恢复的代码" % player.player_no)
+        admin.confirm("把已回收的代码发到选手的机器", players=[player.player_no], counts={"代码文件": count})
         session.add(
             EventLog(
                 level="info", category="code_restore", contest_id=contest.id, player_id=player_id,

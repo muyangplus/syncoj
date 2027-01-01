@@ -63,6 +63,7 @@ def save_player_page(
             raise ApiError(400, "bad_request", exc.detail)
         changes = _changes(before, after)
         if changes:
+            admin.confirm("修改考生页设置", changes=changes, state=before.as_dict())
             session.add(EventLog(
                 level="info",
                 category="player_page",

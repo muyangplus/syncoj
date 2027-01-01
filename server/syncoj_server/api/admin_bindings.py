@@ -235,6 +235,7 @@ def apply_roster_match(
     一人一机），不成的列进 ``failed`` 并说明原因，其余照常绑定。"""
     result = RosterMatchApplyOut()
     touched: List[int] = []
+    made: List[str] = []
     with ctx.db.session() as session:
         roster = session.get(Roster, roster_id)
         if roster is None:
@@ -263,6 +264,7 @@ def apply_roster_match(
                 if agent_bindings.bind(session, agent, entry):
                     result.bound += 1
                     touched.append(agent.id)
+                    made.append("%s（#%d）→ %s" % (agent.hostname or agent.machine_id[:16], agent.id, entry.player_no))
             except agent_bindings.BindingConflict as exc:
                 result.failed.append(
                     RosterMatchSkipOut(
@@ -273,6 +275,9 @@ def apply_roster_match(
                     )
                 )
         if result.bound:
+            admin.confirm(
+                "按姓名匹配机器", changes=made, counts={"配对": result.bound, "不成": len(result.failed)},
+            )
             session.add(
                 EventLog(
                     level="info",

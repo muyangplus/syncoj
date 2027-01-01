@@ -14,6 +14,7 @@ from typing import Any, Optional, Set
 from .config import Settings
 from .db import Database
 from .registry import AgentRegistry
+from .services.confirmations import Confirmations
 from .services.disk import DiskWatch
 from .services.login_seal import LoginSealer
 from .services.diagnostics import DiagnosticsRateLimiter
@@ -112,6 +113,8 @@ class AppContext:
     notifier: Notifier = field(default_factory=Notifier)
     #: 代码相似度比对（§13.2）：正在算的子进程与各场的结果，只在内存里
     similarity: SimilarityJobs = field(default_factory=SimilarityJobs)
+    #: 访问令牌的重要操作等着用的确认码，只在内存里
+    confirmations: Confirmations = field(default_factory=Confirmations)
     #: 自带评测刚交回结果的场次 id。后台成绩扫描平时跳过已结束（closed）的场次，
     #: 但考后评测（智能模式「已结束」、手动重测）的结果要进矩阵：在这里的场次照扫一次
     judge_dirty_contests: Set[int] = field(default_factory=set)

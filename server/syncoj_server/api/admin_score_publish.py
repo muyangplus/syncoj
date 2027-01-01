@@ -12,6 +12,7 @@ from ..models import Contest, EventLog, Roster, utcnow
 from ..schemas import RosterScoresOut, ScorePublicationOut
 from ..services import player_page, score_publish, score_stats, score_summary
 from .admin import AdminIdentity, _iso, require_admin
+from .admin_scores import scores_state
 from .deps import get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -70,6 +71,12 @@ def publish_scores(
         if not contest.player_password_hash:
             raise ApiError(409, "player_password_required", "先设考生页密码，考生才能登录查看成绩")
         if contest.scores_published_at is None:
+            stats = score_stats.compute(score_stats.load(session, contest.id, ctx.settings))
+            admin.confirm(
+                "向考生公布成绩", contests=[contest.slug],
+                counts={"选手": stats["players"], "有成绩": stats["total"]["count"], "成绩不全": stats["incomplete"]},
+                state=list(scores_state(session, contest.id).items()),
+            )
             contest.scores_published_at = utcnow()
             session.add(EventLog(
                 level="info", category="score_publish", contest_id=contest.id, message="向考生公布成绩",
@@ -88,6 +95,7 @@ def withdraw_scores(
     with ctx.db.session() as session:
         contest = _load(session, contest_id)
         if contest.scores_published_at is not None:
+            admin.confirm("撤回公布的成绩", contests=[contest.slug], state=_iso(contest.scores_published_at))
             contest.scores_published_at = None
             session.add(EventLog(
                 level="info", category="score_publish", contest_id=contest.id, message="撤回公布的成绩",

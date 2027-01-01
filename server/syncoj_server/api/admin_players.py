@@ -43,13 +43,11 @@ from ..services import (
 from ..services.player_no import player_no_problem
 from .admin import (
     AdminIdentity,
-    IntegrationCaller,
     _counts_by,
     _first_overlong,
     _iso,
     _player_code_hashes,
     _reclaim_blobs,
-    integration_access,
     require_admin,
     require_confirm,
 )
@@ -184,7 +182,7 @@ def list_players(
     online: Optional[bool] = None,
     order: PlayerOrder = "no",
     ctx: AppContext = Depends(get_ctx),
-    caller: IntegrationCaller = Depends(integration_access("read_players")),
+    admin: AdminIdentity = Depends(require_admin),
 ) -> Page[PlayerOut]:
     """选手名单。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。"""
     with ctx.db.session() as session:
@@ -328,7 +326,14 @@ def set_player_extension(
         previous = int(player.extra_minutes or 0)
         player.extra_minutes = minutes or None
         session.flush()
-        score_publish.withdraw_if_reopened(session, contest, utcnow())
+        withdrawn = score_publish.withdraw_if_reopened(session, contest, utcnow())
+        if reopened or withdrawn:
+            admin.confirm(
+                "给选手延时", contests=[contest.slug], players=[player.player_no],
+                changes=["延时：%d → %d 分钟" % (previous, minutes)]
+                + (["场次重新置为进行中"] if reopened else [])
+                + (["撤回已公布的成绩"] if withdrawn else []),
+            )
         if previous != minutes or reopened:
             if minutes:
                 message = "选手 %s 延时 %d 分钟，到 %s 结束" % (
@@ -392,6 +397,11 @@ def update_player(
             ).scalar_one_or_none()
             if clash is not None:
                 raise HTTPException(status_code=409, detail="选手编号 %s 已被占用" % player_no)
+            if contest_time.in_progress(session.get(Contest, player.contest_id), utcnow()):
+                admin.confirm(
+                    "比赛进行中修改考号", players=[player.player_no],
+                    changes=["考号：%s → %s" % (player.player_no, player_no)],
+                )
             player.player_no = player_no
 
         player.name = payload.name
@@ -436,6 +446,9 @@ def delete_player(
         bound_machines = _machines_for_player(session, player)
 
         hashes = _player_code_hashes(session, select(Player.id).where(Player.id == player_id))
+        admin.confirm(
+            "删除选手", players=[player_no], counts={"代码文件": files, "成绩": runs}, typed=confirm, state=hashes
+        )
         session.delete(player)
         session.add(
             EventLog(
@@ -495,6 +508,10 @@ def clear_players(
             doomed.append(player.id)
         # 代码台账与版本历史随选手级联删掉；内容在提交后回收
         hashes = _player_code_hashes(session, doomed) if doomed else []
+        admin.confirm(
+            "清空选手", contests=[contest.slug], players=[row.player_no for row in players if row.id in doomed],
+            counts={"删除选手": len(doomed), "保留选手": len(protected)}, typed=payload.confirm, state=hashes,
+        )
         for player in players:
             if player.id in doomed:
                 session.delete(player)

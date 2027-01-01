@@ -165,6 +165,7 @@ READ_ROUTES = {
 #: 令牌能用的接口。加一个就是扩大令牌的权限：先改文档，再改这里
 TOKEN_ROUTES = READ_ROUTES | {
     ("GET", ADMIN + "/contests"),
+    ("GET", ADMIN + "/access-tokens/self"),
     ("POST", ADMIN + "/contests/{contest_id}/judge-import/preview"),
     ("POST", ADMIN + "/contests/{contest_id}/judge-import/apply"),
 }
@@ -319,6 +320,7 @@ STABLE: Dict[str, Dict[str, set]] = {
     "NoticeOut": {"fields": {"code", "message"}},
     "AccessTokenIn": {"fields": {"name", "contest_ids", "expires_days", "permissions"},
                       "required": {"name", "contest_ids", "expires_days"}},
+    "AccessTokenSelfOut": {"fields": {"name", "permissions", "contest_ids", "expires_at"}},
     "ScoreMatrixOut": {"fields": {"contest_id", "columns", "rows"}},
     "ProblemColumnOut": {"fields": {"ident", "title", "declared"}},
     "ScoreRowOut": {"fields": {"player_id", "player_no", "player_name", "total", "cells"}},
@@ -352,7 +354,7 @@ def test_文档写全了对外接口(app) -> None:
         for field in expected["fields"]:
             assert "`%s`" % field in text or '"%s"' % field in text, (name, field)
     for code in ("access_token_invalid", "access_token_expired", "access_token_scope", "forbidden",
-                 "contest_in_progress", "import_token_expired", "ident_conflict", "validation_error"):
+                 "contest_in_progress", "confirmation_required", "confirmation_changed", "import_token_expired", "ident_conflict", "validation_error"):
         assert "`%s`" % code in text, code
 
 

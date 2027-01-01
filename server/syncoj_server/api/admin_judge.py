@@ -67,14 +67,12 @@ from ..services.self_update import contest_reason
 from ..services.judge import SCAN_LOCK, scan_contest_results
 from .admin import (
     AdminIdentity,
-    IntegrationCaller,
     _iso,
     _reclaim_blobs,
-    integration_access,
     require_admin,
     require_confirm,
 )
-from .admin_problems import _problem_out
+from .admin_problems import _problem_out, confirm_if_live
 from .admin_scores import FlagFilter, flag_condition, _result_details
 from .deps import PageParams, get_ctx
 
@@ -143,6 +141,7 @@ def set_problem_judge(
     output_file = _validate_io_name(payload.output_file, "输出文件名")
     with ctx.db.session() as session:
         row = _load_problem(session, problem_id)
+        before = _judge_settings(row)
         if (input_file or "%s.in" % row.ident) == (output_file or "%s.out" % row.ident):
             raise ApiError(400, "validation_error", "输入文件名和输出文件名不能相同")
         kind = payload.problem_type or builtin_judge.problem_type_of(row)
@@ -172,8 +171,24 @@ def set_problem_judge(
         row.output_file = output_file
         row.compile_flags = None if answer_only else flags
         session.flush()
+        after = _judge_settings(row)
+        confirm_if_live(
+            admin, session, "修改评测设置", row.contest_id, [row.ident], state=before,
+            changes=["%s：%s → %s" % (name, before[name], after[name]) for name in after if before[name] != after[name]],
+        )
         std_verify.refresh(session, row, admin.username)
         return _problem_out(row, ctx.settings)
+
+
+def _judge_settings(row: Problem) -> Dict[str, str]:
+    """修改前后对照用：评测设置 → 现在的值。"""
+    values = {
+        "评测方式": row.judge_mode, "题型": builtin_judge.problem_type_of(row), "时限（毫秒）": row.time_limit_ms,
+        "内存（MB）": row.memory_limit_mb, "栈（MB）": row.stack_limit_mb, "语言倍数": row.time_factors,
+        "超时重测幅度": row.retest_percent, "比较方式": row.compare_mode, "输入输出方式": row.io_mode,
+        "输入文件名": row.input_file, "输出文件名": row.output_file, "编译参数": row.compile_flags,
+    }
+    return {name: "默认" if value is None else str(value) for name, value in values.items()}
 
 
 def _parse_stored(ctx: AppContext, row: Problem, kind: str) -> Dict[str, object]:
@@ -267,13 +282,17 @@ def upload_testdata(
             if kind == "answer_only":
                 row.time_limit_ms = row.memory_limit_mb = row.stack_limit_mb = None
                 row.compile_flags = row.time_factors = row.retest_percent = None
-        old = row.testdata_sha256
+        old, old_name = row.testdata_sha256, row.testdata_name
         row.testdata_sha256 = sha256
         row.testdata_name = (file.filename or "testdata.zip")[:255]
         row.testdata_size = size
         row.testdata_info = json.dumps(summary)
         try:
             _check_grader_names(row, kind)
+            confirm_if_live(
+                admin, session, "上传数据包", row.contest_id, [row.ident],
+                changes=["数据包：%s → %s" % (old_name or "无", row.testdata_name)], state=old,
+            )
         except ApiError:
             session.rollback()
             _reclaim_blobs(ctx, [sha256])
@@ -295,6 +314,9 @@ def delete_testdata(
     with ctx.db.session() as session:
         row = _load_problem(session, problem_id)
         old = row.testdata_sha256
+        admin.confirm(
+            "删除数据包", problems=[row.ident], changes=["删除 %s" % (row.testdata_name or "（没有数据包）")], state=old
+        )
         row.testdata_sha256 = row.testdata_name = row.testdata_info = None
         row.testdata_size = None
         session.flush()
@@ -615,6 +637,15 @@ def adopt_judge_task(
         ).first()
         if manual is not None:
             raise ApiError(409, "manual_score", "这一格是手工录入的成绩，先清除再采用")
+        current = session.execute(
+            select(JudgeRun.score, JudgeRun.max_score).where(
+                JudgeRun.contest_id == contest_id, JudgeRun.player_id == task.player_id, JudgeRun.problem == task.problem,
+            )
+        ).first()
+        admin.confirm(
+            "采用历史版本成绩", players=[player_no], problems=[task.problem],
+            changes=["成绩：%s → %s/%s" % ("%s/%s" % tuple(current) if current else "无", task.score, task.max_score)],
+        )
         builtin_judge.adopt(ctx, session, task, now)
         session.add(EventLog(
             level="info", category="judge_adopt", contest_id=contest_id,
@@ -637,7 +668,7 @@ def list_source_versions(
     problem: Optional[str] = Query(default=None, max_length=64, description="只看归到这道题的版本"),
     page: PageParams = Depends(),
     ctx: AppContext = Depends(get_ctx),
-    caller: IntegrationCaller = Depends(integration_access("read_versions")),
+    admin: AdminIdentity = Depends(require_admin),
 ) -> Page[SourceVersionOut]:
     """一位选手的代码版本历史（旧的在前），每版带最近一次评测结果 —— 分数 timeline 的数据。
 
@@ -943,6 +974,8 @@ def manage_judge_environment(
         reason = contest_reason(session)
         if reason is not None:
             raise ApiError(409, "contest_in_progress", "%s，暂不能改评测环境" % reason)
+        admin.confirm("管理评测环境", machines=[row.name], changes=["%s %s" % (
+            toolchain.ACTIONS[payload.action], "、".join(toolchain.COMPONENTS[name] for name in payload.components))])
         judge_workers.issue_command(row, "setup")
         row.desired_setup = payload.model_dump_json()
         session.add(EventLog(
@@ -986,6 +1019,7 @@ def uninstall_judge_worker(
                     raise ApiError(409, "judge_worker_offline", "评测机不在线")
             judge_workers.issue_command(row, "uninstall")
             session.flush()
+        admin.confirm("卸载评测机", machines=[confirm], typed=confirm, state=[worker_id, local_now])
     if local_now:
         ctx.local_judge.remove_files(ctx.settings)
         return SimpleAck(ok=True, detail="已卸载" + ("，%d 个任务已退回队列" % released if released else ""))
@@ -1007,6 +1041,7 @@ def delete_judge_worker(
         require_confirm(row.name, confirm, "评测机名称")
         local = bool(row.is_local)
         released = judge_workers.release_tasks(session, row.id)
+        admin.confirm("吊销评测机", machines=[row.name], counts={"退回队列的任务": released}, typed=confirm)
         session.delete(row)
     if local:
         ctx.local_judge.stop()

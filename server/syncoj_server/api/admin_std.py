@@ -16,7 +16,7 @@ from ..services import disk, std_verify
 from ..storage import BlobTooLarge
 from .admin import AdminIdentity, _reclaim_blobs, require_admin
 from .admin_judge import _load_problem
-from .admin_problems import _problem_out
+from .admin_problems import _problem_out, confirm_if_live
 from .deps import PageParams, get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -48,13 +48,21 @@ def upload_std(
     if not size:
         _reclaim_blobs(ctx, [sha256])
         raise ApiError(400, "validation_error", "标程是空文件")
-    with ctx.db.session() as session:
-        row = _load_problem(session, problem_id)
-        old = row.std_sha256
-        row.std_sha256, row.std_name, row.std_size = sha256, name, size
-        session.flush()
-        std_verify.refresh(session, row, admin.username)
-        out = _problem_out(row, ctx.settings)
+    try:
+        with ctx.db.session() as session:
+            row = _load_problem(session, problem_id)
+            old = row.std_sha256
+            confirm_if_live(
+                admin, session, "上传标程", row.contest_id, [row.ident],
+                changes=["标程：%s → %s" % (row.std_name or "无", name)], state=old,
+            )
+            row.std_sha256, row.std_name, row.std_size = sha256, name, size
+            session.flush()
+            std_verify.refresh(session, row, admin.username)
+            out = _problem_out(row, ctx.settings)
+    except ApiError:
+        _reclaim_blobs(ctx, [sha256])
+        raise
     if old != sha256:
         _reclaim_blobs(ctx, [old])
     return out
@@ -70,6 +78,7 @@ def delete_std(
     with ctx.db.session() as session:
         row = _load_problem(session, problem_id)
         old = row.std_sha256
+        admin.confirm("删除标程", problems=[row.ident], changes=["删除 %s" % (row.std_name or "（没有标程）")], state=old)
         row.std_sha256 = row.std_name = row.std_size = None
         std_verify.forget(session, row.contest_id, [row.ident])
         session.flush()

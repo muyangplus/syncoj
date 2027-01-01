@@ -81,6 +81,7 @@ def save_backup_settings(
         after = backup.save_settings(session, payload.model_dump())
         changed = [key for key in backup.DEFAULTS if before[key] != after[key]]
         if changed:
+            admin.confirm("修改备份设置", changes=["%s：%s → %s" % (key, before[key], after[key]) for key in changed])
             session.add(EventLog(
                 level="warning",
                 category="backup_settings",

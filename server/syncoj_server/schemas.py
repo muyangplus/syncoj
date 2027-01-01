@@ -1051,7 +1051,13 @@ class BootstrapKeyIssuedOut(BootstrapKeyOut):
     key: str
 
 
-AccessTokenPermission = Literal["import", "read_results"]
+#: 与 ``services/access_tokens.py`` 的 ``PERMISSIONS`` 一一对应
+AccessTokenPermission = Literal[
+    "import", "read_results", "read_submissions", "read_contests", "manage_contests", "manage_problems",
+    "export_problems", "read_rosters", "manage_players", "manage_files", "run_judge", "edit_scores",
+    "publish_scores", "read_machines", "manage_machines", "manage_judges", "delete_data", "read_logs",
+    "read_system", "manage_system",
+]
 
 
 class AccessTokenIn(_Base):
@@ -1062,9 +1068,8 @@ class AccessTokenIn(_Base):
     contest_ids: Optional[List[int]] = Field(min_length=1, max_length=200)
     #: 有效天数；``null`` = 不过期。同样必填
     expires_days: Optional[int] = Field(ge=1, le=3650)
-    #: 权限：``import`` 导入题目，``read_results`` 读成绩表、选手名单、代码版本与原文。
-    #: 不传 = 只能导入（加这个字段之前的行为）
-    permissions: List[AccessTokenPermission] = Field(default_factory=lambda: ["import"], min_length=1, max_length=8)
+    #: 每一项能做什么见对外接口文档第 2 节。不传 = 只能导入（加这个字段之前的行为）
+    permissions: List[AccessTokenPermission] = Field(default_factory=lambda: ["import"], min_length=1, max_length=64)
 
 
 class AccessTokenOut(_Base):
@@ -1081,6 +1086,16 @@ class AccessTokenOut(_Base):
     last_used_at: Optional[str] = None
     last_used_ip: Optional[str] = None
     use_count: int = 0
+
+
+class AccessTokenSelfOut(_Base):
+    """令牌查自己：能做什么、能碰哪几场、什么时候到期。"""
+
+    name: str
+    permissions: List[AccessTokenPermission]
+    #: 同 :class:`AccessTokenOut`
+    contest_ids: Optional[List[int]] = None
+    expires_at: Optional[str] = None
 
 
 class AccessTokenIssuedOut(AccessTokenOut):

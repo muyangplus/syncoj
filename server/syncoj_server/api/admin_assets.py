@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import tempfile
 from datetime import datetime
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..context import AppContext
 from ..errors import ERROR_CODES, ApiError
-from ..models import Asset, Contest, DeployStatus, DeployTarget, DeployTask, EventLog, utcnow
+from ..models import Asset, Contest, DeployStatus, DeployTarget, DeployTask, EventLog, Player, utcnow
 from ..paths import PathValidationError, validate_relpath
 from ..schemas import (
     AssetOut,
@@ -292,6 +293,8 @@ def upload_asset(
     disk.ensure_room(ctx, file.size)
 
     if package_zip:
+        with ctx.db.session() as session:
+            _confirm_resend(admin, session, "上传并加密，同时换掉已经下发的密码文件", contest_id, None)
         return _upload_packaged_asset(
             ctx,
             contest_id,
@@ -589,6 +592,39 @@ def _pending_targets(session: Session, asset_id: int) -> int:
     return int(pending or 0)
 
 
+def _recipients(session: Session, *asset_ids: int) -> List[str]:
+    """换了这些资产的内容，会（重新）发到哪些选手的机器：没取消的下发任务里的考号。"""
+    return list(session.execute(
+        select(Player.player_no)
+        .join(DeployTarget, DeployTarget.player_id == Player.id)
+        .join(DeployTask, DeployTarget.task_id == DeployTask.id)
+        .where(
+            DeployTask.asset_id.in_(asset_ids),
+            DeployTask.cancelled_at.is_(None),
+            DeployTarget.status != DeployStatus.CANCELLED,
+        ).distinct().order_by(Player.player_no)
+    ).scalars())
+
+
+def _confirm_resend(
+    admin: AdminIdentity, session: Session, title: str, contest_id: int, asset: Optional[Asset],
+    password_file: bool = True,
+) -> None:
+    """换内容会重新下发到机器：访问令牌要先确认。``password_file`` = ``password.txt`` 也跟着换。"""
+    affected = [] if asset is None else [asset]
+    if password_file:
+        affected += session.execute(
+            select(Asset).where(Asset.contest_id == contest_id, Asset.filename == PASSWORD_FILENAME)
+            .order_by(Asset.id.desc()).limit(1)
+        ).scalars().all()
+    players = _recipients(session, *[item.id for item in affected])
+    if players:
+        admin.confirm(
+            title, players=players, changes=["重新下发「%s」" % item.filename for item in affected],
+            state=[item.sha256 for item in affected],
+        )
+
+
 def _requeue_done_targets(session: Session, asset_id: int) -> int:
     """把已经 ``done`` 的下发目标改回 ``pending``，返回被重排的台数。
 
@@ -684,6 +720,8 @@ def save_asset_text(
 
         old_sha = asset.sha256
         content = _normalize_text_content(payload.content)
+        if hashlib.sha256(content.encode("utf-8")).hexdigest() != old_sha:
+            _confirm_resend(admin, session, "修改已经下发的文本文件", contest_id, asset, password_file=False)
         try:
             sha256, size = ctx.blobs.put_bytes(content.encode("utf-8"))
         except BlobTooLarge as exc:  # pragma: no cover - 上限由 schema 兜着
@@ -1056,6 +1094,7 @@ def set_asset_zip_password(
             # 习惯 —— 静默忽略比报错更符合意图，但绝不能让它参与任何判断。
             old_password = None
 
+        _confirm_resend(admin, session, "给已经下发的文件打密码", contest_id, asset)
         old_sha = asset.sha256
         old_filename = asset.filename
         old_size = asset.size
@@ -1242,6 +1281,10 @@ def delete_asset(
         tasks = session.execute(
             select(func.count(DeployTask.id)).where(DeployTask.asset_id == asset_id)
         ).scalar_one()
+        admin.confirm(
+            "删除下发文件", players=_recipients(session, asset_id), counts={"下发任务": int(tasks)},
+            changes=["删除「%s」" % filename], state=sha256,
+        )
         session.delete(asset)
     # 曾经不回收：删掉的资产内容永远留在 blobs/ 里
     _reclaim_blobs(ctx, [sha256])

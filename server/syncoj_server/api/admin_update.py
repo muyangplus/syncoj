@@ -27,12 +27,20 @@ from .deps import get_ctx
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
 
-def _status(ctx: AppContext) -> SelfUpdateOut:
+def _hide_userinfo(url: str) -> str:
+    """代理地址里可能带账号密码：给访问令牌看的那份抹掉。"""
+    head, at, host = url.rpartition("@")
+    return "%s***@%s" % (head[:head.find("://") + 3] if "://" in head else "", host) if at else url
+
+
+def _status(ctx: AppContext, admin: AdminIdentity) -> SelfUpdateOut:
     updater = ctx.updater
     with ctx.db.session() as session:
         settings = self_update.load_settings(session)
         busy = self_update.busy_reason(session)
         waiting = self_update.auto_blocker(session, settings) if settings["mode"] != "off" else None
+    if admin.token is not None:
+        settings = dict(settings, proxy_url=_hide_userinfo(settings["proxy_url"] or ""))
     latest = updater.available()
     return SelfUpdateOut(
         settings=SelfUpdateSettings(**settings),
@@ -61,7 +69,7 @@ def get_update(
     admin: AdminIdentity = Depends(require_admin),
 ) -> SelfUpdateOut:
     """当前版本、上次检查的结果与更新设置。不联网。"""
-    return _status(ctx)
+    return _status(ctx, admin)
 
 
 @router.get("/update/changelog", response_model=ChangelogOut)
@@ -123,7 +131,7 @@ def save_update_settings(
             ))
     if "source" in changed or "channel" in changed:
         ctx.updater.forget()
-    return _status(ctx)
+    return _status(ctx, admin)
 
 
 @router.post("/update/check", response_model=SelfUpdateOut)
@@ -135,7 +143,7 @@ def check_update(
     with ctx.db.session() as session:
         settings = self_update.load_settings(session)
     ctx.updater.check(settings)
-    return _status(ctx)
+    return _status(ctx, admin)
 
 
 @router.post("/update/install", response_model=SelfUpdateOut)
@@ -159,4 +167,4 @@ def install_update(
         raise ApiError(409, "conflict", exc.detail)
     if not started:
         raise ApiError(409, "conflict", "正在检查或安装更新")
-    return _status(ctx)
+    return _status(ctx, admin)

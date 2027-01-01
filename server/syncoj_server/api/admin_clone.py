@@ -19,6 +19,7 @@ from ..errors import ApiError
 from ..models import Contest, ContestStatus, EventLog, Player, Problem, Roster
 from ..paths import slugify
 from ..schemas import ContestCloneIn, ContestOut
+from ..services import access_tokens
 from ..services.problem_copy import copy_problems
 from .admin import AdminIdentity, _parse_iso, require_admin, _require_valid_window
 from .admin_contests import _contest_out
@@ -99,6 +100,9 @@ def clone_contest(
         )
         session.add(contest)
         session.flush()
+
+        if admin.token is not None:
+            access_tokens.adopt_contest(session, admin.token, contest.id, contest.name)
 
         problems = list(
             session.execute(

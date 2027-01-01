@@ -51,3 +51,5 @@ The interface is in Chinese. The documents write a label as 「评测」 (Judgin
 | 筹备中 | Draft | 进行中 | Running |
 | 已封榜 | Frozen | 已结束 | Ended |
 | 已归档 | Archived | 复制 | Copy |
+| 远程操作 | Remote actions | 考生页设置 | Contestant page settings |
+| 访问令牌 | Access tokens | 环境管理 | Judge environments |

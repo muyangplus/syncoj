@@ -4,7 +4,7 @@
 
 ## 背景
 
-真机故障：机器不出现。统一注册密钥 `/etc/syncoj/bootstrap.key` 为 **0600、属 root**（可注册整间机房），`syncoj-agent.service` 以运行账号（选手）运行，读不到它。服务本体注册时：
+真机故障：机器不出现。统一注册密钥 `/etc/syncoj/bootstrap.key` 为 **0600、属 root**（可注册整间机房），`algogauge-agent.service` 以运行账号（选手）运行，读不到它。服务本体注册时：
 
 ```text
 读密钥 → PermissionError → 抛异常 → 退出 1
@@ -21,8 +21,8 @@
 
 | 单元 | 身份 | 职责 |
 |---|---|---|
-| `syncoj-agent-enroll.service` | **root**（oneshot；装机时 enable 并立刻跑一次） | 读 `/etc/syncoj/bootstrap.key`，换回本机凭据，写进状态目录并交给运行账号 |
-| `syncoj-agent.service` | **运行账号**（= 执行安装的账号） | 只读凭据；**无凭据时等待**，不读密钥 |
+| `algogauge-agent-enroll.service` | **root**（oneshot；装机时 enable 并立刻跑一次） | 读 `/etc/syncoj/bootstrap.key`，换回本机凭据，写进状态目录并交给运行账号 |
+| `algogauge-agent.service` | **运行账号**（= 执行安装的账号） | 只读凭据；**无凭据时等待**，不读密钥 |
 
 - 注册单元执行的是 `/usr/lib/syncoj/install.py --provision`：单文件安装器自带一份 Agent 代码。不执行 `current/` 里的（2026-12 修订）：那份随自更新换掉，等于让每个发布版本每次开机都以 root 跑一遍。代价：注册用的代码版本停在上次装机时，凭据文件格式须保持向后兼容。
 - 服务拿到凭据前每 `REGISTRATION_POLL_SECONDS` 检查一次凭据，日志写明该查哪个单元。
@@ -30,8 +30,8 @@
 
 ## 后果
 
-- 排障先看注册单元：`systemctl status syncoj-agent-enroll.service`、`journalctl -u syncoj-agent-enroll.service -n 30`。注册失败原文（密钥被吊销、还没配对、`agent.ini` 读不出来、被限速、扫描目录父目录不存在…）都在那里，排障表见 [`../install-agent.md`](../install-agent.md)。
-- 出现 `Start request repeated too quickly` 表示 systemd 已停止重启：修复根因后 `systemctl reset-failed syncoj-agent`，先起注册单元、再起服务。
+- 排障先看注册单元：`systemctl status algogauge-agent-enroll.service`、`journalctl -u algogauge-agent-enroll.service -n 30`。注册失败原文（密钥被吊销、还没配对、`agent.ini` 读不出来、被限速、扫描目录父目录不存在…）都在那里，排障表见 [`../install-agent.md`](../install-agent.md)。
+- 出现 `Start request repeated too quickly` 表示 systemd 已停止重启：修复根因后 `systemctl reset-failed algogauge-agent`，先起注册单元、再起服务。
 - 代价：多一个单元；服务重启不会再注册，重新注册须显式运行注册单元（开机时它也会运行）。
 
 ## 被否决的替代方案

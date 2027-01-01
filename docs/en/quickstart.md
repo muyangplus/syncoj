@@ -18,7 +18,7 @@ At the top of 「工作台」 (Dashboard), 「考试流程」 (Exam flow) shows 
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../images/dashboard-dark.png"><img alt="Dashboard" src="../images/dashboard-light.png" width="800"></picture>
 
-The 「快捷操作」 (Quick actions) menu in the top bar and the Ctrl/⌘+K command palette offer: call machines, pair by code, install command, new contest, deliver a file, judge all problems, rescan scores, export scores as CSV.
+The 「快捷操作」 (Quick actions) menu in the top bar and the Ctrl/⌘+K command palette offer: call machines, pair by code, install command, new contest, contestant page settings, deliver a file, judge all problems, rescan scores, export scores as CSV.
 
 ## Running a contest
 

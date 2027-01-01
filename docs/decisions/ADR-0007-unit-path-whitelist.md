@@ -4,7 +4,7 @@
 
 ## 背景
 
-- 真机故障：`syncoj-agent.service` 的 `ReadWritePaths` 中 `/home/student/code` 在该机器上不存在；systemd 设沙箱失败（`226/NAMESPACE`），服务起不来，报错不提示“路径不存在”。
+- 真机故障：`algogauge-agent.service` 的 `ReadWritePaths` 中 `/home/student/code` 在该机器上不存在；systemd 设沙箱失败（`226/NAMESPACE`），服务起不来，报错不提示“路径不存在”。
 - `deploy_root` / `scan.roots` 是可选配置，同样可能不存在。
 - `ProtectSystem=strict` 把除 `/dev`、`/proc`、`/sys` 外的整个文件系统挂成只读（不设 `ProtectHome` 也一样），Agent 要写的目录须显式放开。
 

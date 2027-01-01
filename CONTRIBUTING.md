@@ -16,7 +16,7 @@
 2. fork 仓库，从 `dev` 拉分支（默认分支是 `main`，要自己切）：
 
    ```bash
-   git clone https://github.com/<你的账号>/syncoj.git && cd syncoj
+   git clone https://github.com/<你的账号>/algogauge.git && cd algogauge
    git remote add upstream https://github.com/muyangplus/algogauge.git
    git fetch upstream && git switch -c <分支名> upstream/dev
    ```
@@ -106,6 +106,7 @@ SYNCOJ_PY38=.venv38/bin/python ./scripts/check.sh --only py38-tests \
 | Agent 代码兼容 Python 3.8、零第三方依赖（目标机 NOI Linux 2.0） | `python agent/tools/check_py38.py agent/` |
 | 协议改动同步三处：`server/syncoj_server/schemas.py`、`agent/syncoj_agent/` 报文构造、`docs/reference/protocol.md` | `server/tests/test_agent_contract.py` |
 | 前端类型不手写；改服务端模型后运行 `python server/tools/dump_openapi.py && (cd web && npm run gen:types)` | `check.py` 的 `openapi` / `web-types` 步骤 |
+| 新的管理端接口在 `services/access_tokens.py` 里归类（`ACTIONS` 或 `CLOSED`），再运行 `python server/tools/dump_token_endpoints.py` | `server/tests/test_token_permissions.py` |
 | 服务端路径校验独立实现，不信任 Agent 上报路径；`agent/syncoj_agent/safepath.py` 是另一份实现 | `test_path_validation_parity` |
 | 增删或升级依赖（`web/package.json` 的 `dependencies`、`server/pyproject.toml` 的 `dependencies`、`judging/vendor/`）后运行 `python scripts/collect_licenses.py`，生成的 `THIRD-PARTY-LICENSES.md` 与 `web/src/legal/credits.generated.ts` 一起提交 | `check.py` 的 `licenses` 步骤 |
 | `docs/**` 每个文件列进 `docs/README.md`；`§` 引用落到设计文档标题；`README.md` ≤ 40 行、`DESIGN.md` ≤ 60 行 | `server/tests/test_docs.py` |

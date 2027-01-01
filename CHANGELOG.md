@@ -10,7 +10,8 @@ SyncOJ 从这一版起改名为**算衡 AlgoGauge**。
 
 ### 升级须知
 
-- **命令换了名字**：`syncoj-server` → `algogauge-server`，`syncoj-judge` → `algogauge-judge`，参数不变。自己写的启动脚本、桌面图标、systemd 单元、计划任务里用到旧命令的，更新后改成新命令。在「系统更新」里更新的，旧命令会留到你第一次用新命令启动服务端为止；执行过 `pip install -e server` 的，旧命令当场就没了。数据、密钥、备份、令牌、安装目录、环境变量和安装包文件名都不变。
+- **命令换了名字**：`syncoj-server` → `algogauge-server`，`syncoj-judge` → `algogauge-judge`，参数不变。自己写的启动脚本、桌面图标、systemd 单元、计划任务里用到旧命令的，更新后改成新命令。在「系统更新」里更新的，旧命令会留到你第一次用新命令启动服务端为止；执行过 `pip install -e server` 的，旧命令当场就没了。数据、密钥、备份、令牌、安装目录和环境变量都不变。
+- **安装包也换了名字**：`algogauge-<版本>.tar.gz` 和 `algogauge-agent-<版本>.tar.gz`。同一页上的 `syncoj-<版本>.tar.gz` 内容相同，只给 0.14.0 及以前的自动更新用，不用下载。
 - **从 0.7.0 到 0.14.0 升级**：解压发布包安装的，在「系统更新」里更新，默认会在没有比赛时自动安装；从 git 检出运行的，`git switch main && git pull` 后执行 `pip install -e server` 和 `algogauge-server build-web`，再重启。GitHub 仓库改名为 `muyangplus/algogauge`，旧地址会自动跳转。跳过几版直接升的，把中间各版的升级须知也看一遍。
 - **从 0.13.0 及更早的版本升级要能连上 PyPI**（或 pip 里配好的镜像）；连不上时更新会失败并自动退回旧版，数据不受影响。从 0.14.0 升级不用。
 - **Windows 上用 `syncoj-server` 命令启动的 0.13.0 及更早版本**，在「系统更新」里更新会失败并退回：先停掉服务端，改用 `.venv\Scripts\python -m syncoj_server.cli serve` 加原来的参数启动，再更新。
@@ -28,7 +29,7 @@ SyncOJ 从这一版起改名为**算衡 AlgoGauge**。
 
 ### 变化
 
-- **命令、服务和计划任务改名**：见升级须知。
+- **命令、安装包、服务和计划任务改名**：见升级须知。
 - **改名**：管理端、考生页、考试机上的提示、企业微信与钉钉通知、文档都改叫算衡。钉钉通知里还带着“SyncOJ”，以前把它设成自定义关键词的机器人照常能收到。
 
 ### 修复

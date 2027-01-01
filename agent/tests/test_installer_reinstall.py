@@ -385,3 +385,11 @@ def test_旧名字的单元停掉并删除后才启动新的(installer_module, w
     stopped = [calls.index(["systemctl", "disable", "--now", name]) for name in old]
     assert max(stopped) < calls.index(["systemctl", "restart", "algogauge-agent"])
     assert not (workdir / "opt" / "upgrade-state.json").exists()
+
+    # 卸载连覆盖片段一起带走
+    assert installer_module.main([
+        "--uninstall", "--yes", "--prefix", str(workdir / "opt"),
+        "--config-dir", str(workdir / "etc"), "--state-dir", str(workdir / "state"),
+        "--unit-dir", str(units), "--admin-dir", str(workdir / "admin"), "--user", "student", "--quiet",
+    ]) == 0
+    assert not list(units.iterdir())

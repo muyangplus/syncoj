@@ -66,7 +66,7 @@ sudo python3 install.py \
 
 # 2. Offline bundle inside an image
 sudo python3 install.py \
-    --bundle ./syncoj-agent-<version>.tar.gz \
+    --bundle ./algogauge-agent-<version>.tar.gz \
     --sha256 <checksum> \
     --server http://10.0.0.1:8000 \
     --bootstrap-key <issued key> \
@@ -78,7 +78,7 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh | sudo sh -s -
 
 # 4. Download from any URL
 sudo python3 install.py \
-    --download-url http://10.0.0.1/x/syncoj-agent-bundle.tar.gz \
+    --download-url http://10.0.0.1/x/algogauge-agent-bundle.tar.gz \
     --sha256 <checksum copied from the admin interface> \
     --server http://10.0.0.1:8000 --user student
 
@@ -308,7 +308,7 @@ Placeholders, how `{desktop}` is detected and how to write `agent.ini` → see [
 ## Building a bundle
 
 ```bash
-python3 build_bundle.py                                             # creates dist/syncoj-agent-<version>.tar.gz
+python3 build_bundle.py                                             # creates dist/algogauge-agent-<version>.tar.gz
 python3 build_bundle.py --verify-signature /etc/syncoj/release-key.pem   # also creates .sig
 ```
 

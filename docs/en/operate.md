@@ -21,7 +21,7 @@ python3 -m venv .venv && .venv/bin/pip install -e server
 .venv/bin/algogauge-server serve --host 0.0.0.0    # admin on :8000, public port on :80
 ```
 
-- Run these in the directory unpacked from `syncoj-<version>.tar.gz`. The release package includes the built web interface.
+- Run these in the directory unpacked from `algogauge-<version>.tar.gz`. The release package includes the built web interface.
 - From source: `git clone` the repository and run the same commands, then build the web interface with `.venv/bin/algogauge-server build-web` (needs npm). If the build is out of date after you update the code, the server says so at startup.
 - `-e` is required: the server finds `web/dist` and `agent/` by directory.
 - `init` generates and prints a random admin password. To choose your own, add `--admin-password <password>`.
@@ -326,7 +326,7 @@ If the server runs from a source checkout:
 From the command line:
 
 ```bash
-python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<version>.tar.gz
+python3 agent/packaging/build_bundle.py --out dist/algogauge-agent-<version>.tar.gz
 ```
 
 | Refused because | Symptom | What to do |

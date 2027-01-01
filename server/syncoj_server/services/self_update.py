@@ -126,6 +126,9 @@ SITE = "site"
 #: ``source`` 里表示官方发布的值。``auto`` = 官网与 GitHub 哪个快用哪个
 OFFICIAL_NAMES = ("auto", "github", SITE)
 MANIFEST_NAME = "release.signed.json"
+#: 安装包文件名，也是包内顶层目录名。0.14.0 及以前的自更新只认旧名字，所以每次发布都另附一个旧名的包
+PACKAGE_FILE = "algogauge-%s.tar.gz"
+FORMER_PACKAGE_FILE = "syncoj-%s.tar.gz"
 #: 签名对象 = 这一行 + 清单原文。与 Agent 安装包的签名格式不同名，互相冒充不了
 MANIFEST_TAG = b"syncoj-server-release-v1\n"
 
@@ -283,6 +286,8 @@ class Release:
     version: str
     package_url: str
     sha256: str
+    #: 安装包文件名：官网上按它找
+    package_name: str = ""
     page_url: Optional[str] = None
     published_at: Optional[str] = None
     #: 比当前新的各版（新的在前），给界面逐版本显示更新内容
@@ -425,8 +430,9 @@ def _fetch_signed(settings: Dict[str, Any], routes: Routes) -> Release:
         raise UpdateError("更新来源返回的清单不是要找的那个版本（%s）" % version)
     return Release(
         version=version,
-        package_url="%s/download/v%s/syncoj-%s.tar.gz" % (base, version, version),
+        package_url="%s/download/v%s/%s" % (base, version, manifest["package"]),
         sha256=manifest["sha256"],
+        package_name=manifest["package"],
         page_url="%s/tag/v%s" % (base, version),
         published_at=manifest["published_at"],
         changelog=tuple(
@@ -473,11 +479,17 @@ def read_manifest(raw: bytes, trusted: Optional[List[Dict[str, Any]]] = None) ->
             raise UpdateError("发布清单的签名不对，已拒绝")
         data = json.loads(payload.decode("utf-8"))
         validate_release_version(data["version"])
-        if not _SHA256.match(data["sha256"]):
+        # ``sha256`` 是旧名那个包的，给 0.14.0 及以前用；新名的包记在 ``packages`` 里
+        package, sha256 = FORMER_PACKAGE_FILE % data["version"], data["sha256"]
+        renamed = PACKAGE_FILE % data["version"]
+        if renamed in data.get("packages", {}):
+            package, sha256 = renamed, data["packages"][renamed]
+        if not _SHA256.match(sha256):
             raise ValueError("sha256")
         return {
             "version": data["version"],
-            "sha256": data["sha256"],
+            "package": package,
+            "sha256": sha256,
             "published_at": data.get("published_at"),
             "changelog": [
                 ChangelogEntry(str(item["version"]), _notes(item["notes"]), item.get("published_at"))
@@ -508,7 +520,9 @@ def _fetch_unsigned(settings: Dict[str, Any]) -> Release:
     except (ValueError, KeyError, TypeError, AttributeError):
         raise UpdateError("更新来源返回的不是发布信息")
 
-    name = "syncoj-%s.tar.gz" % version
+    name = PACKAGE_FILE % version
+    if name not in assets and FORMER_PACKAGE_FILE % version in assets:
+        name = FORMER_PACKAGE_FILE % version
     package = assets.get(name)
     if package is None:
         raise UpdateError("版本 %s 的发布里没有安装包 %s" % (version, name))
@@ -532,6 +546,7 @@ def _fetch_unsigned(settings: Dict[str, Any]) -> Release:
         version=version,
         package_url=package_url,
         sha256=sha256,
+        package_name=name,
         page_url=page if page.startswith("https://") else None,
         published_at=str(data.get("published_at") or "") or None,
         changelog=tuple(
@@ -634,7 +649,7 @@ def download_package(
     routes = routes or Routes()
     _unlink(target)
     ways = routes.rank(
-        _ways(settings, routes, release.package_url, "%ssyncoj-%s.tar.gz" % (SITE_URL, release.version)),
+        _ways(settings, routes, release.package_url, SITE_URL + release.package_name),
         _measure(settings),
     )
     probe = routes.lines()["probe"]
@@ -735,13 +750,16 @@ def _matches(path: Path, sha256: str) -> bool:
 
 
 def unpack(package: Path, version: str, target: Path) -> None:
-    """解到 ``target``（去掉顶层 ``syncoj-<版本>/``），并确认它是这个版本的部署包。"""
-    prefix = "syncoj-%s/" % version
+    """解到 ``target``（去掉顶层 ``algogauge-<版本>/`` 或 ``syncoj-<版本>/``），并确认它是这个版本的部署包。"""
+    prefixes = tuple(name[:-len(".tar.gz")] % version + "/" for name in (PACKAGE_FILE, FORMER_PACKAGE_FILE))
+    prefix = ""
     total = 0
     try:
         with tarfile.open(str(package), "r:gz") as archive:
             for member in archive:
                 name = member.name.rstrip("/") + ("/" if member.isdir() else "")
+                # 第一项定下顶层目录，后面的都得在它里面
+                prefix = prefix or next((item for item in prefixes if name.startswith(item)), prefixes[0])
                 if not name.startswith(prefix):
                     raise UpdateError("安装包里有不该出现的路径：%s" % member.name)
                 relative = name[len(prefix):].rstrip("/")

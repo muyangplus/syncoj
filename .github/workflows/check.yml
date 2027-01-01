@@ -99,7 +99,7 @@ jobs:
       - name: 升级演练（打包后自己升自己）
         run: |
           python scripts/release.py build --out dist
-          python scripts/rehearse_update.py --new dist/syncoj-[0-9]*.tar.gz
+          python scripts/rehearse_update.py --new dist/algogauge-[0-9]*.tar.gz
 
   root:
     name: 以 root 跑 Agent 测试

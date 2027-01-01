@@ -370,6 +370,11 @@ class RemoveSteps:
                 failed = True
                 continue
             self.report.action("已删除 %s" % unit)
+        # 现场用 systemctl edit 加的覆盖片段，单元没了它们就没有意义
+        for name in (UNIT_FILENAME, LEGACY_UNIT_FILENAMES[1]):
+            dropins = self.unit_path.parent / (name + ".d")
+            if dropins.is_dir() and not self.report.dry_run:
+                shutil.rmtree(str(dropins), ignore_errors=True)
         # 正在跑的助手随选手注销结束；它自己不删任何东西
         if self.autostart_path.is_file():
             removed = True

@@ -10,11 +10,13 @@
 
 产物（都在 ``--out`` 下，外加一份 ``SHA256SUMS``）：
 
-``syncoj-<版本>.tar.gz``
+``algogauge-<版本>.tar.gz``
     服务端部署包：``git archive HEAD`` 的全部受版本管理的文件 + 预构建的 ``web/dist``。
     解开后 ``pip install ./server`` 即可；服务端按仓库布局找到 ``web/dist`` 与 ``agent/``
     （「发布当前版本」从 ``agent/`` 源码打 Agent 包），所以发的是整棵树而不是一个 wheel。
-``syncoj-agent-<版本>.tar.gz``
+``syncoj-<版本>.tar.gz``
+    与上一个内容相同，只给 0.14.0 及以前的自更新用：它们只认这个文件名
+``algogauge-agent-<版本>.tar.gz``
     Agent 离线安装包（``build_bundle.py``，可复现）。**不带发布公钥、不带服务端地址**：
     信任锚是每台服务端自己的发布私钥，CI 没有也不该有。镜像预装时配合
     ``install.py --bundle … --public-key …``；平时走服务端「发布当前版本」更省事。
@@ -71,6 +73,7 @@ RELEASE_KEYS = REPO_ROOT / "server" / "syncoj_server" / "release_keys.json"
 SIGNING_SECRET = "SYNCOJ_UPDATE_SIGNING_KEY"
 #: 与 ``services/self_update.py`` 的 ``MANIFEST_NAME`` / ``MANIFEST_TAG`` 一致
 MANIFEST_NAME = "release.signed.json"
+FORMER_NAME = "syncoj"
 MANIFEST_TAG = b"syncoj-server-release-v1\n"
 #: 清单里带最近这么多版的更新内容，隔几版再升级也看得全
 MANIFEST_CHANGELOG = 30
@@ -144,14 +147,14 @@ def _commit_time() -> int:
     return int(_git("log", "-1", "--format=%ct").decode().strip())
 
 
-def build_server_tarball(version: str, out: Path) -> Path:
+def build_server_tarball(version: str, out: Path, name: str = "algogauge") -> Path:
     dist = REPO_ROOT / "web" / "dist"
     if not (dist / "index.html").is_file():
         raise ReleaseError("web/dist 不存在：先 (cd web && npm ci && npm run build)")
-    prefix = "syncoj-%s/" % version
+    prefix = "%s-%s/" % (name, version)
     mtime = _commit_time()
     archive = tarfile.open(fileobj=io.BytesIO(_git("archive", "--format=tar", "HEAD")), mode="r:")
-    target = out / ("syncoj-%s.tar.gz" % version)
+    target = out / ("%s-%s.tar.gz" % (name, version))
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as tar:
         for member in archive.getmembers():
@@ -184,7 +187,7 @@ def _normalize(member: tarfile.TarInfo, mtime: int) -> None:
 
 
 def build_agent_bundle(version: str, out: Path) -> Path:
-    target = out / ("syncoj-agent-%s.tar.gz" % version)
+    target = out / ("algogauge-agent-%s.tar.gz" % version)
     subprocess.run(
         [sys.executable, str(REPO_ROOT / "agent/packaging/build_bundle.py"), "--out", str(target),
          "--no-public-key"],
@@ -196,7 +199,12 @@ def build_agent_bundle(version: str, out: Path) -> Path:
 def build(out: Path, tag: Optional[str] = None) -> List[Path]:
     version = check_versions(tag)
     out.mkdir(parents=True, exist_ok=True)
-    artifacts = [build_server_tarball(version, out), build_agent_bundle(version, out)]
+    artifacts = [
+        build_server_tarball(version, out),
+        # 内容相同、只有名字不同：0.14.0 及以前的自更新只认这个文件名和包内目录名（ADR-0025）
+        build_server_tarball(version, out, FORMER_NAME),
+        build_agent_bundle(version, out),
+    ]
     packaging = REPO_ROOT / "agent" / "packaging"
     installer = out / "install.py"
     installer.write_bytes(runpy.run_path(str(packaging / "syncoj_install" / "pack.py"))["single_file_bytes"]())
@@ -240,7 +248,10 @@ def changelog_entries() -> List[Dict[str, Optional[str]]]:
     ][:MANIFEST_CHANGELOG]
 
 
-def signed_manifest(package: Path, version: str, pem: str, keys: List[Dict[str, str]]) -> bytes:
+def signed_manifest(
+    package: Path, version: str, pem: str, keys: List[Dict[str, str]], former: Optional[Path] = None
+) -> bytes:
+    """``sha256`` 记旧名的包（0.14.0 及以前只看它），``packages`` 记新名的。"""
     signing = _signing()
     with tempfile.TemporaryDirectory() as where:
         path = Path(where) / "key.pem"
@@ -256,7 +267,8 @@ def signed_manifest(package: Path, version: str, pem: str, keys: List[Dict[str, 
     entries = changelog_entries()
     payload = json.dumps({
         "version": version,
-        "sha256": hashlib.sha256(package.read_bytes()).hexdigest(),
+        "sha256": hashlib.sha256((former or package).read_bytes()).hexdigest(),
+        "packages": {package.name: hashlib.sha256(package.read_bytes()).hexdigest()},
         "published_at": next((e["published_at"] for e in entries if e["version"] == version), None),
         "changelog": entries,
     }, ensure_ascii=False, sort_keys=True)
@@ -276,7 +288,8 @@ def sign(out: Path, tag: Optional[str] = None) -> Optional[Path]:
             return None
         raise ReleaseError("没有 %s：服务端只认签过名的发布，不签就没人能更新到这一版" % SIGNING_SECRET)
     target = out / MANIFEST_NAME
-    target.write_bytes(signed_manifest(out / ("syncoj-%s.tar.gz" % version), version, pem, keys))
+    target.write_bytes(signed_manifest(
+        out / ("algogauge-%s.tar.gz" % version), version, pem, keys, former=out / ("%s-%s.tar.gz" % (FORMER_NAME, version))))
     return target
 
 

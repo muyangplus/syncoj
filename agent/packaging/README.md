@@ -27,7 +27,7 @@
 ## 打包
 
 ```bash
-python3 build_bundle.py                                                  # 产出 dist/syncoj-agent-<版本>.tar.gz
+python3 build_bundle.py                                                  # 产出 dist/algogauge-agent-<版本>.tar.gz
 python3 build_bundle.py --verify-signature /etc/syncoj/release-key.pem   # 另产出 .sig（供手工核对）
 ```
 

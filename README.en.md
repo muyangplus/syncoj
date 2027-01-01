@@ -18,10 +18,10 @@ Without a judge worker, use LemonLime or Arbiter to judge the code the server ha
 
 ## Installation
 
-Download `syncoj-<version>.tar.gz` from [Releases](https://github.com/muyangplus/algogauge/releases/latest) and run on the server machine:
+Download `algogauge-<version>.tar.gz` from [Releases](https://github.com/muyangplus/algogauge/releases/latest) and run on the server machine:
 
 ```bash
-tar -xzf syncoj-<version>.tar.gz && cd syncoj-<version>
+tar -xzf algogauge-<version>.tar.gz && cd algogauge-<version>
 python3 -m venv .venv && .venv/bin/pip install -e server
 .venv/bin/algogauge-server init
 .venv/bin/algogauge-server serve --host 0.0.0.0

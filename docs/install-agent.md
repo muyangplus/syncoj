@@ -66,7 +66,7 @@ sudo python3 install.py \
 
 # 2. 镜像预装离线包
 sudo python3 install.py \
-    --bundle ./syncoj-agent-<版本>.tar.gz \
+    --bundle ./algogauge-agent-<版本>.tar.gz \
     --sha256 <校验和> \
     --server http://10.0.0.1:8000 \
     --bootstrap-key <签发出的密钥> \
@@ -78,7 +78,7 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh | sudo sh -s -
 
 # 4. 任意 URL 下载
 sudo python3 install.py \
-    --download-url http://10.0.0.1/x/syncoj-agent-bundle.tar.gz \
+    --download-url http://10.0.0.1/x/algogauge-agent-bundle.tar.gz \
     --sha256 <从服务端界面抄下来的校验和> \
     --server http://10.0.0.1:8000 --user student
 
@@ -308,7 +308,7 @@ journalctl -u algogauge-agent -n 30     # 第一行打印实际扫描目录
 ## 打包
 
 ```bash
-python3 build_bundle.py                                             # 产出 dist/syncoj-agent-<版本>.tar.gz
+python3 build_bundle.py                                             # 产出 dist/algogauge-agent-<版本>.tar.gz
 python3 build_bundle.py --verify-signature /etc/syncoj/release-key.pem   # 另产出 .sig
 ```
 

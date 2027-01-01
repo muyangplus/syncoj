@@ -398,7 +398,7 @@ def build_release(
     # ``.tmp``：同一个文件系统，最后那次 rename 才是原子的（跨分区会退化成拷贝）。
     # 它只会被 ``sweep_tmp`` 按 ``*.part`` 清理，我们这个目录不在其列。
     tmp_dir = Path(tempfile.mkdtemp(prefix="build-", dir=str(ctx.blobs.tmp_root)))
-    tmp_path = tmp_dir / ("syncoj-agent-%s.tar.gz" % version)
+    tmp_path = tmp_dir / ("algogauge-agent-%s.tar.gz" % version)
     try:
         # 「附带统一注册密钥」：**在构建这一刻现场签一把新的**。
         #

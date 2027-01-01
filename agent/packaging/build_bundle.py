@@ -223,7 +223,7 @@ def _add_files(
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="打包算衡 Agent 离线安装包")
-    parser.add_argument("--out", default=None, help="输出路径（默认 dist/syncoj-agent-<版本>.tar.gz）")
+    parser.add_argument("--out", default=None, help="输出路径（默认 dist/algogauge-agent-<版本>.tar.gz）")
     parser.add_argument("--agent-root", default=str(AGENT_ROOT))
     parser.add_argument("--verify-signature", default=None,
                         help="可选：用服务端私钥签名，产出 .sig 文件（供手工核对）")
@@ -241,7 +241,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     agent_root = Path(args.agent_root)
     version = read_version(agent_root)
-    out = Path(args.out) if args.out else REPO_ROOT / "dist" / ("syncoj-agent-%s.tar.gz" % version)
+    out = Path(args.out) if args.out else REPO_ROOT / "dist" / ("algogauge-agent-%s.tar.gz" % version)
     if args.no_public_key and args.public_key:
         raise SystemExit("--no-public-key 与 --public-key 不能同时给")
     public_key = None if args.no_public_key else resolve_public_key(args.public_key)

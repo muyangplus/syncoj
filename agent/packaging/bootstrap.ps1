@@ -11,7 +11,7 @@
     -User NAME           选手登录用的账号（默认：现在坐在这台机器前登录着的那个）
     -ScanRoot PATH       扫描目录，如 'D:\{player_no}'（默认 {desktop}\{player_no}）
     -DeployRoot PATH     下发落地根目录（默认桌面）
-    -Bundle FILE         离线安装：安装包 syncoj-agent-<版本>.tar.gz
+    -Bundle FILE         离线安装：安装包 algogauge-agent-<版本>.tar.gz
     -Installer FILE      离线安装：install.py
     -PythonZip FILE      离线安装：python-3.13.7-embed-amd64.zip
     -Uninstall           卸载；-Yes 跳过确认，-KeepState 保留凭据与日志

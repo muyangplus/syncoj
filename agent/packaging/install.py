@@ -22,11 +22,11 @@
         --bootstrap-key <43 字符的密钥> --user student
 
     # 离线包安装（考场无网）
-    sudo python3 install.py --bundle ./syncoj-agent-0.1.0.tar.gz --server ... \
+    sudo python3 install.py --bundle ./algogauge-agent-0.1.0.tar.gz --server ... \
         --bootstrap-key <密钥>
 
     # 在线自举（网络可达）
-    sudo python3 install.py --download-url https://10.0.0.1:8443/dist/syncoj-agent-0.1.0.tar.gz ...
+    sudo python3 install.py --download-url https://10.0.0.1:8443/dist/algogauge-agent-0.1.0.tar.gz ...
 
 **注册只有一条路**：镜像里那份 root 只读的统一密钥。它换来的是"一台还没有归属
 的机器"，教师再用六位配对码把它绑到名单里的**人**（见 docs/reference/protocol.md §1）。

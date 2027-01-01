@@ -136,7 +136,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 1. **版本号对账**（`scripts/release.py versions --tag`）：`server/pyproject.toml`、两个 `__init__.py`、`web/package.json` 四处一致，标签恰为 `v<版本号>`；带 `-alpha1` / `-beta1` / `-rc1` 后缀的发成预发布（后缀里不能有点）。日常 `check.py` 也跑“四处一致”。
 2. **全量检查**：以 `workflow_call` 复用 `check.yml`（py38 / 最新 Python + 前端 / root / systemd 245 冒烟），任一路不过不发。
-3. **构建**（`scripts/release.py build`）：`syncoj-<版本>.tar.gz`（`git archive` + 预构建 `web/dist`，解开后 `pip install -e server`）、`syncoj-agent-<版本>.tar.gz`（可复现的 Agent 离线包）、独立的 `install.py`、`bootstrap.sh` 与 `bootstrap.ps1`、`SHA256SUMS`。产物 mtime 取提交时间，同一提交逐字节相同。
+3. **构建**（`scripts/release.py build`）：`algogauge-<版本>.tar.gz`（`git archive` + 预构建 `web/dist`，解开后 `pip install -e server`）、内容相同的 `syncoj-<版本>.tar.gz`（只给 0.14.0 及以前的自更新用，ADR-0025）、`algogauge-agent-<版本>.tar.gz`（可复现的 Agent 离线包）、独立的 `install.py`、`bootstrap.sh` 与 `bootstrap.ps1`、`SHA256SUMS`。产物 mtime 取提交时间，同一提交逐字节相同。
 4. **升级演练**（`scripts/rehearse_update.py`）：装上一个正式版，建库、写数据，用它自己的「系统更新」升到刚打好的包，再确认版本号与数据。上一版没有自更新时把新包改成 0.0.1 当旧版本。`check.yml` 里也自己升自己跑一次。
 5. **签名清单**（`scripts/release.py sign`）：`release.signed.json`，私钥取自 secret `SYNCOJ_UPDATE_SIGNING_KEY`，公钥在 `server/syncoj_server/release_keys.json`。仓库里有公钥而没给私钥、或两者对不上时不发。
 6. **发布**：`gh release create`；说明 = `CHANGELOG.md` 里这一版的一节 + 分界线 `<!-- syncoj:deploy -->` + 部署命令 + 自动生成的变更列表。对账时没有这一节就不发。
@@ -151,7 +151,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 1. **检查**：后台循环每分钟醒一次，距上次检查满 24 小时（上次失败则 6 小时）才联网（启动一分钟后第一次）。官方来源取签名清单 `release.signed.json`，按线路逐条试，验签后才用：GitHub 上正式版从 `releases/latest/download/` 取，测试通道先读发布列表定标签；官网先读 `version.json`，只拿版本号拼文件名，没有更新的版本就再问 GitHub；其他来源直连读发布列表，取通道内版本号最高的。比当前新的各版说明一并带回。
 2. **暂停**：场次进行中 / 封榜，或草稿场次在开考前后两小时内、过了开考还没到结束时间时整轮跳过（`during_contest` 可改）；有评测任务在运行时先下载、不安装。
-3. **下载**：安装包 `syncoj-<版本>.tar.gz` 按 sha256（签名清单里的；其他来源取发布接口的 `digest`，没有则取 `SHA256SUMS`）校验，按线路逐条试，留在 `<程序目录>/.syncoj-update/package.tar.gz`；重启后 sha256 对得上就不重下。安装前解到同目录的 `new`，拒绝链接、越界路径与 `.key`、`runtime` 等同名项。自动安装在下载完后再确认一次没有场次开始。
+3. **下载**：安装包 `algogauge-<版本>.tar.gz`（没有就用 `syncoj-<版本>.tar.gz`）按 sha256（签名清单里的；其他来源取发布接口的 `digest`，没有则取 `SHA256SUMS`）校验，按线路逐条试，留在 `<程序目录>/.syncoj-update/package.tar.gz`；重启后 sha256 对得上就不重下。安装前解到同目录的 `new`，拒绝链接、越界路径与 `.key`、`runtime` 等同名项。自动安装在下载完后再确认一次没有场次开始。
 4. **安装**：请 uvicorn 退出，逐个顶层目录改名换入，旧的留在 `.syncoj-update/old`；`server/pyproject.toml` 的依赖清单有变化才 `pip install -e`（0.14.0 及以前：除版本号外有任何变化）；子进程确认新版本能载入。任何一步失败换回旧文件。
 5. **重启**：同样的参数 `exec` 自己。更新前在跑的本机评测机重新拉起；失败记审计。
 

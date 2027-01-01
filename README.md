@@ -18,10 +18,10 @@
 
 ## 安装
 
-从 [Releases](https://github.com/muyangplus/algogauge/releases/latest) 下载 `syncoj-<版本>.tar.gz`，在服务端机器上执行：
+从 [Releases](https://github.com/muyangplus/algogauge/releases/latest) 下载 `algogauge-<版本>.tar.gz`，在服务端机器上执行：
 
 ```bash
-tar -xzf syncoj-<版本>.tar.gz && cd syncoj-<版本>
+tar -xzf algogauge-<版本>.tar.gz && cd algogauge-<版本>
 python3 -m venv .venv && .venv/bin/pip install -e server
 .venv/bin/algogauge-server init
 .venv/bin/algogauge-server serve --host 0.0.0.0

@@ -956,7 +956,7 @@ function pairCodeLeft(row: PendingMachineOut): { expired: boolean; text: string 
 
       <div class="cell-sub" style="margin-top: 12px">
         装机命令
-        <pre class="cmd">python3 install.py --bundle ./syncoj-agent-x.tar.gz \
+        <pre class="cmd">python3 install.py --bundle ./algogauge-agent-x.tar.gz \
     --server https://10.0.0.1:8443 \
     --bootstrap-key-file /etc/syncoj/bootstrap.key</pre>
       </div>

@@ -21,7 +21,7 @@ python3 -m venv .venv && .venv/bin/pip install -e server
 .venv/bin/algogauge-server serve --host 0.0.0.0    # 管理端 :8000，公开端口 :80
 ```
 
-- 在解压 `syncoj-<版本>.tar.gz` 得到的目录里执行。发布包自带前端。
+- 在解压 `algogauge-<版本>.tar.gz` 得到的目录里执行。发布包自带前端。
 - 从源码装：`git clone` 仓库后同样执行，另外要用 `.venv/bin/algogauge-server build-web` 构建前端（需要 npm）。以后更新了代码而前端过期时，启动会提示。
 - `-e` 不能省：服务端按目录找 `web/dist` 与 `agent/`。
 - `init` 随机生成并打印管理员密码；要自己定就加 `--admin-password <密码>`。
@@ -326,7 +326,7 @@ sudo python3 install.py --bundle ./x.tar.gz --no-discover                 # 禁�
 命令行等价：
 
 ```bash
-python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
+python3 agent/packaging/build_bundle.py --out dist/algogauge-agent-<版本>.tar.gz
 ```
 
 | 拒绝情况 | 现象 | 处理 |

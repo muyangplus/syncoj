@@ -167,7 +167,7 @@ def announce_once(ctx: "AppContext", announcer: Announcer, sock: socket.socket) 
             announcer.last_url = "、".join(urls)
             announcer.last_error = None
             return True
-        announcer.last_error = "不知道自己的对外地址（设 SYNCOJ_PUBLIC_URL，或先用浏览器打开一次管理界面）"
+        announcer.last_error = "不知道自己的对外地址（设 ALGOGAUGE_PUBLIC_URL，或先用浏览器打开一次管理界面）"
         return False
     key_id = getattr(ctx.signing_key, "key_id", "") or ""
     raw = build_announcement(url, key_id, announcer.boot_id)
@@ -223,8 +223,8 @@ async def run_announcer(ctx: "AppContext") -> None:
     settings = ctx.settings
     announcer = ctx.announcer
     if not settings.announce_enabled:
-        announcer.last_error = "已关闭（SYNCOJ_ANNOUNCE=0）"
-        log.info("服务端主动通告已关闭（SYNCOJ_ANNOUNCE=0）")
+        announcer.last_error = "已关闭（ALGOGAUGE_ANNOUNCE=0）"
+        log.info("服务端主动通告已关闭（ALGOGAUGE_ANNOUNCE=0）")
         return
     if ctx.signing_key is None:
         # 机器那边要用发布公钥验挑战应答；没有私钥就签不出来，喊了也没人会信

@@ -154,7 +154,7 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 | 字段 | 类型 | 必填 | 限制 / 含义 |
 |---|---|---|---|
 | `protocol_version` | int | 否 | 0–10000，缺省 0 |
-| `bootstrap_key` | string | 是 | 1–256 字符；从 root 只读文件读取（默认 `/etc/syncoj/bootstrap.key`） |
+| `bootstrap_key` | string | 是 | 1–256 字符；从 root 只读文件读取（默认 `/etc/algogauge/bootstrap.key`） |
 | `machine_id` | string | 是 | 1–128 字符 |
 | `machine_uuid` | string | 否 | ≤64 |
 | `machine_fingerprint` | string | 否 | ≤128 |
@@ -680,9 +680,9 @@ bootstrap.key ──换凭据──▶  桌面「配对码.txt」 ──读码�
 
 | 文件 | 内容 |
 |---|---|
-| `/etc/syncoj/agent.ini` | 配置，`0644`，属主 root；逐键说明见 `docs/reference/config-keys.md` |
-| `/etc/syncoj/bootstrap.key` | 统一注册密钥，root 只读 |
-| `/etc/syncoj/machine_uuid` | 权威机器 UUID；读不到时退回 `<state_dir>/machine_uuid` |
+| `/etc/algogauge/agent.ini` | 配置，`0644`，属主 root；逐键说明见 `docs/reference/config-keys.md` |
+| `/etc/algogauge/bootstrap.key` | 统一注册密钥，root 只读 |
+| `/etc/algogauge/machine_uuid` | 权威机器 UUID；读不到时退回 `<state_dir>/machine_uuid` |
 | `<state_dir>/credential.json` | token 与身份 |
 | `<state_dir>/hash_cache.json` | 哈希缓存 |
 | `<state_dir>/server_uuid` | 上次 tick 成功的服务端实例 ID，`0600`；缺失 = 发现与通告只验签 |
@@ -773,7 +773,7 @@ syncoj-discovery-v2\n<nonce>\n<url>\n<server_uuid>\n<machine_uuid>\n<1|0>
 | 机器记着 `server_uuid` 时：只认 v2 且 `server_uuid` 相同的应答；`known=false` 不切换（记日志）；其余应答不计入歧义 | 防切到共用发布私钥的另一台服务端 |
 | 机器没记 `server_uuid`：v1 / v2 都只验签 | 兼容老状态 |
 
-- 服务端端口：`SYNCOJ_DISCOVERY_PORT`（默认 45871）；最小探测长度：`SYNCOJ_DISCOVERY_MIN_PROBE`（默认 640）。
+- 服务端端口：`ALGOGAUGE_DISCOVERY_PORT`（默认 45871）；最小探测长度：`ALGOGAUGE_DISCOVERY_MIN_PROBE`（默认 640）。
 
 ### 机器侧使用时机
 
@@ -811,7 +811,7 @@ GET <url>/api/v1/agent/whoami?nonce=<32 位十六进制，机器现生成>&v=2
 | 第 9 节的机器主动发现保留 |
 
 - 新地址只在本进程内生效，不写回 `agent.ini`。
-- `SYNCOJ_ANNOUNCE=0` 关闭通告；`SYNCOJ_ANNOUNCE_PORT` 改端口（全机房同步修改）。
+- `ALGOGAUGE_ANNOUNCE=0` 关闭通告；`ALGOGAUGE_ANNOUNCE_PORT` 改端口（全机房同步修改）。
 - 设计 → 见 `docs/design/09-server-announce.md`。
 
 ## 9.2 评测机找回服务端（挑战应答）

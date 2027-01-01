@@ -1,7 +1,7 @@
 """``.key/`` 下的两把密钥：解析规则、init 的补齐行为、以及安全默认值。
 
 这一批测试里有一条防的是**已经真实发生过**的缺陷：``Settings`` 曾经把
-``release_signing_key`` 声明了两遍（一次读 ``SYNCOJ_RELEASE_KEY``、一次写死
+``release_signing_key`` 声明了两遍（一次读 ``ALGOGAUGE_RELEASE_KEY``、一次写死
 ``None``），后者静默覆盖前者 —— 于是"自更新为什么开不起来"在代码里怎么看都
 像是配好了，而环境变量其实一个字节都没被读。见
 :func:`test_release_env_var_is_not_shadowed_by_a_second_declaration`。
@@ -145,7 +145,7 @@ def test_constructing_settings_creates_nothing(
 def test_release_env_var_is_not_shadowed_by_a_second_declaration(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """``SYNCOJ_RELEASE_KEY`` 必须真的被读到。
+    """``ALGOGAUGE_RELEASE_KEY`` 必须真的被读到。
 
     这是本文件里最重要的一条。它守的是"同一个字段被声明两遍、后一个静默生效"
     这个具体缺陷 —— 断言的写法刻意是"设了环境变量就一定拿到那个路径"，
@@ -153,7 +153,7 @@ def test_release_env_var_is_not_shadowed_by_a_second_declaration(
     """
     explicit = tmp_path / "from-env.pem"
     explicit.write_text("占位，不解析内容\n", encoding="utf-8")
-    monkeypatch.setenv("SYNCOJ_RELEASE_KEY", str(explicit))
+    monkeypatch.setenv("ALGOGAUGE_RELEASE_KEY", str(explicit))
 
     assert Settings().release_signing_key == explicit
 
@@ -161,14 +161,14 @@ def test_release_env_var_is_not_shadowed_by_a_second_declaration(
 def test_release_env_var_still_wins_over_the_key_dir(
     monkeypatch: pytest.MonkeyPatch, isolated_key_dir: Path
 ) -> None:
-    """生产上密钥常在 ``/etc/syncoj/``，那是仓库布局之外的路径 —— 环境变量优先。"""
+    """生产上密钥常在 ``/etc/algogauge/``，那是仓库布局之外的路径 —— 环境变量优先。"""
     where = isolated_key_dir
     where.mkdir(parents=True)
     (where / keys.RELEASE_SIGNING_KEY_NAME).write_text("仓库里的\n", encoding="utf-8")
 
     explicit = where.parent / "etc-release-key.pem"
     explicit.write_text("etc 里的\n", encoding="utf-8")
-    monkeypatch.setenv("SYNCOJ_RELEASE_KEY", str(explicit))
+    monkeypatch.setenv("ALGOGAUGE_RELEASE_KEY", str(explicit))
 
     assert Settings().release_signing_key == explicit
 
@@ -180,7 +180,7 @@ def test_key_dir_fallback_requires_the_file_to_exist(
 
     "配了个路径但文件不在"如果也算启用，那"启用自更新"就成了猜测。
     """
-    monkeypatch.delenv("SYNCOJ_RELEASE_KEY", raising=False)
+    monkeypatch.delenv("ALGOGAUGE_RELEASE_KEY", raising=False)
     isolated_key_dir.mkdir(parents=True, exist_ok=True)
     assert Settings().release_signing_key is None
 

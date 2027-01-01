@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 算衡 AlgoGauge（原名 SyncOJ）是考场用的「在线同步评测」系统：考试机上的静默 Agent 回收代码、接收下发文件；
 服务端落盘到 `source/<场次>/<选手编号>/` 供 LemonLime / Arbiter 读取，并扫描评测结果回写成绩。
-命令与服务名是 `algogauge-*`；目录、Python 包名、`SYNCOJ_*` 与协议标识仍是 `syncoj`，不要改（ADR-0025）。仓库里的文档、注释、提交信息都是中文 —— 新写的也用中文。
+命令与服务名是 `algogauge-*`，配置目录是 `/etc/algogauge`，环境变量是 `ALGOGAUGE_*`（ADR-0026）；程序与数据目录、Python 包名、协议标识仍是 `syncoj`，不要改（ADR-0025）。仓库里的文档、注释、提交信息都是中文 —— 新写的也用中文。
 
 ## 常用命令
 

@@ -46,7 +46,7 @@ export function bootstrapCommand(origin: string): string {
  * 走的是**同一个** `bootstrap.sh`（它把参数原样交给 install.py），所以机器上不必
  * 先有 install.py —— 这正是这条命令存在的理由：离线包刻意不含 `packaging/`，装完
  * 之后机器上只剩 `run_agent.py`，想卸载就得先把安装器弄回去。服务端地址由
- * bootstrap.sh 自己从机器上已有的 `/etc/syncoj/agent.ini` 里读，所以这条命令里
+ * bootstrap.sh 自己从机器上已有的 `/etc/algogauge/agent.ini` 里读，所以这条命令里
  * 只需要"从哪儿取脚本"这一个地址。
  *
  * **与安装命令不同，这里刻意排成一行**：安装命令里有 `--server <地址>`，很长，

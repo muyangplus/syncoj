@@ -1,8 +1,8 @@
 """真 isolate 后端：真编译、真隔离、真运行（docs/design/10-builtin-judge.md §12.4、§12.15）。
 
 要装好 IOI isolate（setuid root 或以 root 跑）和 g++。本地没有就跳过；CI 的 isolate 那一路设
-``SYNCOJ_REQUIRE_ISOLATE=1``，这时条件不满足直接失败，不会悄悄跳过。
-``SYNCOJ_ISOLATE_CGROUPS=1`` 时再带 ``--cg`` 跑一遍（要 isolate 的 cgroup 服务在跑）。
+``ALGOGAUGE_REQUIRE_ISOLATE=1``，这时条件不满足直接失败，不会悄悄跳过。
+``ALGOGAUGE_ISOLATE_CGROUPS=1`` 时再带 ``--cg`` 跑一遍（要 isolate 的 cgroup 服务在跑）。
 
 假 isolate 查不出的问题都在这里：沙箱里没有 ``/etc``、``execve`` 不查 PATH、box 换账号后的文件权限。
 """
@@ -21,8 +21,8 @@ import pytest
 from syncoj_server.judging import runner, sandbox
 from syncoj_server.judging.buildcache import BuildCache
 
-REQUIRED = os.environ.get("SYNCOJ_REQUIRE_ISOLATE") == "1"
-CGROUPS = os.environ.get("SYNCOJ_ISOLATE_CGROUPS") == "1"
+REQUIRED = os.environ.get("ALGOGAUGE_REQUIRE_ISOLATE") == "1"
+CGROUPS = os.environ.get("ALGOGAUGE_ISOLATE_CGROUPS") == "1"
 AVAILABLE = sys.platform.startswith("linux") and bool(shutil.which("isolate")) and bool(shutil.which("g++"))
 
 pytestmark = pytest.mark.skipif(not AVAILABLE and not REQUIRED, reason="需要 Linux + isolate + g++")

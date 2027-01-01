@@ -346,10 +346,10 @@ def test_install_sh_带卸载脚本与ExecStopPost(client, tmp_path) -> None:
     assert '"kind": "systemd"' in body and 'MARKER="$CACHE_DIR/.uninstall-requested"' in body
     assert "chmod 0755 \"$UNINSTALL_TMP\"" in body and "chown root:root \"$UNINSTALL_TMP\"" in body
     # 卸载脚本原样嵌进 heredoc，占位符没了
-    start = body.index("<<'SYNCOJ_UNINSTALL_EOF'\n") + len("<<'SYNCOJ_UNINSTALL_EOF'\n")
-    end = body.index("\nSYNCOJ_UNINSTALL_EOF\n", start) + 1
+    start = body.index("<<'ALGOGAUGE_UNINSTALL_EOF'\n") + len("<<'ALGOGAUGE_UNINSTALL_EOF'\n")
+    end = body.index("\nALGOGAUGE_UNINSTALL_EOF\n", start) + 1
     assert body[start:end] == (TEMPLATES / "uninstall.sh").read_text(encoding="utf-8")
-    assert "\n__SYNCOJ_UNINSTALL_SH__\n" not in body
+    assert "\n__ALGOGAUGE_UNINSTALL_SH__\n" not in body
     if shutil.which("bash"):
         script = tmp_path / "install.sh"
         script.write_text(body, encoding="utf-8")
@@ -385,7 +385,7 @@ def fake_root(tmp_path):
         os.chmod(str(bindir / tool), 0o755)
 
     def run(*args):
-        env = {"PATH": "%s:/usr/bin:/bin" % bindir, "SYNCOJ_JUDGE_ROOT": str(root), "LANG": "C.UTF-8"}
+        env = {"PATH": "%s:/usr/bin:/bin" % bindir, "ALGOGAUGE_JUDGE_ROOT": str(root), "LANG": "C.UTF-8"}
         result = subprocess.run(["bash", str(root / "opt/syncoj-judge/uninstall.sh")] + list(args), env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, timeout=30)
         calls = log.read_text(encoding="utf-8").splitlines()
@@ -413,7 +413,7 @@ def test_uninstall_sh_有标记时脱离本单元_再真卸(fake_root) -> None:
     assert len(runs) == 1, calls
     assert "--unit=algogauge-judge-uninstall" in runs[0] and "--on-active=2" in runs[0]
     assert runs[0].endswith("%s/opt/syncoj-judge/uninstall.sh --now" % root)
-    assert "--setenv=SYNCOJ_JUDGE_ROOT=%s" % root in runs[0]
+    assert "--setenv=ALGOGAUGE_JUDGE_ROOT=%s" % root in runs[0]
     assert (root / "opt/syncoj-judge").exists()  # 这一步只排期，不删
 
     result, calls = run("--now")
@@ -464,7 +464,7 @@ def test_install_ps1_带卸载脚本与清理任务(client) -> None:
     # 卸载脚本原样嵌进 here-string
     uninstall_ps1 = (TEMPLATES / "uninstall.ps1").read_bytes()[3:].decode("utf-8")
     assert "@'\r\n" + uninstall_ps1 + "'@\r\n" in body
-    assert "__SYNCOJ_UNINSTALL_PS1__" not in body
+    assert "__ALGOGAUGE_UNINSTALL_PS1__" not in body
 
 
 def test_uninstall_ps1_BOM_CRLF_不读标记内容_不跟随联接() -> None:
@@ -484,7 +484,7 @@ def test_uninstall_ps1_BOM_CRLF_不读标记内容_不跟随联接() -> None:
 
 
 def test_卸载脚本不能提前结束嵌入它的heredoc(monkeypatch, tmp_path) -> None:
-    (tmp_path / "uninstall.sh").write_text("echo\nSYNCOJ_UNINSTALL_EOF\n", encoding="utf-8")
+    (tmp_path / "uninstall.sh").write_text("echo\nALGOGAUGE_UNINSTALL_EOF\n", encoding="utf-8")
     monkeypatch.setattr(judge_dist, "TEMPLATES", tmp_path)
     with pytest.raises(RuntimeError):
         judge_dist.uninstall_script("uninstall.sh")

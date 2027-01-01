@@ -21,8 +21,8 @@ bootstrap.key  ──换凭据──▶  桌面「配对码.txt」 ──读码/
 
 | 项 | 值 |
 |---|---|
-| 统一注册密钥 | `/etc/syncoj/bootstrap.key`，0600，属主 root；不得写进 `agent.ini`（选手账号可读） |
-| 签发 | `algogauge-server bootstrap-key issue --out /etc/syncoj/bootstrap.key`（明文只显示一次） |
+| 统一注册密钥 | `/etc/algogauge/bootstrap.key`，0600，属主 root；不得写进 `agent.ini`（选手账号可读） |
+| 签发 | `algogauge-server bootstrap-key issue --out /etc/algogauge/bootstrap.key`（明文只显示一次） |
 | 本机凭据（token） | 注册时换得；之后收代码、收文件、记成绩、收升级都用它 |
 | 配对码 | 六位数字，30 分钟有效，一次性；不是凭据，配对后不再使用 |
 | 配对对象 | 名单条目（人）；之后按 `machine_uuid` 认机器 |
@@ -42,7 +42,7 @@ bootstrap.key  ──换凭据──▶  桌面「配对码.txt」 ──读码/
 查看配对码：
 
 ```bash
-python3 /opt/syncoj/current/run_agent.py --config /etc/syncoj/agent.ini --pair-code
+python3 /opt/syncoj/current/run_agent.py --config /etc/algogauge/agent.ini --pair-code
 ```
 
 ### 快照还原与克隆
@@ -105,7 +105,7 @@ python3 install.py --from-server --server http://x --dry-run
 | `--force-config` | 关 | 覆盖已有 `agent.ini`（会丢失手工修改） |
 | `--upgrade-mode` | 包内策略，否则 `apply` | `off` / `stage` / `apply` |
 | `--public-key` | — | 发布签名公钥路径；给了才验签 |
-| `--prefix` / `--config-dir` / `--state-dir` / `--unit-dir` | `/opt/syncoj` / `/etc/syncoj` / `/var/lib/syncoj` / `/etc/systemd/system` | 布局 |
+| `--prefix` / `--config-dir` / `--state-dir` / `--unit-dir` | `/opt/syncoj` / `/etc/algogauge` / `/var/lib/syncoj` / `/etc/systemd/system` | 布局 |
 | `--dry-run` / `--quiet` / `--skip-user` / `--skip-service` / `--skip-python-check` | 关 | 行为开关 |
 | `--uninstall` / `--yes` / `--keep-user` / `--keep-state` | 关 | 卸载，见「卸载 Agent」 |
 
@@ -191,7 +191,7 @@ Python 由服务端第一次被问到时下载，之后转发给每台机器。�
 
 | 单元 | 身份 | 作用 |
 |---|---|---|
-| `algogauge-agent-enroll.service` | root，oneshot；安装时 enable 并立即运行一次 | 运行 `/usr/lib/syncoj/install.py --provision`（安装器自带的 Agent 代码，不执行发布目录里的）：读 `/etc/syncoj/bootstrap.key` 换本机凭据，写入状态目录并 chown 给运行账号；失败最多重试 5 次、间隔 30 秒 |
+| `algogauge-agent-enroll.service` | root，oneshot；安装时 enable 并立即运行一次 | 运行 `/usr/lib/syncoj/install.py --provision`（安装器自带的 Agent 代码，不执行发布目录里的）：读 `/etc/algogauge/bootstrap.key` 换本机凭据，写入状态目录并 chown 给运行账号；失败最多重试 5 次、间隔 30 秒 |
 | `algogauge-agent.service` | 运行账号 | 只读凭据；无凭据时等待，不读密钥 |
 | `algogauge-agent-admin.path` / `.service` | root | 处理升级切换与远程卸载请求 |
 
@@ -221,9 +221,9 @@ Python 由服务端第一次被问到时下载，之后转发给每台机器。�
 
 | 日志 | 原因 | 处理 |
 |---|---|---|
-| `HTTP 403 bootstrap_key_revoked` / `bootstrap_key_invalid` | 服务端不认机器上的密钥（已吊销 / 换库 / 换服务器） | 「机器配对」→「装机设置」重新签发 → 覆盖 `/etc/syncoj/bootstrap.key`（0600、属主 root；安装器默认不替换已有密钥）→ 重跑注册单元 |
+| `HTTP 403 bootstrap_key_revoked` / `bootstrap_key_invalid` | 服务端不认机器上的密钥（已吊销 / 换库 / 换服务器） | 「机器配对」→「装机设置」重新签发 → 覆盖 `/etc/algogauge/bootstrap.key`（0600、属主 root；安装器默认不替换已有密钥）→ 重跑注册单元 |
 | `HTTP 403 pairing_required` | 凭据有效，未绑人 | 「机器配对」→ 该机器行「配对」 |
-| `Permission denied: '/etc/syncoj/agent.ini'` | 老安装留下的 0600 配置，属主不是现在的运行账号 | 重跑安装器（改成 root:root 0644）→ 清限流状态 |
+| `Permission denied: '/etc/algogauge/agent.ini'` | 老安装留下的 0600 配置，属主不是现在的运行账号 | 重跑安装器（改成 root:root 0644）→ 清限流状态 |
 | `注册被限速（… 秒后可重试）` | 多台同时注册触发服务端限速 | 等待提示的秒数 |
 | `扫描目录的父目录不存在: /root/...` | 旧版注册单元按 root 的家目录展开路径 | 升级；临时：`sudo HOME=/home/<运行账号> … run_agent.py --provision` |
 | 服务在跑、日志安静、服务端无 tick | 无凭据，等待注册 | 查 `algogauge-agent-enroll.service` |
@@ -286,9 +286,9 @@ journalctl -u algogauge-agent -n 30     # 第一行打印实际扫描目录
 │   └── 0.1.1/...
 └── current -> releases/0.1.1    原子切换的软链
 
-/etc/syncoj/agent.ini            配置（已存在时不覆盖）
-/etc/syncoj/bootstrap.key        统一注册密钥
-/etc/syncoj/release-key.pub.json 升级信任锚
+/etc/algogauge/agent.ini            配置（已存在时不覆盖；0.17.0 之前装的在 /etc/syncoj，重跑安装命令时搬过来）
+/etc/algogauge/bootstrap.key        统一注册密钥
+/etc/algogauge/release-key.pub.json 升级信任锚
 /var/lib/syncoj/                 凭据、哈希缓存、日志、未完成的下载
 /usr/lib/syncoj/                 root 管理单元代码
 /etc/xdg/autostart/syncoj-desktop.desktop
@@ -309,7 +309,7 @@ journalctl -u algogauge-agent -n 30     # 第一行打印实际扫描目录
 
 ```bash
 python3 build_bundle.py                                             # 产出 dist/algogauge-agent-<版本>.tar.gz
-python3 build_bundle.py --verify-signature /etc/syncoj/release-key.pem   # 另产出 .sig
+python3 build_bundle.py --verify-signature /etc/algogauge/release-key.pem   # 另产出 .sig
 ```
 
 | 参数 | 说明 |
@@ -390,7 +390,7 @@ sudo python3 install.py --uninstall --yes       # 执行卸载
 | `--keep-state` | 保留状态目录与日志 |
 | `--keep-user` | 保留安装器用 `--user` 新建的系统账号 |
 
-⚠️ 会删除 `/etc/syncoj/bootstrap.key`、`release-key.pub.json`、状态目录里的本机身份与 token。不删除：选手桌面上的下发文件、`/tmp` 临时目录、运行账号及其家目录。
+⚠️ 会删除 `/etc/algogauge/bootstrap.key`、`release-key.pub.json`、状态目录里的本机身份与 token。不删除：选手桌面上的下发文件、`/tmp` 临时目录、运行账号及其家目录。
 
 离线包不含安装器；服务端已下线时手工卸载：
 
@@ -404,7 +404,7 @@ sudo rm -f /etc/systemd/system/algogauge-agent-admin.path /etc/systemd/system/al
 sudo rm -rf /usr/lib/syncoj                     # root 管理单元代码
 sudo rm -f /etc/sudoers.d/syncoj-uninstall      # 旧版本的 sudoers 规则
 sudo rm -rf /usr/local/lib/syncoj               # 旧版本的远程卸载脚本
-sudo rm -rf /opt/syncoj /etc/syncoj             # 程序、配置、统一注册密钥、升级信任锚
+sudo rm -rf /opt/syncoj /etc/algogauge             # 程序、配置、统一注册密钥、升级信任锚
 sudo rm -rf /var/lib/syncoj                     # ⚠️ 凭据与日志，确认无需留档后再删
 ```
 
@@ -417,9 +417,9 @@ systemctl status algogauge-agent          # 进程状态
 journalctl -u algogauge-agent -n 100      # systemd 启动期输出
 tail -f /var/lib/syncoj/agent.log      # Agent 日志（自动轮转）
 /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
-    --config /etc/syncoj/agent.ini --check      # 只校验配置
+    --config /etc/algogauge/agent.ini --check      # 只校验配置
 /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
-    --config /etc/syncoj/agent.ini --once       # 前台跑一轮
+    --config /etc/algogauge/agent.ini --once       # 前台跑一轮
 ```
 
 | 规则 | 违反后果 |

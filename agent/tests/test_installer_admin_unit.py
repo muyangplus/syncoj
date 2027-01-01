@@ -372,7 +372,7 @@ def test_单元以root跑启动守卫_失败不挡启动(installer_module, tmp_p
     if command is None:
         pytest.skip("非 POSIX")
     text = installer_module.render_unit(
-        prefix=Path("/opt/syncoj"), config_path=Path("/etc/syncoj/agent.ini"),
+        prefix=Path("/opt/syncoj"), config_path=Path("/etc/algogauge/agent.ini"),
         state_dir=Path("/var/lib/syncoj"), deploy_root="{desktop}",
         scan_roots="{desktop}/{player_no}", run_user="noi", python="/usr/bin/python3",
         boot_guard=command,

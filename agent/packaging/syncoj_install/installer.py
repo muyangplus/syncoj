@@ -18,6 +18,7 @@ from .constants import (
 )
 from .handoff import _clear_upgrade_state
 from .keys import KeySteps
+from .legacy import LegacyConfigSteps
 from .policy import InstallPolicy
 from .release import ReleaseSteps
 from .remove import RemoveSteps
@@ -31,7 +32,8 @@ from .system import (
 
 
 class Installer(
-    SourceSteps, ReleaseSteps, ConfigSteps, KeySteps, ServiceSteps, AdminSteps, RemoveSteps
+    SourceSteps, ReleaseSteps, LegacyConfigSteps, ConfigSteps, KeySteps, ServiceSteps, AdminSteps,
+    RemoveSteps
 ):
     def __init__(self, options: argparse.Namespace, report: Reporter) -> None:
         self.options = options
@@ -386,6 +388,7 @@ class Installer(
         self.install_policy = self.load_install_policy(source)
 
         self.ensure_user()
+        self.migrate_config_dir()  # 在建空目录、写新身份之前：机器身份与密钥要沿用旧的
         self.ensure_dirs()
 
         # 权威机器身份要在 Agent **第一次跑之前**写好：它会优先读这个而不是自己
@@ -419,6 +422,7 @@ class Installer(
         if not self.report.dry_run and _is_posix_platform():
             self._uninstall_remote_helper()
         self.retire_legacy_service()
+        self.retire_legacy_config_dir()
         self.start_service()
 
         self.report.section("完成")

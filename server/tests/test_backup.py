@@ -212,7 +212,7 @@ def test_可以不带密钥(site, settings) -> None:
 
 def test_环境变量指定备份目录_没挂上就报错(site, workdir, monkeypatch) -> None:
     where = workdir / "usb"
-    monkeypatch.setenv("SYNCOJ_BACKUP_DIR", str(where))
+    monkeypatch.setenv("ALGOGAUGE_BACKUP_DIR", str(where))
     configured = Settings()
     configured.data_root = site.settings.data_root
     assert configured.backup_root == where / "syncoj-backups"

@@ -28,10 +28,10 @@ set -eu
 # 服务端发这个脚本时把下面两个占位符换成**自己的地址**与**安装器的 sha256**
 # （见服务端 api/agent.install_bootstrap）。直接从仓库里跑时占位符原样留着，
 # 视为没有。
-EMBEDDED_SERVER="__SYNCOJ_SERVER__"
-INSTALLER_SHA256="__SYNCOJ_INSTALLER_SHA256__"
-case "$EMBEDDED_SERVER" in __SYNCOJ_*__) EMBEDDED_SERVER="" ;; esac
-case "$INSTALLER_SHA256" in __SYNCOJ_*__) INSTALLER_SHA256="" ;; esac
+EMBEDDED_SERVER="__ALGOGAUGE_SERVER__"
+INSTALLER_SHA256="__ALGOGAUGE_INSTALLER_SHA256__"
+case "$EMBEDDED_SERVER" in __ALGOGAUGE_*__) EMBEDDED_SERVER="" ;; esac
+case "$INSTALLER_SHA256" in __ALGOGAUGE_*__) INSTALLER_SHA256="" ;; esac
 
 SERVER=""
 BOOTSTRAP_KEY=""

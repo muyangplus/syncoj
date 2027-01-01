@@ -126,7 +126,8 @@ README、操作手册与项目主页用，发布包里不带（离线看文档�
 | [`decisions/ADR-0022-site-backup.md`](decisions/ADR-0022-site-backup.md) | 整站备份：内容共用一份、含密钥、恢复只走命令行 |
 | [`decisions/ADR-0023-windows-contestant-machines.md`](decisions/ADR-0023-windows-contestant-machines.md) | Windows 考试机：自带 Python、选手账号运行、计划任务代替 systemd |
 | [`decisions/ADR-0024-admin-login.md`](decisions/ADR-0024-admin-login.md) | 管理端登录：本机免密、记住设备、过网前加密，不做手机验证码 |
-| [`decisions/ADR-0025-rename-algogauge.md`](decisions/ADR-0025-rename-algogauge.md) | 改名“算衡 AlgoGauge”，命令、目录与协议标识保留 `syncoj` |
+| [`decisions/ADR-0025-rename-algogauge.md`](decisions/ADR-0025-rename-algogauge.md) | 改名“算衡 AlgoGauge”，目录与协议标识保留 `syncoj` |
+| [`decisions/ADR-0026-rename-config-env-token.md`](decisions/ADR-0026-rename-config-env-token.md) | 配置目录、环境变量、令牌前缀改名，旧的怎么接 |
 
 ## 文档之间的关系
 

@@ -4,7 +4,7 @@
 
 ## 背景
 
-- Agent 以选手账号运行（[ADR-0010](ADR-0010-run-user-owns-path-templates.md)）；卸载要删的 `/opt/syncoj`、`/etc/syncoj`（含统一注册密钥）、systemd 单元**都属 root**。
+- Agent 以选手账号运行（[ADR-0010](ADR-0010-run-user-owns-path-templates.md)）；卸载要删的 `/opt/syncoj`、`/etc/algogauge`（含统一注册密钥）、systemd 单元**都属 root**。
 - 机器与管理端之间是**不可信链路**（局域网，以及机器上的该账号本人）；未签名的“卸载”指令可被任何人伪造。
 
 ## 决定

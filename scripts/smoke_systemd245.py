@@ -9,7 +9,7 @@
 这些行为只能在 245（Ubuntu 20.04）上证明；更新的 systemd 又有自己的差别，所以 CI 每个版本各跑一遍。这里在宿主上起一台真服务端，容器用宿主网络连它，依次验证：
 
 1. **在 umask 0 下安装**（docker exec / 某些镜像构建器的现实）：服务起来、以运行账号跑、
-   ``NoNewPrivileges=yes``；/opt/syncoj、/etc/syncoj、/usr/lib/syncoj 不对组 / 其他人可写；
+   ``NoNewPrivileges=yes``；/opt/syncoj、/etc/algogauge、/usr/lib/syncoj 不对组 / 其他人可写；
 2. 日志属运行账号且在写；桌面上出现配对码；
 3. 选手的桌面助手（§7.12）能替 Agent 打开考生页，没人登录时说得清原因；
    root 跑的注册单元不顺着选手放在状态目录里的符号链接写文件、改属主；
@@ -219,7 +219,7 @@ def start_container(work: Path, image: str) -> None:
 
 def smoke(work: Path, ubuntu: str) -> None:
     key_dir = work / "key"
-    os.environ["SYNCOJ_KEY_DIR"] = str(key_dir)
+    os.environ["ALGOGAUGE_KEY_DIR"] = str(key_dir)
     data = work / "data"
     port = free_port()
     server_url = "http://127.0.0.1:%d" % port
@@ -253,8 +253,9 @@ def smoke(work: Path, ubuntu: str) -> None:
         _install(base)
         _check_running()
         _check_symlink_attacks()
+        _check_config_migration(base)
 
-        machine_uuid = sh("cat /etc/syncoj/machine_uuid").strip()
+        machine_uuid = sh("cat /etc/algogauge/machine_uuid").strip()
         machine = admin.pending_by_uuid(machine_uuid)
         expect(machine is not None, "服务端里能看到这台待配对的机器")
         _check_desktop(admin, int(machine["id"]), server_url)
@@ -310,7 +311,7 @@ def smoke(work: Path, ubuntu: str) -> None:
         server.terminate()
         server.wait(timeout=30)
         server_url = "http://127.0.0.1:%d" % free_port()
-        server = start_server(int(server_url.rsplit(":", 1)[1]), server_url, {"SYNCOJ_DISCOVERY": "0"})
+        server = start_server(int(server_url.rsplit(":", 1)[1]), server_url, {"ALGOGAUGE_DISCOVERY": "0"})
         wait_for("新服务端起来", lambda: _http_ok(server_url + "/api/v1/meta"), timeout=60)
         admin = Admin(server_url + "/api/v1/admin")
         wait_for(
@@ -329,7 +330,7 @@ def smoke(work: Path, ubuntu: str) -> None:
         wait_for("单元被删掉",
                  lambda: sh("ls /etc/systemd/system /etc/xdg/autostart | grep -cE 'syncoj|algogauge' || true", check=False).strip() == "0",
                  timeout=60)
-        leftovers = sh("ls -d /etc/syncoj /var/lib/syncoj /usr/lib/syncoj 2>/dev/null || true", check=False).strip()
+        leftovers = sh("ls -d /etc/algogauge /var/lib/syncoj /usr/lib/syncoj 2>/dev/null || true", check=False).strip()
         expect(leftovers == "", "配置、状态、管理单元代码都清掉了（剩下：%r）" % leftovers)
         expect(sh("id -u %s" % RUN_USER, check=False).strip().isdigit(), "运行账号还在")
         expect(sh("test -d /home/%s && echo y" % RUN_USER).strip() == "y", "家目录还在")
@@ -351,6 +352,7 @@ def _judge_uninstall(admin: "Admin", server_url: str) -> None:
     log("评测机：一键安装（rlimit）→ 管理端卸载 → 单元的 ExecStopPost=+ 卸干净")
     issued = admin.create_judge_worker(JUDGE_NAME)
     # 命令里的地址取自请求的 Host 头，就是 server_url；容器用宿主网络连得上
+    sh("mkdir -p /etc/syncoj-judge && echo old > /etc/syncoj-judge/token")  # 0.16.0 的配置目录
     sh("curl -fsSL %s/judge/install.sh | bash -s -- %s --backend rlimit --yes" % (server_url, issued["token"]))
     wait_for("评测机上线", lambda: admin.judge_workers().get(JUDGE_NAME, {}).get("online") is True, timeout=60)
     row = admin.judge_workers()[JUDGE_NAME]
@@ -361,6 +363,9 @@ def _judge_uninstall(admin: "Admin", server_url: str) -> None:
     expect(sh("stat -c '%U %a' /opt/syncoj-judge/uninstall.sh").strip() == "root 755",
            "uninstall.sh 属 root、0755")
 
+    expect(sh("stat -c %a /etc/algogauge-judge/token; test -e /etc/syncoj-judge || echo gone").split() == ["600", "gone"],
+           "令牌在新目录，旧配置目录删掉了")
+
     _judge_environment(admin, int(row["id"]))
 
     admin.uninstall_judge_worker(int(row["id"]), JUDGE_NAME)
@@ -368,7 +373,7 @@ def _judge_uninstall(admin: "Admin", server_url: str) -> None:
     wait_for("程序目录被删", lambda: sh("test -e /opt/syncoj-judge && echo y || echo n").strip() == "n", timeout=90)
     wait_for("单元被删", lambda: sh("test -e /etc/systemd/system/algogauge-judge.service && echo y || echo n",
                                     check=False).strip() == "n", timeout=60)
-    leftovers = sh("ls -d /etc/syncoj-judge /var/cache/syncoj-judge 2>/dev/null || true", check=False).strip()
+    leftovers = sh("ls -d /etc/algogauge-judge /var/cache/syncoj-judge 2>/dev/null || true", check=False).strip()
     expect(leftovers == "", "令牌与缓存目录都删了（剩下：%r）" % leftovers)
     expect("could not be found" in sh("systemctl status algogauge-judge 2>&1 || true", check=False)
            or "not-found" in sh("systemctl show -p LoadState algogauge-judge", check=False),
@@ -436,10 +441,10 @@ def _check_running() -> None:
     props = sh("systemctl show algogauge-agent -p NoNewPrivileges -p User")
     expect("NoNewPrivileges=yes" in props, "NoNewPrivileges=yes")
     expect("User=%s" % RUN_USER in props, "以运行账号跑")
-    for path in ("/opt/syncoj", "/opt/syncoj/releases", "/etc/syncoj", "/usr/lib/syncoj"):
+    for path in ("/opt/syncoj", "/opt/syncoj/releases", "/etc/algogauge", "/usr/lib/syncoj"):
         mode = int(sh("stat -c %%a %s" % path).strip(), 8)
         expect(not mode & 0o022, "%s 是 %o，组 / 其他人不可写" % (path, mode))
-    expect(sh("stat -c '%U:%G %a' /etc/syncoj/agent.ini").strip() == "root:root 644",
+    expect(sh("stat -c '%U:%G %a' /etc/algogauge/agent.ini").strip() == "root:root 644",
            "agent.ini 归 root、运行账号只读")
     wait_for("配对码写到桌面",
              lambda: sh("test -f '/home/%s/Desktop/配对码.txt' && echo y || true" % RUN_USER, check=False).strip() == "y")
@@ -447,6 +452,33 @@ def _check_running() -> None:
     expect(owner == RUN_USER, "配对码文件属运行账号（root 不碰桌面）")
     wait_for("日志里有启动记录", lambda: "启动" in sh("cat /var/lib/syncoj/agent.log 2>/dev/null || true", check=False))
     expect(sh("stat -c %U /var/lib/syncoj/agent.log").strip() == RUN_USER, "agent.log 属运行账号")
+
+
+def _check_config_migration(base: Path) -> None:
+    """退回 0.16.0 的配置目录（ADR-0026），重跑安装命令：搬到新目录，身份不变、服务照跑。"""
+    log("配置还在 /etc/syncoj 的机器重跑安装命令")
+    before = sh("cat /etc/algogauge/machine_uuid /etc/algogauge/bootstrap.key")
+    sh("systemctl stop algogauge-agent-admin.path algogauge-agent && mv /etc/algogauge /etc/syncoj && "
+       "mkdir -p /etc/systemd/system/algogauge-agent.service.d && "
+       "printf '[Service]\\nEnvironment=SYNCOJ_LOG_STDERR=true\\n' "
+       "> /etc/systemd/system/algogauge-agent.service.d/old.conf && "
+       "sed -i 's#/etc/algogauge#/etc/syncoj#g' /etc/syncoj/agent.ini /etc/systemd/system/algogauge-agent*.* "
+       "/etc/xdg/autostart/syncoj-desktop.desktop && systemctl daemon-reload && "
+       "systemctl reset-failed && systemctl start algogauge-agent algogauge-agent-admin.path")
+    wait_for("新程序读旧目录也能跑",
+             lambda: sh("systemctl is-active algogauge-agent || true", check=False).strip() == "active")
+    wait_for("旧环境变量生效并提示改名",
+             lambda: "SYNCOJ_LOG_STDERR → ALGOGAUGE_LOG_STDERR" in sh("journalctl -u algogauge-agent --no-pager", check=False))
+
+    sh("python3 /src/agent/packaging/install.py --bundle /work/%s --user %s --quiet" % (base.name, RUN_USER))
+    expect(sh("cat /etc/algogauge/machine_uuid /etc/algogauge/bootstrap.key") == before, "机器身份与密钥原样搬过来")
+    expect(sh("test -e /etc/syncoj && echo y || echo n").strip() == "n", "旧目录删掉了")
+    expect(sh("grep -rl /etc/syncoj /etc/algogauge /etc/systemd/system /etc/xdg/autostart || true").strip() == "",
+           "配置与单元里没有旧路径")
+    expect(sh("stat -c '%U:%G %a' /etc/algogauge/bootstrap.key").strip() == "root:root 600", "密钥仍只有 root 读得到")
+    sh("rm -r /etc/systemd/system/algogauge-agent.service.d && systemctl daemon-reload && systemctl restart algogauge-agent")
+    wait_for("搬完后服务在跑",
+             lambda: sh("systemctl is-active algogauge-agent || true", check=False).strip() == "active")
 
 
 def _check_desktop(admin: "Admin", agent_id: int, server_url: str) -> None:

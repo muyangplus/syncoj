@@ -242,9 +242,9 @@ def test_自举脚本就是仓库里那个文件(env) -> None:
 
     expected = packaging.bootstrap_path().read_text(encoding="utf-8")
     expected = expected.replace(
-        'EMBEDDED_SERVER="__SYNCOJ_SERVER__"', 'EMBEDDED_SERVER="http://testserver"'
+        'EMBEDDED_SERVER="__ALGOGAUGE_SERVER__"', 'EMBEDDED_SERVER="http://testserver"'
     ).replace(
-        'INSTALLER_SHA256="__SYNCOJ_INSTALLER_SHA256__"',
+        'INSTALLER_SHA256="__ALGOGAUGE_INSTALLER_SHA256__"',
         'INSTALLER_SHA256="%s"' % hashlib.sha256(packaging.installer_bytes()).hexdigest(),
     )
     assert body == expected

@@ -161,7 +161,7 @@ def check_attacks(work: Path) -> None:
 
 def smoke(work: Path) -> None:
     key_dir = work / "key"
-    os.environ["SYNCOJ_KEY_DIR"] = str(key_dir)
+    os.environ["ALGOGAUGE_KEY_DIR"] = str(key_dir)
     data = work / "data"
     url = "http://127.0.0.1:%d" % free_port()
     log("初始化并启动服务端")

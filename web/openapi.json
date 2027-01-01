@@ -15045,8 +15045,8 @@
   },
   "info": {
     "description": "通用编程考试与竞赛模拟的在线同步评测系统",
-    "title": "SyncOJ",
-    "version": "0.14.0"
+    "title": "算衡 AlgoGauge",
+    "version": "0.15.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -25950,7 +25950,7 @@
     },
     "/judge/worker.pyz": {
       "get": {
-        "description": "评测机程序（zipapp）：``python3 syncoj-judge.pyz --server … --token-file …``。",
+        "description": "评测机程序（zipapp）：``python3 algogauge-judge.pyz --server … --token-file …``。",
         "operationId": "worker_pyz_judge_worker_pyz_get",
         "responses": {
           "200": {

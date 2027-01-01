@@ -10,7 +10,8 @@ from typing import Optional, Tuple
 
 from .constants import (
     ADMIN_PATH_UNIT_FILENAME, ADMIN_SCRIPT_NAME, ADMIN_UNIT_FILENAME, BOOTSTRAP_KEY_FILENAME,
-    ENROLL_UNIT_FILENAME, EXIT_ERROR, EXIT_OK, MACHINE_UUID_FILENAME, PUBLIC_KEY_FILENAME,
+    ENROLL_UNIT_FILENAME, EXIT_ERROR, EXIT_OK, LEGACY_UNIT_FILENAMES, MACHINE_UUID_FILENAME,
+    PUBLIC_KEY_FILENAME,
     SERVICE_NAME, UNINSTALL_CONFIG_MARKERS, UNINSTALL_PREFIX_MARKERS, UNINSTALL_STATE_MARKERS,
     UNIT_FILENAME,
 )
@@ -159,7 +160,7 @@ class RemoveSteps:
         没装过的机器照样返回成功，并明确说"什么都没做" —— 卸载脚本被重复执行
         是常态（重装之前先清一遍），它不该在那时变成一条错误。
         """
-        self.report.section("卸载 SyncOJ Agent")
+        self.report.section("卸载算衡 Agent")
         self._require_uninstall_confirmation()
 
         # 删目录之前先把"运行账号是不是我建的"读出来 —— 状态目录马上会被删掉。
@@ -264,7 +265,7 @@ class RemoveSteps:
         return candidate.exists() or candidate.is_symlink()
 
     def _looks_like_sync_oj(self, path: Path, markers: "Tuple[str, ...]") -> bool:
-        """这个目录看起来是不是 SyncOJ 装出来的？
+        """这个目录看起来是不是算衡装出来的？
 
         空目录算"是" —— 删掉一个空目录没有任何信息损失。非空但不能确认时
         **一律跳过**：``--prefix`` 是用户可覆盖的，把它指到别处时宁可不卸，
@@ -290,7 +291,7 @@ class RemoveSteps:
             return False, False
         if not self._looks_like_sync_oj(path, markers):
             self.report.warn(
-                "%s 看起来不是 SyncOJ 的安装（缺少 %s 之类的标记），"
+                "%s 看起来不是算衡的安装（缺少 %s 之类的标记），"
                 "为免误删已跳过：%s" % (label, " / ".join(markers), path)
             )
             return False, False
@@ -329,13 +330,15 @@ class RemoveSteps:
         """
         self.report.section("停止并删除 systemd 单元")
         units = [
-            self.unit_path,  # syncoj-agent.service
-            self.unit_path.parent / ENROLL_UNIT_FILENAME,  # syncoj-agent-enroll.service
+            self.unit_path,  # algogauge-agent.service
+            self.unit_path.parent / ENROLL_UNIT_FILENAME,  # algogauge-agent-enroll.service
             self.unit_path.parent / ADMIN_PATH_UNIT_FILENAME,  # 管理单元的触发器
             # 管理单元本身放最后、**只删文件不 stop**：卸载往往正是它在执行，
             # stop 自己会把这次卸载拦腰截断（oneshot 跑完自然结束）。
             self.unit_path.parent / ADMIN_UNIT_FILENAME,
         ]
+        # 0.15.0 之前装的机器：单元还叫旧名字
+        units += [path for path in (self.unit_path.parent / name for name in LEGACY_UNIT_FILENAMES) if path.is_file()]
         removed = False
         failed = False
         for unit in units:
@@ -347,7 +350,7 @@ class RemoveSteps:
                 self.report.plan("systemctl disable --now %s" % unit.name)
                 self.report.plan("删除 %s" % unit)
                 continue
-            if unit.name == ADMIN_UNIT_FILENAME:
+            if unit.name.endswith("-admin.service"):
                 pass  # 见上：不 stop 自己
             elif _which("systemctl"):
                 result = run(["systemctl", "disable", "--now", unit.name], check=False)
@@ -367,6 +370,11 @@ class RemoveSteps:
                 failed = True
                 continue
             self.report.action("已删除 %s" % unit)
+        # 现场用 systemctl edit 加的覆盖片段，单元没了它们就没有意义
+        for name in (UNIT_FILENAME, LEGACY_UNIT_FILENAMES[1]):
+            dropins = self.unit_path.parent / (name + ".d")
+            if dropins.is_dir() and not self.report.dry_run:
+                shutil.rmtree(str(dropins), ignore_errors=True)
         # 正在跑的助手随选手注销结束；它自己不删任何东西
         if self.autostart_path.is_file():
             removed = True
@@ -417,7 +425,7 @@ class RemoveSteps:
             ]
             if not ours:
                 self.report.warn(
-                    "%s 看起来不是 SyncOJ 的辅助目录，为免误删已跳过" % self.helper_dir
+                    "%s 看起来不是算衡的辅助目录，为免误删已跳过" % self.helper_dir
                 )
             else:
                 removed = True

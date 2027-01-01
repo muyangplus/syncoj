@@ -9,7 +9,7 @@ from typing import Dict, Optional
 
 from . import __version__
 from .config import WAITING_FILE_NAME, ConfigError
-from .constants import ENROLL_AGAIN_HINT, ENROLL_UNIT_NAME
+from .constants import ENROLL_AGAIN_HINT, enroll_unit_name
 from .policy import merge_policy
 from .state import (
     STATE_READY,
@@ -47,7 +47,7 @@ class IdentitySteps:
         """确保手上有一份可用凭据；没有就返回 ``None``（或按参数去注册）。
 
         **常驻服务永不自己注册**（``allow_enroll=False``，默认）：注册密钥是 root
-        只读的，注册由 root 的 ``syncoj-agent-enroll.service`` 做一次。Agent 以
+        只读的，注册由 root 的 ``algogauge-agent-enroll.service`` 做一次。Agent 以
         选手身份跑，读不到密钥 —— 去撞它只会 ``PermissionError`` → 抛异常 → 退出
         → 被 systemd 反复重启，而**注册单元从来没被跑过**（真机上就是这么卡住的）。
         所以没凭据时返回 ``None``，由 :meth:`_wait_for_credential` 进入"等凭据"这个
@@ -99,10 +99,10 @@ class IdentitySteps:
             raise ConfigError(
                 "找不到统一密钥文件 %s。\n"
                 "  这台机器还没有注册过，而注册只有这一条路 —— 需要镜像里那份\n"
-                "  root 只读的统一密钥（在服务端用 syncoj-server bootstrap-key issue 签发）：\n"
+                "  root 只读的统一密钥（在服务端用 algogauge-server bootstrap-key issue 签发）：\n"
                 "    sudo install -m 0600 -o root -g root <密钥文件> %s\n"
                 "  装好之后重启 %s（它以 root 身份跑一次注册）。"
-                % (key_path, key_path, ENROLL_UNIT_NAME)
+                % (key_path, key_path, enroll_unit_name())
             )
         if not bootstrap_key:
             raise ConfigError(
@@ -110,7 +110,7 @@ class IdentitySteps:
                 "Agent 以选手身份运行，读不到 root 只读的文件 —— 这是**设计如此**：\n"
                 "密钥能注册整间机房，不该躺在学生读得到的地方。\n"
                 "请交给装机时的 %s 去注册。"
-                % (key_path, ENROLL_UNIT_NAME)
+                % (key_path, enroll_unit_name())
             )
 
         hostname = socket.gethostname()
@@ -191,7 +191,7 @@ class IdentitySteps:
             return
         path = self._pair_code_path()
         text = (
-            "SyncOJ 配对码\n"
+            "算衡配对码\n"
             "\n"
             "    %s\n"
             "\n"
@@ -212,7 +212,7 @@ class IdentitySteps:
             return
         path = self._waiting_file_path()
         text = (
-            "SyncOJ 等待场次\n"
+            "算衡等待场次\n"
             "\n"
             "    %s\n"
             "\n"

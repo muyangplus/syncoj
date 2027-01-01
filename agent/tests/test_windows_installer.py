@@ -130,6 +130,16 @@ def test_启动次数超过上限才回滚(installer, commands) -> None:
     assert ["schtasks", "/run", "/tn", windows.AGENT_TASK] in commands
 
 
+def test_旧名字的任务删掉_升级途中不动(installer, commands) -> None:
+    installer.retire_legacy_service()
+    deleted = [cmd[3] for cmd in commands if cmd[:3] == ["schtasks", "/delete", "/tn"]]
+    assert deleted == list(windows.LEGACY_TASKS)
+    commands.clear()
+    installer._handoff_in_progress = True
+    installer.retire_legacy_service()
+    assert commands == []
+
+
 def test_切换断在一半时守卫接着做完(installer) -> None:
     _link(installer, "1.0.1")
     os.rename(str(installer.prefix / "current"), str(installer.prefix / "current.tmp"))

@@ -75,7 +75,7 @@ bootstrap.key ──换凭据──▶   桌面「配对码.txt」 ──读码/
 决定：注册由 **root 一次性单元**执行；服务本体以**运行账号**运行、只读凭据（后果见 ../design/04-server.md §4.6）。
 
 ```ini
-# syncoj-agent.service —— 常驻，以运行账号跑
+# algogauge-agent.service —— 常驻，以运行账号跑
 [Unit]
 StartLimitIntervalSec=300
 StartLimitBurst=5              # 必须在 [Unit]：写在 [Service] 会被当未知键忽略
@@ -112,7 +112,7 @@ WantedBy=multi-user.target
 ```
 
 ```ini
-# syncoj-agent-enroll.service —— oneshot，以 root 跑一次（注册），带有限重试
+# algogauge-agent-enroll.service —— oneshot，以 root 跑一次（注册），带有限重试
 [Service]
 Type=oneshot
 RemainAfterExit=no
@@ -130,7 +130,7 @@ ReadWritePaths=-/var/lib/syncoj
 - **启动守卫 `ExecStartPre=-+`**：每次启动前以 root（`+`）计数，新版本连续 2 次（`MAX_BOOT_ATTEMPTS`）未报平稳即把 `current` 切回上一版并记进 `rolled-back.json`；守卫失败不挡启动（`-`）。平稳 = Agent 跑过几轮心跳（含未配对时的）后经交接目录报 `healthy`，由 root 清掉计数；回滚过的版本 root 拒绝再切、Agent 不再下载，免得“切过去、崩、回滚”循环。由 root 执行：Agent 无权写属 root 的 `/opt/syncoj`。
 - **切换版本退出码 75**：自更新激活或守卫回滚后 Agent 退出、由 systemd 拉起新代码。否决 exit 0：旧单元 `on-failure` 不重启 exit 0，铺开即停摆。新单元 `SuccessExitStatus=75` 不显示 failed、`RestartForceExitStatus=75` 保证重启。常量 `main.EXIT_RESTART` 与 `install.py:AGENT_EXIT_RESTART` 由测试对账。
 - **不写 `Group=`**：交给 NSS 解析主组；写死会在主组与账号名不同的机器上报 `217/GROUP`。
-- **`NoNewPrivileges=yes`**：需要 root 的两件事（切换已验签的升级、按授权卸载）由 Agent 写进 `<状态目录>/handoff/request.json`；**root 管理单元**（`syncoj-agent-admin.path` 触发 `syncoj-agent-admin.service`，执行 `/usr/lib/syncoj/install.py --admin-handoff`，升级时不替换）no-follow 读取、自行验签，走装机 / 卸载同一条路。见 [ADR-0012](../decisions/ADR-0012-remote-uninstall-authorization.md)、[ADR-0008](../decisions/ADR-0008-systemd-unit-hardening.md)。
+- **`NoNewPrivileges=yes`**：需要 root 的两件事（切换已验签的升级、按授权卸载）由 Agent 写进 `<状态目录>/handoff/request.json`；**root 管理单元**（`algogauge-agent-admin.path` 触发 `algogauge-agent-admin.service`，执行 `/usr/lib/syncoj/install.py --admin-handoff`，升级时不替换）no-follow 读取、自行验签，走装机 / 卸载同一条路。见 [ADR-0012](../decisions/ADR-0012-remote-uninstall-authorization.md)、[ADR-0008](../decisions/ADR-0008-systemd-unit-hardening.md)。
 - **`ReadWritePaths=` 每条带 `-`**：路径不存在时跳过；不带则报 `226/NAMESPACE`。共三条：运行账号家目录（安装时解析的绝对路径；否决 `%h`：系统单元里是 `/root`，见 [ADR-0007](../decisions/ADR-0007-unit-path-whitelist.md)）、安装根（自更新写 `releases/`）、状态目录（日志、凭据、哈希缓存）。
 - **不列 `deploy_root` / `scan.roots` 的具体值**：可选、真机上可能不存在，默认都在家目录下；多列一条多一次 226 风险。
 - **注册单元不用 `Restart=`**：oneshot 的重启策略在各版本 systemd 上行为不一致；重试由 ExecStart 的 shell 循环计数，并把手工恢复命令打进日志。

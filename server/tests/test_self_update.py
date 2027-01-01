@@ -42,7 +42,7 @@ LINES = json.dumps({
         ]},
     ],
 })
-GITHUB_PACKAGE = "https://github.com/muyangplus/syncoj/releases/download/v%s/syncoj-%s.tar.gz" % (NEW, NEW)
+GITHUB_PACKAGE = "https://github.com/muyangplus/algogauge/releases/download/v%s/algogauge-%s.tar.gz" % (NEW, NEW)
 
 
 def _package(version: str = NEW, extra=(), top: str = "") -> bytes:
@@ -55,7 +55,7 @@ def _package(version: str = NEW, extra=(), top: str = "") -> bytes:
     }
     with tarfile.open(fileobj=raw, mode="w:gz") as archive:
         for name, text in files.items():
-            info = tarfile.TarInfo("%s/%s" % (top or "syncoj-%s" % version, name))
+            info = tarfile.TarInfo("%s/%s" % (top or "algogauge-%s" % version, name))
             info.size = len(text.encode())
             archive.addfile(info, io.BytesIO(text.encode()))
         for info in extra:
@@ -69,7 +69,7 @@ def _api(version: str = NEW, sha256: str = "a" * 64, **changes) -> dict:
         "html_url": "https://example.test/r", "published_at": "2027-01-02T03:04:05Z",
         "body": "### 新功能\n\n- 甲\n\n<!-- syncoj:deploy -->\n## 部署",
         "assets": [{
-            "name": "syncoj-%s.tar.gz" % version,
+            "name": "algogauge-%s.tar.gz" % version,
             "browser_download_url": GITHUB_PACKAGE.replace(NEW, version),
             "digest": "sha256:" + sha256,
         }],
@@ -96,7 +96,7 @@ class _Web:
         return response
 
 
-LIST = "https://api.github.com/repos/muyangplus/syncoj/releases?per_page=30"
+LIST = "https://api.github.com/repos/muyangplus/algogauge/releases?per_page=30"
 
 
 @pytest.fixture(autouse=True)
@@ -162,7 +162,10 @@ def test_以前保存的设置_升级后照旧(app, old: dict) -> None:
     with app.state.ctx.db.session() as session:
         # 指定过线路的不会多出一条官网
         official = "auto" if old["proxy_mode"] == "auto" else "github"
-        for source, expected in (("muyangplus/syncoj", official), ("school/fork", "school/fork")):
+        # muyangplus/syncoj 是仓库改名前的写法
+        for source, expected in (
+            ("muyangplus/algogauge", official), ("muyangplus/syncoj", official), ("school/fork", "school/fork"),
+        ):
             session.merge(RuntimeSetting(
                 key=self_update.SETTING_KEY, value=json.dumps({**saved, "source": source})))
             session.flush()
@@ -195,7 +198,7 @@ def test_没有_digest_时用_SHA256SUMS(monkeypatch) -> None:
     del item["assets"][0]["digest"]
     item["assets"].append({"name": "SHA256SUMS", "browser_download_url": "https://example.test/sums"})
     _Web(monkeypatch, {LIST: [item], "https://example.test/sums":
-         ("%s  install.py\n%s  syncoj-%s.tar.gz\n" % ("b" * 64, "c" * 64, NEW)).encode()})
+         ("%s  install.py\n%s  algogauge-%s.tar.gz\n" % ("b" * 64, "c" * 64, NEW)).encode()})
     assert self_update.fetch_latest(_settings()).sha256 == "c" * 64
 
 
@@ -403,11 +406,11 @@ def _member(name: str, **attrs) -> tarfile.TarInfo:
 
 
 @pytest.mark.parametrize("extra", [
-    _member("syncoj-%s/../x" % NEW, size=1),
+    _member("algogauge-%s/../x" % NEW, size=1),
     _member("/etc/x", size=1),
     _member("别处/x", size=1),
-    _member("syncoj-%s/.key/release-key.pem" % NEW, size=1),
-    _member("syncoj-%s/link" % NEW, type=tarfile.SYMTYPE, linkname="/etc"),
+    _member("algogauge-%s/.key/release-key.pem" % NEW, size=1),
+    _member("algogauge-%s/link" % NEW, type=tarfile.SYMTYPE, linkname="/etc"),
 ])
 def test_不安全的包被拒(tmp_path: Path, extra: tarfile.TarInfo) -> None:
     (tmp_path / "p").write_bytes(_package(extra=[extra]))
@@ -415,8 +418,36 @@ def test_不安全的包被拒(tmp_path: Path, extra: tarfile.TarInfo) -> None:
         self_update.unpack(tmp_path / "p", NEW, tmp_path / "out")
 
 
+@pytest.mark.parametrize("name", ["algogauge", "syncoj"])
+def test_新旧两个名字的包都能解(tmp_path: Path, name: str) -> None:
+    (tmp_path / "p").write_bytes(_package(top="%s-%s" % (name, NEW)))
+    self_update.unpack(tmp_path / "p", NEW, tmp_path / "out")
+    assert (tmp_path / "out" / "README.md").is_file()
+
+
+def test_一个包里混着两个顶层目录被拒(tmp_path: Path) -> None:
+    (tmp_path / "p").write_bytes(_package(extra=[_member("syncoj-%s/x" % NEW, size=1)]))
+    with pytest.raises(UpdateError, match="不该出现"):
+        self_update.unpack(tmp_path / "p", NEW, tmp_path / "out")
+
+
+@pytest.mark.parametrize("names, used", [
+    (["syncoj", "algogauge"], "algogauge"), (["syncoj"], "syncoj"),
+])
+def test_发布里有新名的包就用它_没有才用旧名的(monkeypatch, names, used) -> None:
+    item = _api()
+    item["assets"] = [
+        {"name": "%s-%s.tar.gz" % (name, NEW), "browser_download_url": "https://example.test/" + name,
+         "digest": "sha256:" + name[0].replace("s", "b") * 64} for name in names
+    ]
+    _Web(monkeypatch, {LIST: [item]})
+    release = self_update.fetch_latest(_settings())
+    assert release.package_url == "https://example.test/" + used
+    assert release.sha256 == ("a" if used == "algogauge" else "b") * 64
+
+
 def test_包里版本对不上被拒(tmp_path: Path) -> None:
-    (tmp_path / "p").write_bytes(_package("1.0.0", top="syncoj-" + NEW))
+    (tmp_path / "p").write_bytes(_package("1.0.0", top="algogauge-" + NEW))
     with pytest.raises(UpdateError, match="版本号"):
         self_update.unpack(tmp_path / "p", NEW, tmp_path / "out")
 

@@ -490,7 +490,7 @@ def _normalize(
     memory: Any,
     bundle_types: Dict[str, Optional[str]],
 ) -> _Normalized:
-    """``normalizeSubtasks`` + 映射到 SyncOJ。``bundle_types``：子任务类型 → 降级为捆绑时的警告代码
+    """``normalizeSubtasks`` + 映射到算衡。``bundle_types``：子任务类型 → 降级为捆绑时的警告代码
     （None = 不警告）；不在表里的类型拆成独立测试点。"""
     view = problem.view
     count = sum(len(sub.cases) for sub in subtasks)

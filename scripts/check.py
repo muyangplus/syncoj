@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SyncOJ 全量检查：CI 与本地提交前都跑它。
+"""算衡全量检查：CI 与本地提交前都跑它。
 
     python scripts/check.py                 # 全部
     python scripts/check.py --skip-web      # 没装 web/node_modules 时
@@ -235,7 +235,7 @@ def _find_npm() -> Optional[str]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="SyncOJ 全量检查")
+    parser = argparse.ArgumentParser(description="算衡全量检查")
     parser.add_argument("--skip-web", action="store_true", help="跳过前端两步")
     parser.add_argument("--fail-fast", action="store_true", help="第一步失败就停（默认跑完再汇总）")
     parser.add_argument(

@@ -113,6 +113,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download --pattern 'syncoj-[0-9]*.tar.gz' --dir previous
+      # 用旧名的包：0.14.0 及以前只认它，0.15.0 起两个名字都认
       - name: 用它自己的「系统更新」升到这一版
         env:
           VERSION: ${{ needs.versions.outputs.version }}
@@ -150,15 +151,16 @@ jobs:
           ## 部署
 
           \`\`\`bash
-          tar xzf syncoj-${VERSION}.tar.gz && cd syncoj-${VERSION}
+          tar xzf algogauge-${VERSION}.tar.gz && cd algogauge-${VERSION}
           python3 -m venv .venv && .venv/bin/pip install -e server
-          .venv/bin/syncoj-server init && .venv/bin/syncoj-server serve --host 0.0.0.0
+          .venv/bin/algogauge-server init && .venv/bin/algogauge-server serve --host 0.0.0.0
           \`\`\`
 
           必须是 \`pip install -e\`：服务端按目录布局找预构建的 \`web/dist\` 与打 Agent 包用的 \`agent/\` 源码。
-          Agent 走服务端界面「发布当前版本」最省事；\`syncoj-agent-${VERSION}.tar.gz\` 是不带公钥的离线包，
+          Agent 走服务端界面「发布当前版本」最省事；\`algogauge-agent-${VERSION}.tar.gz\` 是不带公钥的离线包，
           镜像预装时配 \`install.py --bundle … --public-key <服务端的 release-key.pub.json>\`。
-          下载后先 \`sha256sum -c SHA256SUMS\`。
+          \`syncoj-${VERSION}.tar.gz\` 内容相同，只给 0.14.0 及以前的自动更新用，不用下载。
+          下载后先 \`sha256sum --ignore-missing -c SHA256SUMS\`。
 
           NOTES
           flags=()
@@ -170,7 +172,7 @@ jobs:
             flags+=(--verify-tag)
           fi
           gh release create "$TAG" dist/* \
-            --title "SyncOJ ${VERSION}" \
+            --title "算衡 AlgoGauge ${VERSION}" \
             --notes-file notes.md --generate-notes "${flags[@]}"
       - name: 推到官网
         if: needs.versions.outputs.prerelease == 'false'
@@ -188,7 +190,7 @@ jobs:
           fi
           # 与 push-site.yml 相同。文件名不要改：官网的下载按钮与服务端自更新都按名字找
           mkdir site
-          cp "dist/syncoj-$VERSION.tar.gz" "dist/syncoj-agent-$VERSION.tar.gz" site/
+          cp "dist/algogauge-$VERSION.tar.gz" "dist/syncoj-$VERSION.tar.gz" "dist/algogauge-agent-$VERSION.tar.gz" site/
           cp dist/release.signed.json "site/syncoj-$VERSION.release.signed.json"
           python3 scripts/site_sign.py --channel release --version "$VERSION" site/
           python3 scripts/site_push.py --to "$DOWNLOADS_URL" --channel release site/

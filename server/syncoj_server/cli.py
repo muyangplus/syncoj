@@ -1,8 +1,8 @@
 """命令行入口。
 
-    syncoj-server init          建库 + 建管理员（口令未给则随机生成并打印）
-    syncoj-server serve         启动服务
-    syncoj-server info          打印当前配置与统计
+    algogauge-server init          建库 + 建管理员（口令未给则随机生成并打印）
+    algogauge-server serve         启动服务
+    algogauge-server info          打印当前配置与统计
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from typing import Dict, List, Optional, Tuple
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import OperationalError
 
-from . import __version__
+from . import __version__, commands as command_names
 from . import keys as keypaths
 from .config import Settings
 from .context import AppContext
@@ -100,10 +100,10 @@ def _cmd_init(args: argparse.Namespace) -> int:
     release_state, bootstrap_state = _ensure_local_keys(ctx)
     print()
     print("下一步:")
-    print("  1. syncoj-server serve --host 0.0.0.0 --port 8000")
+    print("  1. algogauge-server serve --host 0.0.0.0 --port 8000")
     print("  2. 用 /api/v1/admin/login 登录，创建场次并导入名单（名单可复用）")
     if bootstrap_state == "no-dir":
-        print("  3. 签发统一密钥: syncoj-server bootstrap-key issue --out /etc/syncoj/bootstrap.key")
+        print("  3. 签发统一密钥: algogauge-server bootstrap-key issue --out /etc/syncoj/bootstrap.key")
     else:
         print("  3. 装机时让 Agent 读统一密钥（默认 /etc/syncoj/bootstrap.key，属主 root 0600）")
         print("     它就在 %s，装镜像时把这个文件放进去" % _bootstrap_key_display())
@@ -229,7 +229,7 @@ def _ensure_bootstrap_key(ctx, where: Path) -> str:
                 BootstrapKey(
                     key_hash=hash_bootstrap_key(raw),
                     label="init 自动签发",
-                    note="由 syncoj-server init 生成在 %s" % where,
+                    note="由 algogauge-server init 生成在 %s" % where,
                 )
             )
         print("[+] 已生成统一注册密钥: %s （0600）" % path)
@@ -278,7 +278,7 @@ def _configure_logging(level: str) -> None:
     **不配这一下的话，服务端所有 INFO 都不会显示。** uvicorn 的 ``log_config``
     只配置它自己的 logger（``uvicorn``、``uvicorn.error``…），而 Python 在
     "没有任何处理器"时用的最后那道兜底只放行 WARNING 以上 —— 于是
-    "已载入发布签名私钥"、"局域网发现已启用"、"SyncOJ 启动，数据目录 …"
+    "已载入发布签名私钥"、"局域网发现已启用"、"算衡启动，数据目录 …"
     这些**全是 INFO**，一条都看不见。
 
     这个坑是在端到端验证局域网发现时撞见的：机器那边收得到应答，服务端日志里
@@ -338,7 +338,7 @@ def _warn_public_port_unavailable(port: int, admin_port: int) -> None:
         file=sys.stderr,
     )
     print(
-        "      2) 换一个非特权端口：SYNCOJ_PUBLIC_PORT=8080 syncoj-server serve …",
+        "      2) 换一个非特权端口：SYNCOJ_PUBLIC_PORT=8080 algogauge-server serve …",
         file=sys.stderr,
     )
 
@@ -359,7 +359,7 @@ def _check_web_dist(settings: Settings, rebuild: bool = False) -> int:
     print("[!] 前端构建已过期（%s），管理界面仍是旧版本。" % status.reason, file=sys.stderr)
     if status.web_root is not None:
         print(
-            "    重新构建：syncoj-server build-web，或启动时加 --rebuild-web"
+            "    重新构建：algogauge-server build-web，或启动时加 --rebuild-web"
             "（等价于在 %s 运行 npm ci 与 npm run build）" % status.web_root,
             file=sys.stderr,
         )
@@ -408,6 +408,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
     _configure_logging(args.log_level)
+    command_names.migrate(self_updated=command_names.updated_from_old_name(self_update.Updater()))
     settings = _build_settings(args)
     # 让后台的发现应答器知道 HTTP 监听在哪个端口：它跑在任务里，拿不到命令行参数。
     # 而它要广播的地址必须带上这个端口，否则机器找得到服务端却连不上。
@@ -585,7 +586,7 @@ def _cmd_genkey(args: argparse.Namespace) -> int:
     print("    密钥长度: %d 位    key_id: %s" % (key.bits, key.key_id))
     print()
     print("下一步:")
-    print("  1. 服务端启动时带上私钥: SYNCOJ_RELEASE_KEY=%s syncoj-server serve" % out)
+    print("  1. 服务端启动时带上私钥: SYNCOJ_RELEASE_KEY=%s algogauge-server serve" % out)
     print("  2. 把公钥分发到每台考试机: /etc/syncoj/release-key.pub.json")
     print("     并在 agent.ini 的 [upgrade] 段写 public_key = <该路径>")
     print("  3. 未配置这两项时自更新整体关闭 —— 这是安全的默认状态")
@@ -614,7 +615,7 @@ def _cmd_contest(args: argparse.Namespace) -> int:
                 ).all()
             )
         if not contests:
-            print("还没有任何场次。用 syncoj-server contest create --name <名称> 创建。")
+            print("还没有任何场次。用 algogauge-server contest create --name <名称> 创建。")
             return 0
         print("%-4s %-20s %-24s %-10s %s" % ("ID", "标识", "名称", "状态", "选手数"))
         for contest in contests:
@@ -644,7 +645,7 @@ def _cmd_contest(args: argparse.Namespace) -> int:
                   % (contest.id, contest.name, contest.slug, contest.status))
         print()
         print("下一步:")
-        print("  syncoj-server contest import-players --contest %s --file roster.csv" % slug)
+        print("  algogauge-server contest import-players --contest %s --file roster.csv" % slug)
         return 0
 
     if action == "import-players":
@@ -742,8 +743,8 @@ def _first_data_line(handle) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="syncoj-server",
-        description="SyncOJ 服务端",
+        prog="algogauge-server",
+        description="算衡服务端",
     )
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--data-root", default=None, help="数据目录（默认 runtime/server）")
@@ -971,7 +972,7 @@ def _cmd_bootstrap_key(args: argparse.Namespace) -> int:
                 session.execute(select(BootstrapKey).order_by(BootstrapKey.id)).scalars()
             )
         if not keys:
-            print("还没有统一密钥。用 syncoj-server bootstrap-key issue 签发一把。")
+            print("还没有统一密钥。用 algogauge-server bootstrap-key issue 签发一把。")
             return 0
         print("%-4s %-24s %-8s %-20s %s" % ("ID", "用途", "用过", "最后使用", "状态"))
         for key in keys:
@@ -1135,7 +1136,7 @@ LOGIN_TICKET_SECONDS = 300
 
 
 def _server_running(url: str) -> bool:
-    """``url`` 上是不是有一台 SyncOJ 服务端在应答。"""
+    """``url`` 上是不是有一台算衡服务端在应答。"""
     # 不走系统代理：要连的是本机
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
@@ -1243,7 +1244,7 @@ def _cmd_db(args: argparse.Namespace) -> int:
     if not args.yes:
         print()
         print("这是**只打印计划**。确认要丢数据就加 --yes：")
-        print("    syncoj-server db reset --yes")
+        print("    algogauge-server db reset --yes")
         return 0
 
     lock = backup.serve_lock(settings)
@@ -1280,7 +1281,7 @@ def _reset_db(settings: Settings, stash: List[Dict[str, object]]) -> int:
 
     print("[+] 已重建数据库（删除 %d 个文件）" % removed)
     if not stash:
-        print("下一步：syncoj-server init --admin-user admin")
+        print("下一步：algogauge-server init --admin-user admin")
     return 0
 
 
@@ -1354,7 +1355,7 @@ def _backup_restore(settings: Settings, root: Path, args: argparse.Namespace) ->
     snapshot = backup.find(root, args.name)
     print("正在校验 %s …" % snapshot, flush=True)
     manifest, damaged = backup.verify(snapshot)
-    print("备份:     %s（SyncOJ %s，%s）" % (snapshot.name, manifest["version"], manifest["created_at"]))
+    print("备份:     %s（算衡 %s，%s）" % (snapshot.name, manifest["version"], manifest["created_at"]))
     print("内容:     %d 个文件，%s" % (
         manifest["files"], format_bytes(manifest["bytes"] + manifest["db_bytes"])
     ))

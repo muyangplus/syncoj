@@ -186,7 +186,7 @@ class AdminDevice(Base):
 
 
 class LoginTicket(Base):
-    """``syncoj-server login`` 生成的一次性登录链接（§6.3）。用掉即删。"""
+    """``algogauge-server login`` 生成的一次性登录链接（§6.3）。用掉即删。"""
 
     __tablename__ = "login_ticket"
 

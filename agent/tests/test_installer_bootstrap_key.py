@@ -97,7 +97,7 @@ def release_key_of(instance, version: str) -> Path:
 
 
 def enroll_unit_of(instance) -> Path:
-    return Path(instance.options.unit_dir) / "syncoj-agent-enroll.service"
+    return Path(instance.options.unit_dir) / "algogauge-agent-enroll.service"
 
 
 # --------------------------------------------------------------------------- #

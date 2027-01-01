@@ -1,5 +1,5 @@
 #!/bin/bash
-# SyncOJ 评测机一键安装（Linux + systemd，§12.10）。服务端 GET /judge/install.sh 发出。
+# 算衡评测机一键安装（Linux + systemd，§12.10）。服务端 GET /judge/install.sh 发出。
 #
 #   curl -fsSL http://<服务端管理端口>/judge/install.sh | sudo bash -s -- <评测机令牌>
 #
@@ -13,13 +13,13 @@
 # 幂等：重复运行 = 换令牌 / 换参数 / 升级评测机程序，然后重启服务。
 #
 # 装到：
-#   /opt/syncoj-judge/syncoj-judge.pyz     评测机程序（服务端按需打包的 zipapp，只用标准库）
+#   /opt/syncoj-judge/algogauge-judge.pyz     评测机程序（服务端按需打包的 zipapp，只用标准库）
 #   /opt/syncoj-judge/uninstall.sh         卸载脚本（root 所有，0755）：sudo /opt/syncoj-judge/uninstall.sh
 #   /opt/syncoj-judge/install.json         安装方式（评测机远程卸载时据此清理自己）
 #   /etc/syncoj-judge/token                令牌（0600）
 #   /var/cache/syncoj-judge                数据包缓存
-#   /etc/systemd/system/syncoj-judge.service
-#   /etc/systemd/system/syncoj-judge-setup.{path,service}
+#   /etc/systemd/system/algogauge-judge.service
+#   /etc/systemd/system/algogauge-judge-setup.{path,service}
 #                                          环境管理（§12.22）：评测机写了标记才以 root 安装 / 更新 / 卸载编译环境
 
 set -euo pipefail
@@ -30,12 +30,14 @@ PYZ_SHA256="__SYNCOJ_PYZ_SHA256__"
 case "$EMBEDDED_SERVER" in __SYNCOJ_*__) EMBEDDED_SERVER="" ;; esac
 case "$PYZ_SHA256" in __SYNCOJ_*__) PYZ_SHA256="" ;; esac
 
-SERVICE=syncoj-judge
+SERVICE=algogauge-judge
+# 0.15.0 之前的服务名与程序文件名（ADR-0025）：重跑时停掉、删掉。目录与账号不改名
+LEGACY=syncoj-judge
 ACCOUNT=syncoj-judge
 INSTALL_DIR=/opt/syncoj-judge
 CONF_DIR=/etc/syncoj-judge
 UNIT=/etc/systemd/system/$SERVICE.service
-CACHE_DIR=/var/cache/$SERVICE
+CACHE_DIR=/var/cache/syncoj-judge
 SETUP_UNIT=/etc/systemd/system/$SERVICE-setup
 
 TOKEN=""
@@ -71,7 +73,7 @@ SERVER="${SERVER%/}"
 case "$SLOTS" in ''|*[!0-9]*) die "--slots 要是正整数" ;; esac
 [ "$SLOTS" -ge 1 ] || die "--slots 要是正整数"
 [ "$(id -u)" -eq 0 ] || die "需要 root：在命令前加 sudo"
-command -v systemctl >/dev/null 2>&1 || die "没有 systemd（systemctl）；请手动运行 syncoj-judge"
+command -v systemctl >/dev/null 2>&1 || die "没有 systemd（systemctl）；请手动运行 algogauge-judge"
 
 PYTHON="$(command -v python3 || true)"
 [ -n "$PYTHON" ] || die "没有 python3（需要 3.8 或更新）"
@@ -136,7 +138,7 @@ mkdir -p "$INSTALL_DIR" "$CONF_DIR"
 # umask 0 下 mkdir 出来是 0777：这两个目录里放着以 root 执行的卸载脚本与令牌，收紧
 chown root:root "$INSTALL_DIR" "$CONF_DIR"
 chmod 0755 "$INSTALL_DIR" "$CONF_DIR"
-TMP="$(mktemp "$INSTALL_DIR/.syncoj-judge.pyz.XXXXXX")"
+TMP="$(mktemp "$INSTALL_DIR/.algogauge-judge.pyz.XXXXXX")"
 trap 'rm -f "$TMP"' EXIT
 say "下载评测机程序：$SERVER/judge/worker.pyz"
 if command -v curl >/dev/null 2>&1; then
@@ -155,7 +157,7 @@ if [ -n "$PYZ_SHA256" ] && command -v sha256sum >/dev/null 2>&1; then
 fi
 "$PYTHON" "$TMP" --help >/dev/null || die "下载的评测机程序跑不起来"
 chmod 0755 "$TMP"
-mv -f "$TMP" "$INSTALL_DIR/syncoj-judge.pyz"
+mv -f "$TMP" "$INSTALL_DIR/algogauge-judge.pyz"
 trap - EXIT
 
 # ---- 卸载脚本与安装清单 ----
@@ -202,15 +204,15 @@ ARGS="$ARGS --install-manifest $INSTALL_DIR/install.json"
 [ "$BACKEND" = rlimit ] && ARGS="$ARGS --run-as $RUN_AS"
 cat > "$UNIT" <<EOF
 [Unit]
-Description=SyncOJ judge worker
+Description=AlgoGauge judge worker
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
 User=$SERVICE_USER
-ExecStart=$PYTHON $INSTALL_DIR/syncoj-judge.pyz $ARGS
-CacheDirectory=$SERVICE
+ExecStart=$PYTHON $INSTALL_DIR/algogauge-judge.pyz $ARGS
+CacheDirectory=syncoj-judge
 # 远程卸载（§12.10）：评测机告别后写标记、以 0 退出；这里以 root（+）看到标记就脱离本单元卸载。
 # 没有标记时什么都不做（平常的停止 / 重启照常）
 ExecStopPost=+$INSTALL_DIR/uninstall.sh --if-requested
@@ -226,16 +228,16 @@ EOF
 # 环境管理：评测机没有权限装软件，只写标记；装什么、从哪下载由这份 root 所有的程序决定，标记里只认几个固定的名字
 cat > "$SETUP_UNIT.service" <<EOF
 [Unit]
-Description=SyncOJ judge environment setup
+Description=AlgoGauge judge environment setup
 
 [Service]
 Type=oneshot
-ExecStart=$PYTHON -I $INSTALL_DIR/syncoj-judge.pyz setup-env --requested $SETUP_MARKER
+ExecStart=$PYTHON -I $INSTALL_DIR/algogauge-judge.pyz setup-env --requested $SETUP_MARKER
 TimeoutStartSec=2h
 EOF
 cat > "$SETUP_UNIT.path" <<EOF
 [Unit]
-Description=SyncOJ judge environment setup request
+Description=AlgoGauge judge environment setup request
 
 [Path]
 PathExists=$SETUP_MARKER
@@ -243,6 +245,19 @@ PathExists=$SETUP_MARKER
 [Install]
 WantedBy=multi-user.target
 EOF
+# 旧名字的单元：两套同时在跑会用同一个令牌抢任务。现场改过的覆盖片段（systemctl edit）跟着过来
+if [ -e "/etc/systemd/system/$LEGACY.service" ] || [ -e "/etc/systemd/system/$LEGACY-setup.path" ]; then
+    say "停掉旧服务 $LEGACY（评完手上的任务再退出），换成 $SERVICE"
+    systemctl disable --now "$LEGACY-setup.path" >/dev/null 2>&1 || true
+    systemctl stop "$LEGACY-setup.service" >/dev/null 2>&1 || true
+    systemctl disable --now "$LEGACY.service" >/dev/null 2>&1 || true
+    if [ -d "/etc/systemd/system/$LEGACY.service.d" ] && [ ! -e "$UNIT.d" ]; then
+        mv "/etc/systemd/system/$LEGACY.service.d" "$UNIT.d"
+    fi
+    rm -f "/etc/systemd/system/$LEGACY.service" "/etc/systemd/system/$LEGACY-setup.path" \
+        "/etc/systemd/system/$LEGACY-setup.service"
+fi
+rm -f "$INSTALL_DIR/$LEGACY.pyz"
 systemctl daemon-reload
 systemctl enable "$SERVICE-setup.path" >/dev/null 2>&1
 systemctl restart "$SERVICE-setup.path"

@@ -1,4 +1,4 @@
-# 发布 SyncOJ
+# 发布算衡
 
 维护者用：把一个版本发到 GitHub Release，服务端的「系统更新」从那里取。给考试机发 Agent → 见 [`operate.md`](operate.md)「发一个 Agent 版本」。
 
@@ -34,8 +34,9 @@
 
 | 产物 | 内容 |
 |---|---|
-| `syncoj-<版本>.tar.gz` | 源码 + 预构建 `web/dist`，解开后 `pip install -e server`；第三方许可证：根目录 `THIRD-PARTY-LICENSES.md`、`web/dist/assets/third-party-licenses.txt`（打包进前端产物的全部第三方包） |
-| `syncoj-agent-<版本>.tar.gz` | Agent 离线包，不带公钥、不带服务端地址 |
+| `algogauge-<版本>.tar.gz` | 源码 + 预构建 `web/dist`，解开后 `pip install -e server`；第三方许可证：根目录 `THIRD-PARTY-LICENSES.md`、`web/dist/assets/third-party-licenses.txt`（打包进前端产物的全部第三方包） |
+| `syncoj-<版本>.tar.gz` | 与上一个内容相同，只给 0.14.0 及以前的自更新用；不给人下载，也不能不附 |
+| `algogauge-agent-<版本>.tar.gz` | Agent 离线包，不带公钥、不带服务端地址 |
 | `install.py`、`bootstrap.sh`、`bootstrap.ps1` | 独立安装器 |
 | `SHA256SUMS` | 校验和 |
 | `release.signed.json` | 服务端自更新认的签名清单 |
@@ -44,7 +45,7 @@
 
 ## 推到官网
 
-正式版发布后，`release.yml` 的「推到官网」把部署包、Agent 离线包与 `syncoj-<版本>.release.signed.json` 推到 `https://www.muyangplus.top/dl/syncoj/release/`，服务端的「系统更新」从那里取。测试版不推。没推成不影响发版。
+正式版发布后，`release.yml` 的「推到官网」把两个名字的部署包、Agent 离线包与 `syncoj-<版本>.release.signed.json` 推到 `https://www.muyangplus.top/dl/syncoj/release/`，服务端的「系统更新」从那里取。测试版不推。没推成不影响发版。
 
 要三个 Actions secret，缺一个就跳过：
 

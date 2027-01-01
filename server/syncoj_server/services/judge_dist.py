@@ -1,7 +1,7 @@
 """评测机分发（§12.10）：zipapp 打包、一键安装脚本、安装命令。
 
 * ``worker.pyz``：把 ``syncoj_server/judging/``（只用标准库）连同包根的 ``__init__.py``
-  （只有版本号）打成 zipapp，``python3 syncoj-judge.pyz --server …`` 直接跑，另一台机器上
+  （只有版本号）打成 zipapp，``python3 algogauge-judge.pyz --server …`` 直接跑，另一台机器上
   不必装服务端包与它的第三方依赖。按需生成，以「版本号 + 源码指纹」为键缓存在
   ``<数据目录>/cache/judge-worker/``；源码一改（开发时）自动换一份。
 * ``install.sh`` / ``install.ps1``：模板在 ``services/judge_install/``，发出时嵌进服务端
@@ -141,10 +141,10 @@ def render_script(name: str, server: str, pyz_sha256: str) -> bytes:
 
 
 def install_commands(server: str, token: str) -> Tuple[str, str, str]:
-    """(Linux 一行命令, Windows 一行命令, 已装好 syncoj-judge 时的手动命令)。"""
+    """(Linux 一行命令, Windows 一行命令, 已装好 algogauge-judge 时的手动命令)。"""
     linux = "curl -fsSL %s/judge/install.sh | sudo bash -s -- %s" % (server, token)
     windows = (
-        "$p = Join-Path $env:TEMP syncoj-judge-install.ps1; "
+        "$p = Join-Path $env:TEMP algogauge-judge-install.ps1; "
         "iwr -UseBasicParsing %s/judge/install.ps1 -OutFile $p; "
         "& $p -Token '%s'" % (server, token)
     )
@@ -152,6 +152,6 @@ def install_commands(server: str, token: str) -> Tuple[str, str, str]:
     # 写文件用 printf（echo 会把 -n / -e 开头的当成选项）
     manual = (
         "printf '%%s\\n' '%s' > judge.token\n"
-        "syncoj-judge --server %s --token-file judge.token --backend isolate" % (token, server)
+        "algogauge-judge --server %s --token-file judge.token --backend isolate" % (token, server)
     )
     return linux, windows, manual

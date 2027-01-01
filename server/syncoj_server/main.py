@@ -96,7 +96,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
-        log.info("SyncOJ 启动，数据目录 %s", settings.data_root)
+        log.info("算衡启动，数据目录 %s", settings.data_root)
         lock = serve_lock(settings)
         if not lock.acquire():
             log.warning("另一个进程正在用数据目录 %s", settings.data_root)
@@ -126,10 +126,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             ctx.upload_executor.shutdown()
             ctx.db.dispose()
             lock.release()
-            log.info("SyncOJ 已停止")
+            log.info("算衡已停止")
 
     app = FastAPI(
-        title="SyncOJ",
+        title="算衡 AlgoGauge",
         description="通用编程考试与竞赛模拟的在线同步评测系统",
         version=__version__,
         lifespan=lifespan,

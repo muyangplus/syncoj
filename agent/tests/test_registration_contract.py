@@ -3,7 +3,7 @@
 真机事故（这条契约就是为它立的）：Agent 以选手身份跑，遇到"没有凭据"就去读
 root 只读的统一密钥 → ``PermissionError`` → 抛异常 → ``exit 1`` → 被 systemd
 反复重启（5 次撞 ``StartLimitBurst`` 罢手），而 root 的注册单元
-``syncoj-agent-enroll.service`` **从来没被跑过** —— 机器永远不出现。
+``algogauge-agent-enroll.service`` **从来没被跑过** —— 机器永远不出现。
 
 现在：
 
@@ -183,7 +183,7 @@ def test_waiting_message_is_logged_once_not_every_round(
 
     waiting = [r for r in caplog.records if "还没有注册凭据" in r.getMessage()]
     assert len(waiting) == 1, "等待提示只该说一次，实际说了 %d 次" % len(waiting)
-    assert "syncoj-agent-enroll.service" in waiting[0].getMessage()
+    assert "algogauge-agent-enroll.service" in waiting[0].getMessage()
 
 
 def test_service_never_touches_the_bootstrap_key(
@@ -483,4 +483,4 @@ def test_provision_failure_carries_a_next_step(
     err = capsys.readouterr().err
     assert "统一密钥" in err
     assert "下一步" in err
-    assert "systemctl start syncoj-agent-enroll.service" in err
+    assert "systemctl start algogauge-agent-enroll.service" in err

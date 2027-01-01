@@ -4373,7 +4373,7 @@ export interface paths {
         };
         /**
          * Worker Pyz
-         * @description 评测机程序（zipapp）：``python3 syncoj-judge.pyz --server … --token-file …``。
+         * @description 评测机程序（zipapp）：``python3 algogauge-judge.pyz --server … --token-file …``。
          */
         get: operations["worker_pyz_judge_worker_pyz_get"];
         put?: never;

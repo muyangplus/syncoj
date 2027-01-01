@@ -74,7 +74,7 @@ def make_testdata_zip(
     checker: Optional[str] = None,
     support: Optional[Dict[str, Content]] = None,
 ) -> bytes:
-    """SyncOJ 现有格式的单题数据包（``1.in``/``1.ans``…、可选 config.json 与 checker）。"""
+    """算衡现有格式的单题数据包（``1.in``/``1.ans``…、可选 config.json 与 checker）。"""
     files: Dict[str, Content] = {}
     for index, (inp, ans) in enumerate(aplusb_cases(count), 1):
         files["%d.in" % index] = inp
@@ -93,7 +93,7 @@ def make_testdata_zip(
 
 
 # --------------------------------------------------------------------------- #
-# SyncOJ 原生 syncoj-judge/1
+# 算衡原生 syncoj-judge/1
 # --------------------------------------------------------------------------- #
 
 

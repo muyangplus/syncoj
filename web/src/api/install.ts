@@ -70,7 +70,7 @@ export function uninstallCommand(origin: string): string {
 export function windowsCommand(origin: string, action: 'install' | 'uninstall'): string {
   const base = origin.replace(/\/+$/, '')
   return (
-    '$p = Join-Path $env:TEMP syncoj-agent.ps1; ' +
+    '$p = Join-Path $env:TEMP algogauge-agent.ps1; ' +
     `iwr -UseBasicParsing ${base}${paths.installBootstrapPs1()} -OutFile $p; ` +
     `powershell -ExecutionPolicy Bypass -File $p` +
     (action === 'uninstall' ? ' -Uninstall -Yes' : ` -Server ${base}`)

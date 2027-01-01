@@ -48,7 +48,7 @@ def support_info(ctx) -> str:
     last = updater.last_result()
     blocker = updater.install_blocker(ctx)
     lines: List[Tuple[str, str]] = [
-        ("SyncOJ", __version__),
+        ("算衡", __version__),
         ("时间", iso_utc(utcnow()) or ""),
         ("系统", "%s %s %s" % (platform.system(), platform.release(), platform.machine())),
         ("Python", platform.python_version()),

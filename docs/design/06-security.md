@@ -46,7 +46,7 @@
 
 **1. 传输是明文 HTTP。**
 
-- `syncoj-server serve` 只开 HTTP（无 TLS 参数）；装机页、自举命令、文档示例均为 `http://`。
+- `algogauge-server serve` 只开 HTTP（无 TLS 参数）；装机页、自举命令、文档示例均为 `http://`。
 - 云控配置随心跳下发、不签名：能冒充服务端的人可以改机器的回收 / 下发目录与自动升级开关（限运行账号的权限内，升级包仍要验签；连接与信任类配置不可云控，[ADR-0019](../decisions/ADR-0019-cloud-machine-config.md)）。
 - 明文过网：机器 token 与统一注册密钥（注册时）、六位配对码、上传的选手代码、下发的题面与 `password.txt`、管理端会话、考生页密码与考生页令牌。网页登录时的口令与记住的设备的凭据加密后再传（本文 §6.3）。
 - Agent 支持 `https://` + `ca_file`（`verify_tls`，标准 CA 校验，非 pinning）。TLS 由服务端前面的反向代理提供，配置见 [`../operate.md`](../operate.md)「部署到公网」。
@@ -79,7 +79,7 @@
 |---|---|---|
 | 用户名 + 密码 | scrypt 哈希比对，按 IP 限速 | `password` |
 | 记住的设备 | 浏览器生成的 256 位随机串，库里只存 SHA-256（`admin_device`）；90 天没用过即失效 | `device` |
-| `syncoj-server login` | 能写数据目录的人往库里放一枚 5 分钟、一次性的登录票据（`login_ticket`） | `local` |
+| `algogauge-server login` | 能写数据目录的人往库里放一枚 5 分钟、一次性的登录票据（`login_ticket`） | `local` |
 
 - 三种都换来同一种 12 小时会话。会话过期时网页用设备凭据自动换新并重发刚才的请求，不跳登录页。
 - 移除设备会一并注销从它登录的会话；主动退出等于移除本机。改密码默认同时退出其他设备。

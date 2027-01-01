@@ -141,7 +141,7 @@ def test_api_routes_are_not_shadowed(workdir: Path, fake_dist: Path) -> None:
 
         openapi = client.get("/openapi.json")
         assert openapi.status_code == 200
-        assert openapi.json()["info"]["title"] == "SyncOJ"
+        assert openapi.json()["info"]["title"] == "算衡 AlgoGauge"
 
         health = client.get("/healthz").json()
         assert "ok" in health

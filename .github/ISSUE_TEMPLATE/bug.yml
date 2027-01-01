@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        日志在哪、贴之前要去掉什么：[报告 Bug](https://github.com/muyangplus/syncoj/blob/main/docs/report-bug.md)（[English](https://github.com/muyangplus/syncoj/blob/main/docs/en/report-bug.md)）。
-        安全问题不要在这里报，走[私密报告](https://github.com/muyangplus/syncoj/security/advisories/new)。
+        日志在哪、贴之前要去掉什么：[报告 Bug](https://github.com/muyangplus/algogauge/blob/main/docs/report-bug.md)（[English](https://github.com/muyangplus/algogauge/blob/main/docs/en/report-bug.md)）。
+        安全问题不要在这里报，走[私密报告](https://github.com/muyangplus/algogauge/security/advisories/new)。
   - type: dropdown
     id: component
     attributes:
@@ -43,7 +43,7 @@ body:
     id: support-info
     attributes:
       label: 诊断信息
-      description: 管理端右上角头像 →「复制诊断信息」。打不开管理端时填 SyncOJ 版本、操作系统与 Python 版本。
+      description: 管理端右上角头像 →「复制诊断信息」。打不开管理端时填算衡版本、操作系统与 Python 版本。
       render: text
     validations:
       required: true

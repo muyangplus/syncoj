@@ -102,7 +102,7 @@ const test = useMutation(() => notifyApi.test(), {
               <el-button v-if="current.dingtalk" :loading="clear.pending.value" @click="clear.run('dingtalk')">清除</el-button>
             </div>
           </el-form-item>
-          <el-form-item label="钉钉安全设置：加签密钥，或把自定义关键词设为 SyncOJ">
+          <el-form-item label="钉钉安全设置：加签密钥，或把自定义关键词设为算衡">
             <el-input
               v-model="secrets.dingtalk_secret"
               autocomplete="off"

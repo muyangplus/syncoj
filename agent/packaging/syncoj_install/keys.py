@@ -412,7 +412,7 @@ class KeySteps:
     ) -> bool:
         """把统一密钥放到配置目录，**0600 且属主 root**。
 
-        密钥由教师在服务端签发（``syncoj-server bootstrap-key issue``）。三个来源，
+        密钥由教师在服务端签发（``algogauge-server bootstrap-key issue``）。三个来源，
         按优先级：
 
         1. ``--bootstrap-key`` / ``--bootstrap-key-file`` 显式给的（最高）；

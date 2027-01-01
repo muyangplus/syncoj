@@ -1,4 +1,4 @@
-"""注册单元 ``syncoj-agent-enroll.service``：**有限重试**，而且失败要能照着修。
+"""注册单元 ``algogauge-agent-enroll.service``：**有限重试**，而且失败要能照着修。
 
 为什么重试写在单元自己的 ``ExecStart`` 里、而不是用 systemd 的重启策略：
 
@@ -28,7 +28,7 @@ if str(AGENT_ROOT) not in sys.path:
 PREFIX = Path("/opt/syncoj")
 CONFIG = Path("/etc/syncoj/agent.ini")
 STATE = Path("/var/lib/syncoj")
-ENROLL_UNIT = "syncoj-agent-enroll.service"
+ENROLL_UNIT = "algogauge-agent-enroll.service"
 
 needs_sh = pytest.mark.skipif(shutil.which("sh") is None, reason="需要 POSIX sh")
 

@@ -53,7 +53,7 @@
 |---|---|
 | `DOWNLOADS_URL` | 官网后台的接口网址。只存在这里，不写进代码、工作流和 PR |
 | `DOWNLOADS_TOKEN` | 推送令牌 |
-| `DOWNLOADS_SIGNING_KEY` | 官网清单的签名私钥（P-256），与 `SYNCOJ_UPDATE_SIGNING_KEY` 不是同一把 |
+| `DOWNLOADS_SIGNING_KEY` | 官网清单的签名私钥（P-256），与 `ALGOGAUGE_UPDATE_SIGNING_KEY` 不是同一把 |
 
 补推：GitHub → Actions →「push-site」→ Run workflow，`version` 填已发布的正式版版本号。官网只从旧换到新，要补几个版本时从旧到新依次推。
 
@@ -63,10 +63,10 @@
 
 ```bash
 python scripts/release.py genkey          # 私钥写到 ~/syncoj-update-signing-key.pem，公钥写进 release_keys.json
-gh secret set SYNCOJ_UPDATE_SIGNING_KEY < ~/syncoj-update-signing-key.pem
+gh secret set ALGOGAUGE_UPDATE_SIGNING_KEY < ~/syncoj-update-signing-key.pem
 ```
 
-没有 `gh`：仓库 Settings → Secrets and variables → Actions → New repository secret，把整个 PEM 文件的内容贴进去。提交 `server/syncoj_server/release_keys.json`；私钥另存一份离线备份。从带公钥的版本起，服务端只装签过名的官方发布。
+以前存的 `SYNCOJ_UPDATE_SIGNING_KEY` 照样认，不用重新上传；两个都有时用新的。没有 `gh`：仓库 Settings → Secrets and variables → Actions → New repository secret，把整个 PEM 文件的内容贴进去。提交 `server/syncoj_server/release_keys.json`；私钥另存一份离线备份。从带公钥的版本起，服务端只装签过名的官方发布。
 
 ## systemd 冒烟
 

@@ -119,7 +119,7 @@ def test_工作目录根_非ASCII时退到ASCII目录() -> None:
     # base 是 ASCII：排第一
     assert sw.box_root_candidates(r"E:\boxes", env, temp)[0] == r"E:\boxes"
     # base 含中文：跳过；环境变量覆盖排在 ProgramData 之前
-    roots = sw.box_root_candidates(r"C:\评测\boxes", dict(env, SYNCOJ_JUDGE_BOXES=r"F:\b"), temp)
+    roots = sw.box_root_candidates(r"C:\评测\boxes", dict(env, ALGOGAUGE_JUDGE_BOXES=r"F:\b"), temp)
     assert roots == [r"F:\b", r"C:\ProgramData\SyncOJ\judge\boxes", "D:\\syncoj-judge-boxes"]
     # 什么都没有时退到 C:\syncoj-judge-boxes；全都只留 ASCII
     assert sw.box_root_candidates(None, {}, temp) == ["C:\\syncoj-judge-boxes"]
@@ -191,12 +191,12 @@ needs_windows_gxx = pytest.mark.skipif(
 )
 
 #: CI 的 Windows job 设它：缺 g++ 时失败而不是悄悄跳过
-REQUIRE_E2E = os.environ.get("SYNCOJ_REQUIRE_WINJOB") == "1"
+REQUIRE_E2E = os.environ.get("ALGOGAUGE_REQUIRE_WINJOB") == "1"
 
 
 def test_要求真跑时环境齐备() -> None:
     if not REQUIRE_E2E:
-        pytest.skip("没设 SYNCOJ_REQUIRE_WINJOB")
+        pytest.skip("没设 ALGOGAUGE_REQUIRE_WINJOB")
     assert sys.platform == "win32"
     assert shutil.which("g++"), "PATH 里没有 MinGW-w64 g++"
 

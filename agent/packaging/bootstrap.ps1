@@ -39,10 +39,10 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 # 服务端发脚本时换成自己的地址与安装器的 sha256；直接从仓库里跑时占位符原样留着，视为没有
-$EmbeddedServer = '__SYNCOJ_SERVER__'
-$InstallerSha256 = '__SYNCOJ_INSTALLER_SHA256__'
-if ($EmbeddedServer -like '__SYNCOJ_*__') { $EmbeddedServer = '' }
-if ($InstallerSha256 -like '__SYNCOJ_*__') { $InstallerSha256 = '' }
+$EmbeddedServer = '__ALGOGAUGE_SERVER__'
+$InstallerSha256 = '__ALGOGAUGE_INSTALLER_SHA256__'
+if ($EmbeddedServer -like '__ALGOGAUGE_*__') { $EmbeddedServer = '' }
+if ($InstallerSha256 -like '__ALGOGAUGE_*__') { $InstallerSha256 = '' }
 
 # 与服务端 services/python_embed.py 一致
 $PythonVersion = '3.13.7'

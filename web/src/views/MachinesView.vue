@@ -958,7 +958,7 @@ function pairCodeLeft(row: PendingMachineOut): { expired: boolean; text: string 
         装机命令
         <pre class="cmd">python3 install.py --bundle ./algogauge-agent-x.tar.gz \
     --server https://10.0.0.1:8443 \
-    --bootstrap-key-file /etc/syncoj/bootstrap.key</pre>
+    --bootstrap-key-file /etc/algogauge/bootstrap.key</pre>
       </div>
 
       <template #footer>

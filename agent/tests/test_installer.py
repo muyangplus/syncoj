@@ -180,8 +180,8 @@ def config_args(**overrides):
     args = dict(
         server_url="https://10.0.0.1:8443",
         verify_tls=True,
-        ca_file="/etc/syncoj/ca.pem",
-        bootstrap_key_file="/etc/syncoj/bootstrap.key",
+        ca_file="/etc/algogauge/ca.pem",
+        bootstrap_key_file="/etc/algogauge/bootstrap.key",
         state_dir=Path("/var/lib/syncoj"),
         deploy_root="{desktop}",
         scan_roots="{desktop}/{player_no}",
@@ -199,8 +199,8 @@ def test_render_config_contains_all_settings(installer) -> None:
     text = installer.render_config(**config_args())
     assert "url = https://10.0.0.1:8443" in text
     assert "verify_tls = true" in text
-    assert "ca_file = /etc/syncoj/ca.pem" in text
-    assert "bootstrap_key_file = /etc/syncoj/bootstrap.key" in text
+    assert "ca_file = /etc/algogauge/ca.pem" in text
+    assert "bootstrap_key_file = /etc/algogauge/bootstrap.key" in text
     assert "roots = {desktop}/{player_no}" in text
     assert "deploy_root = {desktop}" in text
     assert "prefix = none" in text
@@ -233,7 +233,7 @@ def test_rendered_config_has_no_enroll_code(installer) -> None:
         line for line in text.splitlines() if not line.lstrip().startswith((";", "#"))
     )
     assert "enroll_code" not in active
-    assert "bootstrap_key_file = /etc/syncoj/bootstrap.key" in active
+    assert "bootstrap_key_file = /etc/algogauge/bootstrap.key" in active
 
 
 def test_rendered_config_documents_every_placeholder(installer) -> None:
@@ -277,7 +277,7 @@ def test_rendered_config_is_parseable(installer, workdir: Path) -> None:
 
     config = AgentConfig.load(config_file)
     assert config.server_url == "https://10.0.0.1:8443"
-    assert config.bootstrap_key_file == Path("/etc/syncoj/bootstrap.key")
+    assert config.bootstrap_key_file == Path("/etc/algogauge/bootstrap.key")
     assert config.upgrade_mode == "off"
     assert config.deploy_root == desktop
     assert config.scan_prefix == "none"
@@ -440,7 +440,7 @@ def test_rendered_paths_are_always_posix(installer) -> None:
     """
     config_text = installer.render_config(**config_args())
     unit_text = installer.render_unit(
-        prefix=Path("/opt/syncoj"), config_path=Path("/etc/syncoj/agent.ini"),
+        prefix=Path("/opt/syncoj"), config_path=Path("/etc/algogauge/agent.ini"),
         state_dir=Path("/var/lib/syncoj"), deploy_root="{desktop}",
         scan_roots="{desktop}/{player_no}", run_user="student", python="/usr/bin/python3",
     )
@@ -465,7 +465,7 @@ def test_render_unit_permissions_follow_contestant_user(installer) -> None:
     """
     text = installer.render_unit(
         prefix=Path("/opt/syncoj"),
-        config_path=Path("/etc/syncoj/agent.ini"),
+        config_path=Path("/etc/algogauge/agent.ini"),
         state_dir=Path("/var/lib/syncoj"),
         deploy_root="{desktop}",
         scan_roots="{desktop}/{player_no}, /srv/shared/code",
@@ -500,7 +500,7 @@ def test_render_unit_uses_current_symlink(installer) -> None:
     软链是自更新的原子切换点；run_agent.py 见下面的回归测试。
     """
     text = installer.render_unit(
-        prefix=Path("/opt/syncoj"), config_path=Path("/etc/syncoj/agent.ini"),
+        prefix=Path("/opt/syncoj"), config_path=Path("/etc/algogauge/agent.ini"),
         state_dir=Path("/var/lib/syncoj"), deploy_root="{desktop}",
         scan_roots="{desktop}/{player_no}", run_user="student", python="/usr/bin/python3",
     )
@@ -805,7 +805,7 @@ def test_bootstrap_key_lands_where_the_config_says_it_is(
 ) -> None:
     """**密钥写在哪儿，配置里必须就指到哪儿。**
 
-    自定义 ``--config-dir`` 时默认值 ``/etc/syncoj/bootstrap.key`` 会指到一个
+    自定义 ``--config-dir`` 时默认值 ``/etc/algogauge/bootstrap.key`` 会指到一个
     空路径，表现是"装完起不来、日志说找不到统一密钥"，而密钥明明就躺在旁边
     那个自定义目录里。所以配置里那一行必须是**这次实际写的位置**。
     """

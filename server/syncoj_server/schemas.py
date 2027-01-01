@@ -303,7 +303,7 @@ class TickRequest(_Base):
     cleanup_report: List[CleanupReport] = Field(default_factory=list, max_length=100)
     #: 桌面动作的回执（§7.12）。同样只在有回执时才带
     action_report: List[ActionReport] = Field(default_factory=list, max_length=100)
-    #: 这台机器上**有没有可用的发布公钥**（``/etc/syncoj/release-key.pub.json``，
+    #: 这台机器上**有没有可用的发布公钥**（``/etc/algogauge/release-key.pub.json``，
     #: 也就是升级信任锚）。
     #:
     #: 它只上报"在不在"，不含任何密钥内容：服务端要在下发卸载授权之前知道
@@ -3373,7 +3373,7 @@ class MetaOut(_Base):
     IANA 名需要一整个时区数据库才能解释，那是浏览器上的第二个真相源。
     """
 
-    #: 显示时区相对 UTC 的偏移分钟数。默认 480（UTC+8），``SYNCOJ_TZ`` 可改。
+    #: 显示时区相对 UTC 的偏移分钟数。默认 480（UTC+8），``ALGOGAUGE_TZ`` 可改。
     display_utc_offset_minutes: int = 480
     #: 给人看的标识，例如 ``Asia/Shanghai（+08:00）`` 或 ``+08:00``
     display_timezone: str = "+08:00"

@@ -65,9 +65,9 @@ exit 0
 def embedded_copy(tmp_path: Path, server: str = "", installer_sha256: str = "") -> Path:
     """仿服务端发脚本时的替换：把两个占位符换成真值，写一份副本。"""
     text = BOOTSTRAP.read_text(encoding="utf-8")
-    text = text.replace('EMBEDDED_SERVER="__SYNCOJ_SERVER__"', 'EMBEDDED_SERVER="%s"' % server)
+    text = text.replace('EMBEDDED_SERVER="__ALGOGAUGE_SERVER__"', 'EMBEDDED_SERVER="%s"' % server)
     text = text.replace(
-        'INSTALLER_SHA256="__SYNCOJ_INSTALLER_SHA256__"',
+        'INSTALLER_SHA256="__ALGOGAUGE_INSTALLER_SHA256__"',
         'INSTALLER_SHA256="%s"' % installer_sha256,
     )
     target = tmp_path / "served-bootstrap.sh"
@@ -101,10 +101,10 @@ def run_bootstrap(
     env["BOOTSTRAP_CAPTURE"] = str(capture)
     env["BOOTSTRAP_CAPTURE_URL"] = str(url_capture)
     env["TMPDIR"] = str(tmp_path)
-    # 默认 /etc/syncoj 在开发机上不存在（也不该去碰），测试用环境变量指到临时目录
-    env.pop("SYNCOJ_CONFIG_DIR", None)
+    # 默认 /etc/algogauge 在开发机上不存在（也不该去碰），测试用环境变量指到临时目录
+    env.pop("ALGOGAUGE_CONFIG_DIR", None)
     if config_dir is not None:
-        env["SYNCOJ_CONFIG_DIR"] = str(config_dir)
+        env["ALGOGAUGE_CONFIG_DIR"] = str(config_dir)
 
     result = subprocess.run(
         [SH, str(script or BOOTSTRAP)] + list(args),

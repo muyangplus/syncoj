@@ -183,6 +183,7 @@ class RemoveSteps:
                 "配置目录（含统一注册密钥、升级信任锚与机器身份）",
                 UNINSTALL_CONFIG_MARKERS,
             ),
+            self._remove_legacy_config_dir(),
             self._uninstall_state(),
             self._remove_user(created_user),
         ):
@@ -309,6 +310,13 @@ class RemoveSteps:
     @staticmethod
     def _delete_tree(path: Path) -> None:
         shutil.rmtree(str(path))
+
+    def _remove_legacy_config_dir(self) -> "Tuple[bool, bool]":
+        """0.17.0 之前装、还没搬过的机器：配置在旧目录里。"""
+        old = self.legacy_config_dir()
+        if old is None:
+            return False, False
+        return self._remove_tree(old, "旧配置目录", UNINSTALL_CONFIG_MARKERS)
 
     def _uninstall_state(self) -> "Tuple[bool, bool]":
         """状态目录：本机凭据与日志都在这里，``--keep-state`` 可以留下它。"""

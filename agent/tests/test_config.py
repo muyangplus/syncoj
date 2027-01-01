@@ -21,7 +21,7 @@ verify_tls = true
 ca_file =
 
 [agent]
-bootstrap_key_file = /etc/syncoj/bootstrap.key
+bootstrap_key_file = /etc/algogauge/bootstrap.key
 state_dir = {state_dir}
 deploy_root = {deploy_root}
 
@@ -65,7 +65,7 @@ def test_parses_explicit_config(workdir: Path) -> None:
 
     assert config.server_url == "https://10.0.0.1:8443"
     assert config.verify_tls is True
-    assert config.bootstrap_key_file == Path("/etc/syncoj/bootstrap.key")
+    assert config.bootstrap_key_file == Path("/etc/algogauge/bootstrap.key")
     assert config.scan_interval == 20
     assert config.max_file_size == 4096
     assert config.log_level == "DEBUG"
@@ -107,7 +107,7 @@ def test_enroll_code_is_gone_everywhere() -> None:
     import syncoj_agent.config as config_module
 
     assert not hasattr(AgentConfig(), "enroll_code"), "enroll_code 字段还在"
-    assert "SYNCOJ_ENROLL_CODE" not in config_module._ENV_OVERRIDES
+    assert "ALGOGAUGE_ENROLL_CODE" not in config_module._ENV_OVERRIDES
     assert "enroll_code" not in active_config_text(config_module.DEFAULT_INI)
 
     example = Path(__file__).resolve().parents[1] / "config.example.ini"
@@ -131,8 +131,8 @@ def test_stale_enroll_code_key_is_ignored_not_fatal(workdir: Path) -> None:
             deploy_root=(workdir / "deploy").as_posix(),
             roots=code_dir.as_posix(),
         ).replace(
-            "bootstrap_key_file = /etc/syncoj/bootstrap.key",
-            "enroll_code = AAAA-BBBB\nbootstrap_key_file = /etc/syncoj/bootstrap.key",
+            "bootstrap_key_file = /etc/algogauge/bootstrap.key",
+            "enroll_code = AAAA-BBBB\nbootstrap_key_file = /etc/algogauge/bootstrap.key",
             # 顺带确认它不会偷偷变回一个可用字段
         ),
         encoding="utf-8",
@@ -141,7 +141,7 @@ def test_stale_enroll_code_key_is_ignored_not_fatal(workdir: Path) -> None:
     config = AgentConfig.load(path)
 
     assert not hasattr(config, "enroll_code")
-    assert config.bootstrap_key_file == Path("/etc/syncoj/bootstrap.key")
+    assert config.bootstrap_key_file == Path("/etc/algogauge/bootstrap.key")
 
 
 def test_missing_config_file_raises(workdir: Path) -> None:
@@ -502,14 +502,14 @@ def test_contest_slug_root_validation_checks_leftmost_prefix(workdir: Path) -> N
 def test_env_scan_roots_are_templated_and_are_real_paths(
     workdir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``SYNCOJ_SCAN_ROOTS`` 注入的路径也要走同一条模板展开路径。
+    """``ALGOGAUGE_SCAN_ROOTS`` 注入的路径也要走同一条模板展开路径。
 
     早先这里直接塞字符串进来，于是 validate() 会在 str 上调 .is_absolute()
     直接崩 —— 而镜像预装时用环境变量注入恰恰是最常见的方式。
     """
     code = workdir / "code"
     code.mkdir()
-    monkeypatch.setenv("SYNCOJ_SCAN_ROOTS", "%s,%s/{player_no}" % (code, workdir))
+    monkeypatch.setenv("ALGOGAUGE_SCAN_ROOTS", "%s,%s/{player_no}" % (code, workdir))
 
     config = AgentConfig.load(write_config(workdir))
     assert all(hasattr(root, "is_absolute") for root in config.scan_roots)
@@ -524,7 +524,7 @@ def test_env_scan_roots_expand_desktop_and_home(
     from syncoj_agent.config import PLACEHOLDER_DESKTOP, PLACEHOLDER_HOME
 
     monkeypatch.setenv(
-        "SYNCOJ_SCAN_ROOTS", "%s/code,%s/code2" % (PLACEHOLDER_DESKTOP, PLACEHOLDER_HOME)
+        "ALGOGAUGE_SCAN_ROOTS", "%s/code,%s/code2" % (PLACEHOLDER_DESKTOP, PLACEHOLDER_HOME)
     )
     config = AgentConfig.load(write_config(workdir))
 
@@ -579,7 +579,7 @@ def test_builtin_default_config_passes_check(
     它用的是内置默认配置。这条路径最容易腐烂：模板里改个字段名、加一条必填的
     校验，README 不会跟着变，而新人的第一印象就是"这玩意儿装不起来"。
 
-    ``SYNCOJ_STATE_DIR`` 指向临时目录 —— 默认的 ``/var/lib/syncoj`` 在开发机上
+    ``ALGOGAUGE_STATE_DIR`` 指向临时目录 —— 默认的 ``/var/lib/syncoj`` 在开发机上
     会落到盘根，测试不该在仓库外面拉屎。
 
     家目录也给一个假的：默认扫描根是 ``{desktop}/{player_no}``，``--check`` 要求
@@ -591,7 +591,7 @@ def test_builtin_default_config_passes_check(
     home = workdir / "home"
     (home / "Desktop").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("SYNCOJ_STATE_DIR", str(workdir / "state"))
+    monkeypatch.setenv("ALGOGAUGE_STATE_DIR", str(workdir / "state"))
     assert main(["--check"]) == 0
 
 

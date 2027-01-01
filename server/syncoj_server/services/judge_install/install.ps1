@@ -51,10 +51,10 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 # 服务端发脚本时换成自己的地址与评测机程序的 sha256；从仓库里直接跑时占位符原样留着，视为没有
-$EmbeddedServer = '__SYNCOJ_SERVER__'
-$PyzSha256 = '__SYNCOJ_PYZ_SHA256__'
-if ($EmbeddedServer -like '__SYNCOJ_*__') { $EmbeddedServer = '' }
-if ($PyzSha256 -like '__SYNCOJ_*__') { $PyzSha256 = '' }
+$EmbeddedServer = '__ALGOGAUGE_SERVER__'
+$PyzSha256 = '__ALGOGAUGE_PYZ_SHA256__'
+if ($EmbeddedServer -like '__ALGOGAUGE_*__') { $EmbeddedServer = '' }
+if ($PyzSha256 -like '__ALGOGAUGE_*__') { $PyzSha256 = '' }
 
 $TaskName = 'AlgoGauge Judge'
 $CleanupTaskName = 'AlgoGauge Judge Cleanup'
@@ -270,9 +270,9 @@ Move-Item -Force -Path $Tmp -Destination $Pyz
 # ---- 卸载脚本与安装清单 ----
 # 卸载脚本由服务端发脚本时嵌进下面的 here-string；从仓库里直接跑时占位符原样留着，取旁边那份
 $UninstallScript = @'
-__SYNCOJ_UNINSTALL_PS1__
+__ALGOGAUGE_UNINSTALL_PS1__
 '@
-if ($UninstallScript.Trim() -eq ('__SYNCOJ_' + 'UNINSTALL_PS1__')) {
+if ($UninstallScript.Trim() -eq ('__ALGOGAUGE_' + 'UNINSTALL_PS1__')) {
     $localUninstaller = Join-Path $PSScriptRoot 'uninstall.ps1'
     if (-not (Test-Path -LiteralPath $localUninstaller)) { Fail '缺少卸载脚本（从服务端下载 install.ps1 再跑）' }
     $UninstallScript = [IO.File]::ReadAllText($localUninstaller)

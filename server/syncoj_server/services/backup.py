@@ -678,7 +678,7 @@ def _restore_keys(source: Path, previous: Path, undo: List[Callable[[], None]]) 
     if not present or where is None:
         return None
     keys.ensure_key_dir(where)
-    explicit = os.environ.get("SYNCOJ_RELEASE_KEY")
+    explicit = os.environ.get("ALGOGAUGE_RELEASE_KEY")
     for name in present:
         target = where / name
         if name == keys.RELEASE_SIGNING_KEY_NAME and explicit:

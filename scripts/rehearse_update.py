@@ -197,6 +197,7 @@ def rehearse(new: Path, old: Optional[Path], work: Path) -> None:
                     str(root / "server")], check=True)
     source = serve_release(work, new)
     port, public_port = free_port(), free_port()
+    # 旧名字：被升级的旧版本只认它，新版本也要照样认（ADR-0026）
     env = {**os.environ, "SYNCOJ_PUBLIC_PORT": str(public_port), "NO_PROXY": "localhost,127.0.0.1",
            "no_proxy": "localhost,127.0.0.1"}
     # 像现场那样用命令启动：Windows 上更新时 pip 要换掉的就是正在运行的这个 exe

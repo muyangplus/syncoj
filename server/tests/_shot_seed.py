@@ -29,7 +29,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 #: `.tmp-state/shot-env` 是相对仓库根的路径 —— 按 cwd 算会让"造数据的"和"读数据的"
 #: 各自指向一个目录，表现是截图里空空的，而 pytest 说它成功了。
 SHOT_ROOT = pathlib.Path(
-    os.environ.get("SYNCOJ_SHOT_ROOT") or (ROOT / ".tmp-state" / "shot-env")
+    os.environ.get("ALGOGAUGE_SHOT_ROOT") or (ROOT / ".tmp-state" / "shot-env")
 ).resolve()
 
 

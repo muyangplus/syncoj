@@ -504,9 +504,9 @@ def install_bootstrap(request: Request, ctx: AppContext = Depends(get_ctx)) -> R
     # 从机器上的 agent.ini 里猜）与**安装器的 sha256**（下载后对一遍再执行）。
     server = _embedded_server(request, ctx)
     script = path.read_text(encoding="utf-8")
-    script = script.replace('EMBEDDED_SERVER="__SYNCOJ_SERVER__"', 'EMBEDDED_SERVER="%s"' % server, 1)
+    script = script.replace('EMBEDDED_SERVER="__ALGOGAUGE_SERVER__"', 'EMBEDDED_SERVER="%s"' % server, 1)
     script = script.replace(
-        'INSTALLER_SHA256="__SYNCOJ_INSTALLER_SHA256__"',
+        'INSTALLER_SHA256="__ALGOGAUGE_INSTALLER_SHA256__"',
         'INSTALLER_SHA256="%s"' % hashlib.sha256(installer).hexdigest(),
         1,
     )
@@ -529,9 +529,9 @@ def install_bootstrap_ps1(request: Request, ctx: AppContext = Depends(get_ctx)) 
     except packaging.BuildError as exc:
         raise ApiError(404, "installer_unavailable", "自举脚本发不出去：%s" % exc.detail)
     script = path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
-    script = script.replace("$EmbeddedServer = '__SYNCOJ_SERVER__'",
+    script = script.replace("$EmbeddedServer = '__ALGOGAUGE_SERVER__'",
                             "$EmbeddedServer = '%s'" % _embedded_server(request, ctx), 1)
-    script = script.replace("$InstallerSha256 = '__SYNCOJ_INSTALLER_SHA256__'",
+    script = script.replace("$InstallerSha256 = '__ALGOGAUGE_INSTALLER_SHA256__'",
                             "$InstallerSha256 = '%s'" % hashlib.sha256(installer).hexdigest(), 1)
     return Response(
         # PowerShell 5.1 没有 BOM 时按本地代码页读，中文会让整个脚本解析失败

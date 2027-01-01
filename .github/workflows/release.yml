@@ -11,7 +11,7 @@
 # 标签与代码里的版本号对不上、任何一路检查不过，都不会发布。版本号带 -alpha1 /
 # -beta1 / -rc1 后缀的发成预发布（pre-release）。产物与构建方式见 scripts/release.py 的文档字符串。
 #
-# 签名：secret SYNCOJ_UPDATE_SIGNING_KEY 只用来给服务端自更新签清单（release.py sign），公钥在
+# 签名：secret ALGOGAUGE_UPDATE_SIGNING_KEY（0.17.0 之前存的叫 SYNCOJ_UPDATE_SIGNING_KEY，照样认）只用来给服务端自更新签清单（release.py sign），公钥在
 # server/syncoj_server/release_keys.json。这里**没有** Agent 的发布签名私钥：Agent 的信任锚是每台服务端自己的私钥，Release 里的 Agent
 # 离线包不带公钥。教室里的机器始终从自己的服务端升级（「发布当前版本」或上传这个包）。
 
@@ -135,7 +135,7 @@ jobs:
         run: cd dist && sha256sum -c SHA256SUMS
       - name: 签名清单
         env:
-          SYNCOJ_UPDATE_SIGNING_KEY: ${{ secrets.SYNCOJ_UPDATE_SIGNING_KEY }}
+          ALGOGAUGE_UPDATE_SIGNING_KEY: ${{ secrets.ALGOGAUGE_UPDATE_SIGNING_KEY || secrets.SYNCOJ_UPDATE_SIGNING_KEY }}
         run: python3 scripts/release.py sign --out dist --tag "$TAG"
       - name: 创建 Release
         env:

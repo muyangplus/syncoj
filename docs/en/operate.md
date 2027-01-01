@@ -31,7 +31,7 @@ python3 -m venv .venv && .venv/bin/pip install -e server
 |---|---|---|
 | `--host` | `127.0.0.1` | Address to listen on |
 | `--port` | `8000` | Admin port |
-| `--public-url` | empty | Usually not needed. Set it only if contestant machines reach the server through a domain name, port mapping or reverse proxy. Same as `SYNCOJ_PUBLIC_URL` |
+| `--public-url` | empty | Usually not needed. Set it only if contestant machines reach the server through a domain name, port mapping or reverse proxy. Same as `ALGOGAUGE_PUBLIC_URL` |
 | `--log-level` | `info` | `critical` / `error` / `warning` / `info` / `debug` / `trace` |
 | `--quiet-access` | off | No access log |
 | `--rebuild-web` | off | Rebuild the web interface before starting if it is out of date (needs npm) |
@@ -64,7 +64,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now algogauge-server
 
 - `AmbientCapabilities` lets an ordinary account bind port 80. Without it only the public port is off; the admin interface works.
 - The program directory and the data directory must belong to this account, otherwise 「系统更新」 (System update) cannot install new versions.
-- Set environment variables as `Environment=SYNCOJ_DATA_ROOT=/srv/syncoj`, one per line.
+- Set environment variables as `Environment=ALGOGAUGE_DATA_ROOT=/srv/syncoj`, one per line.
 
 ### Deploying on the internet
 
@@ -81,9 +81,9 @@ The server runs on a cloud machine; exam machines, judge workers and teachers re
 
 ```ini
 ExecStart=/opt/syncoj-server/.venv/bin/algogauge-server serve --host 127.0.0.1 --public-url https://exam.example.com
-Environment=SYNCOJ_PUBLIC_PORT=8080
-Environment=SYNCOJ_DISCOVERY=false
-Environment=SYNCOJ_ANNOUNCE=false
+Environment=ALGOGAUGE_PUBLIC_PORT=8080
+Environment=ALGOGAUGE_DISCOVERY=false
+Environment=ALGOGAUGE_ANNOUNCE=false
 ```
 
 4. Install [Caddy](https://caddyserver.com/docs/install), write `/etc/caddy/Caddyfile` as below, then run `sudo systemctl reload caddy`. It obtains and renews the certificates itself.
@@ -143,25 +143,27 @@ server {
 
 ### Environment variables
 
+Before 0.17.0 the names began with `SYNCOJ_`. Those still work, and a notice at startup asks you to rename them. If both are set, the new one wins.
+
 | Variable | Default | Description |
 |---|---|---|
-| `SYNCOJ_DATA_ROOT` | `runtime/server` | Data directory |
-| `SYNCOJ_BACKUP_DIR` | `backups/` in the data directory | Backups go to `syncoj-backups/` inside this directory, which must exist and be writable by the server's account → see “Backup and restore” |
-| `SYNCOJ_KEY_DIR` | `.key/` inside a source checkout | Key directory |
-| `SYNCOJ_RELEASE_KEY` | `<key directory>/release-key.pem`, if it exists | Private key that signs releases; takes precedence over the key directory |
-| `SYNCOJ_PUBLIC_URL` | empty | Same as `--public-url`; usually not needed |
-| `SYNCOJ_PUBLIC_PORT` | `80` | Public port; `0` turns it off → see [Two ports](quickstart.md#two-ports) |
-| `SYNCOJ_WEB_DIST` | finds `web/dist` | Built web interface; without it only the API is served |
-| `SYNCOJ_DISCOVERY` | `true` | Answer LAN discovery probes |
-| `SYNCOJ_DISCOVERY_PORT` | `45871` | UDP port for discovery |
-| `SYNCOJ_DISCOVERY_MIN_PROBE` | `640` | Smallest probe that gets an answer, in bytes |
-| `SYNCOJ_ANNOUNCE` | `true` | Announce the server on the LAN |
-| `SYNCOJ_ANNOUNCE_PORT` | `45872` | UDP port for announcements |
-| `SYNCOJ_TZ` | `+08:00` | Time zone shown in the interface: a fixed offset (`+08:00` / `-05:30` / `+8`), `UTC`, or an alias of a Chinese time zone such as `Asia/Shanghai`. The database always stores UTC |
-| `SYNCOJ_DEFAULT_FILE_PATTERN` | `{ident}/{ident}.cpp` | Default glob for problems without a code path |
-| `SYNCOJ_JUDGE_LOCAL_RUN_AS` | `nobody` | Account that runs contestants' programs when the local worker uses rlimit and the server runs as root |
+| `ALGOGAUGE_DATA_ROOT` | `runtime/server` | Data directory |
+| `ALGOGAUGE_BACKUP_DIR` | `backups/` in the data directory | Backups go to `syncoj-backups/` inside this directory, which must exist and be writable by the server's account → see “Backup and restore” |
+| `ALGOGAUGE_KEY_DIR` | `.key/` inside a source checkout | Key directory |
+| `ALGOGAUGE_RELEASE_KEY` | `<key directory>/release-key.pem`, if it exists | Private key that signs releases; takes precedence over the key directory |
+| `ALGOGAUGE_PUBLIC_URL` | empty | Same as `--public-url`; usually not needed |
+| `ALGOGAUGE_PUBLIC_PORT` | `80` | Public port; `0` turns it off → see [Two ports](quickstart.md#two-ports) |
+| `ALGOGAUGE_WEB_DIST` | finds `web/dist` | Built web interface; without it only the API is served |
+| `ALGOGAUGE_DISCOVERY` | `true` | Answer LAN discovery probes |
+| `ALGOGAUGE_DISCOVERY_PORT` | `45871` | UDP port for discovery |
+| `ALGOGAUGE_DISCOVERY_MIN_PROBE` | `640` | Smallest probe that gets an answer, in bytes |
+| `ALGOGAUGE_ANNOUNCE` | `true` | Announce the server on the LAN |
+| `ALGOGAUGE_ANNOUNCE_PORT` | `45872` | UDP port for announcements |
+| `ALGOGAUGE_TZ` | `+08:00` | Time zone shown in the interface: a fixed offset (`+08:00` / `-05:30` / `+8`), `UTC`, or an alias of a Chinese time zone such as `Asia/Shanghai`. The database always stores UTC |
+| `ALGOGAUGE_DEFAULT_FILE_PATTERN` | `{ident}/{ident}.cpp` | Default glob for problems without a code path |
+| `ALGOGAUGE_JUDGE_LOCAL_RUN_AS` | `nobody` | Account that runs contestants' programs when the local worker uses rlimit and the server runs as root |
 
-⚠️ If you change `SYNCOJ_DISCOVERY_PORT` or `SYNCOJ_ANNOUNCE_PORT`, change it on every agent in the room as well.
+⚠️ If you change `ALGOGAUGE_DISCOVERY_PORT` or `ALGOGAUGE_ANNOUNCE_PORT`, change it on every agent in the room as well.
 
 ### Is the web interface up to date?
 
@@ -193,19 +195,19 @@ Or start with `--rebuild-web`: it rebuilds first when out of date, and does not 
 | Step | Behaviour |
 |---|---|
 | `algogauge-server init` | Creates whichever key is missing; never overwrites or rotates one; reports what it created or found |
-| Server loads the private key | `SYNCOJ_RELEASE_KEY` > `.key/release-key.pem`; with neither, no upgrades are offered |
+| Server loads the private key | `ALGOGAUGE_RELEASE_KEY` > `.key/release-key.pem`; with neither, no upgrades are offered |
 | `build_bundle.py` | Includes `.key/release-key.pub.json` if it exists; a wrong `--public-key` path is an error |
 | `install.py` | Enrolment key: `--bootstrap-key` > `--bootstrap-key-file` > `.key/bootstrap.key` (if it exists) > none. The public key in the package is copied to the configuration directory, and `agent.ini` points to that copy |
 | `algogauge-server db reset` | Works only while the server is stopped; deletes the database, not `.key/`. A later `init` registers the key hash again; revoked keys stay revoked |
 
-In production, point `SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` to a directory that only the server's account can read.
+In production, point `ALGOGAUGE_KEY_DIR` / `ALGOGAUGE_RELEASE_KEY` to a directory that only the server's account can read.
 
 ⚠️ Whoever has `.key/release-key.pem` can sign upgrades that every contestant machine accepts → see [`../design/07-ops-and-install.md`](../design/07-ops-and-install.md) (Chinese).
 
 To create a release key pair by hand:
 
 ```bash
-algogauge-server genkey --out /etc/syncoj/release-key.pem   # public key next to it as .pub.json; --bits default 2048; --force overwrites
+algogauge-server genkey --out /etc/algogauge/release-key.pem   # public key next to it as .pub.json; --bits default 2048; --force overwrites
 ```
 
 ## Signing in and forgotten passwords
@@ -280,7 +282,7 @@ sudo python3 install.py --bundle ./x.tar.gz --no-discover                 # no d
 
 | Order | Source |
 |---|---|
-| 1 | `SYNCOJ_PUBLIC_URL` / `serve --public-url` |
+| 1 | `ALGOGAUGE_PUBLIC_URL` / `serve --public-url` |
 | 2 | The local address worked out from where a request came from |
 | 3 | A non-loopback `Host` someone used to open the admin interface |
 | 4 | For requests from the server itself (admin interface opened at `localhost`): the address of the default outgoing network interface |
@@ -291,11 +293,11 @@ To see the current value:
 - In the startup log: `对外地址: http://…（显式配置）` (set explicitly) or `对外地址: 还没有` (none yet). The latter is normal: the server then announces the address of each of its network interfaces. When the admin interface is first opened from the LAN, `对外地址: http://10.0.0.5:8000（来源：…）` is added with its source.
 - `public_url` in `GET /healthz` (`null` if there is none).
 
-If machines reach the server through a domain name, port mapping or reverse proxy, state that address with `SYNCOJ_PUBLIC_URL`. ⚠️ Do not put an IP that may change in it: after the IP changes, exam machines and judge workers would keep connecting to the old address.
+If machines reach the server through a domain name, port mapping or reverse proxy, state that address with `ALGOGAUGE_PUBLIC_URL`. ⚠️ Do not put an IP that may change in it: after the IP changes, exam machines and judge workers would keep connecting to the old address.
 
 ### When the server's IP changes
 
-If the server listens on `0.0.0.0` and neither `SYNCOJ_PUBLIC_URL` nor `--public-url` is set, there is nothing to restart or configure:
+If the server listens on `0.0.0.0` and neither `ALGOGAUGE_PUBLIC_URL` nor `--public-url` is set, there is nothing to restart or configure:
 
 | Who | What happens |
 |---|---|
@@ -312,7 +314,7 @@ If the server listens on `0.0.0.0` and neither `SYNCOJ_PUBLIC_URL` nor `--public
 | Symptom | What to do |
 |---|---|
 | ufw is on, or the switch blocks broadcasts | Announcements do not work; rely on discovery by the agent, or install with `--discover-address <server>` to ask directly |
-| You do not want announcements | `SYNCOJ_ANNOUNCE=false` |
+| You do not want announcements | `ALGOGAUGE_ANNOUNCE=false` |
 
 A discovery reply is never larger than the probe: probes under 640 bytes get no answer, and neither do probes when the address is too long.
 
@@ -332,7 +334,7 @@ python3 agent/packaging/build_bundle.py --out dist/algogauge-agent-<version>.tar
 | Refused because | Symptom | What to do |
 |---|---|---|
 | The version you entered ≠ `__version__` in `agent/syncoj_agent/__init__.py` | 409, showing both versions | Correct the version |
-| The private or the public key is missing | It refuses to build | Add the key to `.key/` or set `SYNCOJ_RELEASE_KEY` |
+| The private or the public key is missing | It refuses to build | Add the key to `.key/` or set `ALGOGAUGE_RELEASE_KEY` |
 | The server has no `agent/` sources (installed with pip) | 「发布当前版本」 is not available | Upload an offline bundle with 「上传新版本」 (Upload a new version) |
 
 Including a key, and the advanced options → see [Including the enrolment key in a release (optional)](install-agent.md#including-the-enrolment-key-in-a-release-optional).
@@ -361,7 +363,7 @@ The website, GitHub and any mirror used see the server's public IP address, and 
 | Symptom | What to do |
 |---|---|
 | 「不能在这里安装：程序目录是 git 检出」 (the program directory is a git checkout) | `git pull`, then `pip install -e server` and `algogauge-server build-web`, then restart. `main` may hold a beta; for stable releases only, run `git fetch --tags` and `git checkout v<version>` instead |
-| 「数据目录在程序目录的 server 里」 (the data directory is inside the program's `server` directory) and similar | Move data or keys out of directories that get replaced, and point `SYNCOJ_DATA_ROOT` / `SYNCOJ_KEY_DIR` there |
+| 「数据目录在程序目录的 server 里」 (the data directory is inside the program's `server` directory) and similar | Move data or keys out of directories that get replaced, and point `ALGOGAUGE_DATA_ROOT` / `ALGOGAUGE_KEY_DIR` there |
 | Checking fails because there is no direct connection | Set the source and the GitHub mirror to automatic, or try another mirror; use an HTTP proxy if the source is another repository |
 | 「发布清单的签名不对」 (wrong signature on the release manifest) | Try another source or mirror. If it also happens with a direct connection to GitHub, do not install, and report it in the repository |
 | It keeps saying 「自动更新已暂停」 (automatic updates paused) | A finished contest was never ended: end it under 「场次管理」 (Contests), or give it an end time |
@@ -387,7 +389,7 @@ By default to `<data directory>/backups/`, on the same disk as the data. That pr
 
 ```bash
 sudo mkdir -p /mnt/backup/syncoj && sudo chown <server account> /mnt/backup/syncoj
-SYNCOJ_BACKUP_DIR=/mnt/backup/syncoj algogauge-server serve …     # with systemd use Environment=
+ALGOGAUGE_BACKUP_DIR=/mnt/backup/syncoj algogauge-server serve …     # with systemd use Environment=
 ```
 
 ⚠️ **Backups contain keys.** Whoever has the release private key can sign upgrades that contestant machines accept.
@@ -411,7 +413,7 @@ To restore on a new server, install AlgoGauge (no `init` needed), copy the backu
 algogauge-server backup restore --from /path/to/syncoj-backups --yes
 ```
 
-Use the same `--data-root` and `SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` as `serve`, and run it as the server's account.
+Use the same `--data-root` and `ALGOGAUGE_KEY_DIR` / `ALGOGAUGE_RELEASE_KEY` as `serve`, and run it as the server's account.
 
 | After restoring | Details |
 |---|---|
@@ -501,7 +503,7 @@ systemctl status algogauge-agent-enroll.service --no-pager -l | head -20
 journalctl -u algogauge-agent -n 50 --no-pager
 journalctl -u algogauge-agent-enroll.service -n 50 --no-pager
 sudo tail -n 100 /var/lib/syncoj/agent.log
-sudo ls -l /etc/syncoj/ /var/lib/syncoj/
+sudo ls -l /etc/algogauge/ /var/lib/syncoj/
 df -h /; systemctl show algogauge-agent -p NRestarts -p ExecMainStatus -p User
 ```
 
@@ -510,9 +512,9 @@ df -h /; systemctl show algogauge-agent -p NRestarts -p ExecMainStatus -p User
 | `226/NAMESPACE`, the service never comes up | `ReadWritePaths=` contains a directory that does not exist | Upgrade to a version where every path starts with `-` |
 | `统一密钥文件 … 读不出来` (cannot read the key file) and exit 1 | An old agent reads the root-only key itself | Upgrade; new versions enrol through `algogauge-agent-enroll.service` |
 | `Start request repeated too quickly` | systemd's restart limit is used up | Fix the cause, then `systemctl reset-failed algogauge-agent && systemctl start algogauge-agent` |
-| Enrolment unit: `HTTP 403 bootstrap_key_revoked` | The server does not accept the key on the machine | Issue a new one → overwrite `/etc/syncoj/bootstrap.key` (0600, owned by root) → run the enrolment unit again |
-| Enrolment unit: `HTTP 409 machine_online` | A machine with the same `machine_uuid` is still online | Reinstalled machine: wait until it counts as offline, it retries by itself; if the offline threshold is above 120 seconds, run the enrolment unit again by hand. Cloned machine: delete `/etc/syncoj/machine_uuid` and, in the state directory, `credential.json` and `machine_uuid`, then run the installer again |
-| Enrolment unit: `Permission denied: '/etc/syncoj/agent.ini'` | A 0600 file from an old installation, not owned by the current account | Run the installer again, then clear the restart limit |
+| Enrolment unit: `HTTP 403 bootstrap_key_revoked` | The server does not accept the key on the machine | Issue a new one → overwrite `/etc/algogauge/bootstrap.key` (0600, owned by root) → run the enrolment unit again |
+| Enrolment unit: `HTTP 409 machine_online` | A machine with the same `machine_uuid` is still online | Reinstalled machine: wait until it counts as offline, it retries by itself; if the offline threshold is above 120 seconds, run the enrolment unit again by hand. Cloned machine: delete `/etc/algogauge/machine_uuid` and, in the state directory, `credential.json` and `machine_uuid`, then run the installer again |
+| Enrolment unit: `Permission denied: '/etc/algogauge/agent.ini'` | A 0600 file from an old installation, not owned by the current account | Run the installer again, then clear the restart limit |
 | Service running, quiet log, no ticks on the server | No credential, waiting for enrolment | `systemctl status algogauge-agent-enroll` |
 | `activating (auto-restart)` | It does not start, or crashes right after | `journalctl -u algogauge-agent -n 50` |
 | The machine's clock is far off | Pairing codes and tokens are judged expired or valid wrongly | Set the clock (turn on NTP) |
@@ -523,14 +525,14 @@ Run one cycle in the foreground:
 
 ```bash
 sudo -u <agent account> /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
-    --config /etc/syncoj/agent.ini --verbose --once
+    --config /etc/algogauge/agent.ini --verbose --once
 ```
 
 Only check the configuration (prints the keys that are wrong):
 
 ```bash
 sudo -u <agent account> /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
-    --config /etc/syncoj/agent.ini --check
+    --config /etc/algogauge/agent.ini --check
 ```
 
 ### Step 3: silence that is not a fault

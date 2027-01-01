@@ -43,7 +43,7 @@
 7. 装 Agent（→ 见 [`install-agent.md`](install-agent.md)）：
 
    ```bash
-   algogauge-server bootstrap-key issue --out /etc/syncoj/bootstrap.key
+   algogauge-server bootstrap-key issue --out /etc/algogauge/bootstrap.key
    ```
 
    把密钥放进镜像（root 只读）→ 机器开机。预期：每台机器桌面出现「配对码.txt」。
@@ -87,13 +87,13 @@
 | 端口 | 内容 | 使用者 |
 |---|---|---|
 | `serve --port`（默认 **8000**） | 管理界面、全部 API、`/docs` | 教师 |
-| `SYNCOJ_PUBLIC_PORT`（默认 **80**） | 仅 `/install` 与 `/player`；管理端、`/docs`、`/openapi.json` 均 404 | 考场机器（地址 `http://<服务端>/`） |
+| `ALGOGAUGE_PUBLIC_PORT`（默认 **80**） | 仅 `/install` 与 `/player`；管理端、`/docs`、`/openapi.json` 均 404 | 考场机器（地址 `http://<服务端>/`） |
 
 | 设置 | 效果 |
 |---|---|
-| `SYNCOJ_PUBLIC_PORT=0` | 关闭公开端口 |
-| `SYNCOJ_PUBLIC_PORT=`（空） | 视为未设，用 80 |
-| 专用账号绑不上 80 | 公开端口降级关闭，管理端口照常；修法二选一：`AmbientCapabilities=CAP_NET_BIND_SERVICE`，或 `SYNCOJ_PUBLIC_PORT=8080` 等非特权端口 |
+| `ALGOGAUGE_PUBLIC_PORT=0` | 关闭公开端口 |
+| `ALGOGAUGE_PUBLIC_PORT=`（空） | 视为未设，用 80 |
+| 专用账号绑不上 80 | 公开端口降级关闭，管理端口照常；修法二选一：`AmbientCapabilities=CAP_NET_BIND_SERVICE`，或 `ALGOGAUGE_PUBLIC_PORT=8080` 等非特权端口 |
 
 → 见 [`design/05-api-and-frontend.md §5.7`](design/05-api-and-frontend.md)。
 

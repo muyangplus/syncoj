@@ -13,7 +13,7 @@
 为什么收进一个 Python 驱动脚本
 ------------------------------
 两个 shell 入口曾经各写一遍全部步骤、靠"一一对应"的约定同步，实际已经漂开：
-ps1 全局设了 ``SYNCOJ_STATE_DIR``、sh 没设（有两条用例因此只在一边能过）；ps1 有 ``-SkipWeb``、sh 没有；两边都建了
+ps1 全局设了 ``ALGOGAUGE_STATE_DIR``、sh 没设（有两条用例因此只在一边能过）；ps1 有 ``-SkipWeb``、sh 没有；两边都建了
 一个从未传给任何命令的 ``basetemp``；两边都先 ``typecheck`` 再 ``build``，而
 ``build`` 自己就含 ``typecheck``。步骤只写一份，这类漂移就没有地方发生。
 
@@ -126,7 +126,7 @@ def step_server_tests(ctx: "Context") -> None:
 
 
 def step_py38_tests(ctx: "Context") -> None:
-    """用真正的 Python 3.8 跑服务端测试（``--py38`` 或环境变量 ``SYNCOJ_PY38`` 给解释器）。
+    """用真正的 Python 3.8 跑服务端测试（``--py38`` 或环境变量 ``ALGOGAUGE_PY38`` 给解释器）。
 
     ``py38`` 门禁只查语法与标准库用法，查不出 3.8 上行为不同的地方（例如
     ``SpooledTemporaryFile`` 在 3.11 之前没有 ``seekable``，交给 ``zipfile`` 读就炸）。
@@ -134,11 +134,11 @@ def step_py38_tests(ctx: "Context") -> None:
     ``PYTHONPATH`` 最前面，所以即使它的可编辑安装指向别的检出，测的也是这份代码。
     没给解释器时跳过（CI 的 py38 任务本身就用 3.8 解释器跑全量检查，不需要这一步）。
 
-    与 CI 的 py38 任务一样不对账 ``openapi.json``（``SYNCOJ_SKIP_OPENAPI_PARITY=1``）：3.8 只能装到
+    与 CI 的 py38 任务一样不对账 ``openapi.json``（``ALGOGAUGE_SKIP_OPENAPI_PARITY=1``）：3.8 只能装到
     较老的 pydantic，生成结果有无害差异；对账由默认解释器那一路的 ``server-tests`` 负责。
     """
     if not ctx.py38:
-        raise StepSkipped("没给 3.8 解释器（--py38 或 SYNCOJ_PY38）")
+        raise StepSkipped("没给 3.8 解释器（--py38 或 ALGOGAUGE_PY38）")
     probe = subprocess.run(
         [ctx.py38, "-c", "import sys; sys.exit(0 if sys.version_info[:2] == (3, 8) else 1)"],
         cwd=str(REPO_ROOT),
@@ -146,7 +146,7 @@ def step_py38_tests(ctx: "Context") -> None:
     if probe.returncode != 0:
         raise StepFailed("%s 不是可用的 Python 3.8" % ctx.py38)
     run([ctx.py38, "server/tools/parallel_tests.py", "--root", "server", "--jobs", ctx.jobs,
-         "--pattern", ctx.py38_pattern], env={"SYNCOJ_SKIP_OPENAPI_PARITY": "1"})
+         "--pattern", ctx.py38_pattern], env={"ALGOGAUGE_SKIP_OPENAPI_PARITY": "1"})
 
 
 def step_openapi(ctx: "Context") -> None:
@@ -223,10 +223,10 @@ def _prepare_environment() -> None:
     # 退化成 ascii —— test_agent_contract 按 UTF-8 解码 Agent 生成的样本，当场炸。
     os.environ["PYTHONIOENCODING"] = "utf-8"
     os.environ["PYTHONUTF8"] = "1"
-    # 刻意**不**设 SYNCOJ_STATE_DIR：旧的 check.ps1 全局设了它，而有用例正是要验
+    # 刻意**不**设 ALGOGAUGE_STATE_DIR：旧的 check.ps1 全局设了它，而有用例正是要验
     # "没有这个变量时"的行为（test_registration_contract 里两条）—— 于是同一套
     # 测试在两个入口下结果不同。需要状态目录的用例各自 monkeypatch。
-    os.environ.pop("SYNCOJ_STATE_DIR", None)
+    os.environ.pop("ALGOGAUGE_STATE_DIR", None)
 
 
 def _find_npm() -> Optional[str]:
@@ -248,12 +248,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--list", action="store_true", help="列出步骤名后退出")
     parser.add_argument(
-        "--jobs", default=os.environ.get("SYNCOJ_TEST_JOBS", DEFAULT_JOBS),
-        help="测试并行 worker 数（默认取 SYNCOJ_TEST_JOBS，再默认 %s）" % DEFAULT_JOBS,
+        "--jobs", default=os.environ.get("ALGOGAUGE_TEST_JOBS", DEFAULT_JOBS),
+        help="测试并行 worker 数（默认取 ALGOGAUGE_TEST_JOBS，再默认 %s）" % DEFAULT_JOBS,
     )
     parser.add_argument(
-        "--py38", default=os.environ.get("SYNCOJ_PY38") or None, metavar="PYTHON",
-        help="Python 3.8 解释器路径（默认取 SYNCOJ_PY38）；给了才跑 py38-tests",
+        "--py38", default=os.environ.get("ALGOGAUGE_PY38") or None, metavar="PYTHON",
+        help="Python 3.8 解释器路径（默认取 ALGOGAUGE_PY38）；给了才跑 py38-tests",
     )
     parser.add_argument(
         "--py38-pattern", default="tests/test_*.py", metavar="GLOB",

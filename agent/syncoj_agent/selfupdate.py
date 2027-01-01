@@ -16,6 +16,7 @@ from .client import AgentError, NetworkError, RateLimited
 from .constants import (
     HANDOFF_DIRNAME,
     HANDOFF_ONLY_ENV,
+    LEGACY_HANDOFF_ONLY_ENV,
     HANDOFF_REQUEST,
     HANDOFF_RESULT,
     HEALTHY_CYCLES_BEFORE_TRUST,
@@ -56,7 +57,7 @@ def _writable(install_root: Path) -> bool:
     Windows 考场常直接用管理员账号登录，写得进去也不自己换：正在运行的程序换不掉自己，
     启动次数也由管理员任务数。启动器设了这个环境变量就一律交给它。
     """
-    if os.environ.get(HANDOFF_ONLY_ENV):
+    if os.environ.get(HANDOFF_ONLY_ENV) or os.environ.get(LEGACY_HANDOFF_ONLY_ENV):
         return False
     target = Path(install_root) / "releases"
     if not target.exists():

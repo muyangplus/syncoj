@@ -139,7 +139,7 @@ def python_setup_logs() -> None:
 
 
 def smoke(work: Path) -> None:
-    os.environ["SYNCOJ_KEY_DIR"] = str(work / "key")
+    os.environ["ALGOGAUGE_KEY_DIR"] = str(work / "key")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]

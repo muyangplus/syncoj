@@ -16,7 +16,7 @@
 #   /opt/syncoj-judge/algogauge-judge.pyz     评测机程序（服务端按需打包的 zipapp，只用标准库）
 #   /opt/syncoj-judge/uninstall.sh         卸载脚本（root 所有，0755）：sudo /opt/syncoj-judge/uninstall.sh
 #   /opt/syncoj-judge/install.json         安装方式（评测机远程卸载时据此清理自己）
-#   /etc/syncoj-judge/token                令牌（0600）
+#   /etc/algogauge-judge/token                令牌（0600）
 #   /var/cache/syncoj-judge                数据包缓存
 #   /etc/systemd/system/algogauge-judge.service
 #   /etc/systemd/system/algogauge-judge-setup.{path,service}
@@ -25,17 +25,19 @@
 set -euo pipefail
 
 # 服务端发脚本时换成自己的地址与评测机程序的 sha256；从仓库里直接跑时占位符原样留着，视为没有
-EMBEDDED_SERVER="__SYNCOJ_SERVER__"
-PYZ_SHA256="__SYNCOJ_PYZ_SHA256__"
-case "$EMBEDDED_SERVER" in __SYNCOJ_*__) EMBEDDED_SERVER="" ;; esac
-case "$PYZ_SHA256" in __SYNCOJ_*__) PYZ_SHA256="" ;; esac
+EMBEDDED_SERVER="__ALGOGAUGE_SERVER__"
+PYZ_SHA256="__ALGOGAUGE_PYZ_SHA256__"
+case "$EMBEDDED_SERVER" in __ALGOGAUGE_*__) EMBEDDED_SERVER="" ;; esac
+case "$PYZ_SHA256" in __ALGOGAUGE_*__) PYZ_SHA256="" ;; esac
 
 SERVICE=algogauge-judge
 # 0.15.0 之前的服务名与程序文件名（ADR-0025）：重跑时停掉、删掉。目录与账号不改名
 LEGACY=syncoj-judge
+# 0.17.0 之前的配置目录（ADR-0026）：新服务写好后删掉
+LEGACY_CONF_DIR=/etc/syncoj-judge
 ACCOUNT=syncoj-judge
 INSTALL_DIR=/opt/syncoj-judge
-CONF_DIR=/etc/syncoj-judge
+CONF_DIR=/etc/algogauge-judge
 UNIT=/etc/systemd/system/$SERVICE.service
 CACHE_DIR=/var/cache/syncoj-judge
 SETUP_UNIT=/etc/systemd/system/$SERVICE-setup
@@ -163,14 +165,14 @@ trap - EXIT
 # ---- 卸载脚本与安装清单 ----
 # 卸载脚本由服务端发脚本时嵌进下面的 heredoc；从仓库里直接跑时占位符原样留着，取旁边那份
 write_uninstaller() {
-    cat > "$1" <<'SYNCOJ_UNINSTALL_EOF'
-__SYNCOJ_UNINSTALL_SH__
-SYNCOJ_UNINSTALL_EOF
+    cat > "$1" <<'ALGOGAUGE_UNINSTALL_EOF'
+__ALGOGAUGE_UNINSTALL_SH__
+ALGOGAUGE_UNINSTALL_EOF
 }
 UNINSTALL_TMP="$(mktemp "$INSTALL_DIR/.uninstall.sh.XXXXXX")"
 trap 'rm -f "$UNINSTALL_TMP"' EXIT
 write_uninstaller "$UNINSTALL_TMP"
-if grep -qx '__SYNCOJ_UNINSTALL''_SH__' "$UNINSTALL_TMP"; then
+if grep -qx '__ALGOGAUGE_UNINSTALL''_SH__' "$UNINSTALL_TMP"; then
     LOCAL_UNINSTALLER="$(dirname "$0")/uninstall.sh"
     [ -f "$LOCAL_UNINSTALLER" ] || die "缺少卸载脚本（从服务端下载 install.sh 再跑）"
     cat "$LOCAL_UNINSTALLER" > "$UNINSTALL_TMP"
@@ -258,6 +260,14 @@ if [ -e "/etc/systemd/system/$LEGACY.service" ] || [ -e "/etc/systemd/system/$LE
         "/etc/systemd/system/$LEGACY-setup.service"
 fi
 rm -f "$INSTALL_DIR/$LEGACY.pyz"
+# 旧配置目录里只有令牌，上面已经写了新的一份。覆盖片段里指向它的路径先改，再删
+if [ -d "$LEGACY_CONF_DIR" ]; then
+    for dropin in "$UNIT.d"/*.conf; do
+        [ -f "$dropin" ] && sed -i "s#$LEGACY_CONF_DIR/token#$CONF_DIR/token#g" "$dropin"
+    done
+    rm -f "$LEGACY_CONF_DIR/token"
+    rmdir "$LEGACY_CONF_DIR" 2>/dev/null || warn "$LEGACY_CONF_DIR 里还有别的文件，原样留着"
+fi
 systemctl daemon-reload
 systemctl enable "$SERVICE-setup.path" >/dev/null 2>&1
 systemctl restart "$SERVICE-setup.path"

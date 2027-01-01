@@ -121,7 +121,7 @@ def test_单元模板认这个退出码(installer_module) -> None:
     assert installer_module.AGENT_EXIT_RESTART == main_module.EXIT_RESTART
     text = installer_module.render_unit(
         prefix=Path("/opt/syncoj"),
-        config_path=Path("/etc/syncoj/agent.ini"),
+        config_path=Path("/etc/algogauge/agent.ini"),
         state_dir=Path("/var/lib/syncoj"),
         deploy_root="{desktop}",
         scan_roots="{desktop}/{player_no}",

@@ -1,6 +1,6 @@
 """评测机（§12）：向服务端领任务 → 取代码与数据包 → 在沙箱里评 → 交结果。
 
-    algogauge-judge --server http://10.0.0.5:8000 --token-file /etc/syncoj-judge/token \\
+    algogauge-judge --server http://10.0.0.5:8000 --token-file /etc/algogauge-judge/token \\
                  --backend isolate
 
 以**专用账号**运行，可以在服务端那台机器上，也可以在另一台（评测时 CPU 跑满，不该和收代码的
@@ -38,7 +38,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
-from . import relocate, runner
+from . import envnames, relocate, runner
 from . import sandbox as sb
 from . import toolchain
 from . import uninstall
@@ -705,6 +705,9 @@ def remember_failure(cache: Path, message: Optional[str]) -> None:
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    adopted = envnames.adopt_legacy()
+    if adopted:
+        print("[!] " + envnames.notice(adopted), file=sys.stderr)
     if argv[:1] == ["setup-env"]:
         return toolchain.main(argv[1:])
     args = build_parser().parse_args(argv)

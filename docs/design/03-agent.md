@@ -68,7 +68,7 @@ bootstrap.key ──换凭据──▶   桌面「配对码.txt」 ──读码/
 
 - 第二行不按“注册失败”处理：否则 Agent 反复重注册，每次注册换新配对码，教师刚读到的码失效。
 - 未配对收到 `403` 不清 token、不重注册（凭据有效、无归属）；只有 `401` 表示凭据失效。
-- `bootstrap.key` 只给 root 读（`/etc/syncoj/bootstrap.key`，0600）；不放 `agent.ini`（选手账号可读，泄露即无限注册）。Agent 本体只读凭据，不读密钥。
+- `bootstrap.key` 只给 root 读（`/etc/algogauge/bootstrap.key`，0600）；不放 `agent.ini`（选手账号可读，泄露即无限注册）。Agent 本体只读凭据，不读密钥。
 
 ## 3.5 systemd unit
 
@@ -83,7 +83,7 @@ StartLimitBurst=5              # 必须在 [Unit]：写在 [Service] 会被当�
 [Service]
 Type=simple
 ExecStartPre=-+/usr/bin/python3 -E -s /usr/lib/syncoj/install.py --boot-guard …   # root 跑启动守卫
-ExecStart=/usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py --config /etc/syncoj/agent.ini
+ExecStart=/usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py --config /etc/algogauge/agent.ini
 StandardOutput=null            # 静默：不往终端/日志设备写任何东西
 StandardError=journal
 Restart=always                 # 卸载由 root 管理单元先 stop 再删，意外的 0 退出也要拉起来

@@ -28,10 +28,13 @@ if os.name == "nt":
     ) / "SyncOJ" / "agent"
     DEFAULT_PREFIX = WINDOWS_ROOT / "app"
     DEFAULT_CONFIG_DIR = WINDOWS_ROOT / "etc"
+    LEGACY_CONFIG_DIR = None  # Windows 上配置在安装目录里，没有改名
     DEFAULT_STATE_DIR = WINDOWS_ROOT / "state"
 else:
     DEFAULT_PREFIX = Path("/opt/syncoj")
-    DEFAULT_CONFIG_DIR = Path("/etc/syncoj")
+    DEFAULT_CONFIG_DIR = Path("/etc/algogauge")
+    #: 0.17.0 之前的配置目录（ADR-0026）。重跑安装器时搬走，卸载时也一并删
+    LEGACY_CONFIG_DIR = Path("/etc/syncoj")
     DEFAULT_STATE_DIR = Path("/var/lib/syncoj")
 DEFAULT_DEPLOY_ROOT = "{desktop}"
 DEFAULT_SCAN_ROOT = "{desktop}/{player_no}"

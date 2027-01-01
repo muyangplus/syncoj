@@ -732,7 +732,7 @@ def uninstall_agent(
                     ctx,
                     request,
                     lead="这台服务端没有配置发布签名私钥，签不出卸载授权（%s）。"
-                    % (ctx.signing_key_error or "请设置 SYNCOJ_RELEASE_KEY"),
+                    % (ctx.signing_key_error or "请设置 ALGOGAUGE_RELEASE_KEY"),
                 ),
             )
 

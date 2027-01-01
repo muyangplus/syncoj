@@ -500,12 +500,12 @@ def clear_players(
 
         removed = 0
         protected = []
-        doomed = []
+        doomed = set()
         for player in players:
             if keep_with_submissions and player.id in protected_ids:
                 protected.append(player.player_no)
                 continue
-            doomed.append(player.id)
+            doomed.add(player.id)
         # 代码台账与版本历史随选手级联删掉；内容在提交后回收
         hashes = _player_code_hashes(session, doomed) if doomed else []
         admin.confirm(

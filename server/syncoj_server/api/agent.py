@@ -75,6 +75,7 @@ from .deps import (
     Principal,
     get_ctx,
     require_agent,
+    require_download_agent,
     require_principal,
     require_tick_principal,
     require_upload_agent,
@@ -586,12 +587,24 @@ async def upload_file(
 
 
 @router.get("/assets/{asset_id}")
-def download_asset(
+async def download_asset(
     asset_id: int,
     request: Request,
     ctx: AppContext = Depends(get_ctx),
-    identity: AgentIdentity = Depends(require_agent),
+    identity: AgentIdentity = Depends(require_download_agent),
 ) -> Response:
+    response = _range_response(
+        await run_on(ctx.tick_executor, _deployed_blob, ctx, identity, asset_id), request
+    )
+    if response.status_code < 400:
+        # 下载期间 Agent 不发心跳：先记下"正忙"，发完再记一次，免得大文件下到一半被判离线
+        ctx.registry.note_download(identity.agent_id)
+        response.background = BackgroundTask(ctx.registry.note_download, identity.agent_id, done=True)
+    return response
+
+
+def _deployed_blob(ctx: AppContext, identity: AgentIdentity, asset_id: int) -> Path:
+    """下发给这个选手的那份内容在磁盘上的位置；没下发给他、内容不在了就抛错。"""
     with ctx.db.session() as session:
         asset = session.get(Asset, asset_id)
         if asset is None or asset.contest_id != identity.contest_id:
@@ -622,12 +635,7 @@ def download_asset(
     if expected_size and blob_path.stat().st_size != expected_size:
         raise HTTPException(status_code=500, detail="资源内容损坏，大小与台账不符")
 
-    response = _range_response(blob_path, request)
-    if response.status_code < 400:
-        # 下载期间 Agent 不发心跳：先记下"正忙"，发完再记一次，免得大文件下到一半被判离线
-        ctx.registry.note_download(identity.agent_id)
-        response.background = BackgroundTask(ctx.registry.note_download, identity.agent_id, done=True)
-    return response
+    return blob_path
 
 
 @router.get("/code/{sha256}")

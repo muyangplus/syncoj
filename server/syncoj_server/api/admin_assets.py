@@ -139,6 +139,19 @@ def _create_asset_row(
     session.flush()
     return _asset_out(asset)
 
+
+def _refuse_twin(session: Session, asset: Asset, *, sha256: str, filename: str) -> None:
+    """改名、改正文之后会和本场另一个文件同名又同内容（库里有唯一约束）：说清楚，不改。"""
+    twin = session.execute(
+        select(Asset.id).where(
+            Asset.contest_id == asset.contest_id, Asset.sha256 == sha256,
+            Asset.filename == filename, Asset.id != asset.id,
+        )
+    ).first()
+    if twin is not None:
+        raise ApiError(409, "asset_duplicate", ERROR_CODES["asset_duplicate"])
+
+
 #: 上传转存到临时文件时的块大小。与 blob 存储同一个量级。
 _UPLOAD_CHUNK = 1024 * 1024
 
@@ -720,7 +733,9 @@ def save_asset_text(
 
         old_sha = asset.sha256
         content = _normalize_text_content(payload.content)
-        if hashlib.sha256(content.encode("utf-8")).hexdigest() != old_sha:
+        new_sha = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        if new_sha != old_sha:
+            _refuse_twin(session, asset, sha256=new_sha, filename=asset.filename)
             _confirm_resend(admin, session, "修改已经下发的文本文件", contest_id, asset, password_file=False)
         try:
             sha256, size = ctx.blobs.put_bytes(content.encode("utf-8"))
@@ -1248,6 +1263,7 @@ def rename_asset(
         if asset is None:
             raise HTTPException(status_code=404, detail="资产不存在")
         old = asset.filename
+        _refuse_twin(session, asset, sha256=asset.sha256, filename=name)
         asset.filename = name
         # 还没落地的下发目标会按**新名字**落地，已经落地的文件不受影响。
         # 这个数字要跟着响应回去，界面才能说清"这次改名会对谁生效" ——

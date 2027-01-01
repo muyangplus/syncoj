@@ -47,6 +47,7 @@ __all__ = [
     "Resolution",
     "get_ctx",
     "require_agent",
+    "require_download_agent",
     "require_principal",
     "require_tick_principal",
     "require_upload_agent",
@@ -497,3 +498,8 @@ async def require_tick_principal(request: Request, ctx: AppContext = Depends(get
 async def require_upload_agent(request: Request, ctx: AppContext = Depends(get_ctx)) -> AgentIdentity:
     """:func:`require_agent` 的上传版：查库那一步也排进上传专用线程。"""
     return await run_on(ctx.upload_executor, require_agent, request, ctx)
+
+
+async def require_download_agent(request: Request, ctx: AppContext = Depends(get_ctx)) -> AgentIdentity:
+    """:func:`require_agent` 的下载版：下发那一刻全场一起来，查库排进心跳那条线程。"""
+    return await run_on(ctx.tick_executor, require_agent, request, ctx)

@@ -62,7 +62,7 @@
 
 **3. 发布签名私钥常驻在线服务端，等于整个机群的 root 钥匙。** `release-key.pem`（`.key/` 或 `ALGOGAUGE_RELEASE_KEY`）由 `serve` 常驻加载，用它签：
 
-- **Agent 发布**：「Agent 发布」→「上传新版本」接受任意 tar.gz 并当场签名；铺开后 `install.py --from-server` / 自举脚本装的就是它，`upgrade.mode=apply` 的机器经 root 管理单元自更新到它。自更新来的代码只以运行账号跑：注册单元与管理单元以 root 执行的是 `/usr/lib/syncoj/install.py`，它只在重跑安装器时才换。
+- **Agent 发布**：「Agent 发布」→「上传新版本」接受任意 tar.gz 并当场签名；铺开后 `install.py --from-server` / 自举脚本装的就是它，`upgrade.mode=apply` 的机器经 root 管理单元自更新到它。自更新来的代码只以运行账号跑：注册单元与管理单元以 root 执行的是 `/usr/lib/algogauge/install.py`，它只在重跑安装器时才换。
 - **远程卸载令牌**（[ADR-0012](../decisions/ADR-0012-remote-uninstall-authorization.md)）；
 - **局域网发现应答**（§7.3）与**通告挑战应答**（`whoami`）。
 

@@ -123,18 +123,21 @@ def uninstall_script(name: str) -> str:
     return text
 
 
-def render_script(name: str, server: str, pyz_sha256: str) -> bytes:
-    """``install.sh`` / ``install.ps1``：嵌入地址、pyz 指纹与卸载脚本。ps1 带 UTF-8 BOM（PowerShell 5.1 要它）。"""
+def render_script(name: str, server: str, pyz_sha256: str, contest_running: bool = False) -> bytes:
+    """``install.sh`` / ``install.ps1``：嵌入地址、pyz 指纹、有没有场次在进行（比赛中不搬目录，ADR-0027）与卸载脚本。ps1 带 UTF-8 BOM（PowerShell 5.1 要它）。"""
     text = _template(name)
     if name.endswith(".sh"):
         text = text.replace('EMBEDDED_SERVER="__ALGOGAUGE_SERVER__"', 'EMBEDDED_SERVER="%s"' % server, 1)
         text = text.replace('PYZ_SHA256="__ALGOGAUGE_PYZ_SHA256__"', 'PYZ_SHA256="%s"' % pyz_sha256, 1)
+        text = text.replace("\nCONTEST_RUNNING=0\n", "\nCONTEST_RUNNING=%d\n" % contest_running, 1)
         if SH_UNINSTALL_SLOT in text:
             text = text.replace(
                 SH_UNINSTALL_SLOT, "\n" + uninstall_script("uninstall.sh") + "ALGOGAUGE_UNINSTALL_EOF\n", 1)
         return text.encode("utf-8")
     text = text.replace("$EmbeddedServer = '__ALGOGAUGE_SERVER__'", "$EmbeddedServer = '%s'" % server, 1)
     text = text.replace("$PyzSha256 = '__ALGOGAUGE_PYZ_SHA256__'", "$PyzSha256 = '%s'" % pyz_sha256, 1)
+    if contest_running:
+        text = text.replace("\n$ContestRunning = $false\n", "\n$ContestRunning = $true\n", 1)
     if PS1_UNINSTALL_SLOT in text:
         text = text.replace(PS1_UNINSTALL_SLOT, "@'\n" + uninstall_script("uninstall.ps1") + "'@\n", 1)
     return b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode("utf-8")

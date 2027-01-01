@@ -579,7 +579,7 @@ def test_builtin_default_config_passes_check(
     它用的是内置默认配置。这条路径最容易腐烂：模板里改个字段名、加一条必填的
     校验，README 不会跟着变，而新人的第一印象就是"这玩意儿装不起来"。
 
-    ``ALGOGAUGE_STATE_DIR`` 指向临时目录 —— 默认的 ``/var/lib/syncoj`` 在开发机上
+    ``ALGOGAUGE_STATE_DIR`` 指向临时目录 —— 默认的 ``/var/lib/algogauge`` 在开发机上
     会落到盘根，测试不该在仓库外面拉屎。
 
     家目录也给一个假的：默认扫描根是 ``{desktop}/{player_no}``，``--check`` 要求

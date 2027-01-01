@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Windows 评测机冒烟：install.ps1 → 环境管理装 g++ / JDK / Kotlin → 自检 → 换 Python 重装 → 卸载。
+"""Windows 评测机冒烟：旧版 install.ps1 → 环境管理装 g++ / JDK / Kotlin → 自检 → 搬目录 → 换 Python 重装 → 卸载。
 
     python scripts/smoke_judge_windows.py        # 管理员；要先 pip install -e server
 
@@ -21,9 +21,14 @@ from pathlib import Path
 from typing import Callable, List
 from urllib.parse import quote
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from smoke_old import old_source  # noqa: E402
+
 PASSWORD = "smoke-admin-password"
 NAME = "冒烟评测机"
-INSTALL_DIR = Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "SyncOJ" / "judge"
+INSTALL_DIR = Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "AlgoGauge" / "judge"
+OLD_DIR = INSTALL_DIR.parent.parent / "SyncOJ" / "judge"
 SYSTEM_ROOT = os.environ.get("SystemRoot", r"C:\Windows")
 BARE_PATH = os.pathsep.join([
     SYSTEM_ROOT + r"\System32", SYSTEM_ROOT, SYSTEM_ROOT + r"\System32\Wbem",
@@ -123,6 +128,15 @@ def installed_products(prefix: str) -> List[str]:
     return found
 
 
+def processes(powershell: List[str], env: dict, folder: Path) -> int:
+    """从这个安装目录跑着的评测机进程数。"""
+    done = subprocess.run(
+        powershell[:-1] + ["-Command", "@(Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
+                           "Where-Object { $_.CommandLine -like '*%s*judge.pyz*--server*' }).Count" % folder],
+        env=env, stdout=subprocess.PIPE, check=True)
+    return int(done.stdout.decode().strip())
+
+
 def python_setup_logs() -> None:
     """Python 安装包失败时：本机登记了哪些 Python，以及日志里出错的那几行。"""
     listing = subprocess.run(
@@ -152,7 +166,7 @@ def smoke(work: Path) -> None:
         admin = Admin(url)
         token = admin.call("POST", "/judge-workers", {"name": NAME})["token"]
 
-        print("==> 什么都没装的机器上跑 install.ps1", flush=True)
+        print("==> 什么都没装的机器上跑 0.16.0 的 install.ps1", flush=True)
         bare_machine()
         script = work / "install.ps1"
         with urllib.request.urlopen(url + "/judge/install.ps1", timeout=30) as response:
@@ -160,9 +174,19 @@ def smoke(work: Path) -> None:
         env = dict(os.environ, PATH=BARE_PATH)
         # 从 pwsh 继承来的会让 Windows PowerShell 5.1 加载错模块（os.environ 的键在 Windows 上全是大写）
         env.pop("PSMODULEPATH", None)
-        install = [SYSTEM_ROOT + r"\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile",
-                   "-ExecutionPolicy", "Bypass", "-File", str(script), "-Token", token]
-        subprocess.run(install + ["-InstallPython"], env=env, check=True, timeout=1200)
+        powershell = [SYSTEM_ROOT + r"\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile",
+                      "-ExecutionPolicy", "Bypass", "-File"]
+        install = powershell + [str(script), "-Token", token]
+
+        def install_old(version: str) -> None:
+            old = old_source(work, version) / "server/syncoj_server/services/judge_install/install.ps1"
+            subprocess.run(powershell + [str(old), "-Token", token, "-Server", url, "-InstallPython"],
+                           env=env, check=True, timeout=1200)
+            expect((OLD_DIR / "install.json").is_file(), "%s 装在旧目录" % version)
+
+        install_old("0.16.0")
+        # 新开的 PowerShell 里就有安装包加进 PATH 的 Python；这里沿用的是装之前的环境
+        env["PATH"] += os.pathsep + os.path.join(os.environ["ProgramFiles"], "Python313")
         wait_for("评测机上线", lambda: bool(admin.worker().get("online")), 60)
         row = admin.worker()
         expect(row["setup_control"] is True, "评测机报了环境管理能力")
@@ -176,6 +200,30 @@ def smoke(work: Path) -> None:
         row = admin.worker()
         print("    %s" % row["environment"])
         expect(row["environment"]["setup"] == "idle", "没有失败")
+        expect(sorted(row["languages"]) == ["java", "kotlin", "python"], "三种语言都通过自检（%s）" % row["languages"])
+
+        print("==> 重跑安装命令搬目录，新的起不来：退回旧目录（ADR-0027）", flush=True)
+        text = script.read_bytes().decode("utf-8-sig")
+        anchor = "Start-Sleep -Seconds $(if ($Moved)"
+        expect(text.count(anchor) == 1, "找得到要下手的地方")
+        for index, failure in enumerate(("Fail '冒烟：故意失败'", "throw '冒烟：故意抛错'")):
+            bad = work / ("install-bad-%d.ps1" % index)
+            bad.write_bytes(text.replace(anchor, failure + "\r\n" + anchor).encode("utf-8-sig"))
+            done = subprocess.run(powershell + [str(bad), "-Token", token], env=env, timeout=600)
+            expect(done.returncode != 0, "安装命令报错")
+            expect(not INSTALL_DIR.parent.exists(), "新目录没留下东西")
+            expect(processes(powershell, env, OLD_DIR) == 1, "旧目录里的评测机在跑")
+        wait_for("退回后重新上线", admin.settled, 60)
+        expect(sorted(admin.worker()["languages"]) == ["java", "kotlin", "python"], "三种语言照常能评")
+
+        print("==> 搬成", flush=True)
+        subprocess.run(install, env=env, check=True, timeout=600)
+        expect(not OLD_DIR.parent.exists(), "旧目录删掉了")
+        expect(processes(powershell, env, INSTALL_DIR) == 1, "新目录里的评测机在跑")
+        wait_for("评测机重新上线", admin.settled, 60)
+        row = admin.worker()
+        expect(len(row["environment"]["components"]) == 4 and row["environment"]["components"]["kotlin"]["managed"],
+               "编译环境与安装记录都搬过来了")
         expect(sorted(row["languages"]) == ["java", "kotlin", "python"], "三种语言都通过自检（%s）" % row["languages"])
 
         print("==> 卸载 Kotlin", flush=True)
@@ -203,6 +251,17 @@ def smoke(work: Path) -> None:
         admin.call("POST", "/judge-workers/%d/uninstall?confirm=%s" % (admin.worker()["id"], quote(NAME)))
         wait_for("评测机告别", lambda: not admin.worker(), 60)
         wait_for("安装目录被删", lambda: not INSTALL_DIR.exists(), 240)
+
+        print("==> 从 0.14.0（任务也是旧名字）搬", flush=True)
+        token = admin.call("POST", "/judge-workers", {"name": NAME})["token"]
+        install_old("0.14.0")
+        wait_for("0.14.0 上线", lambda: bool(admin.worker().get("online")), 60)
+        subprocess.run(powershell + [str(script), "-Token", token], env=env, check=True, timeout=600)
+        expect(not OLD_DIR.parent.exists() and processes(powershell, env, INSTALL_DIR) == 1, "搬完，旧目录删掉了")
+        listing = subprocess.run(["schtasks.exe", "/query", "/fo", "csv"], stdout=subprocess.PIPE).stdout
+        expect(b"SyncOJ Judge" not in listing and b"AlgoGauge Judge" in listing, "任务都换成新名字")
+        subprocess.run(powershell + [str(INSTALL_DIR / "uninstall.ps1")], env=env, check=True, timeout=300)
+        wait_for("卸载干净", lambda: not INSTALL_DIR.parent.exists(), 60)
         print("==> 冒烟全部通过", flush=True)
     finally:
         server.terminate()
@@ -221,9 +280,10 @@ def main() -> int:
         print("\n✗ 冒烟失败：%s" % exc, flush=True)
         python_setup_logs()
         for name in ("setup.log", "judge.log", "setup.json", "env.json", "install.json"):
-            path = INSTALL_DIR / name
-            if path.exists():
-                print("\n--- %s ---\n%s" % (name, path.read_text(encoding="utf-8", errors="replace")[-6000:]))
+            for path in (INSTALL_DIR / name, OLD_DIR / name):
+                if not path.exists():
+                    continue
+                print("\n--- %s ---\n%s" % (path, path.read_text(encoding="utf-8", errors="replace")[-6000:]))
         return 1
 
 

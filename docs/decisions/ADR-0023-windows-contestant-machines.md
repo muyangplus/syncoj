@@ -16,7 +16,7 @@
 | 运行身份 | 选手登录账号、普通权限，登录后运行 |
 | 特权步骤 | SYSTEM 的计划任务，经同一个交接目录与同一套验签 |
 | 代码 | 同一个 `install.py` 与同一个 Agent 包，Windows 只覆盖和系统打交道的步骤 |
-| 位置 | `%ProgramFiles%\SyncOJ\agent` |
+| 位置 | `%ProgramFiles%\AlgoGauge\agent` |
 
 ## 后果
 

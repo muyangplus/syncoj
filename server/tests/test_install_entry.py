@@ -142,6 +142,17 @@ def test_铺开之后能拿到台账(env) -> None:
     assert body["key_id"]
 
 
+def test_台账带上有没有场次在进行(env) -> None:
+    """安装器据此决定这次搬不搬目录（ADR-0027）；没铺开版本时写在 404 的 details 里，给拿离线包装的机器看。"""
+    assert env.client.get(LEDGER).json()["details"] == {"contest_running": False}
+    contest = env.client.post("/api/v1/admin/contests", json={"name": "考", "slug": "live", "status": "running"},
+                              headers=env.headers)
+    assert contest.status_code == 200, contest.text
+    assert env.client.get(LEDGER).json()["details"] == {"contest_running": True}
+    publish(env.client, env.headers, "3.1.4")
+    assert env.client.get(LEDGER).json()["contest_running"] is True
+
+
 def test_更新但未铺开的新版本不会顶掉老版本(env) -> None:
     """台账报的是**最新那个已铺开的**，不是最新那个存在的。
 

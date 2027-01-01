@@ -184,7 +184,7 @@ run_user =
 # 学生读得到里面的每一个字节，而那把钥匙能注册整间机房。
 bootstrap_key_file = /etc/algogauge/bootstrap.key
 # 状态目录：存放凭据、哈希缓存、日志、未完成的下载
-state_dir = /var/lib/syncoj
+state_dir = /var/lib/algogauge
 # 本机标识。留空则读取 /etc/machine-id（推荐）
 machine_id =
 # 下发文件的落地根目录。
@@ -251,7 +251,7 @@ to_stderr = false
 # 无处可切、会直接失败。
 mode = apply
 # 安装根目录（installer 创建；手工部署时可留空）
-install_root = /opt/syncoj
+install_root = /opt/algogauge
 # 发布签名公钥。留空则任何升级都会被拒绝 —— 没有信任锚的签名毫无意义
 public_key =
 """
@@ -284,7 +284,7 @@ class AgentConfig:
     bootstrap_key_file: Optional[Path] = field(
         default_factory=lambda: Path("/etc/algogauge/bootstrap.key")
     )
-    state_dir: Path = field(default_factory=lambda: Path("/var/lib/syncoj"))
+    state_dir: Path = field(default_factory=lambda: Path("/var/lib/algogauge"))
     machine_id: str = ""
 
     #: 权威机器身份文件（安装器以 root 写进配置目录，0644，选手改不动）。
@@ -330,7 +330,7 @@ class AgentConfig:
     #: * 有人显式写了 apply → 那是配置错误（想开升级却没给信任锚），启动就报。
     upgrade_mode_explicit: bool = False
     #: 安装根目录，内含 releases/<版本>/ 与 current 软链
-    install_root: Path = field(default_factory=lambda: Path("/opt/syncoj"))
+    install_root: Path = field(default_factory=lambda: Path("/opt/algogauge"))
     #: 发布签名公钥（JSON）。缺失时任何升级都会被拒绝 —— 没有信任锚就没有签名
     release_public_key: Optional[Path] = None
 
@@ -567,8 +567,8 @@ class AgentConfig:
             ),
             run_user=run_user,
             state_dir=Path(
-                parser.get("agent", "state_dir", fallback="/var/lib/syncoj").strip()
-                or "/var/lib/syncoj"
+                parser.get("agent", "state_dir", fallback="").strip()
+                or _default_dir("/var/lib/algogauge", "/var/lib/syncoj")
             ),
             machine_id=(parser.get("agent", "machine_id", fallback="") or "").strip(),
             # 权威机器身份跟着**配置文件所在目录**走（安装器就写在它旁边）
@@ -604,8 +604,8 @@ class AgentConfig:
                 path is not None and parser.has_option("upgrade", "mode")
             ),
             install_root=Path(
-                parser.get("upgrade", "install_root", fallback="/opt/syncoj").strip()
-                or "/opt/syncoj"
+                parser.get("upgrade", "install_root", fallback="").strip()
+                or _default_dir("/opt/algogauge", "/opt/syncoj")
             ),
             release_public_key=_opt_path(parser.get("upgrade", "public_key", fallback="")),
         )
@@ -632,6 +632,11 @@ class AgentConfig:
         _apply_env_overrides(config)
         config.state_dir = config.state_dir.expanduser()
         return config
+
+
+def _default_dir(current: str, legacy: str) -> str:
+    """配置里没写时的目录；还没搬过的机器上只有旧名字的那个（ADR-0027）。"""
+    return legacy if os.path.isdir(legacy) and not os.path.isdir(current) else current
 
 
 def _opt_path(raw: Optional[str]) -> Optional[Path]:

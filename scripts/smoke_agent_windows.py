@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Windows 考试机冒烟：装机 → 注册 → 选手越权尝试 → 升级 → 坏版本回滚 → 卸载。
+"""Windows 考试机冒烟：旧版搬目录 → 装机 → 注册 → 选手越权尝试 → 升级 → 坏版本回滚 → 卸载。
 
     python scripts/smoke_agent_windows.py        # 管理员；要先 pip install -e server
 
@@ -29,10 +29,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from smoke_systemd245 import (  # noqa: E402
     ADMIN_PASSWORD, Admin, SmokeFailed, _http_ok, build_bundles, expect, free_port, log, wait_for,
 )
+from smoke_old import REPO_ROOT, old_bundle, old_source, single_installer  # noqa: E402
 
 USER = "student"
 PASSWORD = "Sm0-" + secrets.token_hex(5)  # 不超过 14 位，否则 net user 会停下来问
-ROOT = Path(os.environ.get("ProgramW6432") or r"C:\Program Files") / "SyncOJ" / "agent"
+ROOT = Path(os.environ.get("ProgramW6432") or r"C:\Program Files") / "AlgoGauge" / "agent"
+OLD_ROOT = ROOT.parent.parent / "SyncOJ" / "agent"
 STATE = ROOT / "state"
 CURRENT = ROOT / "app" / "current"
 TASKS = ("AlgoGauge Agent", "AlgoGauge Agent Enroll", "AlgoGauge Agent Admin")
@@ -117,14 +119,88 @@ def task_exists(name: str) -> bool:
     return subprocess.run(["schtasks", "/query", "/tn", name], capture_output=True).returncode == 0
 
 
-def bootstrap(script: Path, *args: str) -> None:
+def bootstrap(script: Path, *args: str, check: bool = True) -> int:
     env = dict(os.environ)
     # 从 pwsh 继承来的会让 Windows PowerShell 5.1 加载错模块
     env.pop("PSMODULEPATH", None)
     done = subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)] + list(args),
                           env=env, timeout=900)
-    if done.returncode != 0:
+    if check and done.returncode != 0:
         raise SmokeFailed("bootstrap.ps1 退出码 %d" % done.returncode)
+    return done.returncode
+
+
+def snapshot(root: Path) -> dict:
+    """安装目录里的身份、密钥、数据；程序与日志不算。"""
+    return {name: read(root / name) for name in (
+        "etc/machine_uuid", "etc/bootstrap.key", "state/credential.json", "state/现场.txt")}
+
+
+def task_xml(name: str) -> str:
+    done = subprocess.run([POWERSHELL, "-NoProfile", "-Command",
+                           "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Export-ScheduledTask -TaskName '%s'" % name],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else ""
+
+
+def check_relocation(work: Path, version: str, url: str, key_dir: Path, base: Path, broken: Path) -> None:
+    """真装一台旧版考试机，重跑安装命令（ADR-0027）：起不来退回、断在中间由开机任务退回、最后搬成。"""
+    log("从 %s 搬目录" % version)
+    old = old_source(work, version) / "agent"
+    args = ("-Server", url, "-User", USER)
+    bootstrap(old / "packaging" / "bootstrap.ps1", *args, "-BootstrapKey", read(key_dir / "bootstrap.key").strip(),
+              "-Bundle", str(old_bundle(work, version, url, key_dir)),
+              "-Installer", str(single_installer(old, work / ("install-%s.py" % version))))
+    prefix = "SyncOJ" if version == "0.14.0" else "AlgoGauge"
+    tasks = [prefix + name for name in (" Agent", " Agent Enroll", " Agent Admin")]
+    expect((OLD_ROOT / "state" / "credential.json").is_file() and all(map(task_exists, tasks)), "%s 装好了" % version)
+    (OLD_ROOT / "state" / "现场.txt").write_text("留着", encoding="utf-8")
+    with open(str(OLD_ROOT / "etc" / "agent.ini"), "a", encoding="utf-8") as handle:
+        handle.write("\n# 现场手改的一行\n")
+    run(["cmd", "/d", "/c", "mklink", "/J", str(OLD_ROOT / "state" / "link"), os.environ["PUBLIC"]])
+    before = snapshot(OLD_ROOT)
+    definitions = {name: task_xml(name) for name in tasks}
+
+    script = REPO_ROOT / "agent" / "packaging" / "bootstrap.ps1"
+    installer = single_installer(REPO_ROOT / "agent", work / "install-new.py")
+    broken_args = args + ("-Installer", str(installer), "-Bundle", str(broken))
+
+    def untouched(why: str) -> None:
+        expect(not ROOT.parent.exists(), "%s：新目录没留下东西" % why)
+        expect(snapshot(OLD_ROOT) == before, "%s：身份、密钥、数据都在" % why)
+        expect({name: task_xml(name) for name in tasks} == definitions, "%s：计划任务原样" % why)
+        expect(not task_exists("AlgoGauge Agent Relocate"), "%s：恢复任务删掉了" % why)
+
+    expect(bootstrap(script, *broken_args, check=False) != 0, "新版本起不来：安装命令报错")
+    wait_for("退回收尾", lambda: not ROOT.parent.exists(), timeout=30)
+    untouched("起不来")
+
+    log("搬到一半断电")
+    env = {name: value for name, value in os.environ.items() if name != "PSMODULEPATH"}
+    moving = subprocess.Popen([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)]
+                              + list(broken_args), env=env)
+    wait_for("正在搬", lambda: CURRENT.exists(), timeout=90)
+    run(["taskkill", "/pid", str(moving.pid), "/t", "/f"], check=False)
+    moving.wait(timeout=30)
+    expect((ROOT / "admin" / "relocation.json").is_file(), "账还在：没有搬完")
+    run(["schtasks", "/run", "/tn", "AlgoGauge Agent Relocate"])  # 真机上是开机时运行
+    wait_for("开机任务退回旧目录、删掉自己",
+             lambda: not ROOT.parent.exists() and not task_exists("AlgoGauge Agent Relocate"), timeout=120)
+    untouched("断电")
+
+    bootstrap(script, *args, "-Installer", str(installer), "-Bundle", str(base))
+    wait_for("旧目录删干净", lambda: not OLD_ROOT.parent.exists(), timeout=30)
+    expect(snapshot(ROOT) == before, "身份、密钥、凭据、数据原样搬过来")
+    expect("现场手改的一行" in read(ROOT / "etc" / "agent.ini"), "手改的配置保住了")
+    expect(r"SyncOJ\agent" not in read(ROOT / "etc" / "agent.ini"), "配置里没有旧路径")
+    expect(not (STATE / "link").exists() and Path(os.environ["PUBLIC"]).is_dir(), "没有跟着联接走")
+    expect(all(str(ROOT) in task_xml(name) and str(OLD_ROOT) not in task_xml(name) for name in TASKS),
+           "三个计划任务都指着新目录")
+    expect(not any(task_exists("SyncOJ" + name[len("AlgoGauge"):]) for name in TASKS), "旧名字的任务没有了")
+    acl = run(["icacls", str(ROOT / "etc" / "bootstrap.key")])
+    expect(USER not in acl and "Users" not in acl, "密钥仍只有管理员读得到")
+    bootstrap(script, "-Uninstall", "-Yes")
+    wait_for("卸载干净", lambda: not ROOT.parent.exists() and not any(map(task_exists, TASKS)), timeout=90)
 
 
 def make_user() -> None:
@@ -178,8 +254,11 @@ def smoke(work: Path) -> None:
         base_version = base.name[len("agent-"):-len(".tar.gz")]
         admin.rollout(admin.upload_release(base, base_version))
 
-        log("用装机页那条命令安装（选手账号 %s）" % USER)
         make_user()
+        for version in ("0.14.0", "0.16.0"):
+            check_relocation(work, version, url, key_dir, base, broken)
+
+        log("用装机页那条命令安装（选手账号 %s）" % USER)
         script = work / "bootstrap.ps1"
         with urllib.request.urlopen(url + "/api/v1/agent/install/bootstrap.ps1", timeout=30) as response:
             script.write_bytes(response.read())
@@ -255,6 +334,9 @@ def smoke(work: Path) -> None:
 def diagnose(work: Path) -> None:
     for path in sorted((ROOT / "log").glob("*.log")) + [STATE / "crash.log", STATE / "agent.log", work / "server.log"]:
         print("\n--- %s ---\n%s" % (path, read(path)[-5000:]), flush=True)
+    for path in sorted((OLD_ROOT / "log").glob("*.log")) + [ROOT / "relocate.log"]:
+        print("\n--- %s ---\n%s" % (path, read(path)[-5000:]), flush=True)
+    print(run(["cmd", "/d", "/c", "dir", "/a", str(OLD_ROOT), str(ROOT / "admin")], check=False))
     for name in TASKS:
         print(run(["schtasks", "/query", "/tn", name, "/v", "/fo", "list"], check=False))
     print(run(["icacls", str(ROOT), "/T", "/C", "/Q"], check=False)[:200])

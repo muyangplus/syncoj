@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, Response
 
 from ..context import AppContext
 from ..services import discovery, judge_dist
+from ..services.self_update import contest_reason
 from .deps import get_ctx
 
 router = APIRouter(prefix="/judge", tags=["judge"])
@@ -36,7 +37,9 @@ def worker_pyz(ctx: AppContext = Depends(get_ctx)) -> FileResponse:
 
 def _script(request: Request, ctx: AppContext, name: str, media_type: str) -> Response:
     pyz = judge_dist.worker_pyz(_cache_root(ctx))
-    body = judge_dist.render_script(name, _server(request, ctx), judge_dist.sha256_of(pyz))
+    with ctx.db.session() as session:
+        contest_running = contest_reason(session) is not None
+    body = judge_dist.render_script(name, _server(request, ctx), judge_dist.sha256_of(pyz), contest_running)
     return Response(
         content=body,
         media_type=media_type,

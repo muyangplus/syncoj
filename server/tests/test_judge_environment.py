@@ -148,6 +148,7 @@ def linux(tmp_path, monkeypatch, site, package):
     monkeypatch.setattr(toolchain, "KOTLIN", archive_at(site[0], package))
     monkeypatch.setattr(toolchain, "LINUX_KOTLIN", tmp_path / "lib" / "kotlinc")
     monkeypatch.setattr(toolchain, "LINUX_KOTLIN_LINK", bindir / "kotlinc")
+    monkeypatch.setattr(toolchain, "LEGACY_LINUX_KOTLIN", tmp_path / "old-lib" / "kotlinc")
     command("gcc")
     command("g++")
     return bindir, state, calls
@@ -176,6 +177,26 @@ def test_只装勾选的_记下是谁装的_卸载只动自己的(linux) -> None
     assert (bindir / "g++").exists() and not os.path.lexists(str(bindir / "kotlinc"))
     assert not toolchain.LINUX_KOTLIN.exists()
     assert toolchain.read_record(state) == {}
+
+
+@posix
+@pytest.mark.parametrize("action", ["update", "remove"])
+def test_旧目录里的Kotlin_更新与卸载时收走(linux, action) -> None:
+    """自动更新过、没重跑安装命令的评测机：Kotlin 还在旧名字的目录里（ADR-0027）。"""
+    bindir, state, _calls = linux
+    assert toolchain.apply("install", ["kotlin"], None, state) == []
+    legacy = toolchain.LEGACY_LINUX_KOTLIN
+    legacy.parent.mkdir()
+    toolchain.LINUX_KOTLIN.rename(legacy)
+    (bindir / "kotlinc").unlink()
+    (bindir / "kotlinc").symlink_to(legacy / "bin" / "kotlinc")
+    record = json.loads((state / toolchain.RECORD_NAME).read_text(encoding="utf-8"))
+    record["kotlin"]["sha256"] = "0" * 64  # 旧版本
+    (state / toolchain.RECORD_NAME).write_text(json.dumps(record), encoding="utf-8")
+    assert toolchain.apply(action, ["kotlin"], None, state) == []
+    assert not legacy.parent.exists()
+    assert os.path.lexists(str(bindir / "kotlinc")) == (action == "update")
+    assert toolchain.LINUX_KOTLIN.exists() == (action == "update")
 
 
 @posix

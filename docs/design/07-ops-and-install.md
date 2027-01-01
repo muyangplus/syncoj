@@ -16,6 +16,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 - 已装则原地升级，未装则全量安装；重复执行结果一致。
 - 凭据丢失自动重新 enroll，配对关系不受影响（服务端按 `machine_uuid` / 硬件指纹认回，不依赖机器上的文件）。
 - **先验包、后动机器**：下载、校验和、归档内容、版本号、安装策略都在建账号和目录之前定下来，包有问题时机器上什么都不改；`--dry-run` 报本地包的真实版本与「跳过 / 覆盖」。否决单独一套计划对象：各步骤本来就幂等，中途失败重跑即可。
+- **旧名字的目录**（`/opt/syncoj` 等，0.17.0 之前装的）在 `syncoj_install/legacy.py` 里搬：记账 → 停旧的 → 复制 → 照常安装 → 新的连续跑稳 10 秒 → 删旧的；任何一步失败按账退回，断电由开机运行的恢复单元接着处理。什么时候不搬、为什么不直接改名，见 [ADR-0027](../decisions/ADR-0027-rename-directories.md)。
 - 离线包 = tar.gz（`syncoj_agent/` + `run_agent.py` 启动器，**不含安装器**；systemd 单元与 `agent.ini` 由安装器现场生成），不需要 pip 与网络。
 - 在线自举 = `bootstrap.sh` 取回 `install.py`，再拉 tar.gz、对照台账校验 sha256，走同一条路径。
 
@@ -114,7 +115,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 ## 7.4 远程卸载：管理端点一下，机器自己清干净
 
-前提：Agent 以选手账号运行（../design/00-decisions.md §0），卸载要删的 `/opt/syncoj`、`/etc/algogauge`（含统一注册密钥）、systemd 单元都属 root；授权须经得起不可信链路（局域网与机器上的该账号本人）。
+前提：Agent 以选手账号运行（../design/00-decisions.md §0），卸载要删的 `/opt/algogauge`、`/etc/algogauge`（含统一注册密钥）、systemd 单元都属 root；授权须经得起不可信链路（局域网与机器上的该账号本人）。
 
 | 要求 | 做法 |
 |---|---|
@@ -177,6 +178,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 - **先库后文件**：内容总是先落盘再记进库，所以先做数据库快照（SQLite 在线备份），快照引用的内容此刻都在盘上。快照过不了 `quick_check` 就算失败，不挤掉旧备份。
 - **同盘硬链接、异盘拷贝**：blob 从不原地改写，可以链接；`source/`、`judge_result/` 会被就地改，一律拷贝（内容相同的仍只存一份）。
 - **做完才改名**：先写 `.partial/`，完整后改名；没有备份引用的内容随后清掉，有一份清单读不出来就不清。
+- **旧名字的目录** `syncoj-backups/`：没有新的就照旧读它，下次备份时改名；两个都在就把旧的并过来（先内容后快照）。
 - **节奏**：每分钟看一次。到点且没有场次进行（`contest_reason`，与自更新同一判据）才跑；场次结束后立即补一份（欠着的标记是数据目录里的 `.backup-owed`，重启后照样补）；最多推迟 24 小时，防止忘了结束的场次让备份停掉。失败每小时重试，同一原因只记一条审计。
 - **恢复**：命令行、服务端停着（`serve` 期间持有 `<数据目录>/.serve.lock`）。逐个文件核对 sha256 → 在 `.restore-new/` 拼好 → 旧数据改名进 `before-restore-<时间>/` → 新数据改名换入；任一步失败全部换回。清单里的路径按不可信处理。
 - 备份目录只能用环境变量指定，管理端不提供下载：里面有签名私钥。
@@ -211,7 +213,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 | Linux | Windows |
 |---|---|
-| `/opt/syncoj`、`/etc/algogauge`、`/var/lib/syncoj`、`/usr/lib/syncoj` | `%ProgramFiles%\SyncOJ\agent` 下的 `app`、`etc`、`state`、`admin`；另有 `python`、`log` |
+| `/opt/algogauge`、`/etc/algogauge`、`/var/lib/algogauge`、`/usr/lib/algogauge` | `%ProgramFiles%\AlgoGauge\agent` 下的 `app`、`etc`、`state`、`admin`；另有 `python`、`log` |
 | `algogauge-agent.service` | 计划任务「AlgoGauge Agent」：选手账号、登录后运行；每分钟触发一次，已在跑就忽略，崩了由此补起 |
 | `algogauge-agent-enroll.service` | 「AlgoGauge Agent Enroll」：SYSTEM，开机与每 5 分钟，没有凭据才注册 |
 | `algogauge-agent-admin.path` / `.service` | 「AlgoGauge Agent Admin」：SYSTEM，每分钟由 `cmd.exe` 看一眼请求在不在，在才起 Python |
@@ -220,7 +222,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 - **Python 从哪来**：先问服务端 `/install/python-embed.zip`（服务端第一次被问到时下载、缓存），再试国内镜像与 python.org，都核对 sha256。服务端下载失败后 5 分钟内不再试：接口不鉴权，不能让外人催着它反复连外网。
 - **SYSTEM 会进选手可写的目录，而建目录联接不需要特权**：`state`、`state\handoff`、`state\upgrade` 各放一个选手删不掉的占位文件（非空目录变不成联接），选手也没有这三个目录本身的删除权。请求与升级包读之前再查一遍不是链接、限长，验签照旧由 SYSTEM 自己做。
-- **放 Program Files 而不是 ProgramData**：后者允许普通用户建目录，选手可以在装机之前先建好 `SyncOJ` 目录当它的主人。
+- **放 Program Files 而不是 ProgramData**：后者允许普通用户建目录，选手可以在装机之前先建好 `AlgoGauge` 目录当它的主人。
 - **选手用管理员账号登录时**：他能改任何东西，上面几条挡不住；升级、回滚仍走 SYSTEM 任务（启动器设 `ALGOGAUGE_HANDOFF_ONLY`），行为一致。
 - **目录链接换不成原子的**：Windows 的改名不能覆盖目录链接，切换是“先删旧的、再改名”；断电断在中间时管理任务下一分钟接着做完。
 - **卸载**：正在运行的 Python 删不掉自己，由管理任务的最后一步（`cmd.exe`）删目录、再删掉管理任务自己。

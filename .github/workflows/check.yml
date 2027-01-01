@@ -119,6 +119,7 @@ jobs:
           test ! -e /etc/sudoers.d/syncoj-uninstall
           test ! -e /usr/local/lib/syncoj
           test ! -e /usr/lib/syncoj
+          test ! -e /usr/lib/algogauge
 
   systemd245:
     name: systemd 冒烟（Ubuntu ${{ matrix.ubuntu }} 容器）

@@ -290,7 +290,7 @@ def _write_ini(
         "\n"
         "[upgrade]\n"
         "mode = %s\n"
-        "install_root = /opt/syncoj\n"
+        "install_root = /opt/algogauge\n"
         "public_key = %s\n"
         % (
             run_user,

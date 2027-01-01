@@ -26,11 +26,11 @@
    | 哪里出问题 | 日志 |
    |---|---|
    | 服务端 | 运行 `algogauge-server serve` 的窗口；装成 systemd 服务的用 `journalctl -u algogauge-server -n 100 --no-pager` |
-   | 考试机 | `journalctl -u algogauge-agent -n 100 --no-pager` 与 `/var/lib/syncoj/agent.log` |
+   | 考试机 | `journalctl -u algogauge-agent -n 100 --no-pager` 与 `/var/lib/algogauge/agent.log` |
    | 考试机注册不上 | `journalctl -u algogauge-agent-enroll.service -n 100 --no-pager` |
    | 本机评测机 | 数据目录下的 `logs/judge-local.log` |
    | Linux 评测机 | `journalctl -u algogauge-judge -n 100 --no-pager` |
-   | Windows 评测机 | `%ProgramData%\SyncOJ\judge\judge.log` |
+   | Windows 评测机 | `%ProgramData%\AlgoGauge\judge\judge.log` |
    | 管理端或考生页的界面 | 浏览器按 F12，「Console」里的红色报错 |
 
 3. 写下从哪个页面开始、依次点了什么、期望什么、实际看到什么。能重复出现的写清每次都有还是偶尔有。

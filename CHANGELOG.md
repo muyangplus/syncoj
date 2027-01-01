@@ -9,12 +9,13 @@
 ### 升级须知
 
 - **自己设过 `SYNCOJ_` 开头的环境变量的，请改成 `ALGOGAUGE_` 开头**（启动脚本、计划任务、systemd 单元、镜像里的）。没改也能启动，旧名字的值照样生效，启动时逐个提示。改过之后要退回旧版本，得先改回旧名字。
-- **考试机、评测机不用马上动**：自动更新后照旧读 `/etc/syncoj`、`/etc/syncoj-judge`。下次重跑安装命令时，配置、密钥和机器身份自动搬到 `/etc/algogauge`、`/etc/algogauge-judge`，不用重新配对；自己的脚本里写了旧路径的，那时一起改。
+- **考试机、评测机不用马上动**：自动更新后仍在旧目录里照常运行。下次重跑安装命令时，程序、配置、密钥、配对和数据自动搬到新目录，不用重新配对；新目录里跑稳了才删旧的，起不来或中途断电就退回旧目录。比赛进行中不搬。自己的脚本、杀毒软件白名单里写了旧路径的，搬完一起改。
+- **服务端自己的目录不动**：程序和数据放在哪由你定，升级不会去搬。设过备份目录的，里面的 `syncoj-backups` 在下次备份时改名为 `algogauge-backups`，旧备份照常能恢复；自己定时拷走它的脚本要改路径。改名之后退回旧版本，要把它改回 `syncoj-backups` 才看得到以前的备份。
 - **已经签发的访问令牌照常能用**，不用重签。
 
 ### 变化
 
-- **配置目录、环境变量和访问令牌也换成新名字**：Linux 上的配置目录是 `/etc/algogauge`、`/etc/algogauge-judge`，环境变量以 `ALGOGAUGE_` 开头，新签发的访问令牌以 `algogauge_` 开头。程序目录 `/opt/syncoj`、数据目录 `/var/lib/syncoj` 与 Windows 上的目录没有变。
+- **目录、环境变量和访问令牌也换成新名字**：考试机在 `/opt/algogauge`、`/etc/algogauge`、`/var/lib/algogauge`（Windows 是 `C:\Program Files\AlgoGauge\agent`），评测机在 `/opt/algogauge-judge`、`/etc/algogauge-judge`（Windows 是 `C:\ProgramData\AlgoGauge\judge`）；环境变量以 `ALGOGAUGE_` 开头，新签发的访问令牌以 `algogauge_` 开头。
 - **官网的下载地址换成新名字**：`https://www.muyangplus.top/dl/algogauge/release/`。旧地址照常能用，以前的版本不受影响，更新设置不用改。
 - **全场同时刷新考生页、同时取下发文件时更快**：300 人一起刷新考生页，全部打开从约 9 秒降到约 2 秒；这期间考试机的心跳最多等约 2 秒，以前要停 8 秒多。
 

@@ -13,7 +13,7 @@
 | `server.ca_file` | `/etc/algogauge/ca.pem` | 自签 CA 证书路径；用自签证书时必填 |
 | `agent.bootstrap_key_file` | `/etc/algogauge/bootstrap.key` | 统一注册密钥文件（整间机房一份），root 只读、`0600`。密钥内容不写进 `agent.ini` |
 | `agent.run_user` | 空 | 运行账号；`{home}` / `{desktop}` 只按它展开。安装器写入执行安装的账号；留空 = 当前用户 |
-| `agent.state_dir` | `/var/lib/syncoj` | 状态目录：凭据、哈希缓存、日志、未完成的分片 |
+| `agent.state_dir` | `/var/lib/algogauge` | 状态目录：凭据、哈希缓存、日志、未完成的分片 |
 | `agent.machine_id` | 空 | 本机标识；留空读 `/etc/machine-id`（推荐留空）。不参与身份判定，只供人工辨认 |
 | `agent.deploy_root` | `{desktop}` | 下发文件落地根目录；服务端下发的 `dest` 相对于它 |
 | `pairing.show_on_desktop` | `true` | 把配对码 / 等待场次原因写到桌面。`false` 时只写日志 |
@@ -26,7 +26,7 @@
 | `log.file` | 空 | 日志文件路径；留空 = `<state_dir>/agent.log`，轮转 4 MB × 3 |
 | `log.to_stderr` | `false` | 同时输出到 stderr（由 journal 收集） |
 | `upgrade.mode` | `apply` | `apply`（下载 → 验签 → 原子切换并重启）/ `stage`（下载验签、不激活）/ `off`（只上报有新版本） |
-| `upgrade.install_root` | `/opt/syncoj` | 安装根目录（安装器创建；手工部署可留空） |
+| `upgrade.install_root` | `/opt/algogauge` | 安装根目录（安装器创建；手工部署可留空） |
 | `upgrade.public_key` | 空 | 发布签名公钥；留空则拒绝一切升级 |
 
 ## 路径模板里的占位符
@@ -63,7 +63,7 @@
 ## 安装器怎么写这份文件
 
 - 首次安装整份生成；机器上已有时一个字节都不动，`--force-config` 整份重建。
-- 0.17.0 之前装的机器，配置在 `/etc/syncoj`：重跑安装器时搬到 `/etc/algogauge`，只改里面指向旧目录的路径；没重跑的照旧读旧目录。
+- 0.17.0 之前装的机器，用的是 `/etc/syncoj`、`/var/lib/syncoj`、`/opt/syncoj`：重跑安装器时搬到新目录，只改这份文件里指向旧目录的路径；没重跑的照旧用旧目录，没写 `state_dir`、`install_root` 时默认值也按旧的取。
 - `upgrade.mode` 默认 `apply`；安装器在机器上没有发布公钥时写 `off`。
 - `upgrade.mode=apply` 要求版本化目录 + `current` 软链布局，且 `upgrade.public_key` 非空，否则升级失败。
 - 默认值取舍 → 见 [`ADR-0013`](../decisions/ADR-0013-install-policy-defaults.md)。

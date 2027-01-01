@@ -45,7 +45,7 @@ def render_config(
     于是 root 会把桌面算成 ``/root/桌面``、校验失败退出 2，机器永远不注册。
     """
     return """\
-; SyncOJ Agent 配置（由安装器生成）
+; 算衡 Agent 配置（由安装器生成）
 ;
 ; 格式是 INI 而不是 TOML —— 目标机 NOI Linux 2.0 自带 Python 3.8，
 ; 而 tomllib 是 Python 3.11 才进标准库的。
@@ -245,7 +245,7 @@ def render_enroll_unit(
     """
     return """\
 [Unit]
-Description=SyncOJ Agent 注册（用镜像里的统一密钥换回本机凭据，只跑一次）
+Description=算衡 Agent 注册（用镜像里的统一密钥换回本机凭据，只跑一次）
 # 先有网再注册；Agent 本体必须等这一步做完
 After=network-online.target
 Wants=network-online.target
@@ -264,7 +264,7 @@ User=root
 # systemd 版本上行为不一致，而循环在哪都能跑，还能自己数清"试了几次"、把手工
 # 恢复的命令打出来。
 # （这段 shell 被单引号包着，所以里面不能再出现单引号。）
-ExecStart=/bin/sh -c 'attempt=1; while true; do %(python)s -E -s %(admin)s --provision --config %(config)s --chown-to %(user)s && exit 0; if [ "$attempt" -ge %(retries)d ]; then echo "SyncOJ: 注册连续失败 $attempt 次，已达上限，不再重试。请检查 %(config)s 的 server_url、/etc/syncoj/bootstrap.key 和网络，然后手工再来一次：systemctl reset-failed %(enroll_unit)s; systemctl start %(enroll_unit)s（或者重跑 bootstrap.sh）。" >&2; exit 1; fi; echo "SyncOJ: 注册第 $attempt 次失败，%(delay)d 秒后重试（最多 %(retries)d 次）" >&2; attempt=$((attempt + 1)); sleep %(delay)d; done'
+ExecStart=/bin/sh -c 'attempt=1; while true; do %(python)s -E -s %(admin)s --provision --config %(config)s --chown-to %(user)s && exit 0; if [ "$attempt" -ge %(retries)d ]; then echo "算衡: 注册连续失败 $attempt 次，已达上限，不再重试。请检查 %(config)s 的 server_url、/etc/syncoj/bootstrap.key 和网络，然后手工再来一次：systemctl reset-failed %(enroll_unit)s; systemctl start %(enroll_unit)s（或者重跑 bootstrap.sh）。" >&2; exit 1; fi; echo "算衡: 注册第 $attempt 次失败，%(delay)d 秒后重试（最多 %(retries)d 次）" >&2; attempt=$((attempt + 1)); sleep %(delay)d; done'
 StandardOutput=journal
 StandardError=journal
 # 几次尝试加上网络超时可能超过默认的 90s，显式放宽，别让 systemd 中途把它杀掉
@@ -349,7 +349,7 @@ def render_unit(
 
     lines = [
         "[Unit]",
-        "Description=SyncOJ Agent（选手端代码回收，无界面静默运行）",
+        "Description=算衡 Agent（选手端代码回收，无界面静默运行）",
         "After=network-online.target",
         "Wants=network-online.target",
         # 重启上限必须在 [Unit] 段。写在 [Service] 里的 StartLimit*Sec 会被
@@ -459,7 +459,7 @@ def render_autostart(prefix: Path, config_path: Path, python: str) -> str:
     return "\n".join([
         "[Desktop Entry]",
         "Type=Application",
-        "Name=SyncOJ",
+        "Name=算衡",
         "Exec=%s" % command,
         "NoDisplay=true",
         "X-GNOME-Autostart-enabled=true",
@@ -485,7 +485,7 @@ def render_admin_units(
     request = _posix(Path(state_dir) / HANDOFF_DIRNAME / HANDOFF_REQUEST)
     service = "\n".join([
         "[Unit]",
-        "Description=SyncOJ Agent 管理单元（以 root 处理 Agent 交来的升级 / 卸载请求）",
+        "Description=算衡 Agent 管理单元（以 root 处理 Agent 交来的升级 / 卸载请求）",
         "",
         "[Service]",
         "Type=oneshot",
@@ -495,7 +495,7 @@ def render_admin_units(
     ])
     path = "\n".join([
         "[Unit]",
-        "Description=SyncOJ Agent 管理单元的触发器（看交接目录里有没有请求）",
+        "Description=算衡 Agent 管理单元的触发器（看交接目录里有没有请求）",
         "",
         "[Path]",
         "PathExists=%s" % request,

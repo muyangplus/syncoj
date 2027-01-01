@@ -42,7 +42,7 @@ LINES = json.dumps({
         ]},
     ],
 })
-GITHUB_PACKAGE = "https://github.com/muyangplus/syncoj/releases/download/v%s/syncoj-%s.tar.gz" % (NEW, NEW)
+GITHUB_PACKAGE = "https://github.com/muyangplus/algogauge/releases/download/v%s/syncoj-%s.tar.gz" % (NEW, NEW)
 
 
 def _package(version: str = NEW, extra=(), top: str = "") -> bytes:
@@ -96,7 +96,7 @@ class _Web:
         return response
 
 
-LIST = "https://api.github.com/repos/muyangplus/syncoj/releases?per_page=30"
+LIST = "https://api.github.com/repos/muyangplus/algogauge/releases?per_page=30"
 
 
 @pytest.fixture(autouse=True)
@@ -162,7 +162,10 @@ def test_以前保存的设置_升级后照旧(app, old: dict) -> None:
     with app.state.ctx.db.session() as session:
         # 指定过线路的不会多出一条官网
         official = "auto" if old["proxy_mode"] == "auto" else "github"
-        for source, expected in (("muyangplus/syncoj", official), ("school/fork", "school/fork")):
+        # muyangplus/syncoj 是仓库改名前的写法
+        for source, expected in (
+            ("muyangplus/algogauge", official), ("muyangplus/syncoj", official), ("school/fork", "school/fork"),
+        ):
             session.merge(RuntimeSetting(
                 key=self_update.SETTING_KEY, value=json.dumps({**saved, "source": source})))
             session.flush()

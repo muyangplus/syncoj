@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SyncOJ Agent 幂等安装器。
+"""算衡 Agent 幂等安装器。
 
 为什么是 Python 而不是 install.sh
 ---------------------------------

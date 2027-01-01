@@ -191,7 +191,7 @@ class IdentitySteps:
             return
         path = self._pair_code_path()
         text = (
-            "SyncOJ 配对码\n"
+            "算衡配对码\n"
             "\n"
             "    %s\n"
             "\n"
@@ -212,7 +212,7 @@ class IdentitySteps:
             return
         path = self._waiting_file_path()
         text = (
-            "SyncOJ 等待场次\n"
+            "算衡等待场次\n"
             "\n"
             "    %s\n"
             "\n"

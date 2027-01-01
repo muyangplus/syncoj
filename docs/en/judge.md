@@ -2,7 +2,7 @@
 
 [中文](../judge.md) | **English**
 
-Producing scores with SyncOJ's own judge worker, `syncoj-judge`. For another system such as LemonLime, Arbiter or Hydro → see [Importing scores from another judge](exam-day.md#importing-scores-from-another-judge).
+Producing scores with AlgoGauge's own judge worker, `syncoj-judge`. For another system such as LemonLime, Arbiter or Hydro → see [Importing scores from another judge](exam-day.md#importing-scores-from-another-judge).
 
 ⚠️ Judging during the exam scores unfinished code.
 
@@ -212,13 +212,13 @@ Tags show a code; hover for the name and an explanation.
 
 ## Importing and exporting problems
 
-Import accepts LemonLime contest directories, exports from HOJ, Hydro and QDUOJ, FPS XML, and SyncOJ's own packages:
+Import accepts LemonLime contest directories, exports from HOJ, Hydro and QDUOJ, FPS XML, and AlgoGauge's own packages:
 
 1. 「评测」 → 「题目」 card → 「导入题目配置」 (Import problems) → drop in a `.zip` or `.xml`. Leave the format at 「自动识别」 (Detect) or choose one. For LemonLime, zip the whole contest directory (`.cdf` and `data/`).
 2. Go through the preview. You can change identifiers in the 「题目」 column and choose create, overwrite or skip under 「动作」 (Action); a problem with errors can only be skipped. Click 「提示」 (Notes) for every error and warning.
 3. 「设为自带评测」 (Use the built-in judge) is on by default and also switches problems you overwrite → 「导入 N 道」 (Import N). Expected: a message 「新建 a · 覆盖 b」 (a created, b overwritten), and the problem list refreshes. Rows with a conflicting identifier turn red. Overwriting during a contest first asks 「仍要覆盖？」 (Overwrite anyway?) and lists the problems that would be replaced.
 
-Export: 「评测」 → 「题目」 card → 「导出」 (Export) → choose a format (SyncOJ, HOJ, LemonLime or Hydro) → tick the problems and read the warnings below each → 「下载 N 道」 (Download N). For a single problem: 「设置」 → 「导出」 next to the data package. 「下载」 (Download) gives you the package as it was uploaded.
+Export: 「评测」 → 「题目」 card → 「导出」 (Export) → choose a format (AlgoGauge, HOJ, LemonLime or Hydro) → tick the problems and read the warnings below each → 「下载 N 道」 (Download N). For a single problem: 「设置」 → 「导出」 next to the data package. 「下载」 (Download) gives you the package as it was uploaded.
 
 ⚠️ An import preview expires after 2 hours; upload again after that. Mappings, warnings and limits → see [`../reference/problem-formats.md`](../reference/problem-formats.md) (Chinese).
 

@@ -268,7 +268,7 @@ def smoke(work: Path, ubuntu: str) -> None:
         )
         wait_for(
             "以 %s 重启" % next_version,
-            lambda: ("SyncOJ Agent %s 启动" % next_version) in sh("cat /var/lib/syncoj/agent.log", check=False),
+            lambda: ("算衡 Agent %s 启动" % next_version) in sh("cat /var/lib/syncoj/agent.log", check=False),
             timeout=120,
         )
         journal = sh("journalctl -u syncoj-agent-admin.service --no-pager")

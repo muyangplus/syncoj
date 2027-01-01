@@ -118,7 +118,9 @@ PACKAGE_NAME = "package.tar.gz"
 PROTECTED = {".key", ".git", ".venv", "venv", "runtime", "data", WORK_DIR}
 
 #: 官方来源：只有它的发布用 ``release_keys.json`` 里的私钥签过
-OFFICIAL_SOURCE = "muyangplus/syncoj"
+OFFICIAL_SOURCE = "muyangplus/algogauge"
+#: 仓库改名（ADR-0025）前的官方来源。0.14.0 之前的默认设置里存的就是它，要继续当官方来源
+FORMER_SOURCE = "muyangplus/syncoj"
 #: 官网。既是 ``source`` 的一个值，也是线路的代号
 SITE = "site"
 #: ``source`` 里表示官方发布的值。``auto`` = 官网与 GitHub 哪个快用哪个
@@ -170,7 +172,7 @@ def _validate(values: Dict[str, Any]) -> Dict[str, Any]:
     if proxy_mode not in PROXY_MODES:
         raise UpdateError("代理方式只能是：%s" % "、".join(PROXY_MODES))
     source = str(values["source"] or "").strip()
-    if source.lower() == OFFICIAL_SOURCE:
+    if source.lower() in (OFFICIAL_SOURCE, FORMER_SOURCE):
         # 0.14.0 之前的写法，也是当时的默认值：没指定过线路的改用自动，指定过的照旧只走那一条
         source = "auto" if proxy_mode == "auto" else "github"
     elif source not in OFFICIAL_NAMES and not _REPO.match(source):

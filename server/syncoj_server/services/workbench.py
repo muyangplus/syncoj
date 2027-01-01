@@ -1,7 +1,7 @@
 """「用 OI 工作台出题」入口显示的启动命令。
 
 工作台在出题人自己的电脑上运行，服务端只负责把命令显示出来：不启动、不嵌入、不分发它（见 docs/reference/integration-api.md）。
-命令存在 ``runtime_setting`` 表里，工作台改了用法时在界面上改，不必等 SyncOJ 发版。
+命令存在 ``runtime_setting`` 表里，工作台改了用法时在界面上改，不必等算衡发版。
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from .access_tokens import PREFIX
 __all__ = ["DEFAULT_COMMAND", "MAX_COMMAND", "WorkbenchError", "load", "save"]
 
 SETTING_KEY = "workbench_command"
-DEFAULT_COMMAND = "npx @muyangplus/oi-workbench panel"
+DEFAULT_COMMAND = "npx @muyangplus/algohone panel"
 MAX_COMMAND = 300
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")

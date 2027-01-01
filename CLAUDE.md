@@ -2,9 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-SyncOJ 是考场用的「在线同步评测」系统：考试机上的静默 Agent 回收代码、接收下发文件；
+算衡 AlgoGauge（原名 SyncOJ）是考场用的「在线同步评测」系统：考试机上的静默 Agent 回收代码、接收下发文件；
 服务端落盘到 `source/<场次>/<选手编号>/` 供 LemonLime / Arbiter 读取，并扫描评测结果回写成绩。
-仓库里的文档、注释、提交信息都是中文 —— 新写的也用中文。
+命令、目录、包名与协议标识仍是 `syncoj`，不要改（ADR-0025）。仓库里的文档、注释、提交信息都是中文 —— 新写的也用中文。
 
 ## 常用命令
 

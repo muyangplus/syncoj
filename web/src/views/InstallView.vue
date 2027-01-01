@@ -145,9 +145,9 @@ function goRollout(): void {
   <div class="install-page">
     <div class="install-shell">
       <header class="brand">
-        <span class="brand-mark">S</span>
+        <span class="brand-mark">衡</span>
         <div>
-          <div class="brand-title">SyncOJ 装机</div>
+          <div class="brand-title">算衡装机</div>
           <div class="brand-sub">考试机 Agent</div>
         </div>
         <ThemeSwitch class="theme" />

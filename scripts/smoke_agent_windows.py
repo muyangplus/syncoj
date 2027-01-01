@@ -216,7 +216,7 @@ def smoke(work: Path) -> None:
         admin.rollout(admin.upload_release(upgrade, next_version))
         wait_for("切到 %s" % next_version, lambda: current() == next_version, timeout=240)
         wait_for("以 %s 重启" % next_version,
-                 lambda: "SyncOJ Agent %s 启动" % next_version in read(agent_log), timeout=120)
+                 lambda: "算衡 Agent %s 启动" % next_version in read(agent_log), timeout=120)
         wait_for("平稳运行几轮后回滚状态被清掉",
                  lambda: not (ROOT / "app" / "upgrade-state.json").exists(), timeout=300)
 
@@ -226,9 +226,9 @@ def smoke(work: Path) -> None:
         wait_for("回滚到 %s" % next_version, lambda: current() == next_version, timeout=300)
         expect(broken_version in read(ROOT / "app" / "rolled-back.json"), "回滚过的版本记下来了")
         expect("故意起不来" in read(STATE / "crash.log"), "起不来的原因留在 crash.log")
-        starts = read(agent_log).count("SyncOJ Agent %s 启动" % next_version)
+        starts = read(agent_log).count("算衡 Agent %s 启动" % next_version)
         wait_for("旧版本重新起来",
-                 lambda: read(agent_log).count("SyncOJ Agent %s 启动" % next_version) > starts
+                 lambda: read(agent_log).count("算衡 Agent %s 启动" % next_version) > starts
                  or (admin.pending_by_uuid(machine_uuid) or {}).get("seconds_since_seen", 99) < 15, timeout=120)
         time.sleep(70)  # 管理任务每分钟一次：多等一轮，确认没有再切回去
         expect(current() == next_version, "回滚之后没有再切回坏版本")

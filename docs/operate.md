@@ -2,7 +2,7 @@
 
 **中文** | [English](en/operate.md)
 
-部署、更新、备份与排障。装 Agent → 见 [`install-agent.md`](install-agent.md)；评测机 → 见 [`judge.md`](judge.md)；考试当天的操作（换机器、补交、清理）→ 见 [`exam-day.md`](exam-day.md)；发布 SyncOJ 本身 → 见 [`release.md`](release.md)。
+部署、更新、备份与排障。装 Agent → 见 [`install-agent.md`](install-agent.md)；评测机 → 见 [`judge.md`](judge.md)；考试当天的操作（换机器、补交、清理）→ 见 [`exam-day.md`](exam-day.md)；发布算衡本身 → 见 [`release.md`](release.md)。
 
 | 要做的 | 章节 |
 |---|---|
@@ -68,7 +68,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now syncoj-server
 
 ### 部署到公网
 
-服务端装在云服务器上，考试机、评测机和教师经互联网用域名访问。HTTPS 由同一台机器上的反向代理负责，SyncOJ 只监听本机。
+服务端装在云服务器上，考试机、评测机和教师经互联网用域名访问。HTTPS 由同一台机器上的反向代理负责，算衡只监听本机。
 
 | 域名（换成自己的） | 转到 | 谁用 |
 |---|---|---|
@@ -346,7 +346,7 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 | 自动更新 | 自动安装 | 每天检查一次（失败 6 小时后重试），先下载好，空闲时安装并重启；「只下载」等你点安装；「关闭」不联网，仍可手动检查 |
 | 更新通道 | 正式版 | 「测试版」也接收 `-beta1` 这类版本，出了正式版照样升上去 |
 | 比赛过程中 | 暂停 | 有场次进行中 / 封榜，或草稿场次临近开考、已到考试时间时不检查也不安装 |
-| 来源 | 自动 | 自动：官网和 GitHub 的各条线路里挑最快的；GitHub：官方仓库 `muyangplus/syncoj`；官网：`www.muyangplus.top`，只有正式版；其他：自己填 GitHub `所有者/仓库名`，或返回同样 JSON 的 `https://` 发布接口地址 |
+| 来源 | 自动 | 自动：官网和 GitHub 的各条线路里挑最快的；GitHub：官方仓库 `muyangplus/algogauge`；官网：`www.muyangplus.top`，只有正式版；其他：自己填 GitHub `所有者/仓库名`，或返回同样 JSON 的 `https://` 发布接口地址 |
 | GitHub 镜像 | 自动 | 来源选 GitHub 或别的仓库时才有。自动：直连和各镜像里挑最快的；直连；选一个镜像；其他镜像：自己填地址。来源是别的仓库时，镜像只搬安装包，检查更新仍直连 |
 | HTTP 代理 | 不用 | 在「GitHub 镜像」里选，来源是自动或官网时在「代理」里选。检查、下载与装依赖都走它，不再用公共镜像。没填时按 `HTTPS_PROXY` 环境变量 |
 
@@ -378,7 +378,7 @@ python3 agent/packaging/build_bundle.py --out dist/syncoj-agent-<版本>.tar.gz
 | 备份里有 | 备份里没有 |
 |---|---|
 | 数据库（场次、名单、机器配对、成绩、管理员账号） | 日志、缓存、本机评测机的工作目录 |
-| 选手代码（含删掉的）与历史版本、下发文件、评测数据包、`judge_result/` | 程序本身：恢复前装好同版本或更新的 SyncOJ |
+| 选手代码（含删掉的）与历史版本、下发文件、评测数据包、`judge_result/` | 程序本身：恢复前装好同版本或更新的算衡 |
 | 密钥：发布签名密钥对、统一注册密钥、考生页令牌密钥、服务端实例 ID | 环境变量、systemd 单元 |
 
 ### 放在哪
@@ -405,7 +405,7 @@ syncoj-server backup restore                       # 校验最近一份，不改
 syncoj-server backup restore <备份名> --yes         # 停掉服务端后恢复
 ```
 
-恢复到新服务器：装好 SyncOJ（不必 `init`），把备份目录拷过去，再：
+恢复到新服务器：装好算衡（不必 `init`），把备份目录拷过去，再：
 
 ```bash
 syncoj-server backup restore --from /拷到的位置/syncoj-backups --yes
@@ -423,7 +423,7 @@ syncoj-server backup restore --from /拷到的位置/syncoj-backups --yes
 | 现象 | 处理 |
 |---|---|
 | 「服务端还在运行」 | 停掉用同一数据目录的 `serve` |
-| 「备份来自更新的 SyncOJ」 | 把程序升级到同一版本或更新 |
+| 「备份来自更新的算衡」 | 把程序升级到同一版本或更新 |
 | 「有 N 份内容已损坏或缺失」 | 换一份备份；没有更好的就加 `--skip-damaged` 恢复其余的 |
 | 「数据目录属于另一个账号」 | 用提示里的账号运行 |
 | 「备份目录 … 不存在」 | 磁盘没有挂上 |
@@ -445,7 +445,7 @@ syncoj-server backup restore --from /拷到的位置/syncoj-backups --yes
 
 1. 在群里添加机器人，复制 Webhook 地址：
    - 企业微信：群设置 →「群机器人」。
-   - 钉钉：群设置 →「机器人」→「自定义」；安全设置选「加签」并记下 `SEC` 开头的密钥，或选「自定义关键词」填 `SyncOJ`。
+   - 钉钉：群设置 →「机器人」→「自定义」；安全设置选「加签」并记下 `SEC` 开头的密钥，或选「自定义关键词」填 `算衡`。
 2. 管理端右上角头像 →「异常通知」，填地址，保存，点「发送测试」。
 
 | 现象 | 处理 |

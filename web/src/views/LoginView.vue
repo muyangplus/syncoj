@@ -86,8 +86,8 @@ async function copyCommand(): Promise<void> {
     <ThemeSwitch class="theme" />
     <div class="login-card" :class="{ rejected }" @animationend="rejected = false">
       <div class="brand">
-        <span class="brand-mark">S</span>
-        <div class="brand-title">SyncOJ</div>
+        <span class="brand-mark">衡</span>
+        <div class="brand-title">算衡</div>
         <div class="brand-sub">考场同步评测 · 管理台</div>
       </div>
 

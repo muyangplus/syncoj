@@ -1,5 +1,5 @@
 #!/bin/bash
-# SyncOJ 评测机卸载（Linux + systemd，§12.10）。install.sh 把它写到 /opt/syncoj-judge/uninstall.sh
+# 算衡评测机卸载（Linux + systemd，§12.10）。install.sh 把它写到 /opt/syncoj-judge/uninstall.sh
 # （root 所有，0755，别人改不了）。
 #
 #   sudo /opt/syncoj-judge/uninstall.sh       手动卸载；幂等，装了一半、卸了一半都能再跑
@@ -41,7 +41,7 @@ if_requested() {
     say "评测机已告别服务端：2 秒后由临时单元 $SERVICE-uninstall 卸载"
     local extra=()
     [ -z "$ROOT" ] || extra=(--setenv="SYNCOJ_JUDGE_ROOT=$ROOT")
-    if systemd-run --unit="$SERVICE-uninstall" --description="SyncOJ judge uninstall" \
+    if systemd-run --unit="$SERVICE-uninstall" --description="AlgoGauge judge uninstall" \
         --on-active=2 --timer-property=RemainAfterElapse=no ${extra[@]+"${extra[@]}"} "$SELF" --now; then
         exit 0
     fi

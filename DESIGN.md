@@ -1,4 +1,4 @@
-# SyncOJ 技术方案
+# 算衡 AlgoGauge 技术方案
 
 本文件只有「§ 编号 → 设计文档」映射表；正文在 [`docs/design/`](docs/design/)。
 

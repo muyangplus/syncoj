@@ -1,4 +1,4 @@
-# 评测器对接：成绩怎么进 SyncOJ
+# 评测器对接：成绩怎么进算衡
 
 三条路，同一场内可按题混用：
 
@@ -6,7 +6,7 @@
 |---|---|---|
 | 外部评测器（默认） | 教师在 LemonLime / Arbiter 界面里评测 | 评测器写入 `judge_result/` 的文件（第 1–5 节） |
 | 导入成绩表 | 教师在别的评测系统里评完，导出成绩表，在「成绩」→「导入成绩」上传 | CSV / Excel / HTML / LemonLime `.cdf`（第 9 节） |
-| 自带评测 | 题目设为“自带评测”并上传数据包 | SyncOJ 评测机写入同一目录的 `result.json`，走同一套扫描（第 6 节） |
+| 自带评测 | 题目设为“自带评测”并上传数据包 | 算衡评测机写入同一目录的 `result.json`，走同一套扫描（第 6 节） |
 
 → 不接管外部评测器的触发：见 `docs/design/00-decisions.md`；自带评测设计：见 `docs/design/10-builtin-judge.md`、[ADR-0016](../decisions/ADR-0016-builtin-judge.md)。
 

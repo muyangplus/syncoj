@@ -1,5 +1,5 @@
 #!/bin/bash
-# SyncOJ 评测机一键安装（Linux + systemd，§12.10）。服务端 GET /judge/install.sh 发出。
+# 算衡评测机一键安装（Linux + systemd，§12.10）。服务端 GET /judge/install.sh 发出。
 #
 #   curl -fsSL http://<服务端管理端口>/judge/install.sh | sudo bash -s -- <评测机令牌>
 #
@@ -202,7 +202,7 @@ ARGS="$ARGS --install-manifest $INSTALL_DIR/install.json"
 [ "$BACKEND" = rlimit ] && ARGS="$ARGS --run-as $RUN_AS"
 cat > "$UNIT" <<EOF
 [Unit]
-Description=SyncOJ judge worker
+Description=AlgoGauge judge worker
 After=network-online.target
 Wants=network-online.target
 
@@ -226,7 +226,7 @@ EOF
 # 环境管理：评测机没有权限装软件，只写标记；装什么、从哪下载由这份 root 所有的程序决定，标记里只认几个固定的名字
 cat > "$SETUP_UNIT.service" <<EOF
 [Unit]
-Description=SyncOJ judge environment setup
+Description=AlgoGauge judge environment setup
 
 [Service]
 Type=oneshot
@@ -235,7 +235,7 @@ TimeoutStartSec=2h
 EOF
 cat > "$SETUP_UNIT.path" <<EOF
 [Unit]
-Description=SyncOJ judge environment setup request
+Description=AlgoGauge judge environment setup request
 
 [Path]
 PathExists=$SETUP_MARKER

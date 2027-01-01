@@ -65,7 +65,7 @@ ADMINISTRATORS_SID = "S-1-5-32-544"
 
 #: 以运行账号身份跑的启动器。只做三件事：回滚期内记一次启动、告诉 Agent 版本切换不归它管、
 #: 跑 ``current`` 里的 Agent。pythonw 没有输出，起不来的原因写进状态目录。
-LAUNCHER = r'''"""SyncOJ Agent 启动器（计划任务「SyncOJ Agent」，由安装器写入）。
+LAUNCHER = r'''"""算衡 Agent 启动器（计划任务「SyncOJ Agent」，由安装器写入）。
 
 launch.py <安装根> <agent.ini> <状态目录>
 """
@@ -343,7 +343,7 @@ class WindowsInstaller(Installer):
                 self.admin_dir / LAUNCHER_FILENAME, self.prefix, self.config_path, self.state_dir)]
         )
         return render_task(
-            "SyncOJ Agent：回收代码、接收下发文件",
+            "算衡 Agent：回收代码、接收下发文件",
             "<LogonTrigger><Enabled>true</Enabled><UserId>%s</UserId></LogonTrigger>%s" % (sid, _every(1)),
             "<UserId>%s</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel>" % sid,
             [(str(pythonw), arguments)],
@@ -355,7 +355,7 @@ class WindowsInstaller(Installer):
 
     def enroll_task_xml(self) -> str:
         return render_task(
-            "SyncOJ Agent：没有凭据时用统一密钥注册本机",
+            "算衡 Agent：没有凭据时用统一密钥注册本机",
             "<BootTrigger><Enabled>true</Enabled></BootTrigger>%s" % _every(5),
             _SYSTEM_PRINCIPAL,
             [self._cmd("if not exist %s %s > %s 2>&1" % (
@@ -370,7 +370,7 @@ class WindowsInstaller(Installer):
             self._admin_command("--boot-guard", *self._layout_args()), quote(self.log_dir / "guard.log"))
         marker = quote(self.root / REMOVE_MARKER)
         return render_task(
-            "SyncOJ Agent：以 SYSTEM 处理升级、回滚与卸载",
+            "算衡 Agent：以 SYSTEM 处理升级、回滚与卸载",
             _every(1),
             _SYSTEM_PRINCIPAL,
             [
@@ -395,7 +395,7 @@ class WindowsInstaller(Installer):
         last = [
             "del /q %s" % quote(self.root / REMOVE_MARKER),
             "rmdir %s" % quote(self.root),
-            # 上一级只在空了时删得掉（同一台机器上可能还装着别的 SyncOJ 组件）
+            # 上一级只在空了时删得掉（同一台机器上可能还装着别的算衡组件）
             "rmdir %s" % quote(self.root.parent),
             "schtasks /delete /tn %s /f" % quote(ADMIN_TASK),
         ]

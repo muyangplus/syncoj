@@ -278,7 +278,7 @@ def _configure_logging(level: str) -> None:
     **不配这一下的话，服务端所有 INFO 都不会显示。** uvicorn 的 ``log_config``
     只配置它自己的 logger（``uvicorn``、``uvicorn.error``…），而 Python 在
     "没有任何处理器"时用的最后那道兜底只放行 WARNING 以上 —— 于是
-    "已载入发布签名私钥"、"局域网发现已启用"、"SyncOJ 启动，数据目录 …"
+    "已载入发布签名私钥"、"局域网发现已启用"、"算衡启动，数据目录 …"
     这些**全是 INFO**，一条都看不见。
 
     这个坑是在端到端验证局域网发现时撞见的：机器那边收得到应答，服务端日志里
@@ -743,7 +743,7 @@ def _first_data_line(handle) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="syncoj-server",
-        description="SyncOJ 服务端",
+        description="算衡服务端",
     )
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--data-root", default=None, help="数据目录（默认 runtime/server）")
@@ -1135,7 +1135,7 @@ LOGIN_TICKET_SECONDS = 300
 
 
 def _server_running(url: str) -> bool:
-    """``url`` 上是不是有一台 SyncOJ 服务端在应答。"""
+    """``url`` 上是不是有一台算衡服务端在应答。"""
     # 不走系统代理：要连的是本机
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
@@ -1354,7 +1354,7 @@ def _backup_restore(settings: Settings, root: Path, args: argparse.Namespace) ->
     snapshot = backup.find(root, args.name)
     print("正在校验 %s …" % snapshot, flush=True)
     manifest, damaged = backup.verify(snapshot)
-    print("备份:     %s（SyncOJ %s，%s）" % (snapshot.name, manifest["version"], manifest["created_at"]))
+    print("备份:     %s（算衡 %s，%s）" % (snapshot.name, manifest["version"], manifest["created_at"]))
     print("内容:     %d 个文件，%s" % (
         manifest["files"], format_bytes(manifest["bytes"] + manifest["db_bytes"])
     ))

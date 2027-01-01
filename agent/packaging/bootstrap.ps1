@@ -1,5 +1,5 @@
 ﻿<#
-SyncOJ Agent 安装 / 卸载（Windows 考试机，§7.10）。服务端 GET /api/v1/agent/install/bootstrap.ps1 发出。
+算衡 Agent 安装 / 卸载（Windows 考试机，§7.10）。服务端 GET /api/v1/agent/install/bootstrap.ps1 发出。
 
 在「以管理员身份运行」的 PowerShell 里（装机页有复制按钮）：
 

@@ -1,6 +1,6 @@
 # 报告 Bug
 
-给用 SyncOJ 时遇到问题的人：报之前看什么、怎么取信息、报到哪。想改代码 → 见 [`../CONTRIBUTING.md`](../CONTRIBUTING.md)。
+给用算衡时遇到问题的人：报之前看什么、怎么取信息、报到哪。想改代码 → 见 [`../CONTRIBUTING.md`](../CONTRIBUTING.md)。
 
 考试正在进行时先保住考试：换机器、延时、补交代码 → 见 [`exam-day.md`](exam-day.md)；结束后再报。
 
@@ -8,19 +8,19 @@
 
 | 情况 | 去处 |
 |---|---|
-| 功能不工作、结果不对、文档写错 | [报告 Bug](https://github.com/muyangplus/syncoj/issues/new?template=bug.yml) |
-| 缺一个功能、某处不顺手 | [提建议](https://github.com/muyangplus/syncoj/issues/new?template=feature.yml) |
-| 能绕过登录、读到别人的代码或密钥等安全问题 | [私密报告](https://github.com/muyangplus/syncoj/security/advisories/new)，不开公开 issue → 见 [`../SECURITY.md`](../SECURITY.md) |
+| 功能不工作、结果不对、文档写错 | [报告 Bug](https://github.com/muyangplus/algogauge/issues/new?template=bug.yml) |
+| 缺一个功能、某处不顺手 | [提建议](https://github.com/muyangplus/algogauge/issues/new?template=feature.yml) |
+| 能绕过登录、读到别人的代码或密钥等安全问题 | [私密报告](https://github.com/muyangplus/algogauge/security/advisories/new)，不开公开 issue → 见 [`../SECURITY.md`](../SECURITY.md) |
 
 ## 报之前
 
 1. 查排障表：机器连不上、没心跳看 [`operate.md`](operate.md)「心跳停了怎么排查」，装 Agent 看 [`install-agent.md`](install-agent.md)，评测看 [`judge.md`](judge.md)。
 2. 看 [`../CHANGELOG.md`](../CHANGELOG.md)：比你新的版本里可能已经修好。
-3. 搜[已有的 issue](https://github.com/muyangplus/syncoj/issues?q=is%3Aissue)，有同样的就在下面补充你的情况。
+3. 搜[已有的 issue](https://github.com/muyangplus/algogauge/issues?q=is%3Aissue)，有同样的就在下面补充你的情况。
 
 ## 取信息
 
-1. 管理端右上角头像 →「复制诊断信息」。内容是版本、环境、更新设置与各类计数，不含人名、场次名与地址。管理端打不开时，写 SyncOJ 版本、操作系统与 Python 版本。
+1. 管理端右上角头像 →「复制诊断信息」。内容是版本、环境、更新设置与各类计数，不含人名、场次名与地址。管理端打不开时，写算衡版本、操作系统与 Python 版本。
 2. 按出问题的地方取日志，截出事前后的几十行：
 
    | 哪里出问题 | 日志 |

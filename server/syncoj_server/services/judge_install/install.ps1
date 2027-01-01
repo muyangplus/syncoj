@@ -1,5 +1,5 @@
 ﻿<#
-SyncOJ 评测机一键安装（Windows，§12.10）。服务端 GET /judge/install.ps1 发出。
+算衡评测机一键安装（Windows，§12.10）。服务端 GET /judge/install.ps1 发出。
 
 在「以管理员身份运行」的 PowerShell 里：
 
@@ -357,7 +357,7 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
     -MultipleInstances IgnoreNew
 $principal = New-ScheduledTaskPrincipal -UserId $LocalService -LogonType ServiceAccount -RunLevel Limited
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings `
-    -Principal $principal -Description 'SyncOJ judge worker' -Force | Out-Null
+    -Principal $principal -Description 'AlgoGauge judge worker' -Force | Out-Null
 Start-ScheduledTask -TaskName $TaskName
 
 # ---- 清理任务（SYSTEM）：评测机以 LOCAL SERVICE 运行，删不了计划任务与安装目录 ----
@@ -375,7 +375,7 @@ $cleanupSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontSt
 $System = (New-Object Security.Principal.SecurityIdentifier 'S-1-5-18').Translate([Security.Principal.NTAccount]).Value
 $cleanupPrincipal = New-ScheduledTaskPrincipal -UserId $System -LogonType ServiceAccount -RunLevel Highest
 Register-ScheduledTask -TaskName $CleanupTaskName -Action $cleanupAction -Trigger $cleanupTriggers `
-    -Settings $cleanupSettings -Principal $cleanupPrincipal -Description 'SyncOJ judge remote uninstall' -Force | Out-Null
+    -Settings $cleanupSettings -Principal $cleanupPrincipal -Description 'AlgoGauge judge remote uninstall' -Force | Out-Null
 
 # ---- 环境管理任务（SYSTEM）：同样只看标记在不在，每分钟一次（§12.22）----
 if ($SetupAllowed) {
@@ -388,7 +388,7 @@ if ($SetupAllowed) {
     $setupSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
         -ExecutionTimeLimit (New-TimeSpan -Hours 2) -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName $SetupTaskName -Action $setupAction -Trigger $everyMinute `
-        -Settings $setupSettings -Principal $cleanupPrincipal -Description 'SyncOJ judge environment setup' -Force | Out-Null
+        -Settings $setupSettings -Principal $cleanupPrincipal -Description 'AlgoGauge judge environment setup' -Force | Out-Null
 }
 
 Start-Sleep -Seconds 3

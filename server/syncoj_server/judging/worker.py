@@ -634,7 +634,7 @@ def harden_windows_paths(paths: List[Path]) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="syncoj-judge", description="SyncOJ 评测机（自带沙箱评测）")
+    parser = argparse.ArgumentParser(prog="syncoj-judge", description="算衡评测机（自带沙箱评测）")
     parser.add_argument("--server", required=True, help="服务端管理端口地址，如 http://10.0.0.5:8000")
     parser.add_argument("--token-file", required=True, help="管理端「评测机」签发的令牌（文件里只有这一行）")
     parser.add_argument("--backend", choices=list(sb.BACKENDS), default=None,

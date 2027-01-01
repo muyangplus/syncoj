@@ -159,7 +159,7 @@ class RemoveSteps:
         没装过的机器照样返回成功，并明确说"什么都没做" —— 卸载脚本被重复执行
         是常态（重装之前先清一遍），它不该在那时变成一条错误。
         """
-        self.report.section("卸载 SyncOJ Agent")
+        self.report.section("卸载算衡 Agent")
         self._require_uninstall_confirmation()
 
         # 删目录之前先把"运行账号是不是我建的"读出来 —— 状态目录马上会被删掉。
@@ -264,7 +264,7 @@ class RemoveSteps:
         return candidate.exists() or candidate.is_symlink()
 
     def _looks_like_sync_oj(self, path: Path, markers: "Tuple[str, ...]") -> bool:
-        """这个目录看起来是不是 SyncOJ 装出来的？
+        """这个目录看起来是不是算衡装出来的？
 
         空目录算"是" —— 删掉一个空目录没有任何信息损失。非空但不能确认时
         **一律跳过**：``--prefix`` 是用户可覆盖的，把它指到别处时宁可不卸，
@@ -290,7 +290,7 @@ class RemoveSteps:
             return False, False
         if not self._looks_like_sync_oj(path, markers):
             self.report.warn(
-                "%s 看起来不是 SyncOJ 的安装（缺少 %s 之类的标记），"
+                "%s 看起来不是算衡的安装（缺少 %s 之类的标记），"
                 "为免误删已跳过：%s" % (label, " / ".join(markers), path)
             )
             return False, False
@@ -417,7 +417,7 @@ class RemoveSteps:
             ]
             if not ours:
                 self.report.warn(
-                    "%s 看起来不是 SyncOJ 的辅助目录，为免误删已跳过" % self.helper_dir
+                    "%s 看起来不是算衡的辅助目录，为免误删已跳过" % self.helper_dir
                 )
             else:
                 removed = True

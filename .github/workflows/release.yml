@@ -170,7 +170,7 @@ jobs:
             flags+=(--verify-tag)
           fi
           gh release create "$TAG" dist/* \
-            --title "SyncOJ ${VERSION}" \
+            --title "算衡 AlgoGauge ${VERSION}" \
             --notes-file notes.md --generate-notes "${flags[@]}"
       - name: 推到官网
         if: needs.versions.outputs.prerelease == 'false'

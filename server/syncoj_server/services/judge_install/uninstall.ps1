@@ -1,5 +1,5 @@
 ﻿<#
-SyncOJ 评测机卸载（Windows，§12.10）。install.ps1 把它写到安装目录（默认 %ProgramData%\SyncOJ\judge\uninstall.ps1），
+算衡评测机卸载（Windows，§12.10）。install.ps1 把它写到安装目录（默认 %ProgramData%\SyncOJ\judge\uninstall.ps1），
 只有 SYSTEM 与 Administrators 能改。
 
 手动卸载（幂等）：在「以管理员身份运行」的 PowerShell 里

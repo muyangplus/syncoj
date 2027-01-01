@@ -298,7 +298,7 @@ def genkey(out: Path) -> None:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="SyncOJ 发布：版本号对账与产物构建")
+    parser = argparse.ArgumentParser(description="算衡发布：版本号对账与产物构建")
     sub = parser.add_subparsers(dest="command", required=True)
     p_versions = sub.add_parser("versions", help="四处版本号是否一致")
     p_versions.add_argument("--tag", default=None, help="要发布的标签（如 v0.2.0）")

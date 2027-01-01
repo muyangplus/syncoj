@@ -1,10 +1,10 @@
-# SyncOJ — Online Sync Judge
+# AlgoGauge (算衡)
 
-<p align="center"><a href="https://github.com/muyangplus/syncoj/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/muyangplus/syncoj?label=release&color=2F80ED"></a> <a href="https://github.com/muyangplus/syncoj/actions/workflows/check.yml?query=branch%3Adev"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/muyangplus/syncoj/check.yml?branch=dev&label=CI"></a> <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/muyangplus/syncoj?label=license"></a></p>
+<p align="center"><a href="https://github.com/muyangplus/algogauge/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/muyangplus/algogauge?label=release&color=2F80ED"></a> <a href="https://github.com/muyangplus/algogauge/actions/workflows/check.yml?query=branch%3Adev"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/muyangplus/algogauge/check.yml?branch=dev&label=CI"></a> <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/muyangplus/algogauge?label=license"></a></p>
 
-[中文](README.md) | **English** | [Project page (Chinese)](https://www.muyangplus.top/projects/syncoj/)
+[中文](README.md) | **English** | [Project page (Chinese)](https://www.muyangplus.top/projects/algogauge/)
 
-SyncOJ runs programming contests in an exam room: it collects code from the contestant machines, sends files to them, then judges the code and gathers the scores. The user interface is in Chinese only; the English docs [explain each label](docs/en/README.md#interface-labels).<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png"><img alt="Dashboard: how far a contest has got in eight steps" src="docs/images/dashboard-light.png" width="900"></picture>
+AlgoGauge, formerly SyncOJ, runs programming contests in an exam room: it collects code from the contestant machines, sends files to them, then judges the code and gathers the scores. The user interface is in Chinese only; the English docs [explain each label](docs/en/README.md#interface-labels).<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png"><img alt="Dashboard: how far a contest has got in eight steps" src="docs/images/dashboard-light.png" width="900"></picture>
 
 ## Components
 
@@ -18,7 +18,7 @@ Without a judge worker, use LemonLime or Arbiter to judge the code the server ha
 
 ## Installation
 
-Download `syncoj-<version>.tar.gz` from [Releases](https://github.com/muyangplus/syncoj/releases/latest) and run on the server machine:
+Download `syncoj-<version>.tar.gz` from [Releases](https://github.com/muyangplus/algogauge/releases/latest) and run on the server machine:
 
 ```bash
 tar -xzf syncoj-<version>.tar.gz && cd syncoj-<version>
@@ -37,4 +37,4 @@ Open `http://<server IP>:8000`, sign in as `admin` with the password printed by 
 
 Teachers: [quick start](docs/en/quickstart.md) · [exam day](docs/en/exam-day.md) · [judging](docs/en/judge.md). Setup and operations: [contestant machines](docs/en/install-agent.md) · [server](docs/en/operate.md). Connecting another program: [integration API](docs/en/reference/integration-api.md). Everything else: [docs index](docs/en/README.md).
 
-[Report a bug](docs/en/report-bug.md) · [Contributing](CONTRIBUTING.md) (Chinese) · [Security](SECURITY.md) (Chinese) · [Changelog](CHANGELOG.md) (Chinese) · License: [Apache-2.0](LICENSE) · If SyncOJ helps you run an exam, a star is welcome.
+[Report a bug](docs/en/report-bug.md) · [Contributing](CONTRIBUTING.md) (Chinese) · [Security](SECURITY.md) (Chinese) · [Changelog](CHANGELOG.md) (Chinese) · License: [Apache-2.0](LICENSE) · If AlgoGauge helps you run an exam, a star is welcome.

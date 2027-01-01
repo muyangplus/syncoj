@@ -1,4 +1,4 @@
-# SyncOJ 文档地图
+# 算衡 AlgoGauge 文档地图
 
 **中文** | [English](en/README.md)
 
@@ -31,7 +31,7 @@
 | [`install-agent.md`](install-agent.md) | 安装入口与参数、注册单元、运行身份、目录与下发、打包、卸载、排障 |
 | [`operate.md`](operate.md) | 服务端部署（内网、公网）与环境变量、`.key/`、对外地址与通告、发 Agent 版本、系统更新、备份与恢复、磁盘、异常通知、命令行、心跳排障 |
 | [`report-bug.md`](report-bug.md) | 报告 Bug：报到哪、报之前查什么、各处日志、贴出去之前去掉什么 |
-| [`release.md`](release.md) | 发布 SyncOJ 到 GitHub Release、更新的签名密钥、systemd 冒烟 |
+| [`release.md`](release.md) | 发布算衡到 GitHub Release、更新的签名密钥、systemd 冒烟 |
 | [`style.md`](style.md) | 文档规范：放哪、结构、用词、标点、自动检查 |
 
 ### 英文版（`docs/en/`）
@@ -125,6 +125,7 @@ README、操作手册与项目主页用，发布包里不带（离线看文档�
 | [`decisions/ADR-0022-site-backup.md`](decisions/ADR-0022-site-backup.md) | 整站备份：内容共用一份、含密钥、恢复只走命令行 |
 | [`decisions/ADR-0023-windows-contestant-machines.md`](decisions/ADR-0023-windows-contestant-machines.md) | Windows 考试机：自带 Python、选手账号运行、计划任务代替 systemd |
 | [`decisions/ADR-0024-admin-login.md`](decisions/ADR-0024-admin-login.md) | 管理端登录：本机免密、记住设备、过网前加密，不做手机验证码 |
+| [`decisions/ADR-0025-rename-algogauge.md`](decisions/ADR-0025-rename-algogauge.md) | 改名“算衡 AlgoGauge”，命令、目录与协议标识保留 `syncoj` |
 
 ## 文档之间的关系
 
@@ -151,7 +152,7 @@ docs/README.md            本页
 ## 仓库结构
 
 ```text
-SyncOJ/
+algogauge/
 ├── DESIGN.md                 § 编号映射表
 ├── CHANGELOG.md              各版本更新内容（Release 说明与「系统更新」界面都用它）
 ├── docs/                     见上

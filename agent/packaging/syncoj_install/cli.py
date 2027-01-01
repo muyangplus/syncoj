@@ -27,7 +27,7 @@ from .report import InstallError, Reporter
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="install.py",
-        description="SyncOJ Agent 幂等安装器（三个入口共用同一份逻辑）",
+        description="算衡 Agent 幂等安装器（三个入口共用同一份逻辑）",
     )
     parser.add_argument("--version", action="store_true", help="打印安装器版本后退出")
 
@@ -264,7 +264,7 @@ def _main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
 
     if args.version:
-        print("SyncOJ installer 1.0")
+        print("AlgoGauge installer 1.0")
         return EXIT_OK
 
     installer_class = _installer_class()

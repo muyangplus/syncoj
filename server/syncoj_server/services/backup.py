@@ -536,7 +536,7 @@ def verify(snapshot: Path) -> Tuple[Dict[str, Any], List[str]]:
         if manifest["format"] != FORMAT:
             raise BackupError("这份备份的格式（%s）当前版本不认识" % manifest["format"])
         if manifest["schema"] > LATEST_VERSION:
-            raise BackupError("备份来自更新的 SyncOJ %s，先把服务端升级到同一版本" % manifest["version"])
+            raise BackupError("备份来自更新的算衡 %s，先把服务端升级到同一版本" % manifest["version"])
         contents = {sha256: size for sha256, size in manifest["blobs"]}
         manifest["trees"].setdefault("source_removed", [])  # 0.8.0 及以前的备份没有这一棵
         for tree in TREES:

@@ -154,7 +154,7 @@ def test_read_bundle_version(installer, workdir: Path) -> None:
 
 
 def test_read_bundle_version_rejects_wrong_layout(installer, workdir: Path) -> None:
-    with pytest.raises(installer.InstallError, match="不是 SyncOJ Agent 包"):
+    with pytest.raises(installer.InstallError, match="不是算衡 Agent 包"):
         installer.read_bundle_version(workdir)
 
 

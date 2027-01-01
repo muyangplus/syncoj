@@ -45,3 +45,4 @@
 | [ADR-0022](ADR-0022-site-backup.md) | 整站备份：内容共用一份、默认含密钥、恢复只走命令行 |
 | [ADR-0023](ADR-0023-windows-contestant-machines.md) | Windows 考试机：自带 Python、选手账号运行、计划任务代替 systemd |
 | [ADR-0024](ADR-0024-admin-login.md) | 管理端登录：本机免密、记住设备、过网前加密，不做手机验证码 |
+| [ADR-0025](ADR-0025-rename-algogauge.md) | 改名“算衡 AlgoGauge”，机器认的名字保留 `syncoj` |

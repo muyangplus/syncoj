@@ -1,4 +1,4 @@
-# 发布 SyncOJ
+# 发布算衡
 
 维护者用：把一个版本发到 GitHub Release，服务端的「系统更新」从那里取。给考试机发 Agent → 见 [`operate.md`](operate.md)「发一个 Agent 版本」。
 

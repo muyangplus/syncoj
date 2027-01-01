@@ -222,7 +222,7 @@ def _add_files(
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="打包 SyncOJ Agent 离线安装包")
+    parser = argparse.ArgumentParser(description="打包算衡 Agent 离线安装包")
     parser.add_argument("--out", default=None, help="输出路径（默认 dist/syncoj-agent-<版本>.tar.gz）")
     parser.add_argument("--agent-root", default=str(AGENT_ROOT))
     parser.add_argument("--verify-signature", default=None,

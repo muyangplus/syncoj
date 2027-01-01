@@ -1,5 +1,5 @@
 /*
- * SyncOJ 管理端设计令牌与全局样式。
+ * 算衡管理端设计令牌与全局样式。
  *
  * 颜色、圆角、阴影只在这里定义；页面里用 var(--sj-*) 或 Element Plus 的 var(--el-*)，
  * 不写裸色值。暗色由 <html class="dark"> 切换（见 composables/useTheme.ts）。

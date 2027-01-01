@@ -28,7 +28,7 @@ from syncoj_server.services.signing import (
 from syncoj_server.services.update_routes import LINES_URL, Routes
 from test_self_update import LINES, LIST, MIRRORS, NEW, _api, _release_script, _settings, _Web
 
-BASE = "https://github.com/muyangplus/syncoj/releases"
+BASE = "https://github.com/muyangplus/algogauge/releases"
 LATEST = BASE + "/latest/download/release.signed.json"
 BETA = "99.1.0-beta2"
 SITE = self_update.SITE_URL
@@ -112,7 +112,7 @@ def test_别的私钥签的不认(keys, tmp_path: Path, monkeypatch) -> None:
 
 
 def test_别的仓库没有公钥可验_仍直连(keys, monkeypatch) -> None:
-    url = LIST.replace("muyangplus/syncoj", "school/fork")
+    url = LIST.replace("muyangplus/algogauge", "school/fork")
     web = _Web(monkeypatch, {url: [_api()]})
     assert self_update.fetch_latest(_settings(source="school/fork")).version == NEW
     assert web.seen == [url]
@@ -236,7 +236,7 @@ def test_正式通道不收测试版的清单(keys, pem: Path, monkeypatch) -> N
 
 @pytest.mark.parametrize("channel,expected", [("stable", NEW), ("beta", BETA)])
 def test_未签名的来源也分通道(monkeypatch, channel: str, expected: str) -> None:
-    url = LIST.replace("muyangplus/syncoj", "school/fork")
+    url = LIST.replace("muyangplus/algogauge", "school/fork")
     _Web(monkeypatch, {url: [_api(), _api(BETA, prerelease=True)]})
     assert self_update.fetch_latest(_settings(source="school/fork", channel=channel)).version == expected
 
@@ -327,7 +327,7 @@ def test_诊断信息不含人名场次名与地址(app, client: TestClient, adm
         session.add(EventLog(level="error", category="some_error", message="选手张三出错"))
     ctx.updater.error = "连不上 secret.example"
     text = client.get(url, headers=admin_headers).json()["text"]
-    assert "SyncOJ：%s\n" % __version__ in text
+    assert "算衡：%s\n" % __version__ in text
     assert "running 1" in text and "some_error" in text and "来源 自定义" in text
     for hidden in ("机密", "jimi", "张三", "secret", "10.1.2.3", "pass", str(ctx.settings.data_root)):
         assert hidden not in text

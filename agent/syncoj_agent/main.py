@@ -731,7 +731,7 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
 
     def run_forever(self) -> int:
         log.info(
-            "SyncOJ Agent %s 启动（machine_id=%s，自更新 %s）",
+            "算衡 Agent %s 启动（machine_id=%s，自更新 %s）",
             __version__,
             self.machine_id,
             self.config.upgrade_mode,
@@ -947,7 +947,7 @@ def setup_logging(config: AgentConfig, verbose: bool = False, to_file: bool = Tr
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="syncoj-agent",
-        description="SyncOJ 选手端 Agent（无界面，静默运行）",
+        description="算衡选手端 Agent（无界面，静默运行）",
     )
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--config", "-c", default=None, help="配置文件路径（INI）")

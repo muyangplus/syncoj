@@ -171,7 +171,7 @@ MAX_MEMBERS = 20000
 #: **内部** —— 删版本目录/卸载时它自然一起消失，不会留下指向不存在版本的记录。
 BUNDLE_SHA_MARKER_FILENAME = ".syncoj-bundle-sha256"
 
-#: 卸载时用来判断"这个目录看起来是不是 SyncOJ 装出来的"的标记。
+#: 卸载时用来判断"这个目录看起来是不是算衡装出来的"的标记。
 #: ``--prefix`` / ``--config-dir`` / ``--state-dir`` 都是可覆盖的，所以**不能**
 #: 因为路径对得上就删 —— 用户把它们指到别处时，宁可不卸也不能清人家的目录。
 UNINSTALL_PREFIX_MARKERS = (RELEASES_DIR, CURRENT_LINK, LAUNCHER_NAME)

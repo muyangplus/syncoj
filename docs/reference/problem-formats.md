@@ -4,7 +4,7 @@
 
 | 格式 id | 名称 | 导入 | 导出 |
 |---|---|---|---|
-| `syncoj` | SyncOJ 原生 `syncoj-judge/1`～`/3` | ✅ 无损 | ✅ 无损 |
+| `syncoj` | 算衡原生 `syncoj-judge/1`～`/3` | ✅ 无损 | ✅ 无损 |
 | `hoj` | HOJ（HimitZH/HOJ 后台导入导出 zip） | ✅ | ✅ |
 | `lemonlime` | LemonLime 比赛目录（`.cdf` JSON + `data/`） | ✅ | ✅ |
 | `hydro` | Hydro（含旧 `config.ini`、SYZOJ `data.yml`） | ✅ | ✅ |
@@ -65,7 +65,7 @@
 
 ### HOJ
 
-| HOJ | SyncOJ | 提示 |
+| HOJ | 算衡 | 提示 |
 |---|---|---|
 | `problem.problemId` | 来源名；非文件 IO 时作 ident（小写） | |
 | `timeLimit`(ms) / `memoryLimit`(MB) | 时限 / 内存；缺失或 ≤ 0 的那一项取 1000 ms / 256 MB | `limits_defaulted` |
@@ -87,7 +87,7 @@
 
 ### LemonLime
 
-| `.cdf` | SyncOJ | 提示 |
+| `.cdf` | 算衡 | 提示 |
 |---|---|---|
 | `version` ≠ `"1.0"` | 整包错误 | `version_unsupported` |
 | `sourceFileName` / `problemTitle` | ident / 标题 | |
@@ -110,7 +110,7 @@
 
 ### Hydro / SYZOJ
 
-| Hydro | SyncOJ | 提示 |
+| Hydro | 算衡 | 提示 |
 |---|---|---|
 | 目录 | 根目录有 `problem.yaml` / `testdata/` / `data.yml` 时整包一题，否则根下每个目录一题；`testdata/` 子目录展开一层 | |
 | `problem.yaml: pid` / `title` | ident / 标题；解析失败只提示 | `problem_yaml_ignored` |
@@ -143,7 +143,7 @@
 
 ### QDUOJ
 
-| QDUOJ | SyncOJ | 提示 |
+| QDUOJ | 算衡 | 提示 |
 |---|---|---|
 | `display_id` / `title` | ident / 标题 | |
 | `time_limit`(ms) / `memory_limit`(MB) | 直接对应；缺失的那一项取默认 | `limits_defaulted` |
@@ -155,7 +155,7 @@
 
 ### FPS
 
-| FPS | SyncOJ | 提示 |
+| FPS | 算衡 | 提示 |
 |---|---|---|
 | `<item>` | 一题；ident 建议 `p<序号>` | |
 | `title` | 标题 | |

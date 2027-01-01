@@ -1,4 +1,4 @@
-# SyncOJ documentation (English)
+# AlgoGauge documentation (English)
 
 [中文](../README.md) | **English**
 
@@ -14,7 +14,7 @@
 
 The Chinese documents are the source; the English ones follow them section by section. If the two disagree, the Chinese one is right. Please report it.
 
-Only in Chinese: the agent protocol, score and problem package formats ([`../reference/`](../reference/)), the design ([`../design/`](../design/)), decision records ([`../decisions/`](../decisions/)), releasing SyncOJ ([`../release.md`](../release.md)) and the writing guide ([`../style.md`](../style.md)).
+Only in Chinese: the agent protocol, score and problem package formats ([`../reference/`](../reference/)), the design ([`../design/`](../design/)), decision records ([`../decisions/`](../decisions/)), releasing AlgoGauge ([`../release.md`](../release.md)) and the writing guide ([`../style.md`](../style.md)).
 
 ## Terms
 

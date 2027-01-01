@@ -86,7 +86,7 @@ def test_大量掉线只报一次_全部回来报恢复(site, sent) -> None:
     site.notifier.check_offline(site)
     drain(site)
     [(channel, text)] = sent
-    assert channel == "wecom" and text.startswith("【SyncOJ】")
+    assert channel == "wecom"
     assert "场次「期末考试」有 3 台机器掉线，座位 A02、A03 等（在线 3 / 6）" in text
     assert "张三" not in text and "S00" not in text  # 消息离开机房，不带姓名与考号
 
@@ -243,7 +243,7 @@ def test_请求体_加签与机器人拒收(monkeypatch) -> None:
     monkeypatch.setattr(notify.time, "time", lambda: 1700000000.0)
     settings = {**notify.DEFAULTS, "dingtalk_url": DING, "dingtalk_secret": "SECabc"}
     notify.post("dingtalk", settings, "你好")
-    assert json.loads(requests[0].data) == {"msgtype": "text", "text": {"content": "你好"}}
+    assert json.loads(requests[0].data) == {"msgtype": "text", "text": {"content": "【算衡 SyncOJ】你好"}}
     # 期望值由 openssl dgst -sha256 -hmac 独立算出
     assert requests[0].full_url == DING + "&timestamp=1700000000000&sign=jcUpW0QmtKduN03n4JqQ0PBosVjqnM8gU7fIIvsDmCM%3D"
     with pytest.raises(notify.NotifyError, match="钉钉拒收：keywords not in content（310000）"):

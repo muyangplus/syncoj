@@ -367,7 +367,7 @@ def test_文档里的场次状态与代码一致() -> None:
 def test_工作台启动命令_能改_留空恢复默认_改动进审计日志(client: TestClient, admin_headers: dict) -> None:
     url = "%s/settings/workbench" % ADMIN
     default = client.get(url, headers=admin_headers).json()["command"]
-    assert default == "npx @muyangplus/oi-workbench panel"
+    assert default == "npx @muyangplus/algohone panel"
     changed = client.put(url, json={"command": "  npx oi-workbench@next panel "}, headers=admin_headers)
     assert changed.json() == {"command": "npx oi-workbench@next panel"}
     assert client.get(url, headers=admin_headers).json() == changed.json()

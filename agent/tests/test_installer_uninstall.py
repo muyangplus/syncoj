@@ -6,7 +6,7 @@
 * **幂等**：没装过的机器照样成功，并且明说"什么都没做"；
 * **--dry-run 真的什么都不改**：现场最需要的正是"先看一眼再决定"；
 * **只删自己建的东西**：``--prefix/--config-dir/--state-dir/--unit-dir`` 都是
-  可覆盖的，删之前要确认"这看起来是 SyncOJ 的安装吗"，否则宁可不卸。
+  可覆盖的，删之前要确认"这看起来是算衡的安装吗"，否则宁可不卸。
 
 非交互（``curl … | sh -s -- --uninstall``）**必须**显式 ``--yes``：卸载会删掉
 统一注册密钥与本机身份，不可逆。这一条在下面有专门的用例。
@@ -374,7 +374,7 @@ def test_keep_state_时状态目录留下其余照删(
 # --------------------------------------------------------------------------- #
 
 
-def test_不像_SyncOJ_的目录不会被误删(
+def test_不像_算衡_的目录不会被误删(
     installer_module, workdir: Path, no_systemctl
 ) -> None:
     """``--prefix`` 是可覆盖的 —— 指到别人的目录时必须**跳过**而不是清掉。"""
@@ -395,6 +395,6 @@ def test_不像_SyncOJ_的目录不会被误删(
 
     assert (foreign / "keep.txt").is_file(), "把别人的目录删了"
     assert (foreign / "someones-data").is_dir()
-    assert "看起来不是 SyncOJ" in all_text(messages)
+    assert "看起来不是算衡" in all_text(messages)
     # 什么都没删 → 明确说"什么都没做"
     assert "这台机器上没有装 Agent，什么都没做" in all_text(messages)

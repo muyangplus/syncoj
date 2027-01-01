@@ -1,4 +1,4 @@
-# SyncOJ Agent ⇄ Server 协议
+# 算衡 Agent ⇄ Server 协议
 
 改协议时同步修改：
 

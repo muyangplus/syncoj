@@ -2,7 +2,7 @@
 
 [中文](../operate.md) | **English**
 
-Deployment, updates, backups and troubleshooting. Installing the agent → see [`install-agent.md`](install-agent.md). Judge workers → see [`judge.md`](judge.md). Operations on exam day (replacing a machine, submitting code by hand, cleaning up) → see [`exam-day.md`](exam-day.md). Releasing SyncOJ itself → see [`../release.md`](../release.md) (Chinese).
+Deployment, updates, backups and troubleshooting. Installing the agent → see [`install-agent.md`](install-agent.md). Judge workers → see [`judge.md`](judge.md). Operations on exam day (replacing a machine, submitting code by hand, cleaning up) → see [`exam-day.md`](exam-day.md). Releasing AlgoGauge itself → see [`../release.md`](../release.md) (Chinese).
 
 | To do | Section |
 |---|---|
@@ -68,7 +68,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now syncoj-server
 
 ### Deploying on the internet
 
-The server runs on a cloud machine; exam machines, judge workers and teachers reach it over the internet by domain name. A reverse proxy on the same machine handles HTTPS, and SyncOJ only listens locally.
+The server runs on a cloud machine; exam machines, judge workers and teachers reach it over the internet by domain name. A reverse proxy on the same machine handles HTTPS, and AlgoGauge only listens locally.
 
 | Domain (use your own) | Goes to | Used by |
 |---|---|---|
@@ -346,7 +346,7 @@ The avatar at the top right → 「系统更新」 (System update). A dot on the
 | 自动更新 (automatic updates) | 自动安装 (install automatically) | Checks once a day (again after 6 hours if that fails), downloads ahead, and installs and restarts when idle. 「只下载」 (Download only) waits for you to click install. 「关闭」 (Off) makes no connection; you can still check by hand |
 | 更新通道 (channel) | 正式版 (stable) | 「测试版」 (Beta) also takes versions such as `-beta1`, and moves on to the stable release when it is out |
 | 比赛过程中 (during contests) | 暂停 (pause) | No check and no installation while a contest is running or frozen, or while a draft is close to its start time or already within its exam time |
-| 来源 (source) | 自动 (automatic) | Automatic: the fastest route among the official website and GitHub. GitHub: the official repository `muyangplus/syncoj`. 官网 (Website): `www.muyangplus.top`, stable releases only. 其他 (Other): enter a GitHub `owner/repository`, or an `https://` release endpoint that returns the same JSON |
+| 来源 (source) | 自动 (automatic) | Automatic: the fastest route among the official website and GitHub. GitHub: the official repository `muyangplus/algogauge`. 官网 (Website): `www.muyangplus.top`, stable releases only. 其他 (Other): enter a GitHub `owner/repository`, or an `https://` release endpoint that returns the same JSON |
 | GitHub 镜像 (GitHub mirror) | 自动 (automatic) | Shown only when the source is GitHub or another repository. Automatic: the fastest among a direct connection and the mirrors. Direct. One mirror. 其他镜像 (Other mirror): enter an address. If the source is another repository, mirrors carry only the package and checks still connect directly |
 | HTTP 代理 (HTTP proxy) | 不用 (none) | Chosen under 「GitHub 镜像」, or under 「代理」 (Proxy) when the source is automatic or the website. Used for checking, downloading and installing dependencies, and public mirrors are then skipped. Without it, the `HTTPS_PROXY` environment variable applies |
 
@@ -378,7 +378,7 @@ By default there is one automatic backup a day at 3:00, and 7 are kept. If the s
 | In the backup | Not in the backup |
 |---|---|
 | Database (contests, rosters, pairings, scores, admin accounts) | Logs, caches, the local worker's working directory |
-| Contestants' code (including deleted files) and its history, delivered files, data packages, `judge_result/` | The program itself: install the same or a newer SyncOJ before restoring |
+| Contestants' code (including deleted files) and its history, delivered files, data packages, `judge_result/` | The program itself: install the same or a newer AlgoGauge before restoring |
 | Keys: release key pair, shared enrolment key, contestant page token key, server instance ID | Environment variables and systemd units |
 
 ### Where backups go
@@ -405,7 +405,7 @@ syncoj-server backup restore                       # verify the latest one witho
 syncoj-server backup restore <backup name> --yes   # restore, after stopping the server
 ```
 
-To restore on a new server, install SyncOJ (no `init` needed), copy the backup directory over, then:
+To restore on a new server, install AlgoGauge (no `init` needed), copy the backup directory over, then:
 
 ```bash
 syncoj-server backup restore --from /path/to/syncoj-backups --yes
@@ -423,7 +423,7 @@ Use the same `--data-root` and `SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` as `serve
 | Symptom | What to do |
 |---|---|
 | 「服务端还在运行」 (the server is still running) | Stop the `serve` that uses this data directory |
-| 「备份来自更新的 SyncOJ」 (the backup is from a newer SyncOJ) | Upgrade the program to that version or later |
+| 「备份来自更新的算衡」 (the backup is from a newer AlgoGauge) | Upgrade the program to that version or later |
 | 「有 N 份内容已损坏或缺失」 (N items damaged or missing) | Use another backup. If there is none better, add `--skip-damaged` to restore the rest |
 | 「数据目录属于另一个账号」 (the data directory belongs to another account) | Run it as the account named in the message |
 | 「备份目录 … 不存在」 (the backup directory does not exist) | The disk is not mounted |
@@ -445,7 +445,7 @@ Sends a message to a WeCom (企业微信) or DingTalk (钉钉) group when the se
 
 1. Add a bot to the group and copy its webhook address:
    - WeCom: group settings → 「群机器人」 (Group bots).
-   - DingTalk: group settings → 「机器人」 (Bots) → 「自定义」 (Custom). Under security settings choose 「加签」 (Signature) and note the secret starting with `SEC`, or choose 「自定义关键词」 (Keyword) and enter `SyncOJ`.
+   - DingTalk: group settings → 「机器人」 (Bots) → 「自定义」 (Custom). Under security settings choose 「加签」 (Signature) and note the secret starting with `SEC`, or choose 「自定义关键词」 (Keyword) and enter `算衡`.
 2. In the admin interface: avatar → 「异常通知」 (Alerts). Enter the address, save, and click 「发送测试」 (Send a test).
 
 | Symptom | What to do |

@@ -15,7 +15,7 @@ from syncoj_server.services.self_update import UpdateError
 from syncoj_server.services.update_routes import LINES_URL, Routes
 
 CASES = json.loads((Path(__file__).parent / "lines_cases.json").read_text(encoding="utf-8"))
-URLS = {"site": "https://www.muyangplus.top/dl/syncoj/release/p", "github": "https://github.com/a/b/p"}
+URLS = {"site": "https://www.muyangplus.top/dl/algogauge/release/p", "github": "https://github.com/a/b/p"}
 
 
 def _lines(version: int = 1, *mirrors: str) -> str:

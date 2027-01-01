@@ -1,11 +1,11 @@
 /**
  * 自带沙箱评测（§12）：题目的评测配置与数据包、排任务与进度、评测机令牌。
  *
- * 评测本身不在服务端进程里跑：独立账号的评测机（`syncoj-judge`）经 HTTP 领任务，
+ * 评测本身不在服务端进程里跑：独立账号的评测机（`algogauge-judge`）经 HTTP 领任务，
  * 结果写进 `judge_result/`，由成绩扫描收进矩阵 —— 所以成绩照旧从 `scoreApi` 读。
  */
 
-import { query, request } from './client'
+import { download, query, request } from './client'
 import { listPage, removeItem } from './crud'
 import type { ListParams } from './crud'
 import { paths } from './endpoints'
@@ -123,6 +123,10 @@ export const judgingApi = {
       if (!page.items.length || all.length >= page.total) return all
     }
   },
+
+  /** 下载一版代码，逐字节原样。内容已不在 410。 */
+  downloadVersion: (contestId: number, versionId: number, name: string) =>
+    download(paths.contestJudgeVersionContent(contestId, versionId), name),
 
   /** 对比同一名选手的两版代码。文件太大 413，内容已不在 410。 */
   diffVersions: (contestId: number, base: number, target: number) =>

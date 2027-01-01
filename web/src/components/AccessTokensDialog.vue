@@ -2,14 +2,14 @@
 /**
  * 对外访问令牌：列出、签发（明文只显示一次）、吊销。
  *
- * 场次默认选当前场次、有效期默认 30 天：范围最小的那一档不用改就是默认值，
+ * 场次默认选当前场次、权限默认只有导入题目、有效期默认 30 天：范围最小的那一档不用改就是默认值，
  * 「全部场次」「不过期」要教师自己选。
  */
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 import { accessTokenApi } from '@/api'
-import type { AccessTokenIssuedOut, AccessTokenOut } from '@/api/types'
+import type { AccessTokenIssuedOut, AccessTokenOut, AccessTokenPermission } from '@/api/types'
 import DataTable from '@/components/DataTable.vue'
 import { useList } from '@/composables/useList'
 import { useMutation } from '@/composables/useMutation'
@@ -29,7 +29,18 @@ const tokens = useList<AccessTokenOut>({
 type Mode = 'list' | 'form' | 'issued'
 const mode = ref<Mode>('list')
 const issued = ref<AccessTokenIssuedOut | null>(null)
-const form = reactive({ name: '', scope: 'some' as 'some' | 'all', contestIds: [] as number[], days: 30 })
+const form = reactive({
+  name: '',
+  permissions: ['import'] as AccessTokenPermission[],
+  scope: 'some' as 'some' | 'all', 
+  contestIds: [] as number[],
+  days: 30,
+})
+
+const PERMISSIONS: { value: AccessTokenPermission; label: string }[] = [
+  { value: 'import', label: '导入题目' },
+  { value: 'read_results', label: '读成绩和代码' },
+]
 
 const DAYS = [
   { value: 1, label: '1 天' },
@@ -48,13 +59,16 @@ watch(open, (value) => {
 
 function startIssue(): void {
   form.name = ''
+  form.permissions = ['import']
   form.scope = 'some'
   form.contestIds = contests.currentId ? [contests.currentId] : []
   form.days = 30
   mode.value = 'form'
 }
 
-const ready = computed(() => !!form.name.trim() && (form.scope === 'all' || form.contestIds.length > 0))
+const ready = computed(
+  () => !!form.name.trim() && form.permissions.length > 0 && (form.scope === 'all' || form.contestIds.length > 0),
+)
 
 const issue = useMutation(
   () =>
@@ -62,6 +76,7 @@ const issue = useMutation(
       name: form.name.trim(),
       contest_ids: form.scope === 'all' ? null : form.contestIds,
       expires_days: form.days || null,
+      permissions: form.permissions,
     }),
   {
     success: '已签发',
@@ -108,6 +123,12 @@ function scopeText(row: AccessTokenOut): string {
     .join('、')
 }
 
+function permissionText(row: AccessTokenOut): string {
+  return PERMISSIONS.filter((item) => row.permissions.includes(item.value))
+    .map((item) => item.label)
+    .join('、')
+}
+
 const STATUS: Record<AccessTokenOut['status'], { label: string; type: 'success' | 'info' | 'warning' }> = {
   active: { label: '有效', type: 'success' },
   expired: { label: '已过期', type: 'warning' },
@@ -146,6 +167,9 @@ const title = computed(() => ({ list: '访问令牌', form: '签发访问令牌'
         <el-table-column label="场次" min-width="150">
           <template #default="{ row }">{{ scopeText(row) }}</template>
         </el-table-column>
+        <el-table-column label="权限" min-width="120">
+          <template #default="{ row }">{{ permissionText(row) }}</template>
+        </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
             <el-tag :type="STATUS[row.status as AccessTokenOut['status']].type" effect="plain">
@@ -178,6 +202,11 @@ const title = computed(() => ({ list: '访问令牌', form: '签发访问令牌'
     <el-form v-else-if="mode === 'form'" label-position="top" @submit.prevent="ready && issue.run(undefined)">
       <el-form-item label="名称">
         <el-input v-model="form.name" maxlength="64" placeholder="如：张老师的工作台" autofocus />
+      </el-form-item>
+      <el-form-item label="权限">
+        <el-checkbox-group v-model="form.permissions">
+          <el-checkbox v-for="item in PERMISSIONS" :key="item.value" :value="item.value">{{ item.label }}</el-checkbox>
+        </el-checkbox-group>
       </el-form-item>
       <el-form-item label="场次">
         <el-radio-group v-model="form.scope">

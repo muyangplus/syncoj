@@ -146,6 +146,15 @@ function openDiff(version: SourceVersionOut): void {
   diffOpen.value = true
 }
 
+async function downloadVersion(version: SourceVersionOut): Promise<void> {
+  if (!props.contestId) return
+  try {
+    await judgingApi.downloadVersion(props.contestId, version.id, version.rel_path.split('/').pop() || 'code.txt')
+  } catch (err) {
+    ElMessage.error((err as Error).message)
+  }
+}
+
 const acting = ref<number | null>(null)
 
 async function rejudge(version: SourceVersionOut): Promise<void> {
@@ -286,9 +295,10 @@ const selected = computed(() => focused.value.find((v) => v.id === selectedId.va
               <span v-else class="muted">—</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="240" fixed="right">
+          <el-table-column label="操作" width="290" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click.stop="openDiff(row)">对比</el-button>
+              <el-button link type="primary" size="small" @click.stop="downloadVersion(row)">下载</el-button>
               <el-button link type="primary" size="small" :disabled="!row.judge" @click.stop="openDetail(row)">明细</el-button>
               <el-button link type="primary" size="small" :loading="acting === row.id" @click.stop="rejudge(row)">
                 重测

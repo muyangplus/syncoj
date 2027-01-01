@@ -106,6 +106,16 @@ def deploy_to(client, contest, admin_headers, asset_id, player_ids, dest_dir="")
     return response.json()
 
 
+def show_files(client, admin_headers) -> None:
+    """「已收到的代码」默认不显示（考生页设置），要看它的用例先打开。"""
+    response = client.put(
+        "/api/v1/admin/settings/player-page",
+        json={"sections": [{"key": "files", "visible": True}]},
+        headers=admin_headers,
+    )
+    assert response.status_code == 200, response.text
+
+
 def ensure_player_password(client, slug: str) -> None:
     """场次还没设考生页密码就直接在库里设一个（设置接口本身另有测试）。"""
     ctx = client.app.state.ctx
@@ -510,6 +520,8 @@ def test_响应里没有代码内容与成绩字段(client, contest, admin_heade
         "assets",
         "files",
         "scores",
+        "sections",
+        "download_enabled",
         "matched_by",
         "server_time",
     }
@@ -536,6 +548,7 @@ def test_响应里没有代码内容与成绩字段(client, contest, admin_heade
 
 def test_已收到的代码只列本人的_路径大小时间(client, contest, admin_headers, player, enrolled):
     """只给三个字段，且别人的代码不出现；没传上来的不算收到。"""
+    show_files(client, admin_headers)
     others = add_players(client, admin_headers, contest, [{"player_no": "S777", "name": "旁人"}])
     old, new = b"int main(){}", b"int main(){return 0;}"
     assert declared_upload(client, enrolled, "p1/p1.cpp", old).status_code == 200
@@ -559,7 +572,8 @@ def test_已收到的代码只列本人的_路径大小时间(client, contest, a
     assert fetch(client, player_no="S777").json()["files"] == []
 
 
-def test_选手删掉的代码不再显示(client, contest, player, enrolled):
+def test_选手删掉的代码不再显示(client, contest, admin_headers, player, enrolled):
+    show_files(client, admin_headers)
     assert declared_upload(client, enrolled, "p1/p1.cpp", b"int main(){}").status_code == 200
     tick(client, enrolled["token"], [], machine_id=enrolled["machine_id"])
     assert fetch(client).json()["files"] == []

@@ -16,6 +16,7 @@ from .constants import (
     CONFIG_FILENAME, CREATED_USER_MARKER_FILENAME, DEFAULT_ADMIN_DIR, EXIT_OK,
     EXPECTED_TOP_LEVEL, MACHINE_UUID_FILENAME, RELEASES_DIR, SERVICE_NAME, UNIT_FILENAME,
 )
+from .handoff import _clear_upgrade_state
 from .keys import KeySteps
 from .policy import InstallPolicy
 from .release import ReleaseSteps
@@ -393,6 +394,10 @@ class Installer(
 
         version = self.install_release(source)
         self.activate(version)
+        if not self.report.dry_run and not getattr(self, "_handoff_in_progress", False):
+            # 人在现场重装就是认下这个版本：刚自动升级完就重跑安装命令时，这几次重启不能算成
+            # “起不来”，否则启动守卫会把它退回上一版
+            _clear_upgrade_state(self.prefix)
 
         # 建镜像时最容易犯的错：在母机上跑过一次 Agent 就把整机做成镜像。
         # 那样每台克隆机都带着同一个身份开机、互相覆盖，而且完全静默。
@@ -413,6 +418,7 @@ class Installer(
         # 老安装留下的 sudoers 规则与自卸载脚本：root 管理单元接手之后它们只剩风险
         if not self.report.dry_run and _is_posix_platform():
             self._uninstall_remote_helper()
+        self.retire_legacy_service()
         self.start_service()
 
         self.report.section("完成")

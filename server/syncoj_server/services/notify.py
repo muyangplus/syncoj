@@ -42,6 +42,9 @@ CHANNELS: Dict[str, Tuple[str, str, str]] = {
     "dingtalk": ("钉钉", "https://oapi.dingtalk.com/robot/send", "access_token"),
 }
 
+#: 每条消息的开头。钉钉的带着旧名：改名（ADR-0025）前界面教人把自定义关键词设成 SyncOJ，消息里没有它就被拒收
+PREFIX = {"wecom": "【算衡】", "dingtalk": "【算衡 SyncOJ】"}
+
 #: 只算最近这么久之内掉的线：一台一台陆续关机不是「大量掉线」
 OFFLINE_WINDOW = timedelta(minutes=10)
 #: 同一场次两条掉线通知至少隔这么久
@@ -157,7 +160,7 @@ def post(channel: str, settings: Dict[str, Any], text: str) -> None:
         url = _signed(url, settings["dingtalk_secret"], int(time.time() * 1000))
     request = urllib.request.Request(
         url,
-        data=json.dumps({"msgtype": "text", "text": {"content": text}}, ensure_ascii=False).encode("utf-8"),
+        data=json.dumps({"msgtype": "text", "text": {"content": PREFIX[channel] + text}}, ensure_ascii=False).encode("utf-8"),
         headers={"Content-Type": "application/json; charset=utf-8", "User-Agent": "SyncOJ"},
     )
     try:
@@ -288,7 +291,7 @@ class Notifier:
         channels = channels_of(settings)
         if not settings[kind] or not channels:
             return False
-        text = "【SyncOJ】%s %s" % (local_clock(now or utcnow()), message)
+        text = "%s %s" % (local_clock(now or utcnow()), message)
         with self._lock:
             if self._stop.is_set() or self._queued + len(channels) > MAX_QUEUED:
                 log.warning("通知没有发出（排队已满或正在停止）：%s", message)
@@ -327,7 +330,7 @@ class Notifier:
         for channel in channels_of(settings):
             error: Optional[str] = None
             try:
-                post(channel, settings, "【SyncOJ】%s 测试通知" % local_clock(utcnow()))
+                post(channel, settings, "%s 测试通知" % local_clock(utcnow()))
                 self.sent_at, self.error = utcnow(), None
             except NotifyError as exc:
                 error = exc.detail

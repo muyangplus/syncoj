@@ -1310,7 +1310,7 @@ export interface paths {
          * @description 一位选手的代码版本历史（旧的在前），每版带最近一次评测结果 —— 分数 timeline 的数据。
          *
          *     归题按**当前**题目模式现算（改了题目标识或模式也对得上）。一个人的版本数有界，在
-         *     Python 里切页。
+         *     Python 里切页。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。
          */
         get: operations["list_source_versions_api_v1_admin_contests__contest_id__judge_versions_get"];
         put?: never;
@@ -1336,6 +1336,28 @@ export interface paths {
          *     服务端 410。
          */
         get: operations["diff_source_versions_api_v1_admin_contests__contest_id__judge_versions_diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/judge/versions/{version_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Source Version
+         * @description 一版代码的原文，逐字节与选手交的相同（不转码：老代码里常有 GBK 注释）。没评测过的版本也能取。
+         *
+         *     对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。内容已不在服务端 410。
+         */
+        get: operations["download_source_version_api_v1_admin_contests__contest_id__judge_versions__version_id__content_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1394,7 +1416,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Players */
+        /**
+         * List Players
+         * @description 选手名单。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。
+         */
         get: operations["list_players_api_v1_admin_contests__contest_id__players_get"];
         put?: never;
         /**
@@ -1596,7 +1621,7 @@ export interface paths {
         };
         /**
          * Score Matrix
-         * @description 「选手 × 题目」成绩矩阵。
+         * @description 「选手 × 题目」成绩矩阵。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。
          *
          *     **区分"0 分"和"没有成绩"**：``parse_status`` 为 ``missing`` 表示从未收到
          *     结果，``unparsed`` 表示收到了但看不懂。界面上这两者都不该显示成 0 ——
@@ -3398,6 +3423,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/player-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Player Page
+         * @description 考生页的开关、显示哪些内容、按什么顺序。所有场次共用。
+         */
+        get: operations["get_player_page_api_v1_admin_settings_player_page_get"];
+        /**
+         * Save Player Page
+         * @description 整份替换，立即生效；已经打开的考生页刷新后才变。
+         */
+        put: operations["save_player_page_api_v1_admin_settings_player_page_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/runtime": {
         parameters: {
             query?: never;
@@ -4163,6 +4212,7 @@ export interface paths {
          *     与 Agent 下载（``api/agent.py::download_asset``）同一个判据。
          *
          *     * 认不出你是谁 → 403
+         *     * 管理端关掉了网页下载，或不显示「下发文件」→ 403
          *     * 资产不存在 / 不在你这一场 / 这一场里根本没下发过 → 404
          *     * 下发过、但不是给你（或已取消）→ 403
          *     * 内容已被清理 → 410
@@ -4215,7 +4265,8 @@ export interface paths {
          *     * 考号**精确匹配**（只去掉首尾空白：从准考证上抄过来多一个空格是常事）
          *     * 考号不存在与密码错**统一 403** ``player_login_failed``；两种情况都完整地算一遍
          *       scrypt，响应时间上也分不出来
-         *     * 场次没设密码 → 409 ``player_login_disabled``：这条路关着，页面只剩降级预览
+         *     * 场次没设密码，或管理端关掉了考生登录 → 409 ``player_login_disabled``：
+         *       这条路关着，页面只剩降级预览
          *     * 按来源 IP 限速，先限速再算 scrypt：没登录成功的（``player_lookup_per_ip_per_minute``）
          *       与全部尝试（``player_login_per_ip_per_minute``）各有一个上限
          */
@@ -4322,7 +4373,7 @@ export interface paths {
         };
         /**
          * Worker Pyz
-         * @description 评测机程序（zipapp）：``python3 syncoj-judge.pyz --server … --token-file …``。
+         * @description 评测机程序（zipapp）：``python3 algogauge-judge.pyz --server … --token-file …``。
          */
         get: operations["worker_pyz_judge_worker_pyz_get"];
         put?: never;
@@ -4348,6 +4399,8 @@ export interface components {
             expires_days: number | null;
             /** Name */
             name: string;
+            /** Permissions */
+            permissions?: ("import" | "read_results")[];
         };
         /**
          * AccessTokenIssuedOut
@@ -4370,6 +4423,8 @@ export interface components {
             last_used_ip?: string | null;
             /** Name */
             name: string;
+            /** Permissions */
+            permissions: ("import" | "read_results")[];
             /** Revoked At */
             revoked_at?: string | null;
             /**
@@ -4403,6 +4458,8 @@ export interface components {
             last_used_ip?: string | null;
             /** Name */
             name: string;
+            /** Permissions */
+            permissions: ("import" | "read_results")[];
             /** Revoked At */
             revoked_at?: string | null;
             /**
@@ -8453,13 +8510,20 @@ export interface components {
             /** Assets */
             assets?: components["schemas"]["PlayerAssetOut"][];
             contest: components["schemas"]["PlayerContestOut"];
+            /**
+             * Download Enabled
+             * @default true
+             */
+            download_enabled: boolean;
             /** Files */
             files?: components["schemas"]["PlayerFileOut"][];
             /** Matched By */
             matched_by: string;
             notice?: components["schemas"]["PlayerNoticeOut"] | null;
-            player: components["schemas"]["PlayerProfileOut"];
+            player?: components["schemas"]["PlayerProfileOut"] | null;
             scores?: components["schemas"]["PlayerScoresOut"] | null;
+            /** Sections */
+            sections?: ("contest" | "notice" | "scores" | "assets" | "files")[];
             /** Server Time */
             server_time: number;
         };
@@ -8590,6 +8654,29 @@ export interface components {
             seat?: string | null;
         };
         /**
+         * PlayerPageSettings
+         * @description 考生页显示什么、能用什么（§5.6）。所有场次共用；PUT 是整份替换。
+         */
+        PlayerPageSettings: {
+            /**
+             * Download
+             * @default true
+             */
+            download: boolean;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Login
+             * @default true
+             */
+            login: boolean;
+            /** Sections */
+            sections?: components["schemas"]["PlayerSectionSetting"][];
+        };
+        /**
          * PlayerPreviewContestOut
          * @description 降级预览里的一场：只有场次本身与**面向全场**的公告。
          *
@@ -8627,6 +8714,8 @@ export interface components {
         PlayerPreviewOut: {
             /** Contests */
             contests?: components["schemas"]["PlayerPreviewContestOut"][];
+            /** Sections */
+            sections?: ("contest" | "notice" | "scores" | "assets" | "files")[];
             /** Server Time */
             server_time: number;
         };
@@ -8705,6 +8794,16 @@ export interface components {
             problems?: components["schemas"]["PlayerProblemScoreOut"][];
             /** Total */
             total?: number | null;
+        };
+        /** PlayerSectionSetting */
+        PlayerSectionSetting: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "contest" | "notice" | "scores" | "assets" | "files";
+            /** Visible */
+            visible: boolean;
         };
         /** PlayerUpsert */
         PlayerUpsert: {
@@ -9911,6 +10010,11 @@ export interface components {
              * @default false
              */
             over: boolean;
+            /**
+             * Player Page Hidden
+             * @default false
+             */
+            player_page_hidden: boolean;
             /**
              * Players
              * @default 0
@@ -13041,6 +13145,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionDiffOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_source_version_api_v1_admin_contests__contest_id__judge_versions__version_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -16570,6 +16706,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotifyTestOut"];
+                };
+            };
+        };
+    };
+    get_player_page_api_v1_admin_settings_player_page_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerPageSettings"];
+                };
+            };
+        };
+    };
+    save_player_page_api_v1_admin_settings_player_page_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerPageSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerPageSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

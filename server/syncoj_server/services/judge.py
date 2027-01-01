@@ -18,7 +18,7 @@
 
 评测器（LemonLime / Arbiter）只要把输出写到这个目录树下即可，
 其余交给本模块。这也意味着**服务端不触发评测** —— 开考仍由教师在自己的
-GUI 里点，SyncOJ 只负责把成绩汇总起来。
+GUI 里点，算衡只负责把成绩汇总起来。
 """
 
 from __future__ import annotations

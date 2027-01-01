@@ -61,7 +61,7 @@ class FormatSpec:
 
 #: 格式 id → 实现。id 与接口 ``format`` 参数、``detect`` 的返回值一致。
 FORMATS: Dict[str, FormatSpec] = {
-    "syncoj": FormatSpec("syncoj", "SyncOJ", native.parse, native.export),
+    "syncoj": FormatSpec("syncoj", "算衡", native.parse, native.export),
     "hoj": FormatSpec("hoj", hoj.LABEL, hoj.parse, hoj.export),
     "lemonlime": FormatSpec("lemonlime", lemon.LABEL, lemon.parse, lemon.export),
     "hydro": FormatSpec("hydro", hydro.LABEL, hydro.parse, hydro.export),

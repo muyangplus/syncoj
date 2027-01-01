@@ -225,13 +225,13 @@ def smoke(work: Path, ubuntu: str) -> None:
     server_url = "http://127.0.0.1:%d" % port
 
     log("初始化服务端（数据与密钥都在临时目录里）")
-    run(["syncoj-server", "--data-root", str(data), "init", "--admin-password", ADMIN_PASSWORD])
+    run(["algogauge-server", "--data-root", str(data), "init", "--admin-password", ADMIN_PASSWORD])
 
     def start_server(port: int, url: str, extra_env: Optional[dict] = None) -> subprocess.Popen:
         env = dict(os.environ)
         env.update(extra_env or {})
         return subprocess.Popen(
-            ["syncoj-server", "--data-root", str(data), "serve", "--host", "127.0.0.1",
+            ["algogauge-server", "--data-root", str(data), "serve", "--host", "127.0.0.1",
              "--port", str(port), "--public-url", url, "--quiet-access"],
             stdout=open(str(work / "server.log"), "a"), stderr=subprocess.STDOUT, env=env,
         )
@@ -268,12 +268,12 @@ def smoke(work: Path, ubuntu: str) -> None:
         )
         wait_for(
             "以 %s 重启" % next_version,
-            lambda: ("SyncOJ Agent %s 启动" % next_version) in sh("cat /var/lib/syncoj/agent.log", check=False),
+            lambda: ("算衡 Agent %s 启动" % next_version) in sh("cat /var/lib/syncoj/agent.log", check=False),
             timeout=120,
         )
-        journal = sh("journalctl -u syncoj-agent-admin.service --no-pager")
+        journal = sh("journalctl -u algogauge-agent-admin.service --no-pager")
         expect("已激活版本 %s" % next_version in journal, "切换是 root 管理单元做的（journal 里有记录）")
-        expect(sh("systemctl is-active syncoj-agent").strip() == "active", "升级后服务在跑")
+        expect(sh("systemctl is-active algogauge-agent").strip() == "active", "升级后服务在跑")
         wait_for(
             "平稳运行几轮后回滚状态被 root 清掉",
             lambda: sh("test -e /opt/syncoj/upgrade-state.json && echo y || echo n").strip() == "n",
@@ -285,13 +285,13 @@ def smoke(work: Path, ubuntu: str) -> None:
         admin.rollout(admin.upload_release(broken, broken_version))
         wait_for(
             "启动守卫回滚到 %s" % next_version,
-            lambda: "已回滚到 %s" % next_version in sh("journalctl -u syncoj-agent --no-pager", check=False),
+            lambda: "已回滚到 %s" % next_version in sh("journalctl -u algogauge-agent --no-pager", check=False),
             timeout=240,
         )
         expect(sh("readlink /opt/syncoj/current").strip().endswith(next_version),
                "current 指回 %s" % next_version)
         wait_for("回滚后服务在跑",
-                 lambda: sh("systemctl is-active syncoj-agent || true", check=False).strip() == "active",
+                 lambda: sh("systemctl is-active algogauge-agent || true", check=False).strip() == "active",
                  timeout=60)
         expect(True, "启动守卫（ExecStartPre=-+，root）生效")
         expect(broken_version in sh("cat /opt/syncoj/rolled-back.json"), "回滚过的版本记下来了")
@@ -327,7 +327,7 @@ def smoke(work: Path, ubuntu: str) -> None:
         admin.uninstall(int(machine["id"]), machine["hostname"])
         wait_for("卸载完成", lambda: sh("test -e /opt/syncoj && echo y || echo n").strip() == "n", timeout=180)
         wait_for("单元被删掉",
-                 lambda: sh("ls /etc/systemd/system /etc/xdg/autostart | grep -c syncoj || true", check=False).strip() == "0",
+                 lambda: sh("ls /etc/systemd/system /etc/xdg/autostart | grep -cE 'syncoj|algogauge' || true", check=False).strip() == "0",
                  timeout=60)
         leftovers = sh("ls -d /etc/syncoj /var/lib/syncoj /usr/lib/syncoj 2>/dev/null || true", check=False).strip()
         expect(leftovers == "", "配置、状态、管理单元代码都清掉了（剩下：%r）" % leftovers)
@@ -355,7 +355,7 @@ def _judge_uninstall(admin: "Admin", server_url: str) -> None:
     wait_for("评测机上线", lambda: admin.judge_workers().get(JUDGE_NAME, {}).get("online") is True, timeout=60)
     row = admin.judge_workers()[JUDGE_NAME]
     expect(row["uninstall_control"] is True, "评测机报了卸载能力")
-    unit = sh("systemctl cat syncoj-judge")
+    unit = sh("systemctl cat algogauge-judge")
     expect("ExecStopPost=+/opt/syncoj-judge/uninstall.sh --if-requested" in unit, "单元带 ExecStopPost=+ 卸载钩子")
     expect("--install-manifest /opt/syncoj-judge/install.json" in unit, "服务命令行带安装清单")
     expect(sh("stat -c '%U %a' /opt/syncoj-judge/uninstall.sh").strip() == "root 755",
@@ -366,19 +366,19 @@ def _judge_uninstall(admin: "Admin", server_url: str) -> None:
     admin.uninstall_judge_worker(int(row["id"]), JUDGE_NAME)
     wait_for("评测机告别、从管理端消失", lambda: JUDGE_NAME not in admin.judge_workers(), timeout=60)
     wait_for("程序目录被删", lambda: sh("test -e /opt/syncoj-judge && echo y || echo n").strip() == "n", timeout=90)
-    wait_for("单元被删", lambda: sh("test -e /etc/systemd/system/syncoj-judge.service && echo y || echo n",
+    wait_for("单元被删", lambda: sh("test -e /etc/systemd/system/algogauge-judge.service && echo y || echo n",
                                     check=False).strip() == "n", timeout=60)
     leftovers = sh("ls -d /etc/syncoj-judge /var/cache/syncoj-judge 2>/dev/null || true", check=False).strip()
     expect(leftovers == "", "令牌与缓存目录都删了（剩下：%r）" % leftovers)
-    expect("could not be found" in sh("systemctl status syncoj-judge 2>&1 || true", check=False)
-           or "not-found" in sh("systemctl show -p LoadState syncoj-judge", check=False),
-           "systemd 里没有 syncoj-judge 了")
-    expect(sh("ls -d /usr/local/lib/syncoj-judge /usr/local/bin/kotlinc /etc/systemd/system/syncoj-judge* "
+    expect("could not be found" in sh("systemctl status algogauge-judge 2>&1 || true", check=False)
+           or "not-found" in sh("systemctl show -p LoadState algogauge-judge", check=False),
+           "systemd 里没有 algogauge-judge 了")
+    expect(sh("ls -d /usr/local/lib/syncoj-judge /usr/local/bin/kotlinc /etc/systemd/system/*-judge* "
               "2>/dev/null || true", check=False).strip() == "", "自己装的 Kotlin 与环境管理单元也删了")
     for account in ("syncoj-judge", "syncoj-judge-run"):
         expect(sh("id -u %s >/dev/null 2>&1 && echo y || echo n" % account, check=False).strip() == "n",
                "账号 %s 删了" % account)
-    journal = sh("journalctl -u syncoj-judge-uninstall --no-pager", check=False)
+    journal = sh("journalctl -u algogauge-judge-uninstall --no-pager", check=False)
     expect("评测机已卸载" in journal, "卸载是 systemd-run 起的临时单元做的（journal 里有记录）")
 
 
@@ -432,8 +432,8 @@ def _install(base: Path) -> None:
 
 
 def _check_running() -> None:
-    wait_for("Agent 服务在跑", lambda: sh("systemctl is-active syncoj-agent || true", check=False).strip() == "active")
-    props = sh("systemctl show syncoj-agent -p NoNewPrivileges -p User")
+    wait_for("Agent 服务在跑", lambda: sh("systemctl is-active algogauge-agent || true", check=False).strip() == "active")
+    props = sh("systemctl show algogauge-agent -p NoNewPrivileges -p User")
     expect("NoNewPrivileges=yes" in props, "NoNewPrivileges=yes")
     expect("User=%s" % RUN_USER in props, "以运行账号跑")
     for path in ("/opt/syncoj", "/opt/syncoj/releases", "/etc/syncoj", "/usr/lib/syncoj"):
@@ -477,14 +477,14 @@ def _check_symlink_attacks() -> None:
     sh("su %s -c 'cd /var/lib/syncoj && rm -f credential.json && "
        "ln -s /etc/smoke-victim credential.json.tmp && ln -s /etc/smoke-victim2 machine_id && "
        "ln -sf /etc/smoke-victim2 agent.log.1'" % RUN_USER)
-    sh("systemctl restart syncoj-agent-enroll.service", check=False)
+    sh("systemctl restart algogauge-agent-enroll.service", check=False)
     for victim in ("/etc/smoke-victim", "/etc/smoke-victim2"):
         expect(sh("cat %s" % victim).strip() == "原内容", "%s 内容没被 root 改写" % victim)
         expect(sh("stat -c %%U %s" % victim).strip() == "root", "%s 属主还是 root" % victim)
     expect(sh("test -f /var/lib/syncoj/credential.json && echo y || true", check=False).strip() == "y",
            "注册单元照样换回了凭据")
     sh("rm -f /var/lib/syncoj/machine_id /var/lib/syncoj/agent.log.1 /etc/smoke-victim /etc/smoke-victim2")
-    sh("systemctl restart syncoj-agent")
+    sh("systemctl restart algogauge-agent")
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -492,8 +492,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--ubuntu", default=DEFAULT_UBUNTU, help="容器用的 Ubuntu 版本（默认 %(default)s）")
     parser.add_argument("--keep", action="store_true", help="结束后不删容器与临时目录")
     args = parser.parse_args(argv)
-    if shutil.which("docker") is None or shutil.which("syncoj-server") is None:
-        print("需要 docker 与 syncoj-server（pip install -e server）", file=sys.stderr)
+    if shutil.which("docker") is None or shutil.which("algogauge-server") is None:
+        print("需要 docker 与 algogauge-server（pip install -e server）", file=sys.stderr)
         return 2
 
     work = Path(tempfile.mkdtemp(prefix="syncoj-smoke-"))
@@ -505,8 +505,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     except SmokeFailed as exc:
         print("\n✗ 冒烟失败：%s" % exc, file=sys.stderr, flush=True)
-        for unit in ("syncoj-agent", "syncoj-agent-admin.service", "syncoj-agent-enroll.service",
-                     "syncoj-judge", "syncoj-judge-setup", "syncoj-judge-uninstall"):
+        for unit in ("algogauge-agent", "algogauge-agent-admin.service", "algogauge-agent-enroll.service",
+                     "algogauge-judge", "algogauge-judge-setup", "algogauge-judge-uninstall"):
             print("\n--- journalctl -u %s ---" % unit)
             print(sh("journalctl -u %s --no-pager -n 40 || true" % unit, check=False))
         print("\n--- agent.log ---\n" + sh("tail -40 /var/lib/syncoj/agent.log 2>/dev/null || true", check=False))

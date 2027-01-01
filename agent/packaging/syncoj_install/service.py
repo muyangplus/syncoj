@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .constants import (
     ADMIN_SCRIPT_NAME, AUTOSTART_DIR, AUTOSTART_FILENAME, DEFAULT_UNIT_DIR, ENROLL_UNIT_FILENAME,
-    SERVICE_NAME,
+    LEGACY_SERVICE_NAME, LEGACY_UNIT_FILENAMES, SERVICE_NAME,
 )
 from .render import render_autostart, render_enroll_unit, render_unit
 from .system import _posix, _read_text_or_none, _service_active, _which, _write_text_file, run
@@ -202,6 +202,44 @@ class ServiceSteps:
             self.report.action("已删除不再需要的注册单元")
         except OSError as exc:
             self.report.warn("删除注册单元失败：%s" % exc)
+
+    def retire_legacy_service(self) -> None:
+        """停掉并删掉旧名字的单元（ADR-0025）。
+
+        放在新单元都写好之后、启动之前：前面任何一步失败，机器上还是旧单元在跑。
+        两套单元同时在跑会有两个 Agent 抢同一份凭据，所以停不掉也照样删文件。
+        """
+        if self.options.skip_service:
+            return
+        unit_dir = self.unit_path.parent
+        old = [name for name in LEGACY_UNIT_FILENAMES if (unit_dir / name).is_file()]
+        if not old:
+            return
+        self.report.section("旧名字的单元")
+        if self.report.dry_run:
+            self.report.plan("停掉并删除 %s" % "、".join(old))
+            return
+        # 现场改过的覆盖片段（systemctl edit）跟着过来
+        dropins = unit_dir / (LEGACY_SERVICE_NAME + ".service.d")
+        moved = unit_dir / (SERVICE_NAME + ".service.d")
+        try:
+            if dropins.is_dir() and not moved.exists():
+                dropins.rename(moved)
+                self.report.action("已把 %s 移到 %s" % (dropins, moved))
+        except OSError as exc:
+            self.report.warn("没能移动 %s：%s" % (dropins, exc))
+        for name in old:
+            if _which("systemctl"):
+                run(["systemctl", "disable", "--now", name], check=False)
+            try:
+                (unit_dir / name).unlink()
+                self.report.action("已删除 %s" % name)
+            except OSError as exc:
+                self.report.warn("删除 %s 失败：%s" % (name, exc))
+        if _which("systemctl"):
+            run(["systemctl", "daemon-reload"], check=False)
+            run(["systemctl", "reset-failed"] + old, check=False)
+        self._service_stale = True
 
     def start_service(self) -> None:
         """拉起服务；代码、配置、单元、密钥都没变且服务在跑时**不重启**。

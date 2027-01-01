@@ -1,17 +1,21 @@
-# External API: access tokens and import
+# External API: access tokens, import, reading scores and code
 
 [中文](../../reference/integration-api.md) | **English**
 
-A stable API for **external programs** such as a problem-setting workbench. Implementation: `server/syncoj_server/services/access_tokens.py` (tokens), `integration_access` in `server/syncoj_server/api/admin.py` (authorisation), `server/syncoj_server/api/admin_problem_io.py` (import). Package format → see section 5 of [`problem-formats.md`](../../reference/problem-formats.md) (Chinese).
+A stable API for **external programs** such as a problem-setting workbench or a score analysis tool. Implementation: `server/syncoj_server/services/access_tokens.py` (tokens), `integration_access` in `server/syncoj_server/api/admin.py` (authorisation), `server/syncoj_server/api/admin_problem_io.py` (import), and `admin_scores.py`, `admin_players.py`, `admin_judge.py`, `admin_versions.py` (reading scores and code). Package format → see section 5 of [`problem-formats.md`](../../reference/problem-formats.md) (Chinese).
 
 ## 1. What is stable
 
-| Endpoint | Token |
+| Endpoint | Permission the token needs |
 |---|---|
-| `GET /healthz` | Not needed |
-| `GET /api/v1/admin/contests` | Needed |
-| `POST /api/v1/admin/contests/{id}/judge-import/preview` | Needed |
-| `POST /api/v1/admin/contests/{id}/judge-import/apply` | Needed |
+| `GET /healthz` | No token needed |
+| `GET /api/v1/admin/contests` | Any |
+| `POST /api/v1/admin/contests/{id}/judge-import/preview` | `import` |
+| `POST /api/v1/admin/contests/{id}/judge-import/apply` | `import` |
+| `GET /api/v1/admin/contests/{id}/scores` | `read_results` |
+| `GET /api/v1/admin/contests/{id}/players` | `read_results` |
+| `GET /api/v1/admin/contests/{id}/judge/versions` | `read_results` |
+| `GET /api/v1/admin/contests/{id}/judge/versions/{version_id}/content` | `read_results` |
 
 - The paths, parameters, fields and error codes **listed on this page** are stable. Any other field in a response may change at any time; ignore fields you do not know.
 - New fields, error codes and optional parameters may be added; that is not a breaking change. Removing, renaming, changing the meaning, or making an optional parameter required is breaking, and `integration_api` goes up by 1.
@@ -21,9 +25,9 @@ A stable API for **external programs** such as a problem-setting workbench. Impl
 
 ## 2. Access tokens
 
-**Issuing**: 「评测」 (Judging) → 「题目」 (Problems) card → 「访问令牌」 (Access tokens) → 「签发」 (Issue) → enter a name, the contests and how long it is valid. The token is shown only this once. It is `syncoj_` followed by 43 characters.
+**Issuing**: 「评测」 (Judging) → 「题目」 (Problems) card → 「访问令牌」 (Access tokens) → 「签发」 (Issue) → enter a name, the permissions, the contests and how long it is valid. The token is shown only this once. It is `syncoj_` followed by 43 characters.
 
-「用 OI 工作台出题」 (Set problems with OI Workbench) is a shortcut for the same thing: the token covers only the current contest, is valid for 7 days by default and is named 「OI 工作台 · <contest name>」. It also shows the start command and the server address (admin port). The setter's computer must be able to reach the admin port. Do not put the token on a command line: it would stay in the shell history and the process list.
+「用 OI 工作台出题」 (Set problems with OI Workbench) is a shortcut for the same thing: the token can only import problems, covers only the current contest, is valid for 7 days by default and is named 「OI 工作台 · <contest name>」. It also shows the start command and the server address (admin port). The setter's computer must be able to reach the admin port. Do not put the token on a command line: it would stay in the shell history and the process list.
 
 An admin session can also issue tokens through the API. A token cannot issue tokens.
 
@@ -32,10 +36,11 @@ POST /api/v1/admin/access-tokens
 Authorization: Bearer <admin session>
 Content-Type: application/json
 
-{"name": "Workbench for Zhang", "contest_ids": [2], "expires_days": 30}
+{"name": "Workbench for Zhang", "contest_ids": [2], "expires_days": 30, "permissions": ["import"]}
 ```
 
 - `contest_ids`: a list of contest ids, or `null` for all. `expires_days`: 1–3650, or `null` for no expiry. Both are required.
+- `permissions`: `import` (import problems) and `read_results` (read scores and code, nothing else); you can ask for both. Left out, it is `["import"]`. It cannot be changed later; issue a new token instead. Tokens issued before this field existed have `import`.
 - `token` in the response is the token itself. `GET /api/v1/admin/access-tokens` lists tokens without their value, and `POST /api/v1/admin/access-tokens/{id}/revoke` revokes one.
 
 **Using**:
@@ -44,7 +49,7 @@ Content-Type: application/json
 Authorization: Bearer syncoj_…
 ```
 
-- A token works only for the endpoints in section 1. Every other admin endpoint returns 403 `forbidden`.
+- A token works only for the endpoints in section 1 that it has permission for. Every other admin endpoint returns 403 `forbidden`.
 - The server stores only the SHA-256. Issuing, revoking and every use, including refused ones and unknown strings, go to the audit log under 「访问令牌」 (Access token).
 - When a contest that a token is limited to is deleted, the token stops working for it. If all of them are deleted, the token can do nothing; it never widens to all contests.
 - A token stops working when the admin account that issued it is disabled.
@@ -54,7 +59,7 @@ Authorization: Bearer syncoj_…
 ### `GET /healthz`
 
 ```json
-{"ok": true, "version": "0.14.0", "integration_api": 1}
+{"ok": true, "version": "0.15.0", "integration_api": 1}
 ```
 
 If `integration_api` is missing, the server is too old to have access tokens. If `ok` is `false`, the database is unavailable.
@@ -131,6 +136,63 @@ curl -H "Authorization: Bearer $TOKEN" -F "file=@contest.zip" \
 
 Either the whole batch is saved or none of it. After success the upload handle is used up; after a failure you can send the request again with the same one.
 
+### `GET /api/v1/admin/contests/{id}/scores`
+
+The score table for the whole contest in one response, without paging.
+
+```json
+{
+  "contest_id": 2,
+  "columns": [{"ident": "sum", "title": "Sum", "declared": true}],
+  "rows": [
+    {"player_id": 7, "player_no": "S001", "player_name": "Zhang San", "total": 70,
+     "cells": [
+       {"problem": "sum", "score": 70, "max_score": 100, "status": "WA",
+        "parse_status": "ok", "submitted": true, "updated_at": "2026-12-26T04:10:00Z"}
+     ]}
+  ]
+}
+```
+
+- `columns`: the problems; `cells` are in the same order. `declared` is `false` when a problem is not in the problem list and appears only in judging results.
+- `score`: `null` means there is no score, **not 0**. `total` adds up only the problems that have a score.
+- `parse_status`: `ok`, `manual` (entered by a teacher), `unparsed` (a result arrived but no score could be read) or `missing` (no result).
+- `submitted`: code was received for this problem. With `missing`, `true` means submitted but not judged and `false` means not submitted.
+- `cells[].status`: the status text as the judge wrote it. External judges differ, so use it only for display.
+
+### `GET /api/v1/admin/contests/{id}/players?limit=500&offset=0`
+
+The contestants, sorted by contestant number, in the same list envelope as the contest list; `limit` is 1–500.
+
+```json
+{"id": 7, "player_no": "S001", "name": "Zhang San", "seat": "A01", "group_name": "Senior"}
+```
+
+`id` is the `player_id` used by the other endpoints. `name`, `seat` and `group_name` are `null` when not filled in.
+
+### `GET /api/v1/admin/contests/{id}/judge/versions?player_id=7&problem=sum&limit=500&offset=0`
+
+One contestant's code versions, oldest first, in the same list envelope. `player_id` is required; `problem` is a problem identifier, and leaving it out returns all.
+
+```json
+{
+  "id": 31, "player_id": 7, "rel_path": "sum/sum.cpp", "sha256": "9f2c…", "size": 412,
+  "received_at": "2026-12-26T02:31:00Z", "problem": "sum", "current": true,
+  "in_matrix": true, "manual": false,
+  "judge": {"status": "done", "score": 70, "max_score": 100, "outcome": "WA",
+            "finished_at": "2026-12-26T04:10:00Z"}
+}
+```
+
+- Each new content received is one version. `problem` is `null` when it matches no problem.
+- `current`: the version in the contestant's folder now. `in_matrix`: the score table uses this version's result. `manual`: handed in by a teacher.
+- `judge`: the latest **built-in judge** result for this version, or `null` if it was never judged. `status` is `queued`, `running`, `done`, `failed` or `cancelled`; `score` is `null` when there is no score.
+- Contests judged by an external judge such as LemonLime or Arbiter have no score per version: `judge` is always `null`, and only the final score in the score table exists.
+
+### `GET /api/v1/admin/contests/{id}/judge/versions/{version_id}/content`
+
+The code of this version as `application/octet-stream`, byte for byte what the contestant handed in, so you can check it against `sha256`. It is not converted: it may be UTF-8 or GBK.
+
 ## 4. Errors
 
 Every error has the form `{"detail": "text for people, in Chinese", "code": "…", "details": {…}}`. Branch on `code`.
@@ -141,9 +203,10 @@ Every error has the form `{"detail": "text for people, in Chinese", "code": "…
 | 401 | `access_token_expired` | The token has expired: issue a new one |
 | 401 | `unauthorized` | No `Authorization` header, or the server is too old to know tokens |
 | 403 | `access_token_scope` | The token does not cover this contest |
-| 403 | `forbidden` | The token may not use this endpoint |
-| 404 | `not_found` | No such contest |
+| 403 | `forbidden` | The token lacks the permission for this endpoint, or the server is too old to accept tokens here |
+| 404 | `not_found` | No such contest, or the contestant or code version is not in this contest |
 | 404 | `import_token_expired` | The upload handle has expired, was used, or belongs to another contest: preview again |
+| 410 | `gone` | The content of this version is no longer on the server |
 | 409 | `contest_in_progress` | Overwriting during a contest was not confirmed. `details.idents` lists the problems that would be overwritten. Ask the setter, then send again with `confirm_overwrite: true` |
 | 409 | `ident_conflict` | The identifier is duplicated or taken; `details.key` says which problem |
 | 400 | `validation_error` | The package cannot be read, or a problem has errors; `details.code_detail` is the error code for the package, `details.key` says which problem |

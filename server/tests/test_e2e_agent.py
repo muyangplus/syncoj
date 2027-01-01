@@ -179,7 +179,7 @@ def build_agent_config(
 
 
 def provision(config) -> None:
-    """跑一次**注册** —— 等价于 root 的 ``syncoj-agent-enroll.service``（``--provision``）。
+    """跑一次**注册** —— 等价于 root 的 ``algogauge-agent-enroll.service``（``--provision``）。
 
     **服务本体永不自己注册**：它以选手身份运行，读不到 root 只读的统一密钥。
     真机上"服务自己去注册"的表现是：``PermissionError`` → 抛异常 → 退出 1 →

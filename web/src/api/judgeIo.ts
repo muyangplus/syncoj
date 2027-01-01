@@ -31,7 +31,7 @@ export type JudgeExportFormat = NonNullable<ExportQuery['format']>
 /** 导入格式选项（auto = 自动识别）。 */
 export const JUDGE_IMPORT_FORMATS: { value: JudgeImportFormat; label: string }[] = [
   { value: 'auto', label: '自动识别' },
-  { value: 'syncoj', label: 'SyncOJ' },
+  { value: 'syncoj', label: '算衡' },
   { value: 'hoj', label: 'HOJ' },
   { value: 'lemonlime', label: 'LemonLime' },
   { value: 'hydro', label: 'Hydro' },
@@ -41,7 +41,7 @@ export const JUDGE_IMPORT_FORMATS: { value: JudgeImportFormat; label: string }[]
 
 /** 导出格式选项。 */
 export const JUDGE_EXPORT_FORMATS: { value: JudgeExportFormat; label: string }[] = [
-  { value: 'syncoj', label: 'SyncOJ' },
+  { value: 'syncoj', label: '算衡' },
   { value: 'hoj', label: 'HOJ' },
   { value: 'lemonlime', label: 'LemonLime' },
   { value: 'hydro', label: 'Hydro' },

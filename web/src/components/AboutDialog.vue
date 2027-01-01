@@ -13,17 +13,17 @@ const visible = computed({
 })
 
 const version = __APP_VERSION__
-const REPO = 'https://github.com/muyangplus/syncoj'
+const REPO = 'https://github.com/muyangplus/algogauge'
 </script>
 
 <template>
   <el-dialog v-model="visible" title="关于与许可" width="640px">
     <div class="head">
-      <span class="mark">S</span>
+      <span class="mark">衡</span>
       <div>
-        <div class="name">SyncOJ <span class="muted">{{ version }}</span></div>
+        <div class="name">算衡 AlgoGauge <span class="muted">{{ version }}</span></div>
         <div class="muted">
-          © 2026 muyangplus · 许可证 Apache-2.0 ·
+          原名 SyncOJ · © 2026 muyangplus · 许可证 Apache-2.0 ·
           <a :href="REPO" target="_blank" rel="noopener">源码</a>
         </div>
       </div>

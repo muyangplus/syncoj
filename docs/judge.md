@@ -2,7 +2,7 @@
 
 **中文** | [English](en/judge.md)
 
-用 SyncOJ 自己的评测机（`syncoj-judge`）出成绩。用 LemonLime、Arbiter、Hydro 等别的系统评 → 见 [`exam-day.md`](exam-day.md)「导入其他评测系统的成绩」。
+用算衡自己的评测机（`algogauge-judge`）出成绩。用 LemonLime、Arbiter、Hydro 等别的系统评 → 见 [`exam-day.md`](exam-day.md)「导入其他评测系统的成绩」。
 
 ⚠️ 考试进行中评测的是未完成的代码。
 
@@ -27,10 +27,10 @@
 
    ```powershell
    # Windows：「以管理员身份运行」的 PowerShell；需先装 Python 3.8+ 与 MinGW-w64 g++（加进系统 PATH）
-   $p = Join-Path $env:TEMP syncoj-judge-install.ps1; iwr -UseBasicParsing http://10.0.0.5:8000/judge/install.ps1 -OutFile $p; & $p -Token '<令牌>'
+   $p = Join-Path $env:TEMP algogauge-judge-install.ps1; iwr -UseBasicParsing http://10.0.0.5:8000/judge/install.ps1 -OutFile $p; & $p -Token '<令牌>'
    ```
 
-   预期：脚本最后打印「评测机已启动」；「评测机」卡片中该评测机为在线，显示后端、主机、版本。已装好 `syncoj-judge` 时也可用对话框里的「手动运行」命令。
+   预期：脚本最后打印「评测机已启动」；「评测机」卡片中该评测机为在线，显示后端、主机、版本。已装好 `algogauge-judge` 时也可用对话框里的「手动运行」命令。
 
    只有服务端一台 Linux 机器时：卡片头「本机评测机」→「启动」。预期：表格多出「本机评测机」一行并在线；「停止」后它评完手上的任务退出。非 Linux 服务端上该按钮禁用，标「仅 Linux」。
 5. 「评测」→「任务」卡片 → 选「全部自带评测题目」或某题 →「评测 / 重测」（或顶栏「快捷操作」→「评测全部题目」）。场次未结束时弹「仍要评测？」，确认后才排队。预期：进度条显示排队 / 评测中 / 完成 / 失败计数；失败行列出考号、题目、失败原因与「重测本题」。
@@ -101,10 +101,10 @@ C、C++ 不用设置评测机。另外三种要做两件事：
 官方压缩包先走国内镜像，再直连 GitHub，下载后核对内容。都连不上时，在别的电脑上下载日志里写的那个文件，拷到评测机的某个目录，然后运行：
 
 ```bash
-sudo python3 /opt/syncoj-judge/syncoj-judge.pyz setup-env install kotlin --from <目录>
+sudo python3 /opt/syncoj-judge/algogauge-judge.pyz setup-env install kotlin --from <目录>
 ```
 
-Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\syncoj-judge.pyz" setup-env install java --from <目录>`。装完点「重新检测」。
+Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\algogauge-judge.pyz" setup-env install java --from <目录>`。装完点「重新检测」。
 
 ## 考前用标程验题
 
@@ -154,18 +154,18 @@ Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\synco
 
 ## 管理评测机
 
-`syncoj-judge` 的命令行参数 → 见 [`reference/judge-result.md`](reference/judge-result.md) 第 6 节「评测机」。服务端换了 IP 时评测机自己找回来，不用重装 → 见 [`operate.md`](operate.md)「服务端换了 IP」。以下操作都在「评测机」卡片该行：
+`algogauge-judge` 的命令行参数 → 见 [`reference/judge-result.md`](reference/judge-result.md) 第 6 节「评测机」。服务端换了 IP 时评测机自己找回来，不用重装 → 见 [`operate.md`](operate.md)「服务端换了 IP」。以下操作都在「评测机」卡片该行：
 
 1. 「领任务」开关：关 = 暂停，不再领新任务，手上的评完照常交；打开重新领。
 2. 改并发数：「并发」列的数字框改成 N（1–64）。预期：0.6 秒后提交，下一次轮询（默认 5 秒内）送达，评测机评完手上的任务后以 `--slots N` 重启，列里「当前」消失。只有 isolate 后端可改；rlimit / winjob 显示「仅 isolate」；旧版本评测机只显示数字（到那台机器上改 `--slots` 后重启，或先升级）。
-3. 「更多」→「停止」/「重启」：下一次轮询（默认 5 秒内）送达，评完手上的任务后退出 / 以同样参数重启。离线或旧版本评测机上不可用，到那台机器上 `systemctl stop|restart syncoj-judge`（Windows：计划任务「SyncOJ Judge」）。
+3. 「更多」→「停止」/「重启」：下一次轮询（默认 5 秒内）送达，评完手上的任务后退出 / 以同样参数重启。离线或旧版本评测机上不可用，到那台机器上 `systemctl stop|restart algogauge-judge`（Windows：计划任务「AlgoGauge Judge」）。
 4. 「更多」→「改名」。
 5. 「更多」→「卸载」→ 输入名称确认。预期：状态列出现「卸载中」；评测机评完手上的任务后从表格里消失（审计日志「评测机卸载」）。
 
    | 那台机器 | 多久后 | 删掉什么 |
    |---|---|---|
-   | Linux | 几秒 | 单元 `syncoj-judge`、`syncoj-judge-setup`，「环境管理」装的 Kotlin，`/opt/syncoj-judge`、`/etc/syncoj-judge`、`/var/cache/syncoj-judge`，账号 `syncoj-judge` / `syncoj-judge-run` |
-   | Windows | 2 分钟内 | 计划任务「SyncOJ Judge」「SyncOJ Judge Setup」「SyncOJ Judge Cleanup」，`%ProgramData%\SyncOJ\judge`（含「环境管理」装的环境） |
+   | Linux | 几秒 | 单元 `algogauge-judge`、`algogauge-judge-setup`，「环境管理」装的 Kotlin，`/opt/syncoj-judge`、`/etc/syncoj-judge`、`/var/cache/syncoj-judge`，账号 `syncoj-judge` / `syncoj-judge-run` |
+   | Windows | 2 分钟内 | 计划任务「AlgoGauge Judge」「AlgoGauge Judge Setup」「AlgoGauge Judge Cleanup」，`%ProgramData%\SyncOJ\judge`（含「环境管理」装的环境） |
    | 本机评测机（没在跑） | 立即 | 这一行与 `<数据目录>/judge-local` |
 
    离线或旧版本评测机上不可用：到那台机器上手动卸载（Linux `sudo /opt/syncoj-judge/uninstall.sh`；Windows 以管理员运行 `%ProgramData%\SyncOJ\judge\uninstall.ps1`），再回来「吊销」。
@@ -212,13 +212,13 @@ Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\synco
 
 ## 导入导出题目配置
 
-导入（LemonLime 比赛目录、HOJ / Hydro / QDUOJ 导出包、FPS XML、SyncOJ 原生包）：
+导入（LemonLime 比赛目录、HOJ / Hydro / QDUOJ 导出包、FPS XML、算衡原生包）：
 
 1. 「评测」→「题目」卡片 →「导入题目配置」→ 拖入 `.zip` / `.xml`；格式保持「自动识别」或手选。LemonLime 须把整个比赛目录（`.cdf` + `data/`）打成一个 zip。
 2. 预览表逐题核对：「题目」列可改标识，「动作」选新建 / 覆盖 / 跳过（有错误的题只能跳过）；「提示」列点开看每条错误与警告。
 3. 「设为自带评测」默认开（覆盖已有题目时把评测方式改为自带评测）→「导入 N 道」。预期：提示「新建 a · 覆盖 b」，题目列表刷新；标识冲突时对应行标红。场次进行中覆盖已有题目时弹「仍要覆盖？」，列出会被换掉的题目，确认后才导入。
 
-导出：「评测」→「题目」卡片 →「导出」→ 选格式（SyncOJ / HOJ / LemonLime / Hydro）→ 勾选题目，核对每题下方的警告 →「下载 N 道」。单题：该题「设置」→ 数据包一栏「导出」；「下载」取原样数据包。
+导出：「评测」→「题目」卡片 →「导出」→ 选格式（算衡 / HOJ / LemonLime / Hydro）→ 勾选题目，核对每题下方的警告 →「下载 N 道」。单题：该题「设置」→ 数据包一栏「导出」；「下载」取原样数据包。
 
 ⚠️ 导入预览 2 小时后失效，过期后重新上传。各格式映射、警告含义、上限 → 见 [`reference/problem-formats.md`](reference/problem-formats.md)。
 
@@ -230,5 +230,5 @@ Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\synco
 
 ⚠️ 工作台直接运行本地代码、没有沙箱，不要装在考试服务器上。
 
-- 令牌只能列场次和导入题目。要给多个场次或别的程序用，走「访问令牌」→「签发」→ 见 [`reference/integration-api.md`](reference/integration-api.md)。
+- 这里签发的令牌只能列场次和导入题目。要给多个场次或别的程序用，走「访问令牌」→「签发」→ 见 [`reference/integration-api.md`](reference/integration-api.md)。
 - 启动命令可以在弹窗里改，留空恢复默认。

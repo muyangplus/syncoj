@@ -231,5 +231,5 @@ router.onError((_error, to) => {
 
 router.afterEach((to) => {
   const title = to.meta.title as string | undefined
-  document.title = title ? `${title} · SyncOJ` : 'SyncOJ 管理台'
+  document.title = title ? `${title} · 算衡` : '算衡管理台'
 })

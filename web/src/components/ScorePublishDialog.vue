@@ -102,6 +102,13 @@ const playerUrl = `${publicMode.serverUrl || window.location.origin}/player`
 
         <el-alert v-if="!published && !state.over" type="warning" :closable="false" show-icon title="场次还没结束，不能公布" />
         <el-alert
+          v-if="state.player_page_hidden"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="考生页关掉了登录或「我的成绩」，考生查不到成绩"
+        />
+        <el-alert
           v-if="state.incomplete"
           type="warning"
           :closable="false"

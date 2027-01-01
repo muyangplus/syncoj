@@ -464,7 +464,7 @@ def test_keep_user_仍然跳过(installer_module, workdir: Path, monkeypatch) ->
 # --------------------------------------------------------------------------- #
 #
 # 真机事故：`enable` 只写了"开机自启"的软链，本轮装机根本不会执行它 ——
-# `systemctl status syncoj-agent-enroll.service` 显示 `inactive (dead)`，看起来
+# `systemctl status algogauge-agent-enroll.service` 显示 `inactive (dead)`，看起来
 # "没事"，而机器一直没注册上。装完顺手跑一次，凭据当场就有。
 
 

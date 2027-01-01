@@ -186,7 +186,7 @@ class AdminDevice(Base):
 
 
 class LoginTicket(Base):
-    """``syncoj-server login`` 生成的一次性登录链接（§6.3）。用掉即删。"""
+    """``algogauge-server login`` 生成的一次性登录链接（§6.3）。用掉即删。"""
 
     __tablename__ = "login_ticket"
 
@@ -320,7 +320,7 @@ class RosterEntry(Base, TimestampMixin):
 
 
 class AccessToken(Base):
-    """给外部程序（出题工作台）用的访问令牌：只能列场次、预览导入、确认导入。
+    """给外部程序用的访问令牌：能列场次，其余看 ``permissions``。
 
     只存哈希，明文只在签发时出现一次。吊销留行（审计要能对上是哪一枚），不提供删除。
     """
@@ -342,6 +342,8 @@ class AccessToken(Base):
     #: True = 不限场次；False = 只限 ``access_token_contest`` 里那几场。单独一列而不是"没有行 = 全部"：
     #: 限定的场次删掉后关联行随之消失，那时应当什么都不能碰，而不是变成全部都能碰
     all_contests = Column(Boolean, nullable=False, default=False)
+    #: 逗号分隔的权限，取值见 ``services/access_tokens.py`` 的 ``PERMISSIONS``
+    permissions = Column(String(128), nullable=False, default="import", server_default="import")
 
 
 class AccessTokenContest(Base):

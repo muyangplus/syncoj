@@ -1051,6 +1051,9 @@ class BootstrapKeyIssuedOut(BootstrapKeyOut):
     key: str
 
 
+AccessTokenPermission = Literal["import", "read_results"]
+
+
 class AccessTokenIn(_Base):
     """签发对外访问令牌（docs/reference/integration-api.md）。"""
 
@@ -1059,6 +1062,9 @@ class AccessTokenIn(_Base):
     contest_ids: Optional[List[int]] = Field(min_length=1, max_length=200)
     #: 有效天数；``null`` = 不过期。同样必填
     expires_days: Optional[int] = Field(ge=1, le=3650)
+    #: 权限：``import`` 导入题目，``read_results`` 读成绩表、选手名单、代码版本与原文。
+    #: 不传 = 只能导入（加这个字段之前的行为）
+    permissions: List[AccessTokenPermission] = Field(default_factory=lambda: ["import"], min_length=1, max_length=8)
 
 
 class AccessTokenOut(_Base):
@@ -1067,6 +1073,7 @@ class AccessTokenOut(_Base):
     status: Literal["active", "expired", "revoked"]
     #: 限定的场次 id；``null`` = 全部；空列表 = 限定的场次都已删除
     contest_ids: Optional[List[int]] = None
+    permissions: List[AccessTokenPermission]
     created_by: str
     created_at: str
     expires_at: Optional[str] = None
@@ -1668,7 +1675,7 @@ class JudgeWorkerCreatedOut(JudgeWorkerOut):
     #: 一行安装命令：Linux（bash + systemd）与 Windows（PowerShell + 计划任务），已嵌入令牌与服务端地址
     linux_command: str
     windows_command: str
-    #: 已装好 syncoj-judge 时直接运行的命令（令牌写进文件后）
+    #: 已装好 algogauge-judge 时直接运行的命令（令牌写进文件后）
     manual_command: str
 
 
@@ -2593,6 +2600,8 @@ class ScorePublicationOut(_Base):
     over: bool = False
     #: 没设考生页密码的场次，考完之后考生登录不进来
     has_player_password: bool = False
+    #: 考生页设置里关了整页、登录或「我的成绩」：公布了考生也查不到
+    player_page_hidden: bool = False
     players: int = 0
     #: 至少有一题出了分的人数
     scored: int = 0
@@ -3151,6 +3160,28 @@ class BackupSettings(_Base):
     include_keys: bool = True
 
 
+#: 考生页上可以调顺序、可以关掉的几块内容
+PlayerSection = Literal["contest", "notice", "scores", "assets", "files"]
+
+
+class PlayerSectionSetting(_Base):
+    key: PlayerSection
+    visible: bool
+
+
+class PlayerPageSettings(_Base):
+    """考生页显示什么、能用什么（§5.6）。所有场次共用；PUT 是整份替换。"""
+
+    #: 关掉 = 考生打开只看到「考生页已关闭」
+    enabled: bool = True
+    #: 准考证号 + 考生页密码登录。关掉后已登录的也失效
+    login: bool = True
+    #: 在网页上下载下发文件。不影响 Agent 把文件放到桌面
+    download: bool = True
+    #: 按页面上的顺序。没列出的内容按默认开关排在最后
+    sections: List[PlayerSectionSetting] = Field(default_factory=list, max_length=16)
+
+
 class NotifySettingsUpdate(_Base):
     """改异常通知设置（§7.9）。没给的项不动；地址给空串 = 清除。"""
 
@@ -3456,8 +3487,10 @@ class PlayerContextOut(_Base):
     机器上时，页面上的考号会当场露馅，而不是安静地显示一份不属于这台机器的清单。
     """
 
+    #: 不显示「场次与倒计时」时只有标识、名称与状态，时间为 null
     contest: PlayerContestOut
-    player: PlayerProfileOut
+    #: 不显示「场次与倒计时」时是 null
+    player: Optional[PlayerProfileOut] = None
     #: 这一场下发给选手的公告文件。**没下发就是 null**（不是空对象）：
     #: 空对象会让页面显示一个"有公告、但内容是空的"的框，而事实是压根没有。
     notice: Optional[PlayerNoticeOut] = None
@@ -3466,6 +3499,10 @@ class PlayerContextOut(_Base):
     files: List[PlayerFileOut] = Field(default_factory=list)
     #: 本人成绩。教师没公布（默认）或还没考完时是 null
     scores: Optional[PlayerScoresOut] = None
+    #: 要显示的内容，按顺序。没列出的，上面对应的字段是空的（管理端关掉了）
+    sections: List[PlayerSection] = Field(default_factory=list)
+    #: 能不能在网页上下载下发文件
+    download_enabled: bool = True
     #: ``machine`` / ``token``，见类说明
     matched_by: str
     #: 服务端的 Unix 秒。时钟不一致时页面上还能显示"服务端现在几点"，
@@ -3497,6 +3534,8 @@ class PlayerPreviewOut(_Base):
     """考生页的降级预览：当前在考的场次（多场可切换）。"""
 
     contests: List[PlayerPreviewContestOut] = Field(default_factory=list)
+    #: 同 ``PlayerContextOut.sections``
+    sections: List[PlayerSection] = Field(default_factory=list)
     #: 服务端的 Unix 秒（倒计时的基准），同 ``PlayerContextOut.server_time``
     server_time: int
 

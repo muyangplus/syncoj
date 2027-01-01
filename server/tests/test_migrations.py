@@ -1034,3 +1034,17 @@ def test_035_老评测机加环境两列_默认为空(workdir: Path) -> None:
     engine.dispose()
     assert applied[0].startswith("035 ")
     assert tuple(row) == (None, None)
+
+
+def test_038_老访问令牌补成只能导入(workdir: Path) -> None:
+    engine = create_engine("sqlite:///%s" % (workdir / "v37.db"))
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE access_token (id INTEGER PRIMARY KEY, name VARCHAR(64) NOT NULL)"))
+        conn.execute(text("INSERT INTO access_token (id, name) VALUES (1, '老令牌')"))
+        conn.execute(text("PRAGMA user_version = 37"))
+    applied = migrations.migrate(engine)
+    with engine.connect() as conn:
+        value = conn.execute(text("SELECT permissions FROM access_token WHERE id = 1")).scalar()
+    engine.dispose()
+    assert applied[0].startswith("038 ")
+    assert value == "import"

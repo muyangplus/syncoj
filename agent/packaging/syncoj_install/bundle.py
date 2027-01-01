@@ -40,7 +40,7 @@ def read_bundle_version(root: Path) -> str:
     init_file = root / EXPECTED_TOP_LEVEL / "__init__.py"
     if not init_file.is_file():
         raise InstallError(
-            "安装包里找不到 %s/__init__.py，可能不是 SyncOJ Agent 包" % EXPECTED_TOP_LEVEL
+            "安装包里找不到 %s/__init__.py，可能不是算衡 Agent 包" % EXPECTED_TOP_LEVEL
         )
     try:
         text = init_file.read_text(encoding="utf-8")

@@ -294,7 +294,7 @@ def test_内容损坏能查出来_可以跳过(site, settings) -> None:
 
 
 @pytest.mark.parametrize("change, message", [
-    ({"schema": 9999}, "更新的 SyncOJ"),
+    ({"schema": 9999}, "更新的算衡"),
     ({"format": 2}, "不认识"),
     ({"trees": {"source": [["../../evil", "0" * 64, 1, 0]], "judge_result": []}}, "不合法的路径"),
     ({"blobs": [["../../../etc/passwd", 1]]}, "不完整"),

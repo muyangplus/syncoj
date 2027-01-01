@@ -1,5 +1,5 @@
 #!/bin/sh
-# SyncOJ Agent 在线自举入口（装机 / 卸载共用这一条）。
+# 算衡 Agent 在线自举入口（装机 / 卸载共用这一条）。
 #
 #   # 装机：--server 可省（默认就是发这个脚本的那台服务端）
 #   curl -fsSL http://<服务端>/api/v1/agent/install/bootstrap.sh \
@@ -112,7 +112,7 @@ echo "==> 下载安装器"
 # 待认领状态，教师必须在管理界面把它绑到名单里的某个人。
 #
 # 从前这里 curl 的是 `/dist/install.py` —— 那是照着一台静态文件服务器写的，
-# 而 SyncOJ 服务端从来没有 `/dist/` 这条路。也就是说这条自举链一直是断的。
+# 而算衡服务端从来没有 `/dist/` 这条路。也就是说这条自举链一直是断的。
 curl -fsSL "$BASE/api/v1/agent/install/installer" -o "$TMPDIR_DL/install.py"
 
 # 服务端嵌进来的安装器指纹：对得上才执行（挡传输损坏与半截下载；同一台服务端给的，

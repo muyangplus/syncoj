@@ -36,7 +36,7 @@ from syncoj_server.main import create_app
 #: 带 ``</head>`` 的产物，和真实构建产物一致。
 INDEX_WITH_HEAD = (
     '<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8">'
-    "<title>SyncOJ</title></head><body><div id=\"app\"></div></body></html>"
+    "<title>算衡</title></head><body><div id=\"app\"></div></body></html>"
 )
 
 #: 极简产物（没有 ``</head>``）：注入得另找落点。

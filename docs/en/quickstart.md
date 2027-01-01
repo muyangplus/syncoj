@@ -25,11 +25,11 @@ The 「快捷操作」 (Quick actions) menu in the top bar and the Ctrl/⌘+K co
 1. Start the server (if you have not run `init` yet, install it first → see [`../../README.en.md`](../../README.en.md)):
 
    ```bash
-   syncoj-server serve --host 0.0.0.0
+   algogauge-server serve --host 0.0.0.0
    ```
 
    Expected: it prints `[i] 考试机页面: http://…/   （公开端口 80；管理界面在 8000）`, the page for contestant machines on public port 80 and the admin interface on 8000.
-2. Open `http://<server>:8000` and sign in as `admin`. On the server computer itself, run `syncoj-server login` instead; no password needed. Forgot the password → see [Signing in and forgotten passwords](operate.md#signing-in-and-forgotten-passwords). Expected: you land on 「工作台」 (Dashboard).
+2. Open `http://<server>:8000` and sign in as `admin`. On the server computer itself, run `algogauge-server login` instead; no password needed. Forgot the password → see [Signing in and forgotten passwords](operate.md#signing-in-and-forgotten-passwords). Expected: you land on 「工作台」 (Dashboard).
 3. 「场次管理」 (Contests) → 「新建场次」 (New contest), or the same item under 「快捷操作」 (Quick actions). Optional: set start and end times; choose a default roster if you already have one. With 「把名单里的人加为选手」 (Add the people in the roster as contestants) ticked, you can skip steps 4 and 5. Expected: the new contest becomes the current one and 「工作台」 opens.
 4. 「名单库」 (Rosters) → 「新建名单」 (New roster) → select it → 「粘贴导入」 (Paste to import). You can paste straight from Excel. Expected: 「共 N 人」 (N people) appears below the roster.
 5. Apply the roster to the contest, either way:
@@ -43,7 +43,7 @@ The 「快捷操作」 (Quick actions) menu in the top bar and the Ctrl/⌘+K co
 7. Install the agent → see [`install-agent.md`](install-agent.md):
 
    ```bash
-   syncoj-server bootstrap-key issue --out /etc/syncoj/bootstrap.key
+   algogauge-server bootstrap-key issue --out /etc/syncoj/bootstrap.key
    ```
 
    Put the key into the image, readable by root only, and boot the machines. Expected: a file named 「配对码.txt」 (pairing code) appears on every desktop.
@@ -123,6 +123,18 @@ Signing in with a player number, for machines whose agent is not running or whos
 3. On the contestant page, under 「以选手身份查看」 (View as a contestant), the contestant enters player number and password → 「查看」 (View). Expected: their own list, with 「下载」 (Download) next to each file and 「退出」 (Sign out) at the top right.
 4. To turn sign-in off: 「设置」 → tick 「清除密码」 (Clear password) → save. Anyone signed in is signed out at the next refresh. The same happens when you change the password.
 
+### What the contestant page shows
+
+「场次管理」 (Contests) → 「考生页设置」 (Contestant page settings). The settings apply to all contests:
+
+1. Turn on or off: the whole page, sign-in with a player number, and downloads in the browser.
+2. 「显示内容与顺序」 (Content and order): use the switches to choose what is shown and the arrows to change the order. 「已收到的代码」 (Collected code) is hidden by default.
+3. Save. Expected: contestants see the change after refreshing the page.
+
+- With the whole page off, contestants only see 「考生页已关闭」 (The contestant page is closed).
+- Only the web page is affected: files are still delivered to the desktop and code is still collected.
+- With sign-in or 「我的成绩」 (My scores) off, contestants cannot see their scores even after you publish them.
+
 → API: see [`../reference/player-api.md`](../reference/player-api.md) (Chinese).
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../images/player-dark.png"><img alt="Contestant page: countdown, announcement, delivered files and collected code" src="../images/player-light.png" width="800"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/player-dark.png"><img alt="Contestant page: countdown, announcement, delivered files, and collected code (shown only when turned on)" src="../images/player-light.png" width="800"></picture>

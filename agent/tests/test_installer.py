@@ -154,7 +154,7 @@ def test_read_bundle_version(installer, workdir: Path) -> None:
 
 
 def test_read_bundle_version_rejects_wrong_layout(installer, workdir: Path) -> None:
-    with pytest.raises(installer.InstallError, match="不是 SyncOJ Agent 包"):
+    with pytest.raises(installer.InstallError, match="不是算衡 Agent 包"):
         installer.read_bundle_version(workdir)
 
 
@@ -744,10 +744,10 @@ def test_full_install_and_idempotency(installer, workdir: Path) -> None:
     # ``--skip-service`` = "不碰 systemd"：主单元不写（``install_unit`` 第一行就返回）。
     # 这条曾断言主单元**存在** —— 与实现相反，而它挂着 ``requires_symlinks``，在
     # Windows 开发机上一直被跳过，所以没人发现。
-    assert not (workdir / "units" / "syncoj-agent.service").exists()
+    assert not (workdir / "units" / "algogauge-agent.service").exists()
     assert (config_dir / "bootstrap.key").is_file()
     # ``--skip-service`` 对注册单元一样生效（曾经不管它：已知不一致，已统一）
-    assert not (workdir / "units" / "syncoj-agent-enroll.service").exists()
+    assert not (workdir / "units" / "algogauge-agent-enroll.service").exists()
 
     # 第二次执行：结果必须一致
     assert run_installer(installer, base) == 0
@@ -785,7 +785,7 @@ def test_second_install_without_the_key_keeps_the_enroll_unit(
     ]
 
     assert run_installer(installer, common + ["--bootstrap-key", "SECRET"]) == 0
-    enroll_unit = units / "syncoj-agent-enroll.service"
+    enroll_unit = units / "algogauge-agent-enroll.service"
     key_file = config_dir / "bootstrap.key"
     assert enroll_unit.is_file() and key_file.is_file()
 

@@ -41,6 +41,7 @@ from .api import admin_judge as admin_judge_api
 from .api import admin_login as admin_login_api
 from .api import admin_players as admin_players_api
 from .api import admin_notify as admin_notify_api
+from .api import admin_player_page as admin_player_page_api
 from .api import admin_preflight as admin_preflight_api
 from .api import admin_problem_files as admin_problem_files_api
 from .api import admin_problem_copy as admin_problem_copy_api
@@ -95,7 +96,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
-        log.info("SyncOJ 启动，数据目录 %s", settings.data_root)
+        log.info("算衡启动，数据目录 %s", settings.data_root)
         lock = serve_lock(settings)
         if not lock.acquire():
             log.warning("另一个进程正在用数据目录 %s", settings.data_root)
@@ -125,10 +126,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             ctx.upload_executor.shutdown()
             ctx.db.dispose()
             lock.release()
-            log.info("SyncOJ 已停止")
+            log.info("算衡已停止")
 
     app = FastAPI(
-        title="SyncOJ",
+        title="算衡 AlgoGauge",
         description="通用编程考试与竞赛模拟的在线同步评测系统",
         version=__version__,
         lifespan=lifespan,
@@ -168,6 +169,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(admin_clone_api.router)
     app.include_router(admin_judge_api.router)
     app.include_router(admin_notify_api.router)
+    app.include_router(admin_player_page_api.router)
     app.include_router(admin_preflight_api.router)
     app.include_router(admin_cleanup_api.router)
     app.include_router(admin_problem_files_api.router)

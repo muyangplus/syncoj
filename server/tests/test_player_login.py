@@ -133,7 +133,7 @@ def test_预览只含在考场次与全场公告_不含任何个人信息(client
     response = client.get(PREVIEW)
     assert response.status_code == 200, response.text
     body = response.json()
-    assert set(body) == {"contests", "server_time"}
+    assert set(body) == {"contests", "sections", "server_time"}
     assert isinstance(body["server_time"], int)
     assert len(body["contests"]) == 1
     item = body["contests"][0]

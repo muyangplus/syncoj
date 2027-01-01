@@ -1,4 +1,4 @@
-"""注册单元的**单元名**只许有一个写法：``syncoj-agent-enroll.service``。
+"""注册单元的**单元名**只许有一个写法：``algogauge-agent-enroll.service``。
 
 漂移过一次，而且漂在最要命的地方：写进**每台机器的 agent.ini 注释**、和印给现场
 照着敲的提示里。教师照着敲会得到 ``Unit not found``，而看起来"就是那个名字"。
@@ -16,9 +16,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: 正确名（全仓库唯一写法）
-CORRECT = "syncoj-agent-enroll.service"
+CORRECT = "algogauge-agent-enroll.service"
 #: 错名：**拼**出来的，不是抄的（抄进来这条守卫自己就命中）
-WRONG = "syncoj-" + "enroll" + ".service"
+WRONG = "algogauge-" + "enroll" + ".service"
 
 #: 扫描范围与跳过项。``.git`` 不必说；``.pytest-tmp`` 是测试自己的临时目录，
 #: 里面可能躺着历史副本（扫它会把"旧代码里有过这个名字"当成现在的错）。
@@ -46,7 +46,7 @@ def iter_files():
 
 
 def test_错名在全仓库里一个都不剩() -> None:
-    assert WRONG != CORRECT and WRONG.replace("syncoj-", "syncoj-agent-") == CORRECT, (
+    assert WRONG != CORRECT and WRONG.replace("algogauge-", "algogauge-agent-") == CORRECT, (
         "守卫自己的模式串写错了（它必须是「正确名去掉 -agent」）"
     )
 

@@ -7,7 +7,7 @@
   标记文件后以退出码 0 退出；单元的 ``ExecStopPost=+…/uninstall.sh --if-requested``（root）看到标记，
   用 ``systemd-run`` 脱离本单元去停服务、删单元、程序、令牌、缓存与账号。
 * ``schtask``（install.ps1 装的）：计划任务以 LOCAL SERVICE 运行，删不了任务。同样写标记后退出；
-  另一个以 SYSTEM 运行的计划任务「SyncOJ Judge Cleanup」每 2 分钟看一次标记，有就执行 uninstall.ps1。
+  另一个以 SYSTEM 运行的计划任务「AlgoGauge Judge Cleanup」每 2 分钟看一次标记，有就执行 uninstall.ps1。
 * ``local``（服务端拉起的本机评测机）：服务端在告别时删目录，这里什么都不做。
 * 没有 ``install.json``（手动运行）：删自己的令牌文件（删得掉的话）与缓存里自己写的文件；
   程序文件要到那台机器上手动删。
@@ -60,7 +60,7 @@ class Manifest:
 
 
 def default_manifest_path(argv0: Optional[str] = None) -> Optional[Path]:
-    """默认在 pyz 同目录找 ``install.json``（``python …/syncoj-judge.pyz`` 启动时）。"""
+    """默认在 pyz 同目录找 ``install.json``（``python …/algogauge-judge.pyz`` 启动时）。"""
     argv0 = argv0 if argv0 is not None else (sys.argv[0] if sys.argv else "")
     if not argv0 or not os.path.isfile(argv0):
         return None

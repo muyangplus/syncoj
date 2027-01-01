@@ -1,9 +1,9 @@
 {
   "name": "syncoj-web",
   "private": true,
-  "version": "0.14.0",
+  "version": "0.15.0",
   "type": "module",
-  "description": "SyncOJ 管理界面",
+  "description": "算衡管理界面",
   "license": "Apache-2.0",
   "author": "muyangplus",
   "scripts": {

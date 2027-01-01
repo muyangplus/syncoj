@@ -45,7 +45,7 @@ async function submit(): Promise<void> {
   }
 }
 
-/** 服务端电脑上 `syncoj-server login` 打开的链接：`/login#ticket=…`，不用输密码。 */
+/** 服务端电脑上 `algogauge-server login` 打开的链接：`/login#ticket=…`，不用输密码。 */
 async function enterWithTicket(ticket: string): Promise<void> {
   loading.value = true
   try {
@@ -70,7 +70,7 @@ watch(
 )
 
 const forgotOpen = ref(false)
-const LOGIN_COMMAND = 'syncoj-server login'
+const LOGIN_COMMAND = 'algogauge-server login'
 async function copyCommand(): Promise<void> {
   try {
     await writeClipboard(LOGIN_COMMAND)
@@ -86,8 +86,8 @@ async function copyCommand(): Promise<void> {
     <ThemeSwitch class="theme" />
     <div class="login-card" :class="{ rejected }" @animationend="rejected = false">
       <div class="brand">
-        <span class="brand-mark">S</span>
-        <div class="brand-title">SyncOJ</div>
+        <span class="brand-mark">衡</span>
+        <div class="brand-title">算衡</div>
         <div class="brand-sub">考场同步评测 · 管理台</div>
       </div>
 

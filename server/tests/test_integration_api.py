@@ -15,15 +15,16 @@ from syncoj_server.models import AccessToken, Admin, Contest, ContestStatus, Eve
 from syncoj_server.security import hash_token
 
 from problem_io_fixtures import make_native_zip, native_problem
+from test_builtin_judge import submit
 
 ADMIN = "/api/v1/admin"
 DOC = Path(__file__).resolve().parents[2] / "docs" / "reference" / "integration-api.md"
 
 
 def issue(client: TestClient, headers: dict, contest_ids: Optional[List[int]] = None, days: Optional[int] = 30,
-          name: str = "工作台") -> dict:
+          name: str = "工作台", **extra) -> dict:
     response = client.post("%s/access-tokens" % ADMIN, headers=headers,
-                           json={"name": name, "contest_ids": contest_ids, "expires_days": days})
+                           json=dict({"name": name, "contest_ids": contest_ids, "expires_days": days}, **extra))
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -138,7 +139,9 @@ def test_吊销_过期_签发人停用后都不能用(client, admin_headers, con
 def test_签发要明说范围和有效期(client, admin_headers, contest) -> None:
     for body in ({"name": "a", "expires_days": 1}, {"name": "a", "contest_ids": None},
                  {"name": "a", "contest_ids": [], "expires_days": 1},
-                 {"name": "a", "contest_ids": None, "expires_days": 0}):
+                 {"name": "a", "contest_ids": None, "expires_days": 0},
+                 {"name": "a", "contest_ids": None, "expires_days": 1, "permissions": []},
+                 {"name": "a", "contest_ids": None, "expires_days": 1, "permissions": ["admin"]}):
         assert client.post("%s/access-tokens" % ADMIN, json=body, headers=admin_headers).status_code == 422, body
     response = client.post("%s/access-tokens" % ADMIN, headers=admin_headers,
                            json={"name": "a", "contest_ids": [contest["id"], 999], "expires_days": 1})
@@ -152,8 +155,15 @@ def _admin_routes(app) -> Iterator[Tuple[str, str]]:
                 yield method.upper(), path
 
 
+#: 要 ``read_results`` 权限的接口
+READ_ROUTES = {
+    ("GET", ADMIN + "/contests/{contest_id}/scores"),
+    ("GET", ADMIN + "/contests/{contest_id}/players"),
+    ("GET", ADMIN + "/contests/{contest_id}/judge/versions"),
+    ("GET", ADMIN + "/contests/{contest_id}/judge/versions/{version_id}/content"),
+}
 #: 令牌能用的接口。加一个就是扩大令牌的权限：先改文档，再改这里
-TOKEN_ROUTES = {
+TOKEN_ROUTES = READ_ROUTES | {
     ("GET", ADMIN + "/contests"),
     ("POST", ADMIN + "/contests/{contest_id}/judge-import/preview"),
     ("POST", ADMIN + "/contests/{contest_id}/judge-import/apply"),
@@ -165,7 +175,7 @@ OPEN_ROUTES = {("POST", ADMIN + "/login"), ("POST", ADMIN + "/logout"), ("GET", 
 
 def test_管理端其余接口一律不认令牌(client, admin_headers, app) -> None:
     """逐个接口真的发请求：以后新加的管理接口也自动在内。"""
-    headers = bearer(issue(client, admin_headers)["token"])
+    headers = bearer(issue(client, admin_headers, permissions=["import", "read_results"])["token"])
     leaked, checked = [], 0
     for method, path in _admin_routes(app):
         if (method, path) in TOKEN_ROUTES | OPEN_ROUTES:
@@ -175,6 +185,80 @@ def test_管理端其余接口一律不认令牌(client, admin_headers, app) -> 
         if (response.status_code, response.json().get("code")) != (403, "forbidden"):
             leaked.append((method, path, response.status_code))
     assert checked > 80 and not leaked, leaked
+
+
+# ------------------------------------------------------- 读成绩和代码 ------ #
+
+
+def read_urls(contest_id: int, player_id: int, version_id: int) -> List[str]:
+    base = "%s/contests/%d" % (ADMIN, contest_id)
+    return [base + "/scores", base + "/players", base + "/judge/versions?player_id=%d" % player_id,
+            base + "/judge/versions/%d/content" % version_id]
+
+
+def test_读权限_成绩_名单_版本_原文都能读_不能导入(client, admin_headers, contest, enrolled, player, app) -> None:
+    created = client.post("%s/contests/%d/problems" % (ADMIN, contest["id"]), headers=admin_headers, json=[{"ident": "sum"}])
+    assert created.status_code == 200, created.text
+    old, new = "// 旧版 注释\r\n".encode("gbk"), b"int main(){}\n"
+    for data in (old, new):
+        submit(client, enrolled, {"sum/sum.cpp": data})
+    score = client.put("%s/contests/%d/judge/score" % (ADMIN, contest["id"]), headers=admin_headers,
+                       json={"player_id": player["id"], "problem": "sum", "score": 70, "max_score": 100})
+    assert score.status_code == 200, score.text
+
+    issued = issue(client, admin_headers, [contest["id"]], permissions=["read_results"])
+    assert issued["permissions"] == ["read_results"]
+    headers = bearer(issued["token"])
+    assert client.get("%s/contests" % ADMIN, headers=headers).json()["total"] == 1
+
+    scores_url, players_url, versions_url, _ = read_urls(contest["id"], player["id"], 0)
+    (row,) = [r for r in client.get(scores_url, headers=headers).json()["rows"] if r["player_id"] == player["id"]]
+    assert (row["total"], row["cells"][0]["problem"], row["cells"][0]["score"]) == (70, "sum", 70)
+    assert player["id"] in [p["id"] for p in client.get(players_url, headers=headers).json()["items"]]
+    versions = client.get(versions_url, headers=headers).json()["items"]
+    assert [(v["problem"], v["current"], v["judge"]) for v in versions] == [("sum", False, None), ("sum", True, None)]
+    for version, data in zip(versions, (old, new)):
+        got = client.get(read_urls(contest["id"], player["id"], version["id"])[3], headers=headers)
+        assert got.status_code == 200 and got.content == data  # 逐字节原样，不转码
+    with app.state.ctx.db.session() as session:
+        assert session.get(AccessToken, issued["id"]).use_count == 6
+
+    for refused in (preview(client, contest["id"], headers, "a"),
+                    apply(client, contest["id"], headers, {"token": "0" * 32, "problems": []})):
+        assert (refused.status_code, refused.json()["code"]) == (403, "forbidden")
+
+
+def test_没有读权限的令牌_行为不变(client, admin_headers, contest, player, app) -> None:
+    """不带 permissions 签发 = 加权限之前的令牌。"""
+    issued = issue(client, admin_headers)
+    assert issued["permissions"] == ["import"]
+    headers = bearer(issued["token"])
+    for url in read_urls(contest["id"], player["id"], 1):
+        response = client.get(url, headers=headers)
+        assert (response.status_code, response.json()["code"]) == (403, "forbidden"), url
+    assert events(app, "access_token")[-1][0] == "warning"
+    assert preview(client, contest["id"], headers, "sum").status_code == 200
+
+
+def test_读权限也只认限定的场次_不能拿本场次的地址取别场的代码(client, admin_headers, contest, enrolled, player) -> None:
+    submit(client, enrolled, {"sum/sum.cpp": b"int main(){}\n"})
+    other = make_contest(client, admin_headers, "other")
+    headers = bearer(issue(client, admin_headers, [other["id"]], permissions=["read_results"])["token"])
+    (version,) = client.get(read_urls(contest["id"], player["id"], 0)[2], headers=admin_headers).json()["items"]
+    for url in read_urls(contest["id"], player["id"], version["id"]):
+        response = client.get(url, headers=headers)
+        assert (response.status_code, response.json()["code"]) == (403, "access_token_scope"), url
+    for url in read_urls(other["id"], player["id"], version["id"])[2:]:
+        response = client.get(url, headers=headers)
+        assert (response.status_code, response.json()["code"]) == (404, "not_found"), url
+
+
+def test_代码内容已不在服务端时_410(client, admin_headers, contest, enrolled, player, app) -> None:
+    submit(client, enrolled, {"sum/sum.cpp": b"int main(){}\n"})
+    (version,) = client.get(read_urls(contest["id"], player["id"], 0)[2], headers=admin_headers).json()["items"]
+    app.state.ctx.blobs.path_for(version["sha256"]).unlink()
+    response = client.get(read_urls(contest["id"], player["id"], version["id"])[3], headers=admin_headers)
+    assert (response.status_code, response.json()["code"]) == (410, "gone")
 
 
 # --------------------------------------------------------- 进行中覆盖 ------ #
@@ -233,6 +317,18 @@ STABLE: Dict[str, Dict[str, set]] = {
     "JudgeImportApplyItem": {"fields": {"key", "ident", "action"}, "required": {"key", "ident", "action"}},
     "JudgeImportOut": {"fields": {"created", "updated", "skipped", "problems"}},
     "NoticeOut": {"fields": {"code", "message"}},
+    "AccessTokenIn": {"fields": {"name", "contest_ids", "expires_days", "permissions"},
+                      "required": {"name", "contest_ids", "expires_days"}},
+    "ScoreMatrixOut": {"fields": {"contest_id", "columns", "rows"}},
+    "ProblemColumnOut": {"fields": {"ident", "title", "declared"}},
+    "ScoreRowOut": {"fields": {"player_id", "player_no", "player_name", "total", "cells"}},
+    "ScoreCellOut": {"fields": {
+        "problem", "score", "max_score", "status", "parse_status", "submitted", "updated_at"}},
+    "PlayerOut": {"fields": {"id", "player_no", "name", "seat", "group_name"}},
+    "SourceVersionOut": {"fields": {
+        "id", "player_id", "rel_path", "sha256", "size", "received_at", "problem", "current", "judge", "in_matrix",
+        "manual"}},
+    "VersionJudgeOut": {"fields": {"status", "score", "max_score", "outcome", "finished_at"}},
 }
 
 
@@ -271,7 +367,7 @@ def test_文档里的场次状态与代码一致() -> None:
 def test_工作台启动命令_能改_留空恢复默认_改动进审计日志(client: TestClient, admin_headers: dict) -> None:
     url = "%s/settings/workbench" % ADMIN
     default = client.get(url, headers=admin_headers).json()["command"]
-    assert default == "npx @muyangplus/oi-workbench panel"
+    assert default == "npx @muyangplus/algohone panel"
     changed = client.put(url, json={"command": "  npx oi-workbench@next panel "}, headers=admin_headers)
     assert changed.json() == {"command": "npx oi-workbench@next panel"}
     assert client.get(url, headers=admin_headers).json() == changed.json()

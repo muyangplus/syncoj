@@ -124,7 +124,7 @@ def test_管理单元盯交接目录里的请求文件(installer_module) -> None
         ["--prefix", "/opt/syncoj", "--user", "noi"],
     )
     assert "PathExists=/var/lib/syncoj/handoff/request.json" in path_unit
-    assert "Unit=syncoj-agent-admin.service" in path_unit
+    assert "Unit=algogauge-agent-admin.service" in path_unit
     assert "Type=oneshot" in service
     assert (
         "ExecStart=/usr/bin/python3 -E -s /usr/lib/syncoj/install.py --admin-handoff "

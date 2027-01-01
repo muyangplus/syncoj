@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SyncOJ Agent 启动器。
+"""算衡 Agent 启动器。
 
 存在的唯一理由
 --------------

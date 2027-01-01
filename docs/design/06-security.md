@@ -5,7 +5,7 @@
 | 传输 | **明文 HTTP，只适用于可信二层网络**（见本文 §6.2）；经公网时由前面的反向代理提供 HTTPS（../design/07-ops-and-install.md §7.11）。服务端不终结 TLS；Agent 能连 `https://`（标准 CA 校验 + `ca_file`），无证书 pinning |
 | 认证 | 服务端只存 `sha256(token)`；按机吊销；机器身份靠 `machine_uuid`（首选）+ 硬件指纹（兜底） |
 | 配对 | 六位数字配对码只存哈希、限时 30 分钟、一次性、需管理员鉴权；认领机器 = 决定“谁的成绩算谁的” |
-| 对外访问令牌 | 给出题工作台等外部程序：只能列场次、预览与确认导入，其余管理接口 403；可吊销、设有效期、限定场次；只存哈希，使用记审计（[`../reference/integration-api.md`](../reference/integration-api.md)） |
+| 对外访问令牌 | 给外部程序：能列场次，另按签发时选的权限导入题目（`import`）或只读成绩、名单与代码（`read_results`），其余管理接口 403；可吊销、设有效期、限定场次；只存哈希，使用记审计（[`../reference/integration-api.md`](../reference/integration-api.md)） |
 | 管理端登录 | 口令只存 scrypt 哈希、过网前加密；服务端电脑上免密登录；记住的设备可移除（本文 §6.3） |
 | 授权 | token 只能访问本人场次与资源；下载的 asset 必须属于自己且被 `deploy_target` 引用 |
 | 路径 | 服务端**独立**做 `resolve()` + 白名单校验，绝不信任 Agent 上报的相对路径 |
@@ -46,7 +46,7 @@
 
 **1. 传输是明文 HTTP。**
 
-- `syncoj-server serve` 只开 HTTP（无 TLS 参数）；装机页、自举命令、文档示例均为 `http://`。
+- `algogauge-server serve` 只开 HTTP（无 TLS 参数）；装机页、自举命令、文档示例均为 `http://`。
 - 云控配置随心跳下发、不签名：能冒充服务端的人可以改机器的回收 / 下发目录与自动升级开关（限运行账号的权限内，升级包仍要验签；连接与信任类配置不可云控，[ADR-0019](../decisions/ADR-0019-cloud-machine-config.md)）。
 - 明文过网：机器 token 与统一注册密钥（注册时）、六位配对码、上传的选手代码、下发的题面与 `password.txt`、管理端会话、考生页密码与考生页令牌。网页登录时的口令与记住的设备的凭据加密后再传（本文 §6.3）。
 - Agent 支持 `https://` + `ca_file`（`verify_tls`，标准 CA 校验，非 pinning）。TLS 由服务端前面的反向代理提供，配置见 [`../operate.md`](../operate.md)「部署到公网」。
@@ -79,7 +79,7 @@
 |---|---|---|
 | 用户名 + 密码 | scrypt 哈希比对，按 IP 限速 | `password` |
 | 记住的设备 | 浏览器生成的 256 位随机串，库里只存 SHA-256（`admin_device`）；90 天没用过即失效 | `device` |
-| `syncoj-server login` | 能写数据目录的人往库里放一枚 5 分钟、一次性的登录票据（`login_ticket`） | `local` |
+| `algogauge-server login` | 能写数据目录的人往库里放一枚 5 分钟、一次性的登录票据（`login_ticket`） | `local` |
 
 - 三种都换来同一种 12 小时会话。会话过期时网页用设备凭据自动换新并重发刚才的请求，不跳登录页。
 - 移除设备会一并注销从它登录的会话；主动退出等于移除本机。改密码默认同时退出其他设备。

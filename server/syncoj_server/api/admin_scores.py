@@ -28,7 +28,16 @@ from ..schemas import (
     page_of,
 )
 from ..services import matching, problem_rules, submissions
-from .admin import AdminIdentity, _bulk_delete, _count, _iso, require_admin, require_confirm
+from .admin import (
+    AdminIdentity,
+    IntegrationCaller,
+    _bulk_delete,
+    _count,
+    _iso,
+    integration_access,
+    require_admin,
+    require_confirm,
+)
 from .deps import PageParams, get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -43,9 +52,9 @@ HAS_CASES = func.instr(JudgeRun.raw_json, '"cases"') > 0
 def score_matrix(
     contest_id: int,
     ctx: AppContext = Depends(get_ctx),
-    admin: AdminIdentity = Depends(require_admin),
+    caller: IntegrationCaller = Depends(integration_access("read_scores")),
 ) -> ScoreMatrixOut:
-    """「选手 × 题目」成绩矩阵。
+    """「选手 × 题目」成绩矩阵。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。
 
     **区分"0 分"和"没有成绩"**：``parse_status`` 为 ``missing`` 表示从未收到
     结果，``unparsed`` 表示收到了但看不懂。界面上这两者都不该显示成 0 ——

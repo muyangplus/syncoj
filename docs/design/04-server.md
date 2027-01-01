@@ -36,11 +36,11 @@
 | `judge_run` | 成绩回写 |
 | `judge_worker` / `judge_task` | 自带评测的评测机与评测任务（§12、§12.10） |
 | `event_log` | 审计事件 |
-| `runtime_setting` | 管理端可改的运行参数（心跳节奏、离线判定、「评测服务」开关） |
+| `runtime_setting` | 管理端可改的运行参数（心跳节奏、离线判定、「评测服务」开关、考生页设置） |
 | `agent_release` | Agent 版本与签名 |
 | `machine_action` | 打开考生页 / 启动程序的请求与最近一次结果（§7.12） |
 | `problem_file` | 随原生题目包导入的题面与附件，只存档、不下发（§12.8） |
-| `access_token` / `access_token_contest` | 外部程序的访问令牌（只存哈希）与限定的场次 |
+| `access_token` / `access_token_contest` | 外部程序的访问令牌（只存哈希）、它的权限与限定的场次 |
 | `admin` / `admin_session` | 管理员账号与会话 |
 | `admin_device` / `login_ticket` | 记住的设备；本机免密登录的一次性票据（§6.3） |
 
@@ -162,8 +162,8 @@ bootstrap.key  ──换凭据──▶  桌面「配对码.txt」 ──读码/
 
 | 单元 | 身份 | 职责 |
 |---|---|---|
-| `syncoj-agent-enroll.service` | **root**（oneshot，装机时 enable 并立刻跑一次） | 读密钥、换凭据、写进状态目录并交给运行账号 |
-| `syncoj-agent.service` | 运行账号（= 执行安装的账号） | 只读凭据；**无凭据时等待**，不读密钥 |
+| `algogauge-agent-enroll.service` | **root**（oneshot，装机时 enable 并立刻跑一次） | 读密钥、换凭据、写进状态目录并交给运行账号 |
+| `algogauge-agent.service` | 运行账号（= 执行安装的账号） | 只读凭据；**无凭据时等待**，不读密钥 |
 
 - 服务本体拿到凭据前每 `REGISTRATION_POLL_SECONDS`（默认 60s）检查一次凭据，日志写明该查哪个单元。
 - 否决服务本体自己注册：选手身份读不到 root 只读的密钥 → `PermissionError` → 退出 1 → 反复重启 → 5 次后撞 `StartLimit`，注册单元从未运行。此约束同时保证选手账号拿不到注册密钥。
@@ -264,7 +264,7 @@ raw.execute("PRAGMA foreign_keys=ON")
 - 模型新增的列既不在老结构里、也未声明为迁移要补 → 变红。
 - 老库升级：数据不少、关联表未被级联删除、跑第二遍是空操作、全新库与升级库结构一致。
 
-开发期：`syncoj-server db reset --yes` 重建空库（可选 `--keep-admin`），迁移不需兼容全部旧结构。
+开发期：`algogauge-server db reset --yes` 重建空库（可选 `--keep-admin`），迁移不需兼容全部旧结构。
 
 ## 4.9 场次归档
 

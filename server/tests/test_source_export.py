@@ -359,3 +359,10 @@ def test_deleting_a_file_does_not_touch_a_shared_asset(
     )
     client.delete("/api/v1/admin/files/%d" % row["id"], headers=admin_headers)
     assert app.state.ctx.blobs.has(asset["sha256"]), "资产还在引用这份内容"
+
+
+def test_清单里_等号开头的路径不会被表格软件当公式(
+    client: TestClient, admin_headers: dict, contest: dict, enrolled: dict
+) -> None:
+    report_files(client, enrolled, {"=1+1.cpp": b"x"})
+    assert [row["相对路径"] for row in manifest_rows(read_export(client, admin_headers, contest))] == ["'=1+1.cpp"]

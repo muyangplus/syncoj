@@ -83,9 +83,10 @@ def test_每个管理端接口都归了类(app) -> None:
 def test_要确认的接口都真的调了确认_不要确认的没有() -> None:
     calls = ("admin.confirm(", "confirm_if_live(", "_confirm_machines(", "_confirm_resend(")
     for path in API_DIR.glob("admin*.py"):
-        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        text = path.read_text(encoding="utf-8")
+        for node in ast.parse(text).body:
             if isinstance(node, ast.FunctionDef) and node.name in ACTIONS:
-                source = ast.unparse(node)
+                source = ast.get_source_segment(text, node) or ""
                 assert any(item in source for item in calls) == bool(ACTIONS[node.name].confirm), node.name
 
 

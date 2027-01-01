@@ -268,7 +268,8 @@ _JAVA_SKIP = re.compile(
     r'//[^\n]*|/\*.*?(?:\*/|\Z)|"""(?:[^\\]|\\.)*?(?:"""|\Z)|"(?:[^"\\\n]|\\.)*"?|\'(?:[^\'\\\n]|\\.)*\'?', re.S)
 _JAVA_TOKEN = re.compile(r"[{};(]|[^\W\d]\w*")
 _JAVA_TYPES = frozenset(["class", "interface", "enum", "record"])
-_JAVA_PACKAGE = re.compile(r"\s*package\s+([\w.\s]+);")
+# ``package`` 后只认一个空白，其余归进后面那段：两段都能吃空白的话，一大串空白会让回溯按平方变慢
+_JAVA_PACKAGE = re.compile(r"\s*package\s([\w.\s]+);")
 
 
 def java_entry(text: str) -> Tuple[str, Optional[str]]:
@@ -277,7 +278,7 @@ def java_entry(text: str) -> Tuple[str, Optional[str]]:
     code = _JAVA_SKIP.sub(" ", text)
     package = _JAVA_PACKAGE.match(code)
     depth, current, public = 0, None, None  # type: int, Optional[str], Optional[str]
-    mains = []  # type: List[str]
+    mains = {}  # type: Dict[str, None]  # 按出现先后；类多时用列表查重会按平方变慢
     is_public = False  # 当前这条声明里出现过 public
     before, last = "", ""  # 前两个记号
     # 逐个记号走，不用一条正则认整个声明：源码是选手给的，重复的修饰符会让回溯按平方变慢
@@ -288,8 +289,8 @@ def java_entry(text: str) -> Tuple[str, Optional[str]]:
         elif token == "}":
             depth -= 1
         elif token == "(":
-            if depth == 1 and current and (before, last) == ("void", "main") and current not in mains:
-                mains.append(current)
+            if depth == 1 and current and (before, last) == ("void", "main"):
+                mains.setdefault(current)
         elif depth == 0 and last in _JAVA_TYPES and token != ";":
             current = token
             if is_public:
@@ -299,8 +300,9 @@ def java_entry(text: str) -> Tuple[str, Optional[str]]:
         elif token == "public":
             is_public = True
         before, last = last, token
-    name = public or (mains[0] if mains else "Main")
-    entry = public if public in mains else (mains[0] if mains else None)
+    first = next(iter(mains), None)
+    name = public or first or "Main"
+    entry = public if public in mains else first
     if entry and package:
         entry = re.sub(r"\s+", "", package.group(1)) + "." + entry
     return name + ".java", entry

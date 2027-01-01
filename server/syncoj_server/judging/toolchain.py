@@ -1,9 +1,9 @@
 """评测机环境管理（§12.22）：看装了哪些编译器与运行环境，安装、更新、卸载。
 
-    python3 syncoj-judge.pyz setup-env                         # 列出每种的现状
-    python3 syncoj-judge.pyz setup-env install java kotlin     # 安装（要 root / 管理员）
-    python3 syncoj-judge.pyz setup-env update kotlin           # 更新、remove 卸载：只对本模块装的
-    python3 syncoj-judge.pyz setup-env install java --from DIR # 先用 DIR 里手动下载好的安装包
+    python3 algogauge-judge.pyz setup-env                         # 列出每种的现状
+    python3 algogauge-judge.pyz setup-env install java kotlin     # 安装（要 root / 管理员）
+    python3 algogauge-judge.pyz setup-env update kotlin           # 更新、remove 卸载：只对本模块装的
+    python3 algogauge-judge.pyz setup-env install java --from DIR # 先用 DIR 里手动下载好的安装包
 
 系统里原有的只显示，不升级、不替换、不卸载。Linux 上 g++、JDK、Python 用系统的包管理器装（来源就是
 这台机器配好的软件源），Kotlin 从官方压缩包装；Windows 上都从官方压缩包装进安装目录的 ``env\\``，
@@ -453,7 +453,7 @@ def _archive_target(name: str, root: Optional[Path]) -> Path:
     if not _windows():
         return LINUX_KOTLIN
     if root is None:
-        raise SetupError("要从安装目录里的 syncoj-judge.pyz 运行")
+        raise SetupError("要从安装目录里的 algogauge-judge.pyz 运行")
     return root / ENV_DIR / WINDOWS_ARCHIVES[name][1]
 
 
@@ -668,7 +668,7 @@ def _privileged() -> bool:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(prog="syncoj-judge setup-env", description="评测机环境：查看、安装、更新、卸载")
+    parser = argparse.ArgumentParser(prog="algogauge-judge setup-env", description="评测机环境：查看、安装、更新、卸载")
     parser.add_argument("action", nargs="?", choices=list(ACTIONS), help="不写只列出现状")
     parser.add_argument("names", nargs="*", metavar="组件", help=" / ".join(COMPONENTS))
     parser.add_argument("--from", dest="local", default=None, metavar="DIR", help="先用这个目录里手动下载好的安装包")
@@ -702,7 +702,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("需要%s" % ("管理员权限" if _windows() else " root：在命令前加 sudo"), file=sys.stderr)
         return 2
     if state_dir is None:
-        parser.error("从安装目录里的 syncoj-judge.pyz 运行，或加 --status-dir")
+        parser.error("从安装目录里的 algogauge-judge.pyz 运行，或加 --status-dir")
 
     def report(state: str, message: str = "") -> None:
         write_status(state_dir, state, message)

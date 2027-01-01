@@ -10,9 +10,9 @@
 
 | 组件 | 负责 | 装在哪 |
 |---|---|---|
-| 服务端 `syncoj-server` | 场次、名单、收发文件、成绩；教师用的管理端和考生页 | 考场内网的一台机器，Python 3.8+ |
+| 服务端 `algogauge-server` | 场次、名单、收发文件、成绩；教师用的管理端和考生页 | 考场内网的一台机器，Python 3.8+ |
 | 考试机 Agent | 在后台上传代码、接收下发的文件；不评测 | 每台考试机，NOI Linux 2.0、Ubuntu 22.04 / 24.04 / 26.04 或 Windows 10 及以后（64 位） |
-| 评测机 `syncoj-judge`（可选） | 编译、运行代码并把结果交回服务端 | 一台或多台 Linux / Windows 机器，可以与服务端同机（Linux） |
+| 评测机 `algogauge-judge`（可选） | 编译、运行代码并把结果交回服务端 | 一台或多台 Linux / Windows 机器，可以与服务端同机（Linux） |
 
 不装评测机时，用 LemonLime 或 Arbiter 评测服务端收到的代码，成绩同样由服务端读回。
 
@@ -23,8 +23,8 @@
 ```bash
 tar -xzf syncoj-<版本>.tar.gz && cd syncoj-<版本>
 python3 -m venv .venv && .venv/bin/pip install -e server
-.venv/bin/syncoj-server init
-.venv/bin/syncoj-server serve --host 0.0.0.0
+.venv/bin/algogauge-server init
+.venv/bin/algogauge-server serve --host 0.0.0.0
 ```
 
 浏览器打开 `http://<服务端IP>:8000`，用 `admin` 和 `init` 打印的密码登录，再装其余组件：

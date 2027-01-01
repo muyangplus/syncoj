@@ -18,13 +18,13 @@
 ## 12.3 进程与信任边界
 
 ```text
-syncoj-server（服务端账号）         syncoj-judge worker（专用账号，可在另一台机器）
+algogauge-server（服务端账号）      algogauge-judge worker（专用账号，可在另一台机器）
   评测任务表 judge_task  ──HTTP──>  领任务（带 worker 令牌，只能领任务、取代码与数据、交结果）
   source/、测试数据       <──HTTP──  编译 → 沙箱运行 → 比对 → 交回 result.json
   ResultScanner 收结果
 ```
 
-- worker（`syncoj-judge --server … --token-file … --backend isolate|rlimit|winjob`）是**独立进程、独立账号**，经 HTTP 领任务（服务端持有全部状态），碰不到 `.key/`、数据库与 `source/` 目录，只拿到任务所需的代码与数据包。可与服务端同机；条件允许时放另一台（评测时 CPU 满载，避免与收代码的服务端争用）。
+- worker（`algogauge-judge --server … --token-file … --backend isolate|rlimit|winjob`）是**独立进程、独立账号**，经 HTTP 领任务（服务端持有全部状态），碰不到 `.key/`、数据库与 `source/` 目录，只拿到任务所需的代码与数据包。可与服务端同机；条件允许时放另一台（评测时 CPU 满载，避免与收代码的服务端争用）。
 - worker 令牌在「评测」→「评测机」签发，只存哈希（`judge_worker`），只授权评测相关端点；吊销 = 删行（需输评测机名称确认）。状态上报、远程动作与一键安装见 §12.10。
 - 任务表 `judge_task(contest, player, problem, status, attempt, worker, lease_until, source_path, source_sha256, outcome, error, …)`：状态 `queued → running → done / failed`；领任务带 15 分钟租约（worker 崩了租约过期自动回队列；评测中每次 poll 用 `running` 报手上的任务 id 续租，评得久的任务不会被改派；在它名下却没报的是派发响应丢了，约 1 分钟后退回队列；交结果时连不上或 5xx 退避重试约 5 分钟），最多尝试 3 次。任务即历史（§12.9）：重测只替换同一对**还在排队**的任务，跑完的留着。没交代码的选手直接 `done`、不写 `result.json`（矩阵照旧显示未交）。
 - 数据包按 sha256 缓存在 worker 的 `--cache-dir`，同题几十个选手只下载一次；缓存总量超过 5 GB 时先删最久没用的。
@@ -111,15 +111,15 @@ syncoj-server（服务端账号）         syncoj-judge worker（专用账号，
 - **管理动作**：暂停（`enabled = false`：领不到新任务、照常心跳、手上的评完照常交）；停止 / 重启记进 `desired`，在下一次 poll 的响应 `command` 里带走并复位成 `run`（一次性，评测机日后被重新拉起不会再停一次）。评测机收到后不再领任务，评完手上的：停止 = 退出码 0（systemd 的 `Restart=on-failure` 不再拉起）；重启 = 以同样的参数重启自己（Linux 原地 exec，进程号不变；Windows 起新进程后退出）。只对在线、报过状态的评测机下命令（否则 409），免得命令在库里放到下次开机才生效。吊销 = 删行，它名下在评的任务**立刻**退回队列（令牌已失效，交不回结果，不必等 15 分钟租约）。
 - **远程卸载**：`POST /admin/judge-workers/{id}/uninstall`（输名称确认）把 `desired` 记成 `uninstall`。与停止 / 重启不同，它**不复位**：一直下发到评测机告别、这一行被删为止，中途崩溃被拉起的新进程照样收到；也不能被停止 / 重启盖掉（409）。只对在线且报了 `features: ["uninstall"]` 的评测机下。评测机不再领任务，评完手上的、交完结果，`POST /judge/goodbye` → 服务端删行（令牌失效、名下任务回队列、记审计），然后按安装脚本写在 pyz 旁的 `install.json`（`--install-manifest`）清理自己：
   - systemd：服务可能以非 root 账号运行，删不了单元。评测机只在缓存目录写标记、以 0 退出；单元的 `ExecStopPost=+/opt/syncoj-judge/uninstall.sh --if-requested`（`+` = root，systemd ≥ 231）看到标记，用 `systemd-run --on-active=2` 起临时单元去停服务、删单元、目录与账号（本单元此刻正在停止，不能在 ExecStopPost 里停它自己）。uninstall.sh 由 install.sh 写出、root 所有 0755，也供手动运行。
-  - Windows：计划任务以 LOCAL SERVICE 运行，删不了任务。评测机在它可写的 `cache\` 写标记后退出；install.ps1 另注册以 SYSTEM 运行的「SyncOJ Judge Cleanup」，开机与每 2 分钟用 `cmd /c if exist` 看标记（平常不起 PowerShell），在才执行 `uninstall.ps1`（只有 SYSTEM / Administrators 可改，安装目录 = 脚本所在目录，不收参数）。标记只看在不在，内容不被执行；删目录用 `rmdir /s`（不跟随 LOCAL SERVICE 可能放的目录联接）。
+  - Windows：计划任务以 LOCAL SERVICE 运行，删不了任务。评测机在它可写的 `cache\` 写标记后退出；install.ps1 另注册以 SYSTEM 运行的「AlgoGauge Judge Cleanup」，开机与每 2 分钟用 `cmd /c if exist` 看标记（平常不起 PowerShell），在才执行 `uninstall.ps1`（只有 SYSTEM / Administrators 可改，安装目录 = 脚本所在目录，不收参数）。标记只看在不在，内容不被执行；删目录用 `rmdir /s`（不跟随 LOCAL SERVICE 可能放的目录联接）。
   - 本机评测机：服务端告别时删 `<数据目录>/judge-local`；没在跑时管理端直接删。没有 `install.json`（手动运行）：删自己的令牌与缓存里自己写的文件，程序文件留给人删。
   - 告别失败（连不上）不清理、以 1 退出，等被拉起重来；告别得到 401（已吊销）照样清理，不陷入循环。评测机一直不回来时仍可直接吊销。
 - **并发**：`--slots N` 起 N 个评测线程，各领各的任务；isolate 的 box 编号从 `--box-id` 起依次占用。只有 isolate 可以大于 1（每个 box 一个账号）；rlimit / winjob 共用一个运行账号，并发任务能互相读写工作目录，启动即拒绝。
   - **管理端改并发数**：`PATCH /admin/judge-workers/{id}` 带 `slots`（1–64），存进 `judge_worker.desired_slots`（迁移 024），随每次 poll 响应的 `slots` 下发。评测机发现与自己的 `--slots` 不同时不再领新任务，评完手上的、把命令行里的 `--slots` 换成新值重启（复用上面的重启路径；pyz 与 `-m` 两种启动方式都改 argv）。只有报了 `features: ["slots"]` 的评测机能改（旧评测机 409 `judge_worker_unsupported`）；后端不是 isolate 的只能是 1（409 `judge_worker_slots`），服务端也不给它下发大于 1 的值。本机评测机直接以设定的并发数启动。
 - **「评测服务」开关**：全局一个（`runtime_setting` 里的 `judge_service`，没有这一行 = 开），`GET / PUT /admin/judge-service`。关 = 所有评测机都领不到新任务（`/poll` 与 `/lease` 都遵守，poll 响应 `service = false`），手上的照常评完交回，排队的任务留着；自动入队照常入队、只是不发出去，打开后按原顺序接着发。
 - **一键接入**：服务端（只在管理端口）发 `GET /judge/worker.pyz`、`/judge/install.sh`、`/judge/install.ps1`。pyz 把 `syncoj_server/judging/`（只用标准库，测试用 AST 守着）连同只有版本号的包根打成 zipapp，按「版本号 + 源码指纹」缓存在 `<数据目录>/cache/judge-worker/`；另一台机器只要有 Python 3.8+ 与编译器，不必装服务端包。安装脚本嵌入请求的 Host 头（形状不安全就不嵌）与 pyz 的 sha256，令牌由教师在命令行给。签发令牌的响应直接带 Linux / Windows 两条一行命令。
-  - Linux：`/opt/syncoj-judge/syncoj-judge.pyz`、`/etc/syncoj-judge/token`（0600）、systemd 单元 `syncoj-judge`。有 isolate 用 isolate、服务以专用账号 `syncoj-judge` 运行；没有 isolate 先询问（`--yes` 跳过），用 rlimit、服务以 root 运行、选手程序换成 `syncoj-judge-run` 跑。幂等，重跑 = 换令牌 / 升级。
-  - Windows：`%ProgramData%\SyncOJ\judge\`（不继承上级权限），令牌只给 SYSTEM、Administrators 读写与 LOCAL SERVICE 读（按 SID 授权）并标 `NO_READ_UP`，`cache\` / `boxes\` / 日志给 LOCAL SERVICE 修改；计划任务「SyncOJ Judge」开机启动、以 LOCAL SERVICE 运行（不是 SYSTEM）、失败每分钟重启，`--backend winjob`。检查 Python ≥ 3.8 与 g++ 是否在**系统** PATH、LOCAL SERVICE 能否读到（Python 装在用户目录下时提示改为「为所有用户安装」）。脚本是 UTF-8 BOM（PowerShell 5.1 无 BOM 按 ANSI 读），所以一行命令先下载到文件再执行，而不是 `iwr | iex`。
+  - Linux：`/opt/syncoj-judge/algogauge-judge.pyz`、`/etc/syncoj-judge/token`（0600）、systemd 单元 `algogauge-judge`。有 isolate 用 isolate、服务以专用账号 `syncoj-judge` 运行；没有 isolate 先询问（`--yes` 跳过），用 rlimit、服务以 root 运行、选手程序换成 `syncoj-judge-run` 跑。幂等，重跑 = 换令牌 / 升级。
+  - Windows：`%ProgramData%\SyncOJ\judge\`（不继承上级权限），令牌只给 SYSTEM、Administrators 读写与 LOCAL SERVICE 读（按 SID 授权）并标 `NO_READ_UP`，`cache\` / `boxes\` / 日志给 LOCAL SERVICE 修改；计划任务「AlgoGauge Judge」开机启动、以 LOCAL SERVICE 运行（不是 SYSTEM）、失败每分钟重启，`--backend winjob`。检查 Python ≥ 3.8 与 g++ 是否在**系统** PATH、LOCAL SERVICE 能否读到（Python 装在用户目录下时提示改为「为所有用户安装」）。脚本是 UTF-8 BOM（PowerShell 5.1 无 BOM 按 ANSI 读），所以一行命令先下载到文件再执行，而不是 `iwr | iex`。
 - **本机评测机**：Linux 服务端可在界面一键启停一个子进程评测机（`python -m syncoj_server.judging.worker`，连 `127.0.0.1:<管理端口>`）。它是 `judge_worker` 里 `is_local = 1` 的那一行，每次启动换一枚令牌（写 `<数据目录>/judge-local/token`，0600）；有 isolate 用 isolate，否则 rlimit（服务端是 root 时选手程序以 `SYNCOJ_JUDGE_LOCAL_RUN_AS`，默认 `nobody` 运行）。日志 `<数据目录>/logs/judge-local.log`。服务端退出时一并停掉（SIGTERM，10 秒后 SIGKILL）；不随服务端启动自动拉起。非 Linux 服务端不提供。
 
 ## 12.11 风险标注与筛选
@@ -308,7 +308,7 @@ isolate 与 winjob 在 CI 的机器上量过整份评测（万能头加 testlib 
   - Kotlin 与 Windows 上的三样用官方压缩包：Temurin JDK 21、WinLibs 的 MinGW-w64、Kotlin 编译器。版本与 sha256 写死在代码里，随评测机程序更新，所以镜像不用可信；清华镜像、几个 GitHub 加速站、GitHub 依次试，低于 200 KB/s 就换。
   - 写死版本还保证各台评测机的编译器一样；代价是要发新版才能换。
 - **评测机不提权**：isolate 下它是普通账号，Windows 上是 LOCAL SERVICE，装不了软件。
-  - 它只在缓存目录写 `.setup-requested`，内容是操作与组件名；安装脚本配好的 `syncoj-judge-setup.path`（root）或计划任务「SyncOJ Judge Setup」（SYSTEM，每分钟看一次）来执行 `syncoj-judge.pyz setup-env --requested`。
+  - 它只在缓存目录写 `.setup-requested`，内容是操作与组件名；安装脚本配好的 `algogauge-judge-setup.path`（root）或计划任务「AlgoGauge Judge Setup」（SYSTEM，每分钟看一次）来执行 `algogauge-judge.pyz setup-env --requested`。
   - 执行方只认固定的三个操作和四个组件名，不跟随符号链接，其余内容忽略；下载地址、安装位置都不由标记决定。评测机被攻破时，最多能让它装卸这四样。
   - Windows 上 SYSTEM 只运行普通用户改不了的 Python。装在 `Program Files` 下的直接用；别处的不保证（盘符根下新建的目录，普通用户与 LOCAL SERVICE 默认都能改），由安装脚本把解释器与标准库复制到安装目录的 `python\`，那里只有 SYSTEM 与 Administrators 能改，再用 `._pth` 限定只从副本装载模块。复制在管理员运行安装命令时做，它本来就要运行原来那份 Python，信任范围没有变大。评测机本身仍用原来那份。
 - **一次操作**：`POST /admin/judge-workers/{id}/environment` 把 `desired` 记成 `setup`。评测机评完手上的再写标记，期间照常 poll（`want = 0`）、转报 `setup.json` 里的进度，做完重启自己，重新自检。换了进程命令才复位，响应丢了会再送。失败原因存在缓存目录，重启后接着报。

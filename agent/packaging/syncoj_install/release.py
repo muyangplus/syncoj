@@ -12,7 +12,7 @@ from .bundle import (
     _read_release_marker, _sha256_file, _sha256_tree, _write_release_marker, copy_directory,
     current_version, read_bundle_version, safe_extract,
 )
-from .constants import CURRENT_LINK, EXPECTED_TOP_LEVEL, LAUNCHER_NAME, RELEASES_DIR, SERVICE_NAME
+from .constants import CURRENT_LINK, EXPECTED_TOP_LEVEL, LAUNCHER_NAME, LEGACY_SERVICE_NAME, RELEASES_DIR, SERVICE_NAME
 from .report import InstallError
 from .system import _which, move_link, run
 
@@ -204,13 +204,17 @@ class ReleaseSteps:
                 "找不到 systemctl，无法停服务；替换期间 Agent 可能读到半新半旧的目录"
             )
             return
-        result = run(["systemctl", "stop", SERVICE_NAME], check=False)
+        name = SERVICE_NAME
+        # 服务还叫旧名字的机器：停的是旧的那个，新单元后面才写
+        if not self.unit_path.is_file() and (self.unit_path.parent / (LEGACY_SERVICE_NAME + ".service")).is_file():
+            name = LEGACY_SERVICE_NAME
+        result = run(["systemctl", "stop", name], check=False)
         if result == 0:
-            self.report.action("已停止 %s（换完由后面那一步重新拉起）" % SERVICE_NAME)
+            self.report.action("已停止 %s（换完由后面那一步重新拉起）" % name)
         else:
             self.report.warn(
                 "systemctl stop %s 失败（退出码 %s），继续替换"
-                % (SERVICE_NAME, result)
+                % (name, result)
             )
 
     def _verify_checksum(self, bundle: Path) -> None:

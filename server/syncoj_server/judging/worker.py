@@ -1,6 +1,6 @@
 """评测机（§12）：向服务端领任务 → 取代码与数据包 → 在沙箱里评 → 交结果。
 
-    syncoj-judge --server http://10.0.0.5:8000 --token-file /etc/syncoj-judge/token \\
+    algogauge-judge --server http://10.0.0.5:8000 --token-file /etc/syncoj-judge/token \\
                  --backend isolate
 
 以**专用账号**运行，可以在服务端那台机器上，也可以在另一台（评测时 CPU 跑满，不该和收代码的
@@ -571,8 +571,8 @@ def with_slots(args: List[str], slots: Optional[int]) -> List[str]:
 def restart_argv(slots: Optional[int] = None) -> List[str]:
     """以同样的参数（``slots`` 给了就换掉 ``--slots``）重启自己的命令行。
 
-    从 zipapp（``python syncoj-judge.pyz …``）启动时原样重跑那个 pyz；``-m`` / 安装后的
-    ``syncoj-judge`` 入口（Windows 上是 .exe，不能交给 python）一律换成 ``-m``。
+    从 zipapp（``python algogauge-judge.pyz …``）启动时原样重跑那个 pyz；``-m`` / 安装后的
+    ``algogauge-judge`` 入口（Windows 上是 .exe，不能交给 python）一律换成 ``-m``。
     """
     argv0 = sys.argv[0] if sys.argv else ""
     args = with_slots(sys.argv[1:], slots)
@@ -634,7 +634,7 @@ def harden_windows_paths(paths: List[Path]) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="syncoj-judge", description="算衡评测机（自带沙箱评测）")
+    parser = argparse.ArgumentParser(prog="algogauge-judge", description="算衡评测机（自带沙箱评测）")
     parser.add_argument("--server", required=True, help="服务端管理端口地址，如 http://10.0.0.5:8000")
     parser.add_argument("--token-file", required=True, help="管理端「评测机」签发的令牌（文件里只有这一行）")
     parser.add_argument("--backend", choices=list(sb.BACKENDS), default=None,

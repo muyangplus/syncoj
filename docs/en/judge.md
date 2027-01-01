@@ -2,7 +2,7 @@
 
 [中文](../judge.md) | **English**
 
-Producing scores with AlgoGauge's own judge worker, `syncoj-judge`. For another system such as LemonLime, Arbiter or Hydro → see [Importing scores from another judge](exam-day.md#importing-scores-from-another-judge).
+Producing scores with AlgoGauge's own judge worker, `algogauge-judge`. For another system such as LemonLime, Arbiter or Hydro → see [Importing scores from another judge](exam-day.md#importing-scores-from-another-judge).
 
 ⚠️ Judging during the exam scores unfinished code.
 
@@ -27,10 +27,10 @@ Producing scores with AlgoGauge's own judge worker, `syncoj-judge`. For another 
 
    ```powershell
    # Windows: PowerShell started with "Run as administrator"; first install Python 3.8+ and MinGW-w64 g++ (on the system PATH)
-   $p = Join-Path $env:TEMP syncoj-judge-install.ps1; iwr -UseBasicParsing http://10.0.0.5:8000/judge/install.ps1 -OutFile $p; & $p -Token '<token>'
+   $p = Join-Path $env:TEMP algogauge-judge-install.ps1; iwr -UseBasicParsing http://10.0.0.5:8000/judge/install.ps1 -OutFile $p; & $p -Token '<token>'
    ```
 
-   Expected: the script ends with 「评测机已启动」 (Worker started), and the 「评测机」 card shows the worker online with its backend, host and version. If `syncoj-judge` is already installed, you can use the 「手动运行」 (Run by hand) command from the dialog instead.
+   Expected: the script ends with 「评测机已启动」 (Worker started), and the 「评测机」 card shows the worker online with its backend, host and version. If `algogauge-judge` is already installed, you can use the 「手动运行」 (Run by hand) command from the dialog instead.
 
    If the server is your only Linux machine: 「本机评测机」 (Local worker) at the top of the card → 「启动」 (Start). Expected: a row 「本机评测机」 appears, online. After 「停止」 (Stop) it finishes its current tasks and exits. On a server that is not Linux the button is disabled and marked 「仅 Linux」 (Linux only).
 5. 「评测」 → 「任务」 (Tasks) card → choose 「全部自带评测题目」 (All built-in problems) or one problem → 「评测 / 重测」 (Judge / rejudge), or 「快捷操作」 (Quick actions) → 「评测全部题目」 (Judge all problems) in the top bar. If the contest has not ended, 「仍要评测？」 (Judge anyway?) asks first. Expected: the progress bar counts queued, running, finished and failed tasks. Failed rows show the player number, problem, reason and 「重测本题」 (Rejudge).
@@ -101,10 +101,10 @@ Where each item comes from:
 Official archives are downloaded from mirrors in China first, then directly from GitHub, and their content is verified. If none can be reached, download the file named in the log on another computer, copy it to a folder on the worker, then run:
 
 ```bash
-sudo python3 /opt/syncoj-judge/syncoj-judge.pyz setup-env install kotlin --from <folder>
+sudo python3 /opt/syncoj-judge/algogauge-judge.pyz setup-env install kotlin --from <folder>
 ```
 
-On Windows, run `python "$env:ProgramData\SyncOJ\judge\syncoj-judge.pyz" setup-env install java --from <folder>` as administrator. Then click 「重新检测」.
+On Windows, run `python "$env:ProgramData\SyncOJ\judge\algogauge-judge.pyz" setup-env install java --from <folder>` as administrator. Then click 「重新检测」.
 
 ## Testing the data with a reference solution
 
@@ -154,18 +154,18 @@ These results never count as scores. Contestants cannot see the reference soluti
 
 ## Managing judge workers
 
-Command-line options of `syncoj-judge` → see section 6 of [`../reference/judge-result.md`](../reference/judge-result.md) (Chinese). If the server's IP changes, workers find it again by themselves; no reinstall is needed → see “When the server's IP changes” in [`operate.md`](operate.md). Everything below is done in the worker's row of the 「评测机」 card:
+Command-line options of `algogauge-judge` → see section 6 of [`../reference/judge-result.md`](../reference/judge-result.md) (Chinese). If the server's IP changes, workers find it again by themselves; no reinstall is needed → see “When the server's IP changes” in [`operate.md`](operate.md). Everything below is done in the worker's row of the 「评测机」 card:
 
 1. The 「领任务」 (Take tasks) switch: off = paused. The worker takes no new tasks but still finishes and returns those it has.
 2. Concurrency: change the number in the 「并发」 (Slots) column to N (1–64). Expected: it is submitted after 0.6 seconds and reaches the worker at its next poll (within 5 seconds by default). The worker finishes its tasks, restarts with `--slots N`, and 「当前」 (Current) disappears from the column. Only the isolate backend allows this; rlimit and winjob show 「仅 isolate」 (isolate only). Old workers show just the number: change `--slots` on that machine and restart, or upgrade first.
-3. 「更多」 (More) → 「停止」 (Stop) / 「重启」 (Restart): reaches the worker at its next poll (within 5 seconds by default). It finishes its tasks, then exits, or restarts with the same options. Not available for offline or old workers: run `systemctl stop|restart syncoj-judge` on that machine (on Windows, the scheduled task 「SyncOJ Judge」).
+3. 「更多」 (More) → 「停止」 (Stop) / 「重启」 (Restart): reaches the worker at its next poll (within 5 seconds by default). It finishes its tasks, then exits, or restarts with the same options. Not available for offline or old workers: run `systemctl stop|restart algogauge-judge` on that machine (on Windows, the scheduled task 「AlgoGauge Judge」).
 4. 「更多」 → 「改名」 (Rename).
 5. 「更多」 → 「卸载」 (Uninstall) → type the name to confirm. Expected: the status shows 「卸载中」 (Uninstalling); after finishing its tasks the worker disappears from the table, and the audit log records 「评测机卸载」 (Worker uninstalled).
 
    | Machine | After | What is removed |
    |---|---|---|
-   | Linux | A few seconds | The units `syncoj-judge` and `syncoj-judge-setup`; Kotlin installed from 「环境管理」; `/opt/syncoj-judge`, `/etc/syncoj-judge`, `/var/cache/syncoj-judge`; the accounts `syncoj-judge` and `syncoj-judge-run` |
-   | Windows | Up to 2 minutes | The scheduled tasks 「SyncOJ Judge」, 「SyncOJ Judge Setup」 and 「SyncOJ Judge Cleanup」; `%ProgramData%\SyncOJ\judge`, including everything installed from 「环境管理」 |
+   | Linux | A few seconds | The units `algogauge-judge` and `algogauge-judge-setup`; Kotlin installed from 「环境管理」; `/opt/syncoj-judge`, `/etc/syncoj-judge`, `/var/cache/syncoj-judge`; the accounts `syncoj-judge` and `syncoj-judge-run` |
+   | Windows | Up to 2 minutes | The scheduled tasks 「AlgoGauge Judge」, 「AlgoGauge Judge Setup」 and 「AlgoGauge Judge Cleanup」; `%ProgramData%\SyncOJ\judge`, including everything installed from 「环境管理」 |
    | Local worker, not running | At once | This row and `<data directory>/judge-local` |
 
    Not available for offline or old workers: uninstall by hand on that machine (Linux `sudo /opt/syncoj-judge/uninstall.sh`; Windows, as administrator, `%ProgramData%\SyncOJ\judge\uninstall.ps1`), then come back and click 「吊销」 (Revoke).

@@ -803,9 +803,14 @@ class PendingUpdate:
 
 
 def _requirements(root: Path) -> str:
-    """``pyproject.toml`` 去掉版本号那一行：其余没变就不必重装。"""
+    """``pyproject.toml`` 里的依赖清单：没变就不必重装。
+
+    别的（许可证、命令名、随包文件）改了都不用跑 pip：可编辑安装直接读程序目录，命令名由
+    ``commands.py`` 补。0.14.0 及以前比的是除版本号外的全文。
+    """
     text = (root / "server" / "pyproject.toml").read_text(encoding="utf-8")
-    return re.sub(r'(?m)^version\s*=.*$', "", text)
+    block = re.search(r"(?ms)^dependencies\s*=\s*\[.*?^\]", text)
+    return block.group(0) if block else re.sub(r'(?m)^version\s*=.*$', "", text)
 
 
 def _run(argv: List[str], cwd: Path, timeout: int, env: Optional[Dict[str, str]] = None) -> None:
@@ -978,7 +983,7 @@ class Updater:
         if (root / ".git").exists():
             return "程序目录是 git 检出，请用 git 更新"
         if self.request_exit is None:
-            return "服务端不是用 syncoj-server serve 启动的"
+            return "服务端不是用 algogauge-server serve 启动的"
         if not os.access(str(root), os.W_OK):
             return "服务端账号对程序目录没有写权限"
         # 整个子目录会被换掉：里面不能有这台服务端自己的数据

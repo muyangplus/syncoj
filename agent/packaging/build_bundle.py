@@ -89,7 +89,7 @@ def resolve_public_key(explicit: Optional[str]) -> Optional[Path]:
     """定出要打进包里的升级公钥；没有就返回 ``None``。
 
     显式给了就用显式的（路径错了由调用方负责，它会当场报"文件不存在"）；
-    否则看仓库 ``.key/`` 里有没有 —— 那是 ``syncoj-server init`` 生成的位置。
+    否则看仓库 ``.key/`` 里有没有 —— 那是 ``algogauge-server init`` 生成的位置。
     都没有 → 照旧打一个不含公钥的包，机器上自更新保持关闭。
 
     **只在文件真的存在时才用默认路径。** 这个脚本也会被拿去在别处跑，

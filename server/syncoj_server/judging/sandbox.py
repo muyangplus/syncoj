@@ -829,7 +829,7 @@ def backend_problem(backend: str, platform: str, run_as: Optional[str] = None) -
         if run_as:
             return "winjob 后端不支持 --run-as：请直接以低权限专用账号运行评测机"
         return None
-    return "syncoj-judge 只支持 Linux（isolate / rlimit）与 Windows（winjob），当前平台 %s" % platform
+    return "algogauge-judge 只支持 Linux（isolate / rlimit）与 Windows（winjob），当前平台 %s" % platform
 
 
 def make_sandbox(

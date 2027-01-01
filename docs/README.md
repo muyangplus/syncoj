@@ -84,15 +84,15 @@ README、操作手册与项目主页用，发布包里不带（离线看文档�
 
 | 文件 | 画面 | 版本 |
 |---|---|---|
-| `dashboard-*.png` | 工作台：一场考试的八步各到哪了 | 0.13.0 |
-| `seats-*.png` | 座位图：离线、磁盘不足与没交齐的座位 | 0.13.0 |
-| `files-*.png` | 代码台账：自动收上来的代码，按题归好 | 0.13.0 |
-| `judge-*.png` | 评测：自带评测的题目与进度 | 0.13.0 |
-| `scores-*.png` | 成绩：每人每题的得分与评测状态 | 0.13.0 |
-| `score-stats-*.png` | 统计与排名：平均分与各题得分分布 | 0.13.0 |
-| `player-*.png` | 考生页：倒计时、公告、下发文件与已收到的代码（后一项默认不显示） | 0.13.0 |
-| `phone-player-*.png` | 手机上的考生页 | 0.13.0 |
-| `beta-machine-actions-*.png` | 远程操作：在考试机上打开考生页、启动程序 | 0.14.0 |
+| `dashboard-*.png` | 工作台：一场考试的八步各到哪了 | 0.15.0 |
+| `seats-*.png` | 座位图：离线、磁盘不足与没交齐的座位 | 0.15.0 |
+| `files-*.png` | 代码台账：自动收上来的代码，按题归好 | 0.15.0 |
+| `judge-*.png` | 评测：自带评测的题目与进度 | 0.15.0 |
+| `scores-*.png` | 成绩：每人每题的得分与评测状态 | 0.15.0 |
+| `score-stats-*.png` | 统计与排名：平均分与各题得分分布 | 0.15.0 |
+| `player-*.png` | 考生页：倒计时、公告、下发文件与已收到的代码（后一项默认不显示） | 0.15.0 |
+| `phone-player-*.png` | 手机上的考生页 | 0.15.0 |
+| `beta-machine-actions-*.png` | 远程操作：在考试机上打开考生页、启动程序 | 0.15.0 |
 
 ### 决策记录（ADR）
 
@@ -157,7 +157,7 @@ algogauge/
 ├── CHANGELOG.md              各版本更新内容（Release 说明与「系统更新」界面都用它）
 ├── docs/                     见上
 ├── server/                   服务端（FastAPI + SQLite WAL）
-│   ├── syncoj_server/        含 judging/（syncoj-judge 评测机）
+│   ├── syncoj_server/        含 judging/（algogauge-judge 评测机）
 │   ├── tools/                dump_openapi.py、parallel_tests.py
 │   └── tests/
 ├── agent/                    Agent（Python 3.8 零依赖）

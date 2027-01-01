@@ -390,7 +390,7 @@ def render_unit(
         # 不见了，是最难发现的那种故障）。"反复起不来"的上限仍是 [Unit] 段的
         # StartLimitIntervalSec/Burst，新版本起不来时由 ExecStartPre 的启动守卫回滚。
         #
-        # 注意：`syncoj-agent-enroll.service`（provision 那个 oneshot）不带
+        # 注意：`algogauge-agent-enroll.service`（provision 那个 oneshot）不带
         # Restart，规则与这里无关，别一起改。
         "Restart=always",
         "RestartSec=5",

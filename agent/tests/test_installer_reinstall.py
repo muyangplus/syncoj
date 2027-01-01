@@ -258,7 +258,7 @@ def test_覆盖当前激活版本时先停服务再换目录(
 
     assert instance.install_release(new) == version
 
-    assert ["systemctl", "stop", "syncoj-agent"] in calls, "替换激活版本前没有停服务"
+    assert ["systemctl", "stop", "algogauge-agent"] in calls, "替换激活版本前没有停服务"
     assert content_at_stop.get("main") == OLD_MAIN, (
         "停服务时目录里已经是新内容了 —— 停晚了，进程可能跑在半新半旧上"
     )
@@ -340,7 +340,7 @@ def test_重跑且内容没变时不重启_换了内容才重启(
             "--skip-user", "--skip-python-check", "--quiet",
         ] + list(extra))
         assert code == 0
-        return [cmd[1] for cmd in calls if cmd[2:] == ["syncoj-agent"] and cmd[1] in ("start", "restart")]
+        return [cmd[1] for cmd in calls if cmd[2:] == ["algogauge-agent"] and cmd[1] in ("start", "restart")]
 
     first = make_bundle(workdir / "a.tar.gz", main_text=OLD_MAIN)
     assert install(first) == ["restart"]
@@ -351,3 +351,37 @@ def test_重跑且内容没变时不重启_换了内容才重启(
     active.append(True)
     assert install(first, "--bootstrap-key", "k" * 43) == ["restart"], "补了密钥"
     assert install(make_bundle(workdir / "b.tar.gz", main_text=OLD_MAIN + "# 新\n")) == ["restart"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="要建符号链接、走整机安装")
+def test_旧名字的单元停掉并删除后才启动新的(installer_module, workdir: Path, monkeypatch) -> None:
+    """0.15.0 换了服务名（ADR-0025）：两套单元同时在跑会有两个 Agent 抢同一份凭据。"""
+    calls = []
+    monkeypatch.setattr(installer_module, "_which", lambda name: "/bin/" + name)
+    monkeypatch.setattr(installer_module, "run", lambda cmd, check=True: calls.append(cmd) or 0)
+    monkeypatch.setattr(installer_module, "_service_active", lambda name: True)
+    monkeypatch.setattr(installer_module, "visudo_lint", lambda path: True)
+    units = workdir / "units"
+    (units / "syncoj-agent.service.d").mkdir(parents=True)
+    (units / "syncoj-agent.service.d" / "override.conf").write_text("[Service]\nNice=5\n", encoding="utf-8")
+    old = ["syncoj-agent-admin.path", "syncoj-agent.service", "syncoj-agent-enroll.service", "syncoj-agent-admin.service"]
+    for name in old:
+        (units / name).write_text("[Unit]\n", encoding="utf-8")
+    # 刚自动升级完、还没报平稳就重跑安装命令：这几次重启不能让启动守卫退回上一版
+    (workdir / "opt").mkdir()
+    (workdir / "opt" / "upgrade-state.json").write_text("{}", encoding="utf-8")
+
+    assert installer_module.main([
+        "--bundle", str(make_bundle(workdir / "a.tar.gz", main_text=OLD_MAIN)), "--prefix", str(workdir / "opt"),
+        "--config-dir", str(workdir / "etc"), "--state-dir", str(workdir / "state"),
+        "--unit-dir", str(units), "--admin-dir", str(workdir / "admin"),
+        "--server", "http://10.0.0.1:8000", "--user", "student",
+        "--skip-user", "--skip-python-check", "--quiet",
+    ]) == 0
+
+    assert not [path.name for path in units.iterdir() if path.name.startswith("syncoj-")]
+    assert (units / "algogauge-agent.service").is_file()
+    assert (units / "algogauge-agent.service.d" / "override.conf").is_file()
+    stopped = [calls.index(["systemctl", "disable", "--now", name]) for name in old]
+    assert max(stopped) < calls.index(["systemctl", "restart", "algogauge-agent"])
+    assert not (workdir / "opt" / "upgrade-state.json").exists()

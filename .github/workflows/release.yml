@@ -152,7 +152,7 @@ jobs:
           \`\`\`bash
           tar xzf syncoj-${VERSION}.tar.gz && cd syncoj-${VERSION}
           python3 -m venv .venv && .venv/bin/pip install -e server
-          .venv/bin/syncoj-server init && .venv/bin/syncoj-server serve --host 0.0.0.0
+          .venv/bin/algogauge-server init && .venv/bin/algogauge-server serve --host 0.0.0.0
           \`\`\`
 
           必须是 \`pip install -e\`：服务端按目录布局找预构建的 \`web/dist\` 与打 Agent 包用的 \`agent/\` 源码。

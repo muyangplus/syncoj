@@ -10,7 +10,8 @@ from typing import Optional, Tuple
 
 from .constants import (
     ADMIN_PATH_UNIT_FILENAME, ADMIN_SCRIPT_NAME, ADMIN_UNIT_FILENAME, BOOTSTRAP_KEY_FILENAME,
-    ENROLL_UNIT_FILENAME, EXIT_ERROR, EXIT_OK, MACHINE_UUID_FILENAME, PUBLIC_KEY_FILENAME,
+    ENROLL_UNIT_FILENAME, EXIT_ERROR, EXIT_OK, LEGACY_UNIT_FILENAMES, MACHINE_UUID_FILENAME,
+    PUBLIC_KEY_FILENAME,
     SERVICE_NAME, UNINSTALL_CONFIG_MARKERS, UNINSTALL_PREFIX_MARKERS, UNINSTALL_STATE_MARKERS,
     UNIT_FILENAME,
 )
@@ -329,13 +330,15 @@ class RemoveSteps:
         """
         self.report.section("停止并删除 systemd 单元")
         units = [
-            self.unit_path,  # syncoj-agent.service
-            self.unit_path.parent / ENROLL_UNIT_FILENAME,  # syncoj-agent-enroll.service
+            self.unit_path,  # algogauge-agent.service
+            self.unit_path.parent / ENROLL_UNIT_FILENAME,  # algogauge-agent-enroll.service
             self.unit_path.parent / ADMIN_PATH_UNIT_FILENAME,  # 管理单元的触发器
             # 管理单元本身放最后、**只删文件不 stop**：卸载往往正是它在执行，
             # stop 自己会把这次卸载拦腰截断（oneshot 跑完自然结束）。
             self.unit_path.parent / ADMIN_UNIT_FILENAME,
         ]
+        # 0.15.0 之前装的机器：单元还叫旧名字
+        units += [path for path in (self.unit_path.parent / name for name in LEGACY_UNIT_FILENAMES) if path.is_file()]
         removed = False
         failed = False
         for unit in units:
@@ -347,7 +350,7 @@ class RemoveSteps:
                 self.report.plan("systemctl disable --now %s" % unit.name)
                 self.report.plan("删除 %s" % unit)
                 continue
-            if unit.name == ADMIN_UNIT_FILENAME:
+            if unit.name.endswith("-admin.service"):
                 pass  # 见上：不 stop 自己
             elif _which("systemctl"):
                 result = run(["systemctl", "disable", "--now", unit.name], check=False)

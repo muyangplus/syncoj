@@ -22,7 +22,7 @@ bootstrap.key  ──换凭据──▶  桌面「配对码.txt」 ──读码/
 | 项 | 值 |
 |---|---|
 | 统一注册密钥 | `/etc/syncoj/bootstrap.key`，0600，属主 root；不得写进 `agent.ini`（选手账号可读） |
-| 签发 | `syncoj-server bootstrap-key issue --out /etc/syncoj/bootstrap.key`（明文只显示一次） |
+| 签发 | `algogauge-server bootstrap-key issue --out /etc/syncoj/bootstrap.key`（明文只显示一次） |
 | 本机凭据（token） | 注册时换得；之后收代码、收文件、记成绩、收升级都用它 |
 | 配对码 | 六位数字，30 分钟有效，一次性；不是凭据，配对后不再使用 |
 | 配对对象 | 名单条目（人）；之后按 `machine_uuid` 认机器 |
@@ -140,7 +140,7 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh \
 2. 母机已跑过时，删除状态目录里的 `credential.json` 与 `machine_uuid`。
 3. 做镜像。
 4. 部署到各机器。
-5. 首次开机，`syncoj-agent-enroll.service` 为每台生成各自的凭据与 `machine_uuid`。
+5. 首次开机，`algogauge-agent-enroll.service` 为每台生成各自的凭据与 `machine_uuid`。
 
 ## Windows 考试机
 
@@ -151,7 +151,7 @@ Windows 10 / 11 的 64 位版。自带一份 Python，不登记、不改 PATH，
 3. 右键「开始」→ 以管理员身份打开 PowerShell，粘贴运行：
 
    ```powershell
-   $p = Join-Path $env:TEMP syncoj-agent.ps1; iwr -UseBasicParsing http://<服务端>/api/v1/agent/install/bootstrap.ps1 -OutFile $p; powershell -ExecutionPolicy Bypass -File $p
+   $p = Join-Path $env:TEMP algogauge-agent.ps1; iwr -UseBasicParsing http://<服务端>/api/v1/agent/install/bootstrap.ps1 -OutFile $p; powershell -ExecutionPolicy Bypass -File $p
    ```
 
 4. 核对输出里的「Agent 以 … 运行」是选手的账号；不对就加 `-User <账号>` 重跑。预期：选手桌面出现「配对码.txt」。
@@ -177,8 +177,8 @@ Python 由服务端第一次被问到时下载，之后转发给每台机器。�
 | 现象 | 处理 |
 |---|---|
 | 桌面没有配对码 | 选手账号要登录着；看 `state\agent.log`、`state\crash.log` |
-| 机器不出现在「机器配对」 | 看 `log\enroll.log`；每 5 分钟自动再试，或以管理员运行 `schtasks /run /tn "SyncOJ Agent Enroll"` |
-| 手工改过 `agent.ini` | 以管理员运行 `schtasks /end /tn "SyncOJ Agent"`，一分钟内自动重新起来 |
+| 机器不出现在「机器配对」 | 看 `log\enroll.log`；每 5 分钟自动再试，或以管理员运行 `schtasks /run /tn "AlgoGauge Agent Enroll"` |
+| 手工改过 `agent.ini` | 以管理员运行 `schtasks /end /tn "AlgoGauge Agent"`，一分钟内自动重新起来 |
 | 杀毒软件拦截 | 把 `C:\Program Files\SyncOJ` 加进信任 |
 
 ⚠️ 选手用管理员账号登录时，拦不住他改动或结束 Agent。考试账号用普通用户。
@@ -191,9 +191,11 @@ Python 由服务端第一次被问到时下载，之后转发给每台机器。�
 
 | 单元 | 身份 | 作用 |
 |---|---|---|
-| `syncoj-agent-enroll.service` | root，oneshot；安装时 enable 并立即运行一次 | 运行 `/usr/lib/syncoj/install.py --provision`（安装器自带的 Agent 代码，不执行发布目录里的）：读 `/etc/syncoj/bootstrap.key` 换本机凭据，写入状态目录并 chown 给运行账号；失败最多重试 5 次、间隔 30 秒 |
-| `syncoj-agent.service` | 运行账号 | 只读凭据；无凭据时等待，不读密钥 |
-| `syncoj-agent-admin.path` / `.service` | root | 处理升级切换与远程卸载请求 |
+| `algogauge-agent-enroll.service` | root，oneshot；安装时 enable 并立即运行一次 | 运行 `/usr/lib/syncoj/install.py --provision`（安装器自带的 Agent 代码，不执行发布目录里的）：读 `/etc/syncoj/bootstrap.key` 换本机凭据，写入状态目录并 chown 给运行账号；失败最多重试 5 次、间隔 30 秒 |
+| `algogauge-agent.service` | 运行账号 | 只读凭据；无凭据时等待，不读密钥 |
+| `algogauge-agent-admin.path` / `.service` | root | 处理升级切换与远程卸载请求 |
+
+0.15.0 之前装的机器，单元叫 `syncoj-agent*`（Windows 上是「SyncOJ Agent*」）；重跑一次安装命令换成上面的名字，只靠自动升级不会换。
 
 → 见 [ADR-0009](decisions/ADR-0009-registration-is-a-root-unit.md)。
 
@@ -202,9 +204,9 @@ Python 由服务端第一次被问到时下载，之后转发给每台机器。�
 1. 查看状态与日志：
 
    ```bash
-   systemctl status syncoj-agent-enroll.service --no-pager -l
-   journalctl -u syncoj-agent-enroll.service -n 30 --no-pager
-   journalctl -u syncoj-agent -n 30 --no-pager
+   systemctl status algogauge-agent-enroll.service --no-pager -l
+   journalctl -u algogauge-agent-enroll.service -n 30 --no-pager
+   journalctl -u algogauge-agent -n 30 --no-pager
    sudo tail -n 40 /var/lib/syncoj/agent.log
    ```
 
@@ -212,9 +214,9 @@ Python 由服务端第一次被问到时下载，之后转发给每台机器。�
 3. 出现 `Start request repeated too quickly` 时清限流状态：
 
    ```bash
-   sudo systemctl reset-failed syncoj-agent
-   sudo systemctl start syncoj-agent-enroll.service
-   sudo systemctl start syncoj-agent
+   sudo systemctl reset-failed algogauge-agent
+   sudo systemctl start algogauge-agent-enroll.service
+   sudo systemctl start algogauge-agent
    ```
 
 | 日志 | 原因 | 处理 |
@@ -224,7 +226,7 @@ Python 由服务端第一次被问到时下载，之后转发给每台机器。�
 | `Permission denied: '/etc/syncoj/agent.ini'` | 老安装留下的 0600 配置，属主不是现在的运行账号 | 重跑安装器（改成 root:root 0644）→ 清限流状态 |
 | `注册被限速（… 秒后可重试）` | 多台同时注册触发服务端限速 | 等待提示的秒数 |
 | `扫描目录的父目录不存在: /root/...` | 旧版注册单元按 root 的家目录展开路径 | 升级；临时：`sudo HOME=/home/<运行账号> … run_agent.py --provision` |
-| 服务在跑、日志安静、服务端无 tick | 无凭据，等待注册 | 查 `syncoj-agent-enroll.service` |
+| 服务在跑、日志安静、服务端无 tick | 无凭据，等待注册 | 查 `algogauge-agent-enroll.service` |
 
 ## 运行身份
 
@@ -251,8 +253,8 @@ Agent 以 `--user` 指定的选手登录账号运行 → 见 [`design/03-agent.m
 改路径后重启服务，无需重装：
 
 ```bash
-sudo systemctl restart syncoj-agent
-journalctl -u syncoj-agent -n 30     # 第一行打印实际扫描目录
+sudo systemctl restart algogauge-agent
+journalctl -u algogauge-agent -n 30     # 第一行打印实际扫描目录
 ```
 
 占位符、`{desktop}` 探测与 `agent.ini` 写法 → 见 [`design/04-server.md §4.5`](design/04-server.md)、[ADR-0010](decisions/ADR-0010-run-user-owns-path-templates.md)。
@@ -383,7 +385,7 @@ sudo python3 install.py --uninstall --yes       # 执行卸载
 
 | 参数 | 说明 |
 |---|---|
-| `--yes` | 非交互时必需；交互时改为输入「syncoj-agent」确认 |
+| `--yes` | 非交互时必需；交互时改为输入「algogauge-agent」确认 |
 | `--dry-run` | 预览，无需 `--yes` |
 | `--keep-state` | 保留状态目录与日志 |
 | `--keep-user` | 保留安装器用 `--user` 新建的系统账号 |
@@ -393,12 +395,12 @@ sudo python3 install.py --uninstall --yes       # 执行卸载
 离线包不含安装器；服务端已下线时手工卸载：
 
 ```bash
-sudo systemctl disable --now syncoj-agent syncoj-agent-enroll
-sudo rm -f /etc/systemd/system/syncoj-agent.service \
-           /etc/systemd/system/syncoj-agent-enroll.service
+sudo systemctl disable --now algogauge-agent algogauge-agent-enroll
+sudo rm -f /etc/systemd/system/algogauge-agent.service \
+           /etc/systemd/system/algogauge-agent-enroll.service
 sudo systemctl daemon-reload
-sudo systemctl disable --now syncoj-agent-admin.path
-sudo rm -f /etc/systemd/system/syncoj-agent-admin.path /etc/systemd/system/syncoj-agent-admin.service
+sudo systemctl disable --now algogauge-agent-admin.path
+sudo rm -f /etc/systemd/system/algogauge-agent-admin.path /etc/systemd/system/algogauge-agent-admin.service
 sudo rm -rf /usr/lib/syncoj                     # root 管理单元代码
 sudo rm -f /etc/sudoers.d/syncoj-uninstall      # 旧版本的 sudoers 规则
 sudo rm -rf /usr/local/lib/syncoj               # 旧版本的远程卸载脚本
@@ -411,8 +413,8 @@ sudo rm -rf /var/lib/syncoj                     # ⚠️ 凭据与日志，确�
 ## 排障
 
 ```bash
-systemctl status syncoj-agent          # 进程状态
-journalctl -u syncoj-agent -n 100      # systemd 启动期输出
+systemctl status algogauge-agent          # 进程状态
+journalctl -u algogauge-agent -n 100      # systemd 启动期输出
 tail -f /var/lib/syncoj/agent.log      # Agent 日志（自动轮转）
 /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
     --config /etc/syncoj/agent.ini --check      # 只校验配置

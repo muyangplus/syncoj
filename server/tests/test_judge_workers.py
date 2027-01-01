@@ -117,7 +117,7 @@ def test_签发时给出两条安装命令_含地址与令牌(issued) -> None:
     # 令牌是 base64url、可能以 - 开头：PowerShell 里加引号，写文件用 printf 而不是 echo
     assert issued["windows_command"].endswith("-Token '%s'" % token)
     assert issued["manual_command"].startswith("printf '%%s\\n' '%s' > judge.token\n" % token)
-    assert "syncoj-judge --server http://testserver" in issued["manual_command"]
+    assert "algogauge-judge --server http://testserver" in issued["manual_command"]
     assert issued["online"] is False and issued["enabled"] is True and issued["remote_control"] is False
 
 
@@ -263,12 +263,12 @@ def test_worker_对旧服务端退回lease(tmp_path) -> None:
 
 
 def test_重启命令行(monkeypatch, tmp_path) -> None:
-    pyz = tmp_path / "syncoj-judge.pyz"
+    pyz = tmp_path / "algogauge-judge.pyz"
     with zipfile.ZipFile(str(pyz), "w") as archive:
         archive.writestr("__main__.py", "")
     monkeypatch.setattr(sys, "argv", [str(pyz), "--server", "http://x"])
     assert worker.restart_argv() == [sys.executable, str(pyz), "--server", "http://x"]
-    monkeypatch.setattr(sys, "argv", ["/usr/local/bin/syncoj-judge", "--once"])
+    monkeypatch.setattr(sys, "argv", ["/usr/local/bin/algogauge-judge", "--once"])
     assert worker.restart_argv() == [sys.executable, "-m", "syncoj_server.judging.worker", "--once"]
 
 
@@ -312,7 +312,7 @@ def test_judging只用标准库() -> None:
 def test_worker_pyz_可下载可运行(client, tmp_path) -> None:
     response = client.get("/judge/worker.pyz")
     assert response.status_code == 200
-    pyz = tmp_path / "dl" / "syncoj-judge.pyz"
+    pyz = tmp_path / "dl" / "algogauge-judge.pyz"
     pyz.parent.mkdir()
     pyz.write_bytes(response.content)
     with zipfile.ZipFile(str(pyz)) as archive:
@@ -602,16 +602,16 @@ def test_worker收到新并发数_评完手上的以新slots重启(client, admin
     assert judge.run_forever() == 0
     assert judge.restart_requested is True and judge.restart_slots == 3
 
-    pyz = tmp_path / "syncoj-judge.pyz"
+    pyz = tmp_path / "algogauge-judge.pyz"
     with zipfile.ZipFile(str(pyz), "w") as archive:
         archive.writestr("__main__.py", "")
     monkeypatch.setattr(sys, "argv", [str(pyz), "--server", "http://x", "--slots", "1", "--backend", "isolate"])
     assert worker.restart_argv(3) == [sys.executable, str(pyz), "--server", "http://x", "--backend", "isolate",
                                       "--slots", "3"]
-    monkeypatch.setattr(sys, "argv", ["/usr/local/bin/syncoj-judge", "--slots=2", "--server", "http://x"])
+    monkeypatch.setattr(sys, "argv", ["/usr/local/bin/algogauge-judge", "--slots=2", "--server", "http://x"])
     assert worker.restart_argv(3) == [sys.executable, "-m", "syncoj_server.judging.worker", "--server", "http://x",
                                       "--slots", "3"]
-    monkeypatch.setattr(sys, "argv", ["/usr/local/bin/syncoj-judge", "--server", "http://x"])
+    monkeypatch.setattr(sys, "argv", ["/usr/local/bin/algogauge-judge", "--server", "http://x"])
     assert worker.restart_argv(2)[-2:] == ["--slots", "2"]
     assert worker.restart_argv() == [sys.executable, "-m", "syncoj_server.judging.worker", "--server", "http://x"]
 

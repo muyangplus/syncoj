@@ -3,7 +3,7 @@
 
 在「以管理员身份运行」的 PowerShell 里（装机页有复制按钮）：
 
-    $p = Join-Path $env:TEMP syncoj-agent.ps1; iwr -UseBasicParsing http://<服务端>/api/v1/agent/install/bootstrap.ps1 -OutFile $p; powershell -ExecutionPolicy Bypass -File $p
+    $p = Join-Path $env:TEMP algogauge-agent.ps1; iwr -UseBasicParsing http://<服务端>/api/v1/agent/install/bootstrap.ps1 -OutFile $p; powershell -ExecutionPolicy Bypass -File $p
 
 参数：
     -Server URL          服务端地址（默认：发这个脚本的那台服务端）
@@ -87,7 +87,10 @@ if ($Uninstall) {
     & $PythonExe @arguments
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     # 正在运行的 Python 删不掉自己：由管理任务收尾
-    & schtasks.exe /run /tn 'SyncOJ Agent Admin' | Out-Null
+    # 0.15.0 之前装的机器，任务还叫旧名字（没有的那个会报错，不要紧）
+    $ErrorActionPreference = 'Continue'
+    foreach ($task in @('AlgoGauge Agent Admin', 'SyncOJ Agent Admin')) { & schtasks.exe /run /tn $task 2>$null | Out-Null }
+    $ErrorActionPreference = 'Stop'
     for ($i = 0; $i -lt 45 -and (Test-Path -LiteralPath $PythonDir); $i++) { Start-Sleep -Seconds 2 }
     if (Test-Path -LiteralPath $PythonDir) { Fail "没能删干净 $Root，请稍后手动删除" }
     Say 'Agent 已卸载'
@@ -146,7 +149,8 @@ try {
         if (Test-Path -LiteralPath $PythonDir) {
             # 换 Python 要先停下正在用它的进程（没有任务时 schtasks 会报错，不要紧）
             $ErrorActionPreference = 'Continue'
-            foreach ($task in @('SyncOJ Agent', 'SyncOJ Agent Admin', 'SyncOJ Agent Enroll')) {
+            foreach ($task in @('AlgoGauge Agent', 'AlgoGauge Agent Admin', 'AlgoGauge Agent Enroll',
+                    'SyncOJ Agent', 'SyncOJ Agent Admin', 'SyncOJ Agent Enroll')) {
                 & schtasks.exe /end /tn $task 2>$null | Out-Null
             }
             $ErrorActionPreference = 'Stop'

@@ -262,7 +262,7 @@ def test_安装清单_缺失损坏都按手动运行_默认在pyz旁边找(tmp_p
     relative = uninstall.load_manifest(write_manifest(tmp_path / "r.json", kind="systemd", marker="rel/x"))
     assert relative.kind == "systemd" and relative.marker is None
 
-    pyz = tmp_path / "opt" / "syncoj-judge.pyz"
+    pyz = tmp_path / "opt" / "algogauge-judge.pyz"
     pyz.parent.mkdir()
     with zipfile.ZipFile(str(pyz), "w") as archive:
         archive.writestr("__main__.py", "")
@@ -371,10 +371,10 @@ def fake_root(tmp_path):
     for path in ("opt/syncoj-judge", "etc/syncoj-judge", "var/cache/syncoj-judge", "etc/systemd/system"):
         (root / path).mkdir(parents=True)
     shutil.copy2(str(TEMPLATES / "uninstall.sh"), str(root / "opt/syncoj-judge/uninstall.sh"))
-    (root / "opt/syncoj-judge/syncoj-judge.pyz").write_bytes(b"pyz")
+    (root / "opt/syncoj-judge/algogauge-judge.pyz").write_bytes(b"pyz")
     (root / "etc/syncoj-judge/token").write_text("t", encoding="utf-8")
     (root / "var/cache/syncoj-judge/abc.zip").write_bytes(b"zip")
-    (root / "etc/systemd/system/syncoj-judge.service").write_text("[Unit]\n", encoding="utf-8")
+    (root / "etc/systemd/system/algogauge-judge.service").write_text("[Unit]\n", encoding="utf-8")
     (root / "etc/systemd/system/other.service").write_text("[Unit]\n", encoding="utf-8")
     bindir = tmp_path / "bin"
     bindir.mkdir()
@@ -400,7 +400,7 @@ def test_uninstall_sh_没有标记时什么都不做(fake_root) -> None:
     root, run = fake_root
     result, calls = run("--if-requested")
     assert result.returncode == 0 and calls == []
-    assert (root / "opt/syncoj-judge/syncoj-judge.pyz").exists()
+    assert (root / "opt/syncoj-judge/algogauge-judge.pyz").exists()
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="需要 bash")
@@ -411,18 +411,18 @@ def test_uninstall_sh_有标记时脱离本单元_再真卸(fake_root) -> None:
     assert result.returncode == 0, result.stdout
     runs = [call for call in calls if call.startswith("systemd-run ")]
     assert len(runs) == 1, calls
-    assert "--unit=syncoj-judge-uninstall" in runs[0] and "--on-active=2" in runs[0]
+    assert "--unit=algogauge-judge-uninstall" in runs[0] and "--on-active=2" in runs[0]
     assert runs[0].endswith("%s/opt/syncoj-judge/uninstall.sh --now" % root)
     assert "--setenv=SYNCOJ_JUDGE_ROOT=%s" % root in runs[0]
     assert (root / "opt/syncoj-judge").exists()  # 这一步只排期，不删
 
     result, calls = run("--now")
     assert result.returncode == 0, result.stdout
-    assert "systemctl disable --now syncoj-judge.service" in calls
+    assert "systemctl disable --now algogauge-judge.service" in calls
     assert "systemctl daemon-reload" in calls
     assert "userdel syncoj-judge" in calls and "userdel syncoj-judge-run" in calls
     for path in ("opt/syncoj-judge", "etc/syncoj-judge", "var/cache/syncoj-judge",
-                 "etc/systemd/system/syncoj-judge.service"):
+                 "etc/systemd/system/algogauge-judge.service"):
         assert not (root / path).exists(), path
     assert (root / "etc/systemd/system/other.service").exists()
 
@@ -452,7 +452,7 @@ def test_install_ps1_带卸载脚本与清理任务(client) -> None:
     assert raw.startswith(b"\xef\xbb\xbf")
     body = raw[3:].decode("utf-8")
     assert "\n" not in body.replace("\r\n", "")
-    for needle in ("$CleanupTaskName = 'SyncOJ Judge Cleanup'",
+    for needle in ("$CleanupTaskName = 'AlgoGauge Judge Cleanup'",
                    "Register-ScheduledTask -TaskName $CleanupTaskName",
                    "'--install-manifest', \"`\"$Manifest`\"\"",
                    "kind = 'schtask'",
@@ -499,4 +499,4 @@ def test_uninstall_ps1_只删真正的安装目录() -> None:
     text = (TEMPLATES / "uninstall.ps1").read_bytes().decode("utf-8-sig")
     guard = text.index("$IsInstallDir")
     assert guard < text.index("rmdir /s /q")
-    assert "'schtask'" in text and "syncoj-judge.pyz" in text
+    assert "'schtask'" in text and "algogauge-judge.pyz" in text

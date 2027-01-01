@@ -25,7 +25,7 @@ Only in Chinese: the agent protocol, score and problem package formats ([`../ref
 | Player number | 考号 / 准考证号 / 选手编号 | The number that identifies a contestant in a roster. All three Chinese names mean the same thing |
 | Roster | 名单 | A reusable list of people |
 | Contestant machine | 考试机 | A computer in the exam room, running the agent |
-| Judge worker | 评测机 | A machine running `syncoj-judge` |
+| Judge worker | 评测机 | A machine running `algogauge-judge` |
 | Data package | 数据包 | A zip of test cases for one problem |
 | Reference solution | 标程 | The setter's own correct program |
 | Pairing | 配对 | Linking a machine to a person in a roster |

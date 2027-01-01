@@ -34,8 +34,8 @@
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -e "server[dev]"
-syncoj-server init                 # 建库 + 生成管理员口令
-syncoj-server serve --host 0.0.0.0
+algogauge-server init                 # 建库 + 生成管理员口令
+algogauge-server serve --host 0.0.0.0
 
 # 管理界面（热更新）
 cd web && npm install

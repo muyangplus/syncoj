@@ -45,7 +45,7 @@ async function submit(): Promise<void> {
   }
 }
 
-/** 服务端电脑上 `syncoj-server login` 打开的链接：`/login#ticket=…`，不用输密码。 */
+/** 服务端电脑上 `algogauge-server login` 打开的链接：`/login#ticket=…`，不用输密码。 */
 async function enterWithTicket(ticket: string): Promise<void> {
   loading.value = true
   try {
@@ -70,7 +70,7 @@ watch(
 )
 
 const forgotOpen = ref(false)
-const LOGIN_COMMAND = 'syncoj-server login'
+const LOGIN_COMMAND = 'algogauge-server login'
 async function copyCommand(): Promise<void> {
   try {
     await writeClipboard(LOGIN_COMMAND)

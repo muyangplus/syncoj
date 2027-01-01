@@ -46,7 +46,8 @@ from .config import PREFIX_AUTO, PREFIX_NONE, AgentConfig, ConfigError, expand_p
 from .constants import (
     DIAGNOSTICS_ERROR_CONSECUTIVE_FAILURES,
     ENROLL_AGAIN_HINT,
-    ENROLL_UNIT_NAME,
+    ENROLL_UNIT_NAME,  # noqa: F401 - 测试从这里取
+    enroll_unit_name,
     EXIT_RESTART,
     MAX_BACKOFF,
     NETWORK_RETRY_JITTER,
@@ -669,7 +670,7 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
     def _wait_for_credential(self) -> float:
         """还没注册：等 root 的注册单元把凭据放进来。**这是正常状态，不是错误。**
 
-        **设计如此**：统一注册密钥是 root 只读的，注册由 ``syncoj-agent-enroll.service``
+        **设计如此**：统一注册密钥是 root 只读的，注册由 ``algogauge-agent-enroll.service``
         （root 身份跑一次）完成；Agent 以选手身份运行，读不到密钥，也不该自己注册。
         真机事故就是这里搞反了：服务去撞密钥 → PermissionError → 抛 ConfigError →
         exit 1 → 被 systemd 反复重启，5 次后撞上 StartLimit 罢手，而**注册单元从来
@@ -686,9 +687,9 @@ class Agent(IdentitySteps, TransferSteps, SelfUpdateSteps, ReportingSteps, Reloc
                 "  **这是设计如此**：统一注册密钥是 root 只读的，注册由 root 的 %s\n"
                 "  完成一次；Agent 以选手身份运行，读不到密钥，也不该自己注册。\n"
                 "  若一直等不到，看注册单元的输出，必要时手工再来一次：%s",
-                ENROLL_UNIT_NAME,
+                enroll_unit_name(),
                 REGISTRATION_POLL_SECONDS,
-                ENROLL_UNIT_NAME,
+                enroll_unit_name(),
                 ENROLL_AGAIN_HINT,
             )
         return REGISTRATION_POLL_SECONDS
@@ -946,7 +947,7 @@ def setup_logging(config: AgentConfig, verbose: bool = False, to_file: bool = Tr
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="syncoj-agent",
+        prog="algogauge-agent",
         description="算衡选手端 Agent（无界面，静默运行）",
     )
     parser.add_argument("--version", action="version", version=__version__)
@@ -1183,7 +1184,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         credential = load_credential(config.credential_path)
         if credential is None:
             # 名字从常量来：这一行是印给现场照着敲的，手打错了就是 "Unit not found"
-            print("还没有凭据 —— 先让 %s 注册一次。" % ENROLL_UNIT_NAME)
+            print("还没有凭据 —— 先让 %s 注册一次。" % enroll_unit_name())
             return 1
         if credential.state != STATE_UNCLAIMED:
             print("这台机器已经配对过了（或不需要配对）。")

@@ -17,12 +17,12 @@ Deployment, updates, backups and troubleshooting. Installing the agent → see [
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e server
-.venv/bin/syncoj-server init                    # database, admin account, keys in .key/
-.venv/bin/syncoj-server serve --host 0.0.0.0    # admin on :8000, public port on :80
+.venv/bin/algogauge-server init                    # database, admin account, keys in .key/
+.venv/bin/algogauge-server serve --host 0.0.0.0    # admin on :8000, public port on :80
 ```
 
 - Run these in the directory unpacked from `syncoj-<version>.tar.gz`. The release package includes the built web interface.
-- From source: `git clone` the repository and run the same commands, then build the web interface with `.venv/bin/syncoj-server build-web` (needs npm). If the build is out of date after you update the code, the server says so at startup.
+- From source: `git clone` the repository and run the same commands, then build the web interface with `.venv/bin/algogauge-server build-web` (needs npm). If the build is out of date after you update the code, the server says so at startup.
 - `-e` is required: the server finds `web/dist` and `agent/` by directory.
 - `init` generates and prints a random admin password. To choose your own, add `--admin-password <password>`.
 - On Windows, use `.venv/Scripts/` instead of `.venv/bin/` and `python` instead of `python3`.
@@ -36,11 +36,11 @@ python3 -m venv .venv && .venv/bin/pip install -e server
 | `--quiet-access` | off | No access log |
 | `--rebuild-web` | off | Rebuild the web interface before starting if it is out of date (needs npm) |
 
-Global options: `--data-root` (default `runtime/server`) and `--verbose`. `syncoj-server info` prints the configuration and some statistics.
+Global options: `--data-root` (default `runtime/server`) and `--verbose`. `algogauge-server info` prints the configuration and some statistics.
 
 ### Starting at boot (systemd)
 
-`/etc/systemd/system/syncoj-server.service`; replace the paths and the account with your own:
+`/etc/systemd/system/algogauge-server.service`; replace the paths and the account with your own:
 
 ```ini
 [Unit]
@@ -50,7 +50,7 @@ Wants=network-online.target
 [Service]
 User=syncoj
 WorkingDirectory=/opt/syncoj-server
-ExecStart=/opt/syncoj-server/.venv/bin/syncoj-server serve --host 0.0.0.0
+ExecStart=/opt/syncoj-server/.venv/bin/algogauge-server serve --host 0.0.0.0
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=on-failure
 
@@ -59,7 +59,7 @@ WantedBy=multi-user.target
 ```
 
 ```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now syncoj-server
+sudo systemctl daemon-reload && sudo systemctl enable --now algogauge-server
 ```
 
 - `AmbientCapabilities` lets an ordinary account bind port 80. Without it only the public port is off; the admin interface works.
@@ -80,7 +80,7 @@ The server runs on a cloud machine; exam machines, judge workers and teachers re
 3. Use these lines in the systemd unit, then restart the server:
 
 ```ini
-ExecStart=/opt/syncoj-server/.venv/bin/syncoj-server serve --host 127.0.0.1 --public-url https://exam.example.com
+ExecStart=/opt/syncoj-server/.venv/bin/algogauge-server serve --host 127.0.0.1 --public-url https://exam.example.com
 Environment=SYNCOJ_PUBLIC_PORT=8080
 Environment=SYNCOJ_DISCOVERY=false
 Environment=SYNCOJ_ANNOUNCE=false
@@ -175,8 +175,8 @@ At startup, `serve` compares `web/dist/build-info.json` (the version and a finge
 To rebuild (needs Node.js):
 
 ```bash
-.venv/bin/syncoj-server build-web            # runs npm ci first if node_modules is missing or package-lock.json changed, then npm run build
-.venv/bin/syncoj-server build-web --install  # always runs npm ci first
+.venv/bin/algogauge-server build-web            # runs npm ci first if node_modules is missing or package-lock.json changed, then npm run build
+.venv/bin/algogauge-server build-web --install  # always runs npm ci first
 ```
 
 Or start with `--rebuild-web`: it rebuilds first when out of date, and does not start if the build fails. Release packages contain a finished build, so nothing is reported when the versions match.
@@ -192,11 +192,11 @@ Or start with `--rebuild-web`: it rebuilds first when out of date, and does not 
 
 | Step | Behaviour |
 |---|---|
-| `syncoj-server init` | Creates whichever key is missing; never overwrites or rotates one; reports what it created or found |
+| `algogauge-server init` | Creates whichever key is missing; never overwrites or rotates one; reports what it created or found |
 | Server loads the private key | `SYNCOJ_RELEASE_KEY` > `.key/release-key.pem`; with neither, no upgrades are offered |
 | `build_bundle.py` | Includes `.key/release-key.pub.json` if it exists; a wrong `--public-key` path is an error |
 | `install.py` | Enrolment key: `--bootstrap-key` > `--bootstrap-key-file` > `.key/bootstrap.key` (if it exists) > none. The public key in the package is copied to the configuration directory, and `agent.ini` points to that copy |
-| `syncoj-server db reset` | Works only while the server is stopped; deletes the database, not `.key/`. A later `init` registers the key hash again; revoked keys stay revoked |
+| `algogauge-server db reset` | Works only while the server is stopped; deletes the database, not `.key/`. A later `init` registers the key hash again; revoked keys stay revoked |
 
 In production, point `SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` to a directory that only the server's account can read.
 
@@ -205,7 +205,7 @@ In production, point `SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` to a directory that
 To create a release key pair by hand:
 
 ```bash
-syncoj-server genkey --out /etc/syncoj/release-key.pem   # public key next to it as .pub.json; --bits default 2048; --force overwrites
+algogauge-server genkey --out /etc/syncoj/release-key.pem   # public key next to it as .pub.json; --bits default 2048; --force overwrites
 ```
 
 ## Signing in and forgotten passwords
@@ -213,7 +213,7 @@ syncoj-server genkey --out /etc/syncoj/release-key.pem   # public key next to it
 On the server computer you do not need a password. The server must be running; use the same `--data-root` as `serve`:
 
 ```bash
-.venv/bin/syncoj-server login            # Windows: .venv\Scripts\syncoj-server login
+.venv/bin/algogauge-server login            # Windows: .venv\Scripts\algogauge-server login
 ```
 
 Expected: the browser opens and goes straight to 「工作台」 (Dashboard). The link works once, within 5 minutes.
@@ -242,9 +242,9 @@ If a computer is lost or lent out: avatar → 「登录与设备」 → 「移�
 Use this when you cannot open a browser or the account is disabled; otherwise follow the previous section. Run this on the server, with the same `--data-root` as `serve`. The server may keep running.
 
 ```bash
-.venv/bin/syncoj-server admin list                                   # list accounts
-.venv/bin/syncoj-server admin reset-password                         # reset admin; asks for the new password twice
-.venv/bin/syncoj-server admin reset-password --user <account> --generate  # create a random password and print it once
+.venv/bin/algogauge-server admin list                                   # list accounts
+.venv/bin/algogauge-server admin reset-password                         # reset admin; asks for the new password twice
+.venv/bin/algogauge-server admin reset-password --user <account> --generate  # create a random password and print it once
 ```
 
 | Option | Meaning |
@@ -360,7 +360,7 @@ The website, GitHub and any mirror used see the server's public IP address, and 
 
 | Symptom | What to do |
 |---|---|
-| 「不能在这里安装：程序目录是 git 检出」 (the program directory is a git checkout) | `git pull`, then `pip install -e server` and `syncoj-server build-web`, then restart. `main` may hold a beta; for stable releases only, run `git fetch --tags` and `git checkout v<version>` instead |
+| 「不能在这里安装：程序目录是 git 检出」 (the program directory is a git checkout) | `git pull`, then `pip install -e server` and `algogauge-server build-web`, then restart. `main` may hold a beta; for stable releases only, run `git fetch --tags` and `git checkout v<version>` instead |
 | 「数据目录在程序目录的 server 里」 (the data directory is inside the program's `server` directory) and similar | Move data or keys out of directories that get replaced, and point `SYNCOJ_DATA_ROOT` / `SYNCOJ_KEY_DIR` there |
 | Checking fails because there is no direct connection | Set the source and the GitHub mirror to automatic, or try another mirror; use an HTTP proxy if the source is another repository |
 | 「发布清单的签名不对」 (wrong signature on the release manifest) | Try another source or mirror. If it also happens with a direct connection to GitHub, do not install, and report it in the repository |
@@ -387,7 +387,7 @@ By default to `<data directory>/backups/`, on the same disk as the data. That pr
 
 ```bash
 sudo mkdir -p /mnt/backup/syncoj && sudo chown <server account> /mnt/backup/syncoj
-SYNCOJ_BACKUP_DIR=/mnt/backup/syncoj syncoj-server serve …     # with systemd use Environment=
+SYNCOJ_BACKUP_DIR=/mnt/backup/syncoj algogauge-server serve …     # with systemd use Environment=
 ```
 
 ⚠️ **Backups contain keys.** Whoever has the release private key can sign upgrades that contestant machines accept.
@@ -400,15 +400,15 @@ SYNCOJ_BACKUP_DIR=/mnt/backup/syncoj syncoj-server serve …     # with systemd 
 ### Restoring
 
 ```bash
-syncoj-server backup list                          # list backups
-syncoj-server backup restore                       # verify the latest one without changing anything
-syncoj-server backup restore <backup name> --yes   # restore, after stopping the server
+algogauge-server backup list                          # list backups
+algogauge-server backup restore                       # verify the latest one without changing anything
+algogauge-server backup restore <backup name> --yes   # restore, after stopping the server
 ```
 
 To restore on a new server, install AlgoGauge (no `init` needed), copy the backup directory over, then:
 
 ```bash
-syncoj-server backup restore --from /path/to/syncoj-backups --yes
+algogauge-server backup restore --from /path/to/syncoj-backups --yes
 ```
 
 Use the same `--data-root` and `SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` as `serve`, and run it as the server's account.
@@ -460,19 +460,19 @@ Sends a message to a WeCom (企业微信) or DingTalk (钉钉) group when the se
 
 ```bash
 # Contests and contestants
-syncoj-server contest create --name "2025 mock contest"     # optional: --slug / --status draft|running|frozen|closed (default running) / --note
-syncoj-server contest import-players --contest 2025 --file roster.csv
-syncoj-server contest list
+algogauge-server contest create --name "2025 mock contest"     # optional: --slug / --status draft|running|frozen|closed (default running) / --note
+algogauge-server contest import-players --contest 2025 --file roster.csv
+algogauge-server contest list
 
 # Shared enrolment keys (shown only once)
-syncoj-server bootstrap-key issue --label "2025 room image" --expires-days 30 \
+algogauge-server bootstrap-key issue --label "2025 room image" --expires-days 30 \
     --out /srv/syncoj/bootstrap.key      # also writes a file only root can read
-syncoj-server bootstrap-key list
-syncoj-server bootstrap-key pending      # unpaired machines, with the time left on their codes
-syncoj-server bootstrap-key revoke --id 1
+algogauge-server bootstrap-key list
+algogauge-server bootstrap-key pending      # unpaired machines, with the time left on their codes
+algogauge-server bootstrap-key revoke --id 1
 
 # Recreate the database (⚠️ deletes all data; without --yes it only prints the plan)
-syncoj-server db reset --yes [--keep-admin]
+algogauge-server db reset --yes [--keep-admin]
 ```
 
 Roster CSV: the columns are number, name, seat and group, in that order; only the number is required. Separate them with commas or tabs. A header row and lines starting with `#` are skipped.
@@ -496,25 +496,25 @@ Roster CSV: the columns are number, name, seat and group, in that order; only th
 ### Step 2: the machine
 
 ```bash
-systemctl status syncoj-agent --no-pager -l | head -20
-systemctl status syncoj-agent-enroll.service --no-pager -l | head -20
-journalctl -u syncoj-agent -n 50 --no-pager
-journalctl -u syncoj-agent-enroll.service -n 50 --no-pager
+systemctl status algogauge-agent --no-pager -l | head -20
+systemctl status algogauge-agent-enroll.service --no-pager -l | head -20
+journalctl -u algogauge-agent -n 50 --no-pager
+journalctl -u algogauge-agent-enroll.service -n 50 --no-pager
 sudo tail -n 100 /var/lib/syncoj/agent.log
 sudo ls -l /etc/syncoj/ /var/lib/syncoj/
-df -h /; systemctl show syncoj-agent -p NRestarts -p ExecMainStatus -p User
+df -h /; systemctl show algogauge-agent -p NRestarts -p ExecMainStatus -p User
 ```
 
 | Symptom | Cause | What to do |
 |---|---|---|
 | `226/NAMESPACE`, the service never comes up | `ReadWritePaths=` contains a directory that does not exist | Upgrade to a version where every path starts with `-` |
-| `统一密钥文件 … 读不出来` (cannot read the key file) and exit 1 | An old agent reads the root-only key itself | Upgrade; new versions enrol through `syncoj-agent-enroll.service` |
-| `Start request repeated too quickly` | systemd's restart limit is used up | Fix the cause, then `systemctl reset-failed syncoj-agent && systemctl start syncoj-agent` |
+| `统一密钥文件 … 读不出来` (cannot read the key file) and exit 1 | An old agent reads the root-only key itself | Upgrade; new versions enrol through `algogauge-agent-enroll.service` |
+| `Start request repeated too quickly` | systemd's restart limit is used up | Fix the cause, then `systemctl reset-failed algogauge-agent && systemctl start algogauge-agent` |
 | Enrolment unit: `HTTP 403 bootstrap_key_revoked` | The server does not accept the key on the machine | Issue a new one → overwrite `/etc/syncoj/bootstrap.key` (0600, owned by root) → run the enrolment unit again |
 | Enrolment unit: `HTTP 409 machine_online` | A machine with the same `machine_uuid` is still online | Reinstalled machine: wait until it counts as offline, it retries by itself; if the offline threshold is above 120 seconds, run the enrolment unit again by hand. Cloned machine: delete `/etc/syncoj/machine_uuid` and, in the state directory, `credential.json` and `machine_uuid`, then run the installer again |
 | Enrolment unit: `Permission denied: '/etc/syncoj/agent.ini'` | A 0600 file from an old installation, not owned by the current account | Run the installer again, then clear the restart limit |
-| Service running, quiet log, no ticks on the server | No credential, waiting for enrolment | `systemctl status syncoj-agent-enroll` |
-| `activating (auto-restart)` | It does not start, or crashes right after | `journalctl -u syncoj-agent -n 50` |
+| Service running, quiet log, no ticks on the server | No credential, waiting for enrolment | `systemctl status algogauge-agent-enroll` |
+| `activating (auto-restart)` | It does not start, or crashes right after | `journalctl -u algogauge-agent -n 50` |
 | The machine's clock is far off | Pairing codes and tokens are judged expired or valid wrongly | Set the clock (turn on NTP) |
 | The server has a new IP | Machines have not reconnected after a minute | Check the start command first: if it has a `--public-url` with the old IP, remove it and start again. Otherwise click 「机器配对」 → 「召集机器」 (Call machines), then see “When the server's IP changes” above |
 | `agent.log` shows `实例 ID 与本机记住的不同` (another instance ID) or `不认得这台机器` (does not know this machine) | The server that answered is not the original one (recreated data directory, or the room next door), or the original one deleted this machine | If you do want the new server: change the address in `agent.ini` (the ID is updated once connected) or reinstall. The instance ID is in `<data_root>/server-id`; when you move the server, move the data directory with it |

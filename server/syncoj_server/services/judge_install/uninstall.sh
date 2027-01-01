@@ -10,7 +10,7 @@
 #                    临时单元、2 秒后以 --now 跑这个脚本
 #   --now            真正的卸载步骤（手动运行时不带参数也走这里）
 #
-# 删除：systemd 单元 syncoj-judge（停止、禁用、删单元文件）、/opt/syncoj-judge、/etc/syncoj-judge、
+# 删除：systemd 单元 algogauge-judge（停止、禁用、删单元文件）、/opt/syncoj-judge、/etc/syncoj-judge、
 # /var/cache/syncoj-judge、账号 syncoj-judge / syncoj-judge-run，「环境管理」装的 Kotlin。
 # 不动 isolate 与包管理器装的 Python、g++、JDK。
 # 标记文件只看在不在，不读内容。
@@ -19,7 +19,9 @@ set -uo pipefail
 
 # 只给测试用：把下面所有路径挪到一个临时根目录下（root 的 sudo / systemd 环境里不会有它）
 ROOT="${SYNCOJ_JUDGE_ROOT:-}"
-SERVICE=syncoj-judge
+SERVICE=algogauge-judge
+# 0.15.0 之前的服务名：装过旧版的机器上一并删
+LEGACY=syncoj-judge
 INSTALL_DIR="$ROOT/opt/syncoj-judge"
 CONF_DIR="$ROOT/etc/syncoj-judge"
 CACHE_DIR="$ROOT/var/cache/syncoj-judge"
@@ -55,12 +57,16 @@ uninstall_now() {
     # 先删标记：下面停服务时 ExecStopPost 还会跑一次 --if-requested，别让它再排一次卸载
     rm -f -- "$MARKER"
     if command -v systemctl >/dev/null 2>&1; then
-        systemctl disable --now "$SERVICE-setup.path" >/dev/null 2>&1 || true
-        systemctl stop "$SERVICE-setup.service" >/dev/null 2>&1 || true
-        systemctl disable --now "$SERVICE.service" >/dev/null 2>&1 || true
+        for name in "$SERVICE" "$LEGACY"; do
+            systemctl disable --now "$name-setup.path" >/dev/null 2>&1 || true
+            systemctl stop "$name-setup.service" >/dev/null 2>&1 || true
+            systemctl disable --now "$name.service" >/dev/null 2>&1 || true
+        done
     fi
-    rm -f -- "$UNIT_DIR/$SERVICE.service" "$UNIT_DIR/$SERVICE-setup.path" "$UNIT_DIR/$SERVICE-setup.service"
-    rm -rf -- "$UNIT_DIR/$SERVICE.service.d"
+    for name in "$SERVICE" "$LEGACY"; do
+        rm -f -- "$UNIT_DIR/$name.service" "$UNIT_DIR/$name-setup.path" "$UNIT_DIR/$name-setup.service"
+        rm -rf -- "$UNIT_DIR/$name.service.d"
+    done
     if command -v systemctl >/dev/null 2>&1; then
         systemctl daemon-reload || warn "systemctl daemon-reload 失败"
         systemctl reset-failed "$SERVICE.service" >/dev/null 2>&1 || true

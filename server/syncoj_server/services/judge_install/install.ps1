@@ -3,7 +3,7 @@
 
 在「以管理员身份运行」的 PowerShell 里：
 
-    $p = Join-Path $env:TEMP syncoj-judge-install.ps1; iwr -UseBasicParsing http://<服务端管理端口>/judge/install.ps1 -OutFile $p; & $p -Token '<评测机令牌>'
+    $p = Join-Path $env:TEMP algogauge-judge-install.ps1; iwr -UseBasicParsing http://<服务端管理端口>/judge/install.ps1 -OutFile $p; & $p -Token '<评测机令牌>'
 
 可选参数：
     -Server URL       服务端管理端口地址（默认：发这个脚本的那台服务端）
@@ -16,7 +16,7 @@
 幂等：重复运行 = 换令牌 / 换参数 / 升级评测机程序，然后重启计划任务。
 
 装到：
-    <安装目录>\syncoj-judge.pyz   评测机程序（服务端按需打包的 zipapp，只用标准库）
+    <安装目录>\algogauge-judge.pyz   评测机程序（服务端按需打包的 zipapp，只用标准库）
     <安装目录>\token              令牌（SYSTEM、Administrators、LOCAL SERVICE 可读；低完整性进程不可读）
     <安装目录>\cache              数据包缓存（LOCAL SERVICE 可改；低完整性进程不可读）
     <安装目录>\boxes              评测工作目录（LOCAL SERVICE 可改）
@@ -25,11 +25,11 @@
     <安装目录>\install.json       安装方式（评测机远程卸载时据此清理自己）
     <安装目录>\env                「环境管理」装的 JDK、Kotlin、MinGW-w64（只有 SYSTEM、Administrators 能改）
     <安装目录>\python             Python 不在 Program Files 下时，给「环境管理」用的一份副本（只有 SYSTEM、Administrators 能改）
-    计划任务「SyncOJ Judge」：开机启动、以 LOCAL SERVICE 运行（不是 SYSTEM）、失败后每分钟重启
-    计划任务「SyncOJ Judge Cleanup」：以 SYSTEM 运行，开机与每 2 分钟看一眼 cache\.uninstall-requested，
+    计划任务「AlgoGauge Judge」：开机启动、以 LOCAL SERVICE 运行（不是 SYSTEM）、失败后每分钟重启
+    计划任务「AlgoGauge Judge Cleanup」：以 SYSTEM 运行，开机与每 2 分钟看一眼 cache\.uninstall-requested，
         在（评测机收到远程卸载、告别服务端后写的）才执行 uninstall.ps1；标记只看在不在，不读内容
-    计划任务「SyncOJ Judge Setup」：以 SYSTEM 运行，每分钟看一眼 cache\.setup-requested（管理端「环境管理」下了操作时
-        评测机写的），在才运行 syncoj-judge.pyz setup-env；标记里只认几个固定的操作名与组件名
+    计划任务「AlgoGauge Judge Setup」：以 SYSTEM 运行，每分钟看一眼 cache\.setup-requested（管理端「环境管理」下了操作时
+        评测机写的），在才运行 algogauge-judge.pyz setup-env；标记里只认几个固定的操作名与组件名
 
 安全：评测机以 LOCAL SERVICE 运行；选手程序与 checker 再降为受限令牌 + 低完整性级别，
 读不了令牌与数据包缓存（NO_READ_UP 标签）、写不了工作目录以外、读不了评测机进程内存。不隔离网络。
@@ -56,9 +56,11 @@ $PyzSha256 = '__SYNCOJ_PYZ_SHA256__'
 if ($EmbeddedServer -like '__SYNCOJ_*__') { $EmbeddedServer = '' }
 if ($PyzSha256 -like '__SYNCOJ_*__') { $PyzSha256 = '' }
 
-$TaskName = 'SyncOJ Judge'
-$CleanupTaskName = 'SyncOJ Judge Cleanup'
-$SetupTaskName = 'SyncOJ Judge Setup'
+$TaskName = 'AlgoGauge Judge'
+$CleanupTaskName = 'AlgoGauge Judge Cleanup'
+$SetupTaskName = 'AlgoGauge Judge Setup'
+# 0.15.0 之前的任务名与程序文件名（ADR-0025）：重跑时停掉、删掉。安装目录不改名
+$LegacyTaskNames = @('SyncOJ Judge Setup', 'SyncOJ Judge', 'SyncOJ Judge Cleanup')
 # 按 SID 授权与指定账号，不依赖系统语言
 $LocalServiceSid = 'S-1-5-19'
 $LocalServiceSidObject = New-Object Security.Principal.SecurityIdentifier $LocalServiceSid
@@ -228,7 +230,7 @@ foreach ($dir in @($CacheDir, $BoxDir)) {
 if ($LASTEXITCODE -ne 0) { Warn "没能授权 LOCAL SERVICE 写日志 $LogFile（icacls 失败）" }
 
 # ---- 程序 ----
-$Pyz = Join-Path $InstallDir 'syncoj-judge.pyz'
+$Pyz = Join-Path $InstallDir 'algogauge-judge.pyz'
 $Tmp = "$Pyz.download"
 Say "下载评测机程序：$Server/judge/worker.pyz"
 try {
@@ -251,8 +253,18 @@ if ($existing) {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 1
 }
+foreach ($name in $LegacyTaskNames) {
+    if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
+        Say "已删除旧计划任务「$name」"
+    }
+}
+$LegacyPyz = Join-Path $InstallDir 'syncoj-judge.pyz'
 Stop-Leftover $Pyz
+Stop-Leftover $LegacyPyz
 Start-Sleep -Seconds 1
+if (Test-Path -LiteralPath $LegacyPyz) { Remove-Item -Force -LiteralPath $LegacyPyz -ErrorAction SilentlyContinue }
 Move-Item -Force -Path $Tmp -Destination $Pyz
 
 # ---- 卸载脚本与安装清单 ----

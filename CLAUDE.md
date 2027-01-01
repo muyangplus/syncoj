@@ -4,15 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 算衡 AlgoGauge（原名 SyncOJ）是考场用的「在线同步评测」系统：考试机上的静默 Agent 回收代码、接收下发文件；
 服务端落盘到 `source/<场次>/<选手编号>/` 供 LemonLime / Arbiter 读取，并扫描评测结果回写成绩。
-命令、目录、包名与协议标识仍是 `syncoj`，不要改（ADR-0025）。仓库里的文档、注释、提交信息都是中文 —— 新写的也用中文。
+命令与服务名是 `algogauge-*`；目录、Python 包名、`SYNCOJ_*` 与协议标识仍是 `syncoj`，不要改（ADR-0025）。仓库里的文档、注释、提交信息都是中文 —— 新写的也用中文。
 
 ## 常用命令
 
 ```bash
 # 服务端（Python 3.8+）
 python -m venv .venv && .venv/bin/pip install -e "server[dev]"
-.venv/bin/syncoj-server init                    # 建库 + 管理员 + .key/ 下的密钥
-.venv/bin/syncoj-server serve --host 0.0.0.0     # 管理端 :8000
+.venv/bin/algogauge-server init                    # 建库 + 管理员 + .key/ 下的密钥
+.venv/bin/algogauge-server serve --host 0.0.0.0     # 管理端 :8000
 
 # 前端
 cd web && npm install && npm run dev             # :5173，API 代理到 :8000
@@ -52,7 +52,7 @@ python scripts/release.py versions                               # 四处版本�
 - **服务端分层**：`api/`（`admin.py` 管理端的登录与公共部分、`admin_*.py` 按功能分的管理端接口、`agent.py` 机器端、`player.py` 免登录考生页、`meta.py`）→ `services/`（业务逻辑）
   → `models.py` / `db.py`。`main.py:create_app()` 是工厂（不在模块级建 app，避免 import 时建目录）。
   在线状态放内存 `registry.py`，`tasks/flush.py` 批量落库，`tasks/judge.py` 扫描结果目录回写成绩。
-  自带评测（§12）：`judging/` 是只用标准库的评测机（`syncoj-judge`，沙箱 isolate / rlimit），经 `api/judge.py`
+  自带评测（§12）：`judging/` 是只用标准库的评测机（`algogauge-judge`，沙箱 isolate / rlimit），经 `api/judge.py`
   领任务，结果写进 `judge_result/` 走同一套扫描；服务端主动通告（§11）在 `services/announce.py`。
   上传内容按内容寻址存 `blobs/`，再落到 `source/`。库结构演进用 `PRAGMA user_version` + `migrations.py` 有序迁移。
 - **两个端口**：管理端端口提供全部 API 与 `/docs`；公开端口（默认 80）只暴露装机页与考生页，管理端在那里不存在。

@@ -10,9 +10,9 @@ AlgoGauge, formerly SyncOJ, runs programming contests in an exam room: it collec
 
 | Component | What it does | Where it runs |
 |---|---|---|
-| Server `syncoj-server` | Contests, rosters, file transfer and scores; the admin interface and the contestant page | One machine on the exam room network, Python 3.8+ |
+| Server `algogauge-server` | Contests, rosters, file transfer and scores; the admin interface and the contestant page | One machine on the exam room network, Python 3.8+ |
 | Contestant machine agent | Uploads code and receives files in the background; does not judge | Every contestant machine: NOI Linux 2.0, Ubuntu 22.04 / 24.04 / 26.04, or 64-bit Windows 10 and later |
-| Judge worker `syncoj-judge` (optional) | Compiles and runs the code, and returns the results to the server | One or more Linux / Windows machines; can share the server's machine (Linux) |
+| Judge worker `algogauge-judge` (optional) | Compiles and runs the code, and returns the results to the server | One or more Linux / Windows machines; can share the server's machine (Linux) |
 
 Without a judge worker, use LemonLime or Arbiter to judge the code the server has collected. The server reads those scores back as well.
 
@@ -23,8 +23,8 @@ Download `syncoj-<version>.tar.gz` from [Releases](https://github.com/muyangplus
 ```bash
 tar -xzf syncoj-<version>.tar.gz && cd syncoj-<version>
 python3 -m venv .venv && .venv/bin/pip install -e server
-.venv/bin/syncoj-server init
-.venv/bin/syncoj-server serve --host 0.0.0.0
+.venv/bin/algogauge-server init
+.venv/bin/algogauge-server serve --host 0.0.0.0
 ```
 
 Open `http://<server IP>:8000`, sign in as `admin` with the password printed by `init`, then install the other components:

@@ -310,7 +310,7 @@ def test_交互确认时打对名字才执行(
     layout = make_installed(installer_module, workdir)
 
     monkeypatch.setattr(installer_module.sys, "stdin", _FakeTty())
-    monkeypatch.setattr("builtins.input", lambda prompt="": "syncoj-agent")
+    monkeypatch.setattr("builtins.input", lambda prompt="": "algogauge-agent")
 
     rc = installer_module.main(uninstall_args(installer_module, layout, extra=["--keep-user"]))
 

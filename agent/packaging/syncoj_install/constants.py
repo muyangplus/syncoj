@@ -40,7 +40,9 @@ DEFAULT_SCAN_PREFIX = "none"
 #: （例如非 POSIX 的构建机上做 dry-run）。正常运行**不再默认新建专用账号** ——
 #: 默认是"跑安装的那个人"，见 :func:`default_run_user`。
 DEFAULT_RUN_USER = "syncoj"
-SERVICE_NAME = "syncoj-agent"
+SERVICE_NAME = "algogauge-agent"
+#: 0.15.0 之前的服务名（ADR-0025）。重跑安装器时停掉、删掉这些单元，卸载时也一并删
+LEGACY_SERVICE_NAME = "syncoj-agent"
 
 CONFIG_FILENAME = "agent.ini"
 UNIT_FILENAME = SERVICE_NAME + ".service"
@@ -66,6 +68,10 @@ BOOTSTRAP_KEY_FILENAME = "bootstrap.key"
 AUTOSTART_DIR = Path("/etc/xdg/autostart")
 AUTOSTART_FILENAME = "syncoj-desktop.desktop"
 DEFAULT_UNIT_DIR = "/etc/systemd/system"
+#: 旧名字的单元，按停用顺序：触发器先停，免得它又把管理单元拉起来
+LEGACY_UNIT_FILENAMES = tuple(
+    LEGACY_SERVICE_NAME + suffix for suffix in ("-admin.path", ".service", "-enroll.service", "-admin.service")
+)
 #: 升级签名公钥。它不是秘密（只是信任锚），0644 即可。
 #:
 #: 安装包可以自带一份（``build_bundle.py`` 从仓库 ``.key/`` 打进去），落点固定在
@@ -125,7 +131,7 @@ INSTALL_BUNDLE_PATH = "/api/v1/agent/install/bundle"
 #: 像配好了的猜值。安装器会为此打一条显眼的警告 —— 因为把它当成真实地址的后果
 #: 是机器去连自己，而现场只看到"注册不上"。
 DEFAULT_SERVER_URL = "https://127.0.0.1:8000"
-#: 从源码仓库跑安装器时，密钥的默认位置（``syncoj-server init`` 生成的地方）。
+#: 从源码仓库跑安装器时，密钥的默认位置（``algogauge-server init`` 生成的地方）。
 DEFAULT_BOOTSTRAP_KEY_FILE = REPO_ROOT / ".key" / BOOTSTRAP_KEY_FILENAME
 #: 装机时以 root 身份跑一次注册的单元。
 #:

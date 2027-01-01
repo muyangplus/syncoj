@@ -111,7 +111,7 @@ def test_serve_warns_when_stale(tmp_path: Path, capsys: pytest.CaptureFixture) -
     settings.web_dist = dist
     assert cli._check_web_dist(settings) == 0
     err = capsys.readouterr().err
-    assert "前端构建已过期" in err and "syncoj-server build-web" in err
+    assert "前端构建已过期" in err and "algogauge-server build-web" in err
 
 
 def test_build_without_npm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

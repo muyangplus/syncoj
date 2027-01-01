@@ -25,11 +25,11 @@
 1. 启动服务端（还没 `init` 过的先按 [`../README.md`](../README.md) 装好）：
 
    ```bash
-   syncoj-server serve --host 0.0.0.0
+   algogauge-server serve --host 0.0.0.0
    ```
 
    预期：打印 `[i] 考试机页面: http://…/   （公开端口 80；管理界面在 8000）`。
-2. 浏览器打开 `http://<服务端>:8000`，以 `admin` 登录；就在服务端电脑上时运行 `syncoj-server login`，不用输密码。忘记密码 → 见 [`operate.md`](operate.md)「登录管理端与忘记密码」。预期：进入「工作台」。
+2. 浏览器打开 `http://<服务端>:8000`，以 `admin` 登录；就在服务端电脑上时运行 `algogauge-server login`，不用输密码。忘记密码 → 见 [`operate.md`](operate.md)「登录管理端与忘记密码」。预期：进入「工作台」。
 3. 「场次管理」→「新建场次」（或顶栏「快捷操作」→「新建场次」）。可选：填开考 / 结束时间；指定默认名单（名单已经建好时），勾着「把名单里的人加为选手」就不用做第 4、5 步。预期：自动切到新场次并进入「工作台」。
 4. 「名单库」→「新建名单」→ 选中该名单 →「粘贴导入」（可直接从 Excel 粘贴）。预期：名单下方显示「共 N 人」。
 5. 把名单应用到场次，二选一：
@@ -43,7 +43,7 @@
 7. 装 Agent（→ 见 [`install-agent.md`](install-agent.md)）：
 
    ```bash
-   syncoj-server bootstrap-key issue --out /etc/syncoj/bootstrap.key
+   algogauge-server bootstrap-key issue --out /etc/syncoj/bootstrap.key
    ```
 
    把密钥放进镜像（root 只读）→ 机器开机。预期：每台机器桌面出现「配对码.txt」。

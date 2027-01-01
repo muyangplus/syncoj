@@ -74,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
     config.add_argument(
         "--bootstrap-key",
         help=(
-            "镜像统一注册密钥（syncoj-server bootstrap-key issue 签发的）。"
+            "镜像统一注册密钥（algogauge-server bootstrap-key issue 签发的）。"
             "写入 <config-dir>/bootstrap.key（0600，属主 root），"
             "并装上开机注册单元。**这是唯一的注册方式** —— 已经是密钥的"
             "机器不必再传一遍，省略它不会影响已有的密钥。"
@@ -85,7 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "从文件读统一注册密钥。不指定时，如果正从源码仓库里跑，会自动用 "
-            "<仓库>/.key/bootstrap.key（syncoj-server init 生成的位置）；"
+            "<仓库>/.key/bootstrap.key（algogauge-server init 生成的位置）；"
             "都不是就与从前一样（不写密钥）。--bootstrap-key 优先于它。"
         ),
     )

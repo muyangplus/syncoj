@@ -16,7 +16,7 @@
 ----------------------
 ::
 
-    # 镜像预装（构建镜像时跑）。密钥用 syncoj-server bootstrap-key issue 签发，
+    # 镜像预装（构建镜像时跑）。密钥用 algogauge-server bootstrap-key issue 签发，
     # 明文只显示一次 —— 拿到就写进镜像，别再落在别处
     sudo python3 install.py --server https://10.0.0.1:8443 \
         --bootstrap-key <43 字符的密钥> --user student

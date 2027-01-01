@@ -22,7 +22,7 @@ bootstrap.key ─credential─▶ 配对码.txt on the desktop ─code─▶ bou
 | Item | Value |
 |---|---|
 | Shared enrolment key | `/etc/syncoj/bootstrap.key`, mode 0600, owned by root. Never put it in `agent.ini`, which contestants can read |
-| Issue it | `syncoj-server bootstrap-key issue --out /etc/syncoj/bootstrap.key` (shown only once) |
+| Issue it | `algogauge-server bootstrap-key issue --out /etc/syncoj/bootstrap.key` (shown only once) |
 | Machine credential (token) | Obtained at enrolment; used from then on to collect code, receive files, record scores and receive upgrades |
 | Pairing code | Six digits, valid for 30 minutes, single use. Not a credential, and not used again after pairing |
 | Paired with | A roster entry (a person). Afterwards the machine is recognised by `machine_uuid` |
@@ -140,7 +140,7 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh \
 2. If the agent has already run on the master, delete `credential.json` and `machine_uuid` from the state directory.
 3. Make the image.
 4. Deploy it to the machines.
-5. On first boot, `syncoj-agent-enroll.service` creates a separate credential and `machine_uuid` for each machine.
+5. On first boot, `algogauge-agent-enroll.service` creates a separate credential and `machine_uuid` for each machine.
 
 ## Windows contestant machines
 
@@ -151,7 +151,7 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh \
 3. Right-click Start, open PowerShell as administrator, paste and run:
 
    ```powershell
-   $p = Join-Path $env:TEMP syncoj-agent.ps1; iwr -UseBasicParsing http://<server>/api/v1/agent/install/bootstrap.ps1 -OutFile $p; powershell -ExecutionPolicy Bypass -File $p
+   $p = Join-Path $env:TEMP algogauge-agent.ps1; iwr -UseBasicParsing http://<server>/api/v1/agent/install/bootstrap.ps1 -OutFile $p; powershell -ExecutionPolicy Bypass -File $p
    ```
 
 4. Check that 「Agent 以 … 运行」 (the agent runs as …) in the output names the contestant account; if not, run it again with `-User <account>`. Expected: 「配对码.txt」 (pairing code) appears on the contestant's desktop.
@@ -177,8 +177,8 @@ The server downloads Python the first time a machine asks for it and then passes
 | Symptom | What to do |
 |---|---|
 | No pairing code on the desktop | The contestant account must be signed in; read `state\agent.log` and `state\crash.log` |
-| The machine is not listed under 「机器配对」 | Read `log\enroll.log`; it retries every 5 minutes, or run `schtasks /run /tn "SyncOJ Agent Enroll"` as administrator |
-| `agent.ini` was edited by hand | Run `schtasks /end /tn "SyncOJ Agent"` as administrator; the agent starts again within a minute |
+| The machine is not listed under 「机器配对」 | Read `log\enroll.log`; it retries every 5 minutes, or run `schtasks /run /tn "AlgoGauge Agent Enroll"` as administrator |
+| `agent.ini` was edited by hand | Run `schtasks /end /tn "AlgoGauge Agent"` as administrator; the agent starts again within a minute |
 | Antivirus software blocks it | Add `C:\Program Files\SyncOJ` to the trusted locations |
 
 ⚠️ A contestant signed in as an administrator can change or stop the agent. Use a standard account for the exam.
@@ -191,9 +191,11 @@ Installation, upgrade, rollback of a broken version and uninstallation are teste
 
 | Unit | Runs as | Purpose |
 |---|---|---|
-| `syncoj-agent-enroll.service` | root, oneshot; enabled and run once during installation | Runs `/usr/lib/syncoj/install.py --provision` (the agent code shipped with the installer, not the code in the release directory): exchanges `/etc/syncoj/bootstrap.key` for a machine credential, writes it to the state directory and gives it to the agent's account. Retries up to 5 times, 30 seconds apart |
-| `syncoj-agent.service` | the agent's account | Reads only the credential; waits if there is none; never reads the key |
-| `syncoj-agent-admin.path` / `.service` | root | Handles upgrade switches and remote uninstall requests |
+| `algogauge-agent-enroll.service` | root, oneshot; enabled and run once during installation | Runs `/usr/lib/syncoj/install.py --provision` (the agent code shipped with the installer, not the code in the release directory): exchanges `/etc/syncoj/bootstrap.key` for a machine credential, writes it to the state directory and gives it to the agent's account. Retries up to 5 times, 30 seconds apart |
+| `algogauge-agent.service` | the agent's account | Reads only the credential; waits if there is none; never reads the key |
+| `algogauge-agent-admin.path` / `.service` | root | Handles upgrade switches and remote uninstall requests |
+
+On machines installed before 0.15.0 the units are named `syncoj-agent*` (「SyncOJ Agent*」 on Windows). Run the install command again to switch to the names above; automatic upgrades do not rename them.
 
 → See [ADR-0009](../decisions/ADR-0009-registration-is-a-root-unit.md) (Chinese).
 
@@ -202,9 +204,9 @@ Installation, upgrade, rollback of a broken version and uninstallation are teste
 1. Look at the status and the logs:
 
    ```bash
-   systemctl status syncoj-agent-enroll.service --no-pager -l
-   journalctl -u syncoj-agent-enroll.service -n 30 --no-pager
-   journalctl -u syncoj-agent -n 30 --no-pager
+   systemctl status algogauge-agent-enroll.service --no-pager -l
+   journalctl -u algogauge-agent-enroll.service -n 30 --no-pager
+   journalctl -u algogauge-agent -n 30 --no-pager
    sudo tail -n 40 /var/lib/syncoj/agent.log
    ```
 
@@ -212,9 +214,9 @@ Installation, upgrade, rollback of a broken version and uninstallation are teste
 3. If you see `Start request repeated too quickly`, clear the limit:
 
    ```bash
-   sudo systemctl reset-failed syncoj-agent
-   sudo systemctl start syncoj-agent-enroll.service
-   sudo systemctl start syncoj-agent
+   sudo systemctl reset-failed algogauge-agent
+   sudo systemctl start algogauge-agent-enroll.service
+   sudo systemctl start algogauge-agent
    ```
 
 | Log | Cause | What to do |
@@ -224,7 +226,7 @@ Installation, upgrade, rollback of a broken version and uninstallation are teste
 | `Permission denied: '/etc/syncoj/agent.ini'` | A 0600 file left by an old installation and owned by another account | Run the installer again (it sets root:root 0644) → clear the limit |
 | `注册被限速（… 秒后可重试）` | Many machines enrolling at once hit the server's rate limit | Wait the number of seconds shown |
 | `扫描目录的父目录不存在: /root/...` | An old enrolment unit expanded paths with root's home directory | Upgrade. Workaround: `sudo HOME=/home/<agent account> … run_agent.py --provision` |
-| Service running, quiet log, no ticks on the server | No credential, waiting for enrolment | Check `syncoj-agent-enroll.service` |
+| Service running, quiet log, no ticks on the server | No credential, waiting for enrolment | Check `algogauge-agent-enroll.service` |
 
 ## Account
 
@@ -251,8 +253,8 @@ Desktop/                       ← deploy_root = {desktop}
 After changing paths, restart the service; no need to install again:
 
 ```bash
-sudo systemctl restart syncoj-agent
-journalctl -u syncoj-agent -n 30     # the first line shows the directories actually scanned
+sudo systemctl restart algogauge-agent
+journalctl -u algogauge-agent -n 30     # the first line shows the directories actually scanned
 ```
 
 Placeholders, how `{desktop}` is detected and how to write `agent.ini` → see [`../design/04-server.md`](../design/04-server.md) §4.5 and [ADR-0010](../decisions/ADR-0010-run-user-owns-path-templates.md) (Chinese).
@@ -383,7 +385,7 @@ sudo python3 install.py --uninstall --yes       # uninstall
 
 | Option | Description |
 |---|---|
-| `--yes` | Required without a terminal; otherwise you can type `syncoj-agent` to confirm |
+| `--yes` | Required without a terminal; otherwise you can type `algogauge-agent` to confirm |
 | `--dry-run` | Preview; `--yes` not needed |
 | `--keep-state` | Keep the state directory and the log |
 | `--keep-user` | Keep the system account the installer created with `--user` |
@@ -393,12 +395,12 @@ sudo python3 install.py --uninstall --yes       # uninstall
 The offline bundle does not contain the installer. If the server is already gone, uninstall by hand:
 
 ```bash
-sudo systemctl disable --now syncoj-agent syncoj-agent-enroll
-sudo rm -f /etc/systemd/system/syncoj-agent.service \
-           /etc/systemd/system/syncoj-agent-enroll.service
+sudo systemctl disable --now algogauge-agent algogauge-agent-enroll
+sudo rm -f /etc/systemd/system/algogauge-agent.service \
+           /etc/systemd/system/algogauge-agent-enroll.service
 sudo systemctl daemon-reload
-sudo systemctl disable --now syncoj-agent-admin.path
-sudo rm -f /etc/systemd/system/syncoj-agent-admin.path /etc/systemd/system/syncoj-agent-admin.service
+sudo systemctl disable --now algogauge-agent-admin.path
+sudo rm -f /etc/systemd/system/algogauge-agent-admin.path /etc/systemd/system/algogauge-agent-admin.service
 sudo rm -rf /usr/lib/syncoj                     # code of the root admin unit
 sudo rm -f /etc/sudoers.d/syncoj-uninstall      # sudoers rule of old versions
 sudo rm -rf /usr/local/lib/syncoj               # remote uninstall script of old versions
@@ -411,8 +413,8 @@ Do not delete the agent's account: by default it is the contestant's login accou
 ## Troubleshooting
 
 ```bash
-systemctl status syncoj-agent          # process state
-journalctl -u syncoj-agent -n 100      # output during systemd startup
+systemctl status algogauge-agent          # process state
+journalctl -u algogauge-agent -n 100      # output during systemd startup
 tail -f /var/lib/syncoj/agent.log      # agent log (rotated)
 /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
     --config /etc/syncoj/agent.ini --check      # only check the configuration

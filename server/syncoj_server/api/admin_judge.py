@@ -65,7 +65,15 @@ from ..storage import BlobTooLarge
 from ..services import builtin_judge, discovery, disk, judge_dist, judge_workers, smart_judge, std_verify, time_factors
 from ..services.self_update import contest_reason
 from ..services.judge import SCAN_LOCK, scan_contest_results
-from .admin import AdminIdentity, _iso, _reclaim_blobs, require_admin, require_confirm
+from .admin import (
+    AdminIdentity,
+    IntegrationCaller,
+    _iso,
+    _reclaim_blobs,
+    integration_access,
+    require_admin,
+    require_confirm,
+)
 from .admin_problems import _problem_out
 from .admin_scores import FlagFilter, flag_condition, _result_details
 from .deps import PageParams, get_ctx
@@ -629,12 +637,12 @@ def list_source_versions(
     problem: Optional[str] = Query(default=None, max_length=64, description="只看归到这道题的版本"),
     page: PageParams = Depends(),
     ctx: AppContext = Depends(get_ctx),
-    admin: AdminIdentity = Depends(require_admin),
+    caller: IntegrationCaller = Depends(integration_access("read_versions")),
 ) -> Page[SourceVersionOut]:
     """一位选手的代码版本历史（旧的在前），每版带最近一次评测结果 —— 分数 timeline 的数据。
 
     归题按**当前**题目模式现算（改了题目标识或模式也对得上）。一个人的版本数有界，在
-    Python 里切页。
+    Python 里切页。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。
     """
     with ctx.db.session() as session:
         player = session.get(Player, player_id)

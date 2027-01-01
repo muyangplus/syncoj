@@ -32,6 +32,7 @@ def _out(token: AccessToken, contest_ids: Optional[List[int]]) -> AccessTokenOut
         status = "expired"
     return AccessTokenOut(
         id=token.id, name=token.name, status=status, contest_ids=contest_ids,
+        permissions=access_tokens.permissions_of(token),
         created_by=token.created_by, created_at=_iso(token.created_at) or "",
         expires_at=_iso(token.expires_at), revoked_at=_iso(token.revoked_at),
         last_used_at=_iso(token.last_used_at), last_used_ip=token.last_used_ip,
@@ -81,6 +82,7 @@ def issue_access_token(
                 raise ApiError(404, "not_found", "场次不存在", details={"contest_ids": missing})
         token = AccessToken(
             name=name, token_hash=hash_token(raw), created_by=admin.username, all_contests=wanted is None,
+            permissions=access_tokens.join_permissions(payload.permissions),
             expires_at=utcnow() + timedelta(days=payload.expires_days) if payload.expires_days else None,
         )
         session.add(token)
@@ -89,8 +91,9 @@ def issue_access_token(
             session.add(AccessTokenContest(token_id=token.id, contest_id=contest_id))
         session.add(EventLog(
             level="info", category=access_tokens.CATEGORY,
-            message="%s 签发访问令牌 #%d「%s」（场次：%s；有效期：%s）" % (
+            message="%s 签发访问令牌 #%d「%s」（权限：%s；场次：%s；有效期：%s）" % (
                 admin.username, token.id, name,
+                "、".join(access_tokens.PERMISSIONS[item] for item in access_tokens.permissions_of(token)),
                 "全部" if wanted is None else "、".join("#%d" % item for item in wanted),
                 "%d 天" % payload.expires_days if payload.expires_days else "不限"),
         ))

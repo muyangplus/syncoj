@@ -5,7 +5,7 @@
 | 传输 | **明文 HTTP，只适用于可信二层网络**（见本文 §6.2）；经公网时由前面的反向代理提供 HTTPS（../design/07-ops-and-install.md §7.11）。服务端不终结 TLS；Agent 能连 `https://`（标准 CA 校验 + `ca_file`），无证书 pinning |
 | 认证 | 服务端只存 `sha256(token)`；按机吊销；机器身份靠 `machine_uuid`（首选）+ 硬件指纹（兜底） |
 | 配对 | 六位数字配对码只存哈希、限时 30 分钟、一次性、需管理员鉴权；认领机器 = 决定“谁的成绩算谁的” |
-| 对外访问令牌 | 给出题工作台等外部程序：只能列场次、预览与确认导入，其余管理接口 403；可吊销、设有效期、限定场次；只存哈希，使用记审计（[`../reference/integration-api.md`](../reference/integration-api.md)） |
+| 对外访问令牌 | 给外部程序：能列场次，另按签发时选的权限导入题目（`import`）或只读成绩、名单与代码（`read_results`），其余管理接口 403；可吊销、设有效期、限定场次；只存哈希，使用记审计（[`../reference/integration-api.md`](../reference/integration-api.md)） |
 | 管理端登录 | 口令只存 scrypt 哈希、过网前加密；服务端电脑上免密登录；记住的设备可移除（本文 §6.3） |
 | 授权 | token 只能访问本人场次与资源；下载的 asset 必须属于自己且被 `deploy_target` 引用 |
 | 路径 | 服务端**独立**做 `resolve()` + 白名单校验，绝不信任 Agent 上报的相对路径 |

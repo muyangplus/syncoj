@@ -1310,7 +1310,7 @@ export interface paths {
          * @description 一位选手的代码版本历史（旧的在前），每版带最近一次评测结果 —— 分数 timeline 的数据。
          *
          *     归题按**当前**题目模式现算（改了题目标识或模式也对得上）。一个人的版本数有界，在
-         *     Python 里切页。
+         *     Python 里切页。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。
          */
         get: operations["list_source_versions_api_v1_admin_contests__contest_id__judge_versions_get"];
         put?: never;
@@ -1336,6 +1336,28 @@ export interface paths {
          *     服务端 410。
          */
         get: operations["diff_source_versions_api_v1_admin_contests__contest_id__judge_versions_diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contests/{contest_id}/judge/versions/{version_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Source Version
+         * @description 一版代码的原文，逐字节与选手交的相同（不转码：老代码里常有 GBK 注释）。没评测过的版本也能取。
+         *
+         *     对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。内容已不在服务端 410。
+         */
+        get: operations["download_source_version_api_v1_admin_contests__contest_id__judge_versions__version_id__content_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1394,7 +1416,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Players */
+        /**
+         * List Players
+         * @description 选手名单。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。
+         */
         get: operations["list_players_api_v1_admin_contests__contest_id__players_get"];
         put?: never;
         /**
@@ -1596,7 +1621,7 @@ export interface paths {
         };
         /**
          * Score Matrix
-         * @description 「选手 × 题目」成绩矩阵。
+         * @description 「选手 × 题目」成绩矩阵。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。
          *
          *     **区分"0 分"和"没有成绩"**：``parse_status`` 为 ``missing`` 表示从未收到
          *     结果，``unparsed`` 表示收到了但看不懂。界面上这两者都不该显示成 0 ——
@@ -4374,6 +4399,8 @@ export interface components {
             expires_days: number | null;
             /** Name */
             name: string;
+            /** Permissions */
+            permissions?: ("import" | "read_results")[];
         };
         /**
          * AccessTokenIssuedOut
@@ -4396,6 +4423,8 @@ export interface components {
             last_used_ip?: string | null;
             /** Name */
             name: string;
+            /** Permissions */
+            permissions: ("import" | "read_results")[];
             /** Revoked At */
             revoked_at?: string | null;
             /**
@@ -4429,6 +4458,8 @@ export interface components {
             last_used_ip?: string | null;
             /** Name */
             name: string;
+            /** Permissions */
+            permissions: ("import" | "read_results")[];
             /** Revoked At */
             revoked_at?: string | null;
             /**
@@ -13114,6 +13145,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionDiffOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_source_version_api_v1_admin_contests__contest_id__judge_versions__version_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contest_id: number;
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

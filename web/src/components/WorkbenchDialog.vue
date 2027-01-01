@@ -56,6 +56,7 @@ const issue = useMutation(
       name: `OI 工作台 · ${target.value!.name}`.slice(0, MAX_NAME),
       contest_ids: [target.value!.id],
       expires_days: days.value,
+      permissions: ['import'],
     }),
   { success: '已签发', onDone: (result) => { if (open.value) issued.value = result } },
 )

@@ -1051,6 +1051,9 @@ class BootstrapKeyIssuedOut(BootstrapKeyOut):
     key: str
 
 
+AccessTokenPermission = Literal["import", "read_results"]
+
+
 class AccessTokenIn(_Base):
     """签发对外访问令牌（docs/reference/integration-api.md）。"""
 
@@ -1059,6 +1062,9 @@ class AccessTokenIn(_Base):
     contest_ids: Optional[List[int]] = Field(min_length=1, max_length=200)
     #: 有效天数；``null`` = 不过期。同样必填
     expires_days: Optional[int] = Field(ge=1, le=3650)
+    #: 权限：``import`` 导入题目，``read_results`` 读成绩表、选手名单、代码版本与原文。
+    #: 不传 = 只能导入（加这个字段之前的行为）
+    permissions: List[AccessTokenPermission] = Field(default_factory=lambda: ["import"], min_length=1, max_length=8)
 
 
 class AccessTokenOut(_Base):
@@ -1067,6 +1073,7 @@ class AccessTokenOut(_Base):
     status: Literal["active", "expired", "revoked"]
     #: 限定的场次 id；``null`` = 全部；空列表 = 限定的场次都已删除
     contest_ids: Optional[List[int]] = None
+    permissions: List[AccessTokenPermission]
     created_by: str
     created_at: str
     expires_at: Optional[str] = None

@@ -239,6 +239,9 @@ export const paths = {
     `${ADMIN}/contests/${contestId}/judge/tasks/${taskId}/adopt`,
   /** 一位选手的代码版本历史与每版评测结果（分数 timeline）。 */
   contestJudgeVersions: (contestId: number) => `${ADMIN}/contests/${contestId}/judge/versions`,
+  /** 一版代码的原文（附件）。 */
+  contestJudgeVersionContent: (contestId: number, versionId: number) =>
+    `${ADMIN}/contests/${contestId}/judge/versions/${versionId}/content`,
   /** 同一名选手两版代码的逐行对比。 */
   contestJudgeVersionsDiff: (contestId: number) =>
     `${ADMIN}/contests/${contestId}/judge/versions/diff`,

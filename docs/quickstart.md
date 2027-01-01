@@ -137,4 +137,6 @@
 
 → 接口见 [`reference/player-api.md`](reference/player-api.md)。
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/player-settings-dark.png"><img alt="考生页设置：总开关，以及显示哪些内容、按什么顺序（图中全部打开）" src="images/player-settings-light.png" width="800"></picture>
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="images/player-dark.png"><img alt="考生页：倒计时、公告、下发文件，以及打开后才显示的已收到的代码" src="images/player-light.png" width="800"></picture>

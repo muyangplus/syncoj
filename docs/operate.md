@@ -477,6 +477,8 @@ algogauge-server backup restore --from /拷到的位置/syncoj-backups --yes
 
 每项权限能做什么、接口怎么调 → 见 [`reference/integration-api.md`](reference/integration-api.md)。
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/access-tokens-dark.png"><img alt="签发访问令牌：按只读、写入、高风险勾选权限" src="images/access-tokens-light.png" width="800"></picture>
+
 ## 命令行等价流程
 
 ```bash

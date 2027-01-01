@@ -137,4 +137,6 @@ Signing in with a player number, for machines whose agent is not running or whos
 
 → API: see [`../reference/player-api.md`](../reference/player-api.md) (Chinese).
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/player-settings-dark.png"><img alt="Contestant page settings: switches, and what appears in what order (everything turned on here)" src="../images/player-settings-light.png" width="800"></picture>
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="../images/player-dark.png"><img alt="Contestant page: countdown, announcement, delivered files, and collected code (shown only when turned on)" src="../images/player-light.png" width="800"></picture>

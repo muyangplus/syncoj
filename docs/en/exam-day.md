@@ -27,6 +27,8 @@ If the exam is postponed, change only the contest's start time; the password mov
 
 ⚠️ The zip password stops casual peeking. It is not strong encryption → see [ADR-0011](../decisions/ADR-0011-zipcrypto-not-aes.md) (Chinese).
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/deploys-dark.png"><img alt="File delivery: available files, and how many machines each delivery has reached" src="../images/deploys-light.png" width="800"></picture>
+
 ## Pre-exam check
 
 「开考前检查」 (Pre-exam check) refreshes every 8 seconds and lists only what is wrong. Work through it until it says 「全部通过」 (All passed).
@@ -41,6 +43,8 @@ If the exam is postponed, change only the contest's start time; the password mov
 | 缺数据包 / 标程未通过的题 (missing data package, failing reference solution) | 「评测」 (Judging) → 「题目」 (Problems) → see [`judge.md`](judge.md) |
 
 The check only informs you. It never blocks the start.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/preflight-dark.png"><img alt="Pre-exam check: machines that are offline or short of disk" src="../images/preflight-light.png" width="800"></picture>
 
 ## Starting and ending
 
@@ -101,7 +105,7 @@ For a machine that lost its network or broke, when the code can only be copied o
 - 「没有选手登录桌面」 (Nobody is logged in to the desktop) although the contestant is logged in: the machine was set up by an older installer. Run the install command again, then log out and back in.
 - On Windows, 「已打开」 only means the request was handed to the system. Look at the screen to be sure.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../images/beta-machine-actions-dark.png"><img alt="Remote actions page" src="../images/beta-machine-actions-light.png" width="800"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/machine-actions-dark.png"><img alt="Remote actions page" src="../images/machine-actions-light.png" width="800"></picture>
 
 ## Importing scores from another judge
 

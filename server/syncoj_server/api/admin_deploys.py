@@ -82,6 +82,10 @@ def create_deploy(
             target_kind=payload.target_kind, target_group=payload.target_group,
             dest_dir=dest_dir, mode=payload.mode,
         )
+        admin.confirm(
+            "下发文件", contests=[contest.slug], players=[player.player_no for player in players],
+            changes=["下发「%s」到 %s" % (asset.filename, dest_dir)], state=asset.sha256,
+        )
         return _one_deploy_task_out(session, task, include_targets=False)
 
 
@@ -355,6 +359,9 @@ def delete_deploy(
             counts[target.status] = counts.get(target.status, 0) + 1
         unfinished = counts.get(DeployStatus.PENDING, 0) + counts.get(DeployStatus.READY, 0)
         contest_id = task.contest_id
+        admin.confirm(
+            "删除下发记录", counts={"还没下完的机器": unfinished}, changes=["删除「%s」的下发记录" % filename]
+        )
         session.delete(task)
         session.add(
             EventLog(

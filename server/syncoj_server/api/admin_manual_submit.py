@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict
+from typing import Dict, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy import func, select
@@ -80,9 +80,15 @@ def submit_manual_code(
     不受考试时间限制。归不到题目的路径 400 ``path_unmatched``，已归档的场次 409
     ``contest_archived``。
     """
+    def confirm(player_no: str, rel_path: str, ident: Optional[str], replaced: Optional[str]) -> None:
+        admin.confirm(
+            "补交代码", players=[player_no], problems=[ident] if ident else [],
+            changes=["%s %s" % ("替换" if replaced else "新增", rel_path)], state=replaced,
+        )
+
     try:
         done = manual_submit.submit(
-            ctx, contest_id, player_id, path, file.file, admin.username, utcnow()
+            ctx, contest_id, player_id, path, file.file, admin.username, utcnow(), confirm
         )
     except upload.UploadRejected as exc:
         if exc.code is None:

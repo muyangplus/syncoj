@@ -166,6 +166,8 @@ def test_every_server_path_is_declared_in_the_frontend() -> None:
         - {ADMIN_PREFIX + p for p in load_declared_paths()}
         # 明文口令登录留给脚本，网页只用加密的 /login/sealed（§6.3）
         - {ADMIN_PREFIX + "/login"}
+        # 只给访问令牌查自己，管理员会话调它是 400，网页没有可用的场合（对外接口第 3 节）
+        - {ADMIN_PREFIX + "/access-tokens/self"}
     )
     assert not undeclared, (
         "服务端有这些管理端接口，但 web/src/api/endpoints.ts 里没有声明"

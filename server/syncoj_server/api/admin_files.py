@@ -18,6 +18,7 @@ from ..services import manual_submit, matching, problem_rules
 from .admin import (
     AdminIdentity,
     _bulk_delete,
+    _count,
     _iso,
     _reclaim_blobs,
     require_admin,
@@ -186,6 +187,11 @@ def delete_source_file(
         sha256 = row.sha256
         was_live = row.deleted_at is None
         player_no = player.player_no if player else "?"
+        versions = _count(session, SourceVersion, SourceVersion.player_id == row.player_id, SourceVersion.rel_path == rel_path)
+        admin.confirm(
+            "删除代码记录", players=[player_no], counts={"历史版本": versions},
+            changes=["删除 %s" % rel_path], state=[sha256, was_live],
+        )
         # 这个路径的版本历史一起删（§12.9）
         version_filter = (SourceVersion.player_id == row.player_id, SourceVersion.rel_path == rel_path)
         version_hashes = list(session.execute(
@@ -247,6 +253,16 @@ def clear_source_files(
         # 一场比赛的台账能有上万行：只取要回收的内容指纹，删除走一条 DELETE
         hashes = set(
             session.execute(select(SourceFile.sha256).where(*conditions).distinct()).scalars()
+        )
+        players = session.execute(
+            select(Player.player_no).join(SourceFile, SourceFile.player_id == Player.id)
+            .where(*conditions).distinct().order_by(Player.player_no)
+        ).scalars()
+        admin.confirm(
+            "清理代码记录", contests=[contest.slug], players=players,
+            counts={"代码记录": _count(session, SourceFile, *conditions)},
+            changes=["连还在的文件一起清" if purge else "只清已消失的"],
+            typed=payload.confirm, state=sorted(hashes),
         )
         # 版本历史（§12.9）跟着被删的台账行走：同一 (选手, 路径) 的历史一起删
         doomed = select(SourceFile.id).where(

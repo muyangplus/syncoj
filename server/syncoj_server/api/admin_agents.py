@@ -63,6 +63,11 @@ def _announce_status(ctx: AppContext) -> AnnounceStatusOut:
     )
 
 
+def _machine_label(agent: Agent) -> str:
+    """预演里怎么称呼一台机器。"""
+    return "%s（#%d）" % (agent.hostname or agent.machine_id[:16], agent.id)
+
+
 @router.get("/machines/announce", response_model=AnnounceStatusOut)
 def announce_status(
     ctx: AppContext = Depends(get_ctx),
@@ -346,6 +351,7 @@ def revoke_pending_machine(
         # 主机名可能是空的（Agent 读不到 hostname 时），退回 machine_id 作为标识 ——
         # 空字符串会让"原样输入"变成一个谁都不用输入的空操作
         require_confirm(agent.hostname or agent.machine_id, confirm, "机器名")
+        admin.confirm("移除待配对机器", machines=[_machine_label(agent)], typed=confirm, state=agent.machine_id)
         session.delete(agent)
     ctx.registry.forget(agent_id)
     ctx.pair_codes.forget(agent_id)
@@ -376,6 +382,7 @@ def clear_pending_machines(
                 )
             ).scalars()
         )
+        admin.confirm("清空待配对机器", machines=[_machine_label(agent) for agent in rows], typed=payload.confirm)
         # 硬删（理由见 revoke_pending_machine）：打标记会让整批机器永久回不来
         for agent in rows:
             session.delete(agent)
@@ -526,6 +533,10 @@ def rebind_agent(
                 {"player_no": entry.player_no},
             )
         old_no = previous.player_no if previous is not None else "（未绑定）"
+        admin.confirm(
+            "改派机器", machines=[_machine_label(agent)], players=[entry.player_no],
+            changes=["%s → %s" % (old_no, entry.player_no)], state=agent.contest_id,
+        )
         # 改派之后场次指定作废，让它按新身份重新解析
         agent.contest_id = None
         session.flush()
@@ -565,6 +576,7 @@ def set_agent_contest(
                 status_code=409, detail="这台机器还没有配对到人，先配对再指定场次"
             )
 
+        before = agent.contest_id
         if payload.contest_id is None:
             agent.contest_id = None
             detail = "已取消指定场次，改回自动匹配"
@@ -577,6 +589,12 @@ def set_agent_contest(
             agent.contest_id = contest.id
             detail = "已指定场次「%s」" % contest.name
         session.flush()
+        if agent.contest_id != before:
+            admin.confirm(
+                "指定机器的场次", machines=[_machine_label(agent)], changes=[
+                    "场次：%s → %s" % tuple("自动" if item is None else "#%d" % item for item in (before, agent.contest_id))
+                ],
+            )
 
     # 归属变了，内存里的解析结果立刻作废 —— 下一轮 tick 会重新解析
     ctx.registry.forget(agent_id)
@@ -607,6 +625,8 @@ def unbind_agent(
             return SimpleAck(ok=True, detail="这台机器本来就没配对")
         removed = agent_bindings.unbind(session, agent, roster_id)
         paired = agent.is_paired
+        if removed:
+            admin.confirm("解除配对", machines=[_machine_label(agent)], players=removed)
 
     if not removed:
         return SimpleAck(ok=True, detail="这台机器在这份名单里没有绑定")
@@ -652,6 +672,7 @@ def revoke_agent(
         ]
         player_no = "、".join(held) if held else "（未配对）"
         machine_id = agent.machine_id
+        admin.confirm("作废机器", machines=[_machine_label(agent)], players=held, typed=confirm, state=machine_id)
         session.delete(agent)
         session.add(
             EventLog(
@@ -738,6 +759,10 @@ def uninstall_agent(
                 ),
             )
 
+        admin.confirm(
+            "卸载考试机程序", machines=[_machine_label(agent)], typed=confirm, state=machine_uuid,
+            players=[person.player_no for person in agent_bindings.load_bindings(session, [agent.id]).get(agent.id, [])],
+        )
         ctx.pending_uninstalls.request(
             machine_uuid,
             agent_id=agent.id,

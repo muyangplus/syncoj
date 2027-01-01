@@ -12,7 +12,7 @@ from ..errors import ApiError
 from ..models import Player, SourceVersion
 from ..schemas import DiffChangeOut, VersionDiffOut
 from ..services import code_diff
-from .admin import AdminIdentity, IntegrationCaller, integration_access, require_admin
+from .admin import AdminIdentity, require_admin
 from .attachments import blob_response
 from .deps import get_ctx
 
@@ -24,7 +24,7 @@ def download_source_version(
     contest_id: int,
     version_id: int,
     ctx: AppContext = Depends(get_ctx),
-    caller: IntegrationCaller = Depends(integration_access("read_code")),
+    admin: AdminIdentity = Depends(require_admin),
 ) -> Response:
     """一版代码的原文，逐字节与选手交的相同（不转码：老代码里常有 GBK 注释）。没评测过的版本也能取。
 

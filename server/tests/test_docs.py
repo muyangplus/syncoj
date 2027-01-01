@@ -786,7 +786,9 @@ def style_problems(text: str, check_words: bool = True) -> List[str]:
 
     levels = headings_of(text)
     first = next((line for _, line in prose if line.strip()), "")
-    if not first.startswith("# ") or sum(level == 1 for _, level, _ in levels) != 1:
+    # Markdown 的标题没法居中，根目录两份 README 的一级标题用 <h1>
+    html = sum(line.startswith("<h1") for _, line in prose)
+    if not first.startswith(("# ", "<h1")) or html + sum(level == 1 for _, level, _ in levels) != 1:
         problems.append("1: 要以一级标题开头，且全文只有这一个")
     for (_, before, _), (lineno, level, title) in zip(levels, levels[1:]):
         if level > before + 1:

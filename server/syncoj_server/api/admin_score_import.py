@@ -24,6 +24,7 @@ from ..services import score_import
 from ..services.builtin_judge import result_path, write_result
 from ..services.judge import SCAN_LOCK, scan_contest_results
 from .admin import AdminIdentity, _iso, require_admin
+from .admin_scores import scores_state
 from .deps import get_ctx
 
 log = logging.getLogger(__name__)
@@ -162,11 +163,13 @@ def import_scores(
             )
         }
         slug = contest.slug
+        before = scores_state(session, contest_id) if admin.token is not None else {}
 
     report = ScoreImportOut()
     name = (file.filename or "")[:200]
     now = _iso(utcnow())
     writes = []
+    changes = []
     for player_id, row in found.rows:
         for item in mappings:
             text = row[item.column]
@@ -185,11 +188,20 @@ def import_scores(
             if (player_id, item.problem) in manual:
                 report.manual += 1
                 continue
+            old = before.get((player_id, item.problem))
+            changes.append("%s %s：%s → %d" % (
+                numbers[player_id], item.problem, "无" if old is None else old, cell.score))
             writes.append((numbers[player_id], item.problem, {
                 "judge": "导入：%s" % kind, "score": cell.score, "max_score": full,
                 "imported_from": name, "judged_at": now,
             }))
 
+    admin.confirm(
+        "导入成绩", contests=[slug], players=sorted({row[0] for row in writes}),
+        problems=[item.problem for item in mappings],
+        counts={"写入成绩": len(writes), "保留手工录入": report.manual, "读不出": len(report.unreadable)},
+        changes=changes,
+    )
     try:
         for player_no, problem, document in writes:
             write_result(result_path(ctx, slug, player_no, problem), document)

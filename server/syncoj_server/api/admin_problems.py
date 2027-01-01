@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import json
-from typing import List, Optional
+from typing import Any, Iterable, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 
 from ..config import Settings
 from ..context import AppContext
-from ..models import Contest, EventLog, Problem
+from ..models import Contest, EventLog, Problem, utcnow
 from ..paths import PathValidationError, validate_relpath
 from ..schemas import (
     ConfirmIn,
@@ -26,7 +26,7 @@ from ..schemas import (
     TimeFactors,
     slice_page,
 )
-from ..services import builtin_judge, matching, problem_rules, std_verify, time_factors
+from ..services import builtin_judge, contest_time, matching, problem_rules, std_verify, time_factors
 from .admin import (
     AdminIdentity,
     _problem_blob_hashes,
@@ -57,6 +57,16 @@ def _validate_problem_ident(raw: str) -> str:
     except PathValidationError as exc:
         raise HTTPException(status_code=400, detail="题目标识不合法: %s" % exc)
     return text
+
+
+def confirm_if_live(
+    admin: AdminIdentity, session, title: str, contest_id: int, idents: Iterable[str],
+    changes: Iterable[str] = (), state: Any = None,
+) -> None:
+    """比赛进行中改题目会影响正在考的人：访问令牌要先确认。"""
+    contest = session.get(Contest, contest_id)
+    if contest_time.in_progress(contest, utcnow()):
+        admin.confirm("比赛进行中" + title, contests=[contest.slug], problems=idents, changes=changes, state=state)
 
 
 @router.get("/contests/{contest_id}/problems", response_model=Page[ProblemOut])
@@ -150,6 +160,10 @@ def import_problems(
             result.problems.append(_problem_out(row, ctx.settings))
 
         if result.created or result.updated:
+            confirm_if_live(
+                admin, session, "登记题目", contest_id, [row.ident for row in result.problems],
+                changes=["新增 %d 道，更新 %d 道" % (result.created, result.updated)],
+            )
             session.add(
                 EventLog(
                     level="info",
@@ -210,6 +224,7 @@ def update_problem(
             raise HTTPException(status_code=404, detail="题目不存在")
 
         ident = _validate_problem_ident(payload.ident)
+        before = (row.ident, row.title, row.order_index, row.note, row.file_patterns)
         if ident != row.ident:
             clash = session.execute(
                 select(Problem).where(
@@ -238,6 +253,14 @@ def update_problem(
         row.file_patterns = json.dumps(patterns, ensure_ascii=False) if patterns else None
 
         session.flush()
+        after = (row.ident, row.title, row.order_index, row.note, row.file_patterns)
+        confirm_if_live(
+            admin, session, "修改题目", row.contest_id, [before[0]], state=before,
+            changes=[
+                "%s：%s → %s" % (name, old or "无", new or "无")
+                for name, old, new in zip(("标识", "标题", "顺序", "备注", "归题模式"), before, after) if old != new
+            ],
+        )
         return _problem_out(row, ctx.settings)
 
 
@@ -260,6 +283,7 @@ def delete_problem(
         require_confirm(row.ident, confirm, "题目标识")
         ident = row.ident
         hashes = _problem_blob_hashes(session, [row.id])
+        admin.confirm("删除题目", problems=[ident], typed=confirm, state=hashes)
         std_verify.forget(session, row.contest_id, [ident])
         session.delete(row)
     _reclaim_blobs(ctx, hashes)
@@ -299,6 +323,7 @@ def clear_problems(
         rows = list(session.execute(stmt).scalars())
         removed = [row.ident for row in rows]
         hashes = _problem_blob_hashes(session, [row.id for row in rows])
+        admin.confirm("批量删除题目", contests=[contest.slug], problems=removed, typed=payload.confirm, state=hashes)
         std_verify.forget(session, contest_id, removed)
         for row in rows:
             session.delete(row)

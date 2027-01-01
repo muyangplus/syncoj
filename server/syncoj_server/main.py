@@ -196,7 +196,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     _remember_public_url(app, ctx)
 
     @app.exception_handler(PathValidationError)
-    async def _path_error(_request: Request, exc: PathValidationError) -> JSONResponse:
+    async def _path_error(request: Request, exc: PathValidationError) -> JSONResponse:
+        await errors.note_token_outcome(request, 400, "path_invalid")
         return errors.error_response(400, "path_invalid", "路径不合法：%s" % exc)
 
     @app.get("/healthz", tags=["meta"])

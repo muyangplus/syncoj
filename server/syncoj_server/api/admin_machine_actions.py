@@ -89,6 +89,12 @@ def request_machine_action(
                 player_port=None if launch else _player_port(ctx, request),
             )
             label = machine_actions.LABELS[payload.kind] + ("「%s」" % app_name if app_name else "")
+        running_now = machine_actions.running_seats(session)
+        admin.confirm(
+            "远程操作考试机：%s" % label,
+            machines=["%s（#%d）" % (machine_actions.name_of(agent), agent.id) for agent in agents],
+            counts={"正在比赛的机器": sum(1 for agent in agents if agent.id in running_now)},
+        )
         only = agents[0] if len(agents) == 1 else None
         session.add(EventLog(
             level="info", category=category, agent_id=only.id if only else None,

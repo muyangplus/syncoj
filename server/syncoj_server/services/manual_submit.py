@@ -14,7 +14,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, BinaryIO, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, BinaryIO, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from sqlalchemy import bindparam, select
 from sqlalchemy.orm import Session
@@ -123,17 +123,24 @@ def _replaced_scan(session: Session, row: Optional[SourceFile]) -> Optional[str]
 
 
 def submit(
-    ctx: AppContext, contest_id: int, player_id: int, path: str, stream: BinaryIO, operator: str, now: datetime
+    ctx: AppContext, contest_id: int, player_id: int, path: str, stream: BinaryIO, operator: str, now: datetime,
+    confirm: Callable[[str, str, Optional[str], Optional[str]], None] = lambda *_: None,
 ) -> Submitted:
-    """补交一个文件。不收时抛 :class:`upload.UploadRejected`。"""
+    """补交一个文件。不收时抛 :class:`upload.UploadRejected`。
+
+    ``confirm(考号, 路径, 题目, 会被替换的内容的 sha256)`` 在写任何东西之前调一次，它抛错就不收。
+    """
     try:
         rel_path = validate_relpath(path, max_length=ctx.settings.max_relpath_length)
     except PathValidationError as exc:
         raise upload.UploadRejected(400, None, "路径不合法: %s" % exc)
     # 先查再写 blobs/：不收的内容一个字节都不落盘
     with ctx.db.session() as session:
-        _load(session, contest_id, player_id)
-        _classify(session, ctx, contest_id, rel_path)
+        _, player = _load(session, contest_id, player_id)
+        ident = _classify(session, ctx, contest_id, rel_path)
+        confirm(player.player_no, rel_path, ident, session.execute(
+            select(SourceFile.sha256).where(SourceFile.player_id == player_id, SourceFile.rel_path == rel_path)
+        ).scalar())
     try:
         sha256, size = ctx.blobs.put_stream(stream, max_bytes=ctx.settings.max_file_size)
     except BlobTooLarge as exc:

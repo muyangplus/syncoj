@@ -343,7 +343,7 @@ class AccessToken(Base):
     #: 限定的场次删掉后关联行随之消失，那时应当什么都不能碰，而不是变成全部都能碰
     all_contests = Column(Boolean, nullable=False, default=False)
     #: 逗号分隔的权限，取值见 ``services/access_tokens.py`` 的 ``PERMISSIONS``
-    permissions = Column(String(128), nullable=False, default="import", server_default="import")
+    permissions = Column(String(512), nullable=False, default="import", server_default="import")
 
 
 class AccessTokenContest(Base):

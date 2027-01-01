@@ -47,3 +47,16 @@ def last_ends_at(session, contest: Contest) -> Optional[datetime]:
         return None
     _, longest = extensions(session, [contest.id]).get(contest.id, (0, 0))
     return contest.ends_at + timedelta(minutes=longest)
+
+
+def in_progress(contest: Contest, now: datetime) -> bool:
+    """换题、换设置会不会影响正在考的人：状态是进行中 / 封榜，或者正处在考试时间窗里。
+
+    比 ``builtin_judge.contest_in_progress`` 窄：那边"结束时间没到"就算，而考前把题导进一场
+    定好了时间的草稿场次是正常备赛，不该拦。"""
+    if contest.is_active:
+        return True
+    return (
+        contest.starts_at is not None and contest.starts_at <= now
+        and contest.ends_at is not None and now < contest.ends_at
+    )

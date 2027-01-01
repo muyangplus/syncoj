@@ -18,6 +18,7 @@ import { ElMessage } from 'element-plus'
 import { absolute, bootstrapCommand, installApi, uninstallCommand, windowsCommand } from '@/api'
 import { ApiError } from '@/api/client'
 import { describeError } from '@/api/crud'
+import BrandMark from '@/components/BrandMark.vue'
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import { machineServerUrl } from '@/publicMode'
 import { formatBytes } from '@/utils/format'
@@ -145,7 +146,7 @@ function goRollout(): void {
   <div class="install-page">
     <div class="install-shell">
       <header class="brand">
-        <span class="brand-mark">衡</span>
+        <BrandMark class="brand-mark" />
         <div>
           <div class="brand-title">算衡装机</div>
           <div class="brand-sub">考试机 Agent</div>
@@ -273,17 +274,8 @@ function goRollout(): void {
 
 /* 与 AppLayout 侧栏的品牌方块一致 */
 .brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 40px;
   height: 40px;
-  flex: none;
-  border-radius: 11px;
-  background: var(--sj-brand-gradient);
-  color: var(--el-color-white);
-  font-weight: 700;
-  font-size: 18px;
 }
 
 .brand-title {

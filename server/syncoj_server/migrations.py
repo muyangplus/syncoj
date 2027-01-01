@@ -993,6 +993,16 @@ def _migration_037_admin_session_origin(engine: Engine) -> None:
     _add_column(engine, "admin_session", "device_id", "INTEGER")
 
 
+def _migration_038_access_token_permissions(engine: Engine) -> None:
+    """038：访问令牌加权限。
+
+    之前签发的都只能导入题目，补成 ``import``：不会因为升级多出读成绩和代码的权限。
+    """
+    if "access_token" not in _tables(engine):
+        return
+    _add_column(engine, "access_token", "permissions", "VARCHAR(128) NOT NULL DEFAULT 'import'")
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
     (1, "统一密钥注册 + 名单库所需的结构", _migration_001_enrollment),
     (2, "机器永久绑定名单条目；去掉注册码链路", _migration_002_roster_binding),
@@ -1162,6 +1172,11 @@ MIGRATIONS: List[Tuple[int, str, Callable[[Engine], None]]] = [
         37,
         "管理员会话记下登录方式与设备",
         _migration_037_admin_session_origin,
+    ),
+    (
+        38,
+        "访问令牌加权限",
+        _migration_038_access_token_permissions,
     ),
 ]
 

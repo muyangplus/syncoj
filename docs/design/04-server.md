@@ -40,7 +40,7 @@
 | `agent_release` | Agent 版本与签名 |
 | `machine_action` | 打开考生页 / 启动程序的请求与最近一次结果（§7.12） |
 | `problem_file` | 随原生题目包导入的题面与附件，只存档、不下发（§12.8） |
-| `access_token` / `access_token_contest` | 外部程序的访问令牌（只存哈希）与限定的场次 |
+| `access_token` / `access_token_contest` | 外部程序的访问令牌（只存哈希）、它的权限与限定的场次 |
 | `admin` / `admin_session` | 管理员账号与会话 |
 | `admin_device` / `login_ticket` | 记住的设备；本机免密登录的一次性票据（§6.3） |
 

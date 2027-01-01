@@ -39,6 +39,19 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "enum": [
+                "import",
+                "read_results"
+              ],
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Permissions",
+            "type": "array"
           }
         },
         "required": [
@@ -116,6 +129,17 @@
             "title": "Name",
             "type": "string"
           },
+          "permissions": {
+            "items": {
+              "enum": [
+                "import",
+                "read_results"
+              ],
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
           "revoked_at": {
             "anyOf": [
               {
@@ -150,6 +174,7 @@
           "id",
           "name",
           "status",
+          "permissions",
           "created_by",
           "created_at",
           "token"
@@ -223,6 +248,17 @@
             "title": "Name",
             "type": "string"
           },
+          "permissions": {
+            "items": {
+              "enum": [
+                "import",
+                "read_results"
+              ],
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
           "revoked_at": {
             "anyOf": [
               {
@@ -253,6 +289,7 @@
           "id",
           "name",
           "status",
+          "permissions",
           "created_by",
           "created_at"
         ],
@@ -18858,7 +18895,7 @@
     },
     "/api/v1/admin/contests/{contest_id}/judge/versions": {
       "get": {
-        "description": "一位选手的代码版本历史（旧的在前），每版带最近一次评测结果 —— 分数 timeline 的数据。\n\n归题按**当前**题目模式现算（改了题目标识或模式也对得上）。一个人的版本数有界，在\nPython 里切页。",
+        "description": "一位选手的代码版本历史（旧的在前），每版带最近一次评测结果 —— 分数 timeline 的数据。\n\n归题按**当前**题目模式现算（改了题目标识或模式也对得上）。一个人的版本数有界，在\nPython 里切页。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。",
         "operationId": "list_source_versions_api_v1_admin_contests__contest_id__judge_versions_get",
         "parameters": [
           {
@@ -19021,6 +19058,56 @@
         ]
       }
     },
+    "/api/v1/admin/contests/{contest_id}/judge/versions/{version_id}/content": {
+      "get": {
+        "description": "一版代码的原文，逐字节与选手交的相同（不转码：老代码里常有 GBK 注释）。没评测过的版本也能取。\n\n对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。内容已不在服务端 410。",
+        "operationId": "download_source_version_api_v1_admin_contests__contest_id__judge_versions__version_id__content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contest_id",
+            "required": true,
+            "schema": {
+              "title": "Contest Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Source Version",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/contests/{contest_id}/manual-submit": {
       "post": {
         "description": "把一个文件补进这名选手的代码，成为当前版本；被替换的那一版留在版本历史里。\n\n不受考试时间限制。归不到题目的路径 400 ``path_unmatched``，已归档的场次 409\n``contest_archived``。",
@@ -19129,6 +19216,7 @@
     },
     "/api/v1/admin/contests/{contest_id}/players": {
       "get": {
+        "description": "选手名单。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。",
         "operationId": "list_players_api_v1_admin_contests__contest_id__players_get",
         "parameters": [
           {
@@ -19745,7 +19833,7 @@
     },
     "/api/v1/admin/contests/{contest_id}/scores": {
       "get": {
-        "description": "「选手 × 题目」成绩矩阵。\n\n**区分\"0 分\"和\"没有成绩\"**：``parse_status`` 为 ``missing`` 表示从未收到\n结果，``unparsed`` 表示收到了但看不懂。界面上这两者都不该显示成 0 ——\n那会让教师以为选手考砸了。\n\n再往下还分一层：``missing`` 里要看清是**交了但还没评测**（``submitted``\n为真）还是**压根没交**。前者等着就行，后者得去问人 —— 教师看矩阵主要\n就是想知道哪几个座位该去催。",
+        "description": "「选手 × 题目」成绩矩阵。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。\n\n**区分\"0 分\"和\"没有成绩\"**：``parse_status`` 为 ``missing`` 表示从未收到\n结果，``unparsed`` 表示收到了但看不懂。界面上这两者都不该显示成 0 ——\n那会让教师以为选手考砸了。\n\n再往下还分一层：``missing`` 里要看清是**交了但还没评测**（``submitted``\n为真）还是**压根没交**。前者等着就行，后者得去问人 —— 教师看矩阵主要\n就是想知道哪几个座位该去催。",
         "operationId": "score_matrix_api_v1_admin_contests__contest_id__scores_get",
         "parameters": [
           {

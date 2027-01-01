@@ -230,5 +230,5 @@ Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\synco
 
 ⚠️ 工作台直接运行本地代码、没有沙箱，不要装在考试服务器上。
 
-- 令牌只能列场次和导入题目。要给多个场次或别的程序用，走「访问令牌」→「签发」→ 见 [`reference/integration-api.md`](reference/integration-api.md)。
+- 这里签发的令牌只能列场次和导入题目。要给多个场次或别的程序用，走「访问令牌」→「签发」→ 见 [`reference/integration-api.md`](reference/integration-api.md)。
 - 启动命令可以在弹窗里改，留空恢复默认。

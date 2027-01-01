@@ -43,11 +43,13 @@ from ..services import (
 from ..services.player_no import player_no_problem
 from .admin import (
     AdminIdentity,
+    IntegrationCaller,
     _counts_by,
     _first_overlong,
     _iso,
     _player_code_hashes,
     _reclaim_blobs,
+    integration_access,
     require_admin,
     require_confirm,
 )
@@ -182,8 +184,9 @@ def list_players(
     online: Optional[bool] = None,
     order: PlayerOrder = "no",
     ctx: AppContext = Depends(get_ctx),
-    admin: AdminIdentity = Depends(require_admin),
+    caller: IntegrationCaller = Depends(integration_access("read_players")),
 ) -> Page[PlayerOut]:
+    """选手名单。对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。"""
     with ctx.db.session() as session:
         total, players = _pick_players(ctx, session, contest_id, page, q, online, order)
         # 两项统计都只算**这一页**的选手：曾经按全库分组再取用，

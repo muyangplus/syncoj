@@ -230,5 +230,5 @@ Export: 「评测」 → 「题目」 card → 「导出」 (Export) → choose 
 
 ⚠️ The workbench runs local code without a sandbox. Do not install it on the exam server.
 
-- The token can only list contests and import problems. For several contests or another program, use 「访问令牌」 → 「签发」 (Issue) → see [`reference/integration-api.md`](reference/integration-api.md).
+- A token issued here can only list contests and import problems. For several contests or another program, use 「访问令牌」 → 「签发」 (Issue) → see [`reference/integration-api.md`](reference/integration-api.md).
 - You can edit the start command in the dialog; leave it empty to restore the default.

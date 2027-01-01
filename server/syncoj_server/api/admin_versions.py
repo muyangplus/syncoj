@@ -1,20 +1,44 @@
-"""管理端：对比同一名选手的两版代码（§12.17）。版本列表在 ``admin_judge.py``。"""
+"""管理端：取一版代码的原文、对比同一名选手的两版代码（§12.17）。版本列表在 ``admin_judge.py``。"""
 
 from __future__ import annotations
 
 from typing import List
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 
 from ..context import AppContext
 from ..errors import ApiError
 from ..models import Player, SourceVersion
 from ..schemas import DiffChangeOut, VersionDiffOut
 from ..services import code_diff
-from .admin import AdminIdentity, require_admin
+from .admin import AdminIdentity, IntegrationCaller, integration_access, require_admin
+from .attachments import blob_response
 from .deps import get_ctx
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
+
+
+@router.get("/contests/{contest_id}/judge/versions/{version_id}/content")
+def download_source_version(
+    contest_id: int,
+    version_id: int,
+    ctx: AppContext = Depends(get_ctx),
+    caller: IntegrationCaller = Depends(integration_access("read_code")),
+) -> Response:
+    """一版代码的原文，逐字节与选手交的相同（不转码：老代码里常有 GBK 注释）。没评测过的版本也能取。
+
+    对外稳定接口：有 ``read_results`` 权限的访问令牌也能调。内容已不在服务端 410。
+    """
+    with ctx.db.session() as session:
+        version = session.get(SourceVersion, version_id)
+        player = session.get(Player, version.player_id) if version is not None else None
+        if version is None or player is None or player.contest_id != contest_id:
+            raise ApiError(404, "not_found", "这个版本不在本场次")
+        sha256, rel_path = version.sha256, version.rel_path
+    if not ctx.blobs.has(sha256):
+        raise ApiError(410, "gone", "这一版代码的内容已不在服务端")
+    return blob_response(ctx, sha256, rel_path.rsplit("/", 1)[-1], fallback="code.txt")
 
 
 @router.get("/contests/{contest_id}/judge/versions/diff", response_model=VersionDiffOut)

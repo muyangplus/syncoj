@@ -1,4 +1,4 @@
-/** 对外访问令牌：给出题工作台等外部程序用，只能列场次与导入题目。 */
+/** 对外访问令牌：给外部程序用，能做什么由签发时选的权限决定。 */
 
 import { request } from './client'
 import { listPage } from './crud'

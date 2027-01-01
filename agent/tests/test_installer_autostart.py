@@ -22,7 +22,7 @@ def make(installer_module, workdir: Path, extra=()):
 def test_写出的启动项能被桌面读懂且重跑不改动(installer_module, workdir: Path) -> None:
     instance = make(installer_module, workdir)
     instance.install_autostart()
-    path = workdir / "autostart" / "syncoj-desktop.desktop"
+    path = workdir / "autostart" / "algogauge-desktop.desktop"
     parser = configparser.RawConfigParser()
     parser.optionxform = str
     parser.read(str(path), encoding="utf-8")
@@ -45,7 +45,7 @@ def test_试运行和不装服务时不写(installer_module, workdir: Path, flag
 def test_默认装在系统的自动启动目录(installer_module) -> None:
     options = installer_module.build_parser().parse_args(["--user", "noi"])
     instance = installer_module.Installer(options, installer_module.Reporter(quiet=True))
-    assert instance.autostart_path.as_posix() == "/etc/xdg/autostart/syncoj-desktop.desktop"
+    assert instance.autostart_path.as_posix() == "/etc/xdg/autostart/algogauge-desktop.desktop"
 
 
 def test_卸载时一起删掉(installer_module, workdir: Path) -> None:

@@ -19,7 +19,7 @@
   编译器用普通令牌运行（也在 Job 里）。降权不可用时退回普通令牌，记告警（:attr:`WinJobSandbox.degraded`），不静默。
 * 工作目录的根必须是纯 ASCII 路径：MinGW 的 as / ld 用 ANSI API 打开文件，中文用户名的
   ``%TEMP%`` 会让编译失败。不是 ASCII 时依次退到 ``ALGOGAUGE_JUDGE_BOXES``、
-  ``%ProgramData%\\SyncOJ\\judge\\boxes``、``%SystemDrive%\\syncoj-judge-boxes``（:func:`box_root_candidates`）。
+  ``%ProgramData%\\AlgoGauge\\judge\\boxes``、``%SystemDrive%\\algogauge-judge-boxes``（:func:`box_root_candidates`）。
 * 计时：Job 记账的用户态 + 内核态 CPU 时间判 TLE；墙钟到 ``wall_seconds`` 就 ``TerminateJobObject``。
   内存：Job 记的峰值提交量（``PeakProcessMemoryUsed`` / 编译时 ``PeakJobMemoryUsed``）。
   输出：运行中每 25 ms 看一次工作目录增长，超过 ``output_bytes`` 就杀掉判 OLE。
@@ -135,14 +135,14 @@ def ascii_safe(path: str) -> bool:
 
 def box_root_candidates(base: Optional[str], environ: Mapping[str, str], tempdir: str) -> List[str]:
     """工作目录的根，按优先级：``base``（没给则系统临时目录）→ ``ALGOGAUGE_JUDGE_BOXES`` →
-    ``%ProgramData%\\SyncOJ\\judge\\boxes`` → ``%SystemDrive%\\syncoj-judge-boxes``。只留纯 ASCII 的。"""
+    ``%ProgramData%\\AlgoGauge\\judge\\boxes`` → ``%SystemDrive%\\algogauge-judge-boxes``。只留纯 ASCII 的。"""
     upper = {key.upper(): value for key, value in environ.items()}
     items = [str(base) if base else tempdir]
     if upper.get(BOXES_ENV):
         items.append(upper[BOXES_ENV])
     if upper.get("PROGRAMDATA"):
-        items.append(upper["PROGRAMDATA"].rstrip("\\/") + "\\SyncOJ\\judge\\boxes")
-    items.append((upper.get("SYSTEMDRIVE") or "C:").rstrip("\\/") + "\\syncoj-judge-boxes")
+        items.append(upper["PROGRAMDATA"].rstrip("\\/") + "\\AlgoGauge\\judge\\boxes")
+    items.append((upper.get("SYSTEMDRIVE") or "C:").rstrip("\\/") + "\\algogauge-judge-boxes")
     result: List[str] = []
     for item in items:
         if item and ascii_safe(item) and item not in result:

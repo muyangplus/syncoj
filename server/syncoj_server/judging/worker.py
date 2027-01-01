@@ -647,7 +647,7 @@ def build_parser() -> argparse.ArgumentParser:
                              "并发位依次 +1。同机各 worker 的号段不能重叠")
     parser.add_argument("--isolate", default="isolate", help="isolate 可执行文件路径")
     parser.add_argument("--cgroups", action="store_true", help="isolate 用 cgroup 记内存（需要 isolate 配好 cgroup）")
-    parser.add_argument("--cache-dir", default=None, help="数据包缓存目录（默认 ~/.cache/syncoj-judge）")
+    parser.add_argument("--cache-dir", default=None, help="数据包缓存目录（默认 ~/.cache/algogauge-judge）")
     parser.add_argument("--box-dir", default=None,
                         help="rlimit / winjob 的工作目录放在这里（默认系统临时目录；winjob 遇到非 ASCII 路径自动换）")
     parser.add_argument("--poll", type=float, default=DEFAULT_POLL_SECONDS, help="没有任务时多久问一次（秒）")
@@ -673,6 +673,17 @@ def setup_factory(manifest: uninstall.Manifest, cache: Path
     else:
         return (manifest.source.parent if manifest.source is not None else cache), None
     return state_dir, lambda action, names: toolchain.Request(action, names, state_dir, marker)
+
+
+def default_cache_dir(parent: Path) -> Path:
+    """手动运行时的缓存目录；0.17.0 之前叫 ``syncoj-judge``，改个名接着用（ADR-0027）。"""
+    current, legacy = parent / "algogauge-judge", parent / "syncoj-judge"
+    if legacy.is_dir() and not current.exists():
+        try:
+            legacy.rename(current)
+        except OSError:
+            return legacy
+    return current
 
 
 FAILURE_NAME = ".setup-failed"
@@ -728,7 +739,7 @@ def main(argv=None) -> int:
         format="%(asctime)s %(levelname)-7s %(message)s",
         filename=args.log_file,
     )
-    cache = Path(args.cache_dir) if args.cache_dir else Path.home() / ".cache" / "syncoj-judge"
+    cache = Path(args.cache_dir) if args.cache_dir else default_cache_dir(Path.home() / ".cache")
     manifest = uninstall.load_manifest(
         Path(args.install_manifest) if args.install_manifest else uninstall.default_manifest_path()
     )

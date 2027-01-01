@@ -1,10 +1,10 @@
 ﻿<#
-算衡评测机卸载（Windows，§12.10）。install.ps1 把它写到安装目录（默认 %ProgramData%\SyncOJ\judge\uninstall.ps1），
+算衡评测机卸载（Windows，§12.10）。install.ps1 把它写到安装目录（默认 %ProgramData%\AlgoGauge\judge\uninstall.ps1），
 只有 SYSTEM 与 Administrators 能改。
 
 手动卸载（幂等）：在「以管理员身份运行」的 PowerShell 里
 
-    & "$env:ProgramData\SyncOJ\judge\uninstall.ps1"
+    & "$env:ProgramData\AlgoGauge\judge\uninstall.ps1"
 
 -IfRequested：计划任务「AlgoGauge Judge Cleanup」（SYSTEM）用。评测机告别服务端后在 cache\ 里写了标记
 才动手；标记只看在不在，不读内容。
@@ -86,6 +86,10 @@ if (Test-Path -LiteralPath $InstallDir) {
     }
     if (Test-Path -LiteralPath $InstallDir) { Warn "没能删干净 $InstallDir（文件被占用？）：稍后手动删除" }
     else { Say "已删除 $InstallDir" }
+    $parent = Split-Path -Parent $InstallDir
+    if ((Test-Path -LiteralPath $parent) -and -not (Get-ChildItem -Force -LiteralPath $parent)) {
+        Remove-Item -Force -LiteralPath $parent -ErrorAction SilentlyContinue
+    }
 }
 
 # ---- 0.15.0 之前的任务名：换名字时没删干净的 ----

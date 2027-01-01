@@ -2,7 +2,7 @@
 
 这几条都是在 systemd 245 容器冒烟里实测出来的：
 
-* 安装器在 umask 0 下（docker exec、某些镜像构建器）装出 0777 的 /opt/syncoj、/etc/algogauge；
+* 安装器在 umask 0 下（docker exec、某些镜像构建器）装出 0777 的 /opt/algogauge、/etc/algogauge；
 * 开机注册单元以 root 在属选手的状态目录里写凭据、写日志、chown —— 一个预先放好的
   符号链接就能让 root 改写 / 交出任意文件；
 * root 先建出的 agent.log 选手服务打不开，整台机器没有日志。

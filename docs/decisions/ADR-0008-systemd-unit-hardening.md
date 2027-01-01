@@ -17,7 +17,7 @@
 | 切换版本退出码 | 专用退出码 **75**；`SuccessExitStatus=75` + `RestartForceExitStatus=75` | 自更新激活 / 启动守卫回滚后由 systemd 拉起新代码。`main.EXIT_RESTART` 与 `install.py:AGENT_EXIT_RESTART` 测试对账 |
 | 重启策略 | `Restart=always`，`RestartSec=5` | 卸载时 root 管理单元先 stop 再删；意外的 0 退出也拉起。上限交给 `StartLimit*` |
 | 提权 | **`NoNewPrivileges=yes`** | Agent 不再需要 sudo：升级切换与卸载由 root 管理单元执行（[ADR-0012](ADR-0012-remote-uninstall-authorization.md)） |
-| 启动守卫 | `ExecStartPre=-+…install.py --boot-guard` | 回滚要写属 root 的 `/opt/syncoj`，以 root 运行（`+`）；守卫失败不挡启动（`-`） |
+| 启动守卫 | `ExecStartPre=-+…install.py --boot-guard` | 回滚要写属 root 的 `/opt/algogauge`，以 root 运行（`+`）；守卫失败不挡启动（`-`） |
 
 ## 后果
 

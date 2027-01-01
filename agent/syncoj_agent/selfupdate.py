@@ -385,7 +385,7 @@ class SelfUpdateSteps:
             log.info("已下载发布包 %s（%d 字节），开始校验", manifest.version, size)
             verify_bundle(public_key, bundle, manifest)
             if not _writable(install_root):
-                # 真机上的常态：/opt/syncoj 属 root，运行账号写不进去。验过签的包留在
+                # 真机上的常态：/opt/algogauge 属 root，运行账号写不进去。验过签的包留在
                 # 状态目录里，切换交给 root 管理单元（它自己再验一遍）。
                 if mode != UpgradeMode.APPLY:
                     self._handled_release = attempt_key
@@ -412,7 +412,7 @@ class SelfUpdateSteps:
                 return
             stage_release(install_root, manifest.version, bundle)
         except (UpgradeError, AgentError, OSError) as exc:
-            # OSError 也在内：最常见的是运行账号写不进安装根（/opt/syncoj 属 root）。
+            # OSError 也在内：最常见的是运行账号写不进安装根（/opt/algogauge 属 root）。
             # 它曾经穿出 cycle()，被 run_forever 的兜底接住 —— 这一轮的事件不落、
             # 哈希缓存不存、退避一路涨到 300 秒，而且每轮都这样。
             self._handled_release = attempt_key

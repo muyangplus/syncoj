@@ -182,12 +182,12 @@ def config_args(**overrides):
         verify_tls=True,
         ca_file="/etc/algogauge/ca.pem",
         bootstrap_key_file="/etc/algogauge/bootstrap.key",
-        state_dir=Path("/var/lib/syncoj"),
+        state_dir=Path("/var/lib/algogauge"),
         deploy_root="{desktop}",
         scan_roots="{desktop}/{player_no}",
         scan_prefix="none",
         upgrade_mode="off",
-        install_root=Path("/opt/syncoj"),
+        install_root=Path("/opt/algogauge"),
         public_key="",
         run_user="noi",
     )
@@ -440,14 +440,14 @@ def test_rendered_paths_are_always_posix(installer) -> None:
     """
     config_text = installer.render_config(**config_args())
     unit_text = installer.render_unit(
-        prefix=Path("/opt/syncoj"), config_path=Path("/etc/algogauge/agent.ini"),
-        state_dir=Path("/var/lib/syncoj"), deploy_root="{desktop}",
+        prefix=Path("/opt/algogauge"), config_path=Path("/etc/algogauge/agent.ini"),
+        state_dir=Path("/var/lib/algogauge"), deploy_root="{desktop}",
         scan_roots="{desktop}/{player_no}", run_user="student", python="/usr/bin/python3",
     )
 
     for text, label in ((config_text, "config"), (unit_text, "unit")):
         assert "\\" not in text, "%s 中出现了反斜杠路径" % label
-        assert "/var/lib/syncoj" in text
+        assert "/var/lib/algogauge" in text
 
 
 def test_render_config_with_insecure_tls(installer) -> None:
@@ -464,9 +464,9 @@ def test_render_unit_permissions_follow_contestant_user(installer) -> None:
     变成只读，表现是"服务起来了但什么都不传"，现场极难排查。
     """
     text = installer.render_unit(
-        prefix=Path("/opt/syncoj"),
+        prefix=Path("/opt/algogauge"),
         config_path=Path("/etc/algogauge/agent.ini"),
-        state_dir=Path("/var/lib/syncoj"),
+        state_dir=Path("/var/lib/algogauge"),
         deploy_root="{desktop}",
         scan_roots="{desktop}/{player_no}, /srv/shared/code",
         run_user="student",
@@ -482,7 +482,7 @@ def test_render_unit_permissions_follow_contestant_user(installer) -> None:
     assert (
         # 曾经还有配置 / 单元 / sudoers / 辅助脚本四条（只为 Agent 自己 sudo 卸载）；
         # 卸载改由 root 管理单元执行之后不再需要。
-        "ReadWritePaths=-/home/student -/opt/syncoj -/var/lib/syncoj\n"
+        "ReadWritePaths=-/home/student -/opt/algogauge -/var/lib/algogauge\n"
     ) in text
     # 模板路径与可选配置不该被塞进来 —— 它们可能不存在，正是 226 的来源
     assert "{desktop}" not in text
@@ -500,12 +500,12 @@ def test_render_unit_uses_current_symlink(installer) -> None:
     软链是自更新的原子切换点；run_agent.py 见下面的回归测试。
     """
     text = installer.render_unit(
-        prefix=Path("/opt/syncoj"), config_path=Path("/etc/algogauge/agent.ini"),
-        state_dir=Path("/var/lib/syncoj"), deploy_root="{desktop}",
+        prefix=Path("/opt/algogauge"), config_path=Path("/etc/algogauge/agent.ini"),
+        state_dir=Path("/var/lib/algogauge"), deploy_root="{desktop}",
         scan_roots="{desktop}/{player_no}", run_user="student", python="/usr/bin/python3",
     )
     assert (
-        "ExecStart=/usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py"
+        "ExecStart=/usr/bin/python3 -E -s /opt/algogauge/current/run_agent.py"
         in text
     ), text
     # 绝不能指向包内的 main.py —— 它使用包内相对导入，当脚本执行会 ImportError
@@ -544,7 +544,7 @@ def test_main_py_cannot_be_run_as_a_script(workdir: Path) -> None:
 
 
 def test_launcher_works_exactly_like_systemd(workdir: Path) -> None:
-    """回归测试：systemd 用 ``-E -s /opt/syncoj/current/run_agent.py`` 启动。
+    """回归测试：systemd 用 ``-E -s /opt/algogauge/current/run_agent.py`` 启动。
 
     **为什么需要这条测试**：在它出现之前，全项目 366 个测试全绿，而 Agent 在
     真实 NOI Linux 上**一次都起不来** —— 因为所有测试都是"按包导入"来调用代码的，
@@ -570,7 +570,7 @@ def test_launcher_runs_from_a_copied_directory(workdir: Path) -> None:
     """模拟真实发布布局：启动器与包在同一个目录里，且从别处调用。
 
     启动器靠 ``__file__`` 推导发布根，因此换个目录也要能工作 ——
-    /opt/syncoj/current 是软链，解析出来是 releases/<版本>/，
+    /opt/algogauge/current 是软链，解析出来是 releases/<版本>/，
     不能假设 cwd 或调用路径。
     """
     release = workdir / "releases" / "1.0.0"

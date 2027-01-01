@@ -1,6 +1,6 @@
 """安装器的 Windows 部分：计划任务代替 systemd，icacls 代替属主。
 
-布局（``constants.WINDOWS_ROOT``，默认 ``%ProgramFiles%\\SyncOJ\\agent``）::
+布局（``constants.WINDOWS_ROOT``，默认 ``%ProgramFiles%\\AlgoGauge\\agent``）::
 
     python\\   自带的 Python（bootstrap.ps1 放的官方嵌入版，不装进系统）
     admin\\    install.py（管理任务与注册任务以 SYSTEM 跑的都是它）、launch.py
@@ -30,20 +30,23 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape
 
 from .bundle import current_version
 from .constants import (
-    ADMIN_SCRIPT_NAME, CURRENT_LINK, EXIT_ERROR, EXIT_OK, HANDOFF_DIRNAME, HANDOFF_REQUEST,
-    HANDOFF_RESULT, MAX_HANDOFF_BYTES,
+    ADMIN_SCRIPT_NAME, BOOTSTRAP_KEY_FILENAME, CURRENT_LINK, EXIT_ERROR, EXIT_OK, HANDOFF_DIRNAME,
+    HANDOFF_REQUEST, HANDOFF_RESULT, LAUNCHER_NAME, LEGACY_ADMIN_DIR, MAX_HANDOFF_BYTES,
 )
 from .handoff import (
     MAX_BOOT_ATTEMPTS, UPGRADE_STATE_FILE, _clear_upgrade_state, _load_upgrade_state,
 )
 from .installer import Installer
+from .legacy import HEALTHY_SECONDS, JOURNAL_FILENAME, NOT_COPIED
 from .report import InstallError
-from .system import _is_root, _write_binary_file, run, winplat
+from .system import _is_root, _write_binary_file, restrict_to_root, run, winplat
+
+LEGACY_WINDOWS_ROOT = LEGACY_ADMIN_DIR.parent
 
 AGENT_TASK = "AlgoGauge Agent"
 ENROLL_TASK = "AlgoGauge Agent Enroll"
@@ -53,6 +56,10 @@ LEGACY_TASKS = ("SyncOJ Agent", "SyncOJ Agent Enroll", "SyncOJ Agent Admin")
 LEGACY_FIREWALL_RULE = "SyncOJ Agent"
 
 FIREWALL_RULE = "AlgoGauge Agent"
+
+#: 搬目录断在中间时开机运行，做完删掉自己
+RELOCATE_TASK = "AlgoGauge Agent Relocate"
+TASKS_DIR = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32" / "Tasks"
 
 LAUNCHER_FILENAME = "launch.py"
 #: 占位文件：让目录非空，且运行账号删不掉
@@ -429,12 +436,12 @@ class WindowsInstaller(Installer):
     def install_autostart(self) -> None:
         pass  # Agent 本来就跑在选手的桌面会话里
 
-    def _allow_firewall(self) -> None:
+    def _allow_firewall(self, python: Optional[Path] = None) -> None:
         """放行 Agent 收服务端的 UDP 通告（§11）。没有这条规则，Windows 会在选手桌面上弹
         防火墙询问框 —— 考试中途弹出来，谁点什么都不对。"""
         self._drop_firewall()
         code = run(["netsh", "advfirewall", "firewall", "add", "rule", "name=" + FIREWALL_RULE, "dir=in",
-                    "action=allow", "protocol=UDP", "program=%s" % Path(self._python).with_name("pythonw.exe")],
+                    "action=allow", "protocol=UDP", "program=%s" % (python or Path(self._python)).with_name("pythonw.exe")],
                    check=False)
         if code != 0:
             self.report.warn("没能放行防火墙：服务端换地址时机器要多等一会儿才能找到它")
@@ -604,6 +611,172 @@ class WindowsInstaller(Installer):
             self._stop_agent()
             run(["schtasks", "/run", "/tn", AGENT_TASK], check=False)
         return EXIT_OK
+
+    # ---------------------------------------------------------------- #
+    # 从旧名字的目录搬过来（流程在 legacy.py）
+    # ---------------------------------------------------------------- #
+
+    @property
+    def _task_names(self) -> "Tuple[str, ...]":
+        return (AGENT_TASK, ENROLL_TASK, ADMIN_TASK) + LEGACY_TASKS
+
+    def _use_legacy_runtime(self) -> None:
+        # 现在跑着的 Python 在新目录里，bootstrap.ps1 随后会把它删掉
+        self.options.python = str(LEGACY_WINDOWS_ROOT / "python" / "python.exe")
+
+    def _retire_legacy_runtime(self, dirs: "Dict[str, List[str]]") -> None:
+        root = next(Path(old).parent for old, _new in dirs.values())
+        for name in ("python", "log"):
+            self._delete_or_warn(root / name)
+        for folder in (root, root.parent):
+            try:
+                folder.rmdir()
+            except OSError:
+                return  # 上一级里可能还有评测机以外的东西；没删干净的前面已经说过
+
+    def _tracked_files(self) -> List[Path]:
+        return [self.config_dir / path.name for path in self._managed_files(self.config_dir)]
+
+    def _service_texts(self) -> List[bytes]:
+        found = []
+        for name in self._task_names:
+            try:
+                found.append((TASKS_DIR / name).read_bytes().decode("utf-16").encode("utf-8"))
+            except (OSError, UnicodeError):
+                continue
+        return found
+
+    def _service_snapshot(self, backup: Path) -> "Dict[str, Any]":
+        """计划任务的定义原样存一份（系统自己存的那个 XML 文件，不经 schtasks 的代码页）。"""
+        tasks = {}
+        for index, name in enumerate(self._task_names):
+            if not self._task_exists(name):
+                continue
+            saved = backup / ("task-%d.xml" % index)
+            shutil.copyfile(str(TASKS_DIR / name), str(saved))
+            tasks[name] = str(saved)
+        return {"tasks": tasks, "python": str(LEGACY_WINDOWS_ROOT / "python" / "python.exe")}
+
+    def _service_manager_gone(self) -> bool:
+        return False
+
+    def _stop_for_move(self) -> None:
+        for name in self._task_names:
+            run(["schtasks", "/end", "/tn", name], check=False)
+        time.sleep(2)  # 等进程真正退出、松开打开的文件
+
+    def _drop_services(self) -> None:
+        pass  # 见 _restore_services：同名的直接覆盖
+
+    def _restore_services(self, snapshot: "Dict[str, Any]") -> None:
+        for name in self._task_names:
+            saved = snapshot["tasks"].get(name)
+            if saved is None:
+                self._delete_task(name)
+            else:
+                run(["schtasks", "/create", "/tn", name, "/xml", saved, "/f"])
+        self._allow_firewall(Path(snapshot["python"]))
+        for name in (AGENT_TASK, LEGACY_TASKS[0]):
+            if name in snapshot["tasks"]:
+                run(["schtasks", "/run", "/tn", name], check=False)
+
+    def _arm_recovery(self) -> None:
+        journal = quote(self.admin_dir / JOURNAL_FILENAME)
+        self._register_task(RELOCATE_TASK, render_task(
+            "算衡 Agent：接着处理断在中间的目录搬迁",
+            "<BootTrigger><Enabled>true</Enabled></BootTrigger>",
+            _SYSTEM_PRINCIPAL,
+            [
+                self._cmd("if exist %s %s > %s 2>&1" % (
+                    journal, self._admin_command("--recover-relocation", *self._layout_args()),
+                    quote(self.root / "relocate.log"))),
+                # 退回旧目录之后，新目录里只剩正在跑的那份 Python：由 cmd.exe 收尾
+                self._cmd("if not exist %s (if not exist %s (rmdir /s /q %s & rmdir %s)) & "
+                          "if not exist %s schtasks /delete /tn %s /f" % (
+                              journal, quote(self.admin_dir / ADMIN_SCRIPT_NAME), quote(self.root),
+                              quote(self.root.parent), journal, quote(RELOCATE_TASK))),
+            ],
+            "PT30M",
+        ))
+
+    def _disarm_recovery(self) -> None:
+        if getattr(self.options, "recover_relocation", False):
+            return  # 正由它执行，第二步会删掉它自己
+        if self._task_exists(RELOCATE_TASK):
+            self._delete_task(RELOCATE_TASK)
+        try:
+            (self.root / "relocate.log").unlink()
+        except OSError:
+            pass
+
+    def _lock_down(self, folder: Path) -> None:
+        self._icacls(folder, "/inheritance:r", "/grant:r", "*%s:(OI)(CI)F" % SYSTEM_SID,
+                     "*%s:(OI)(CI)F" % ADMINISTRATORS_SID)
+
+    @staticmethod
+    def _copy_access(name: str, target: Path, info: os.stat_result) -> None:
+        del info
+        if name.startswith(BOOTSTRAP_KEY_FILENAME):
+            restrict_to_root(target)
+
+    def _copy_untrusted(self, source: Path, target: Path) -> List[str]:
+        """复制运行账号可写的目录。它随时能把子目录换成联接，所以每个文件打开之后
+        再问系统一遍“这个句柄到底是哪个文件”，不在状态目录里的不要。"""
+        skipped: List[str] = []
+        platform = winplat()
+        if platform.is_link(source):
+            raise InstallError("%s 是一个指向别处的链接，拒绝使用" % source)
+        base = os.path.normcase(os.path.realpath(str(source)))
+
+        def walk(folder: Path, relative: str) -> None:
+            for entry in sorted(os.scandir(str(folder)), key=lambda item: item.name):
+                where = os.path.join(relative, entry.name)
+                path = Path(entry.path)
+                if platform.is_link(path):
+                    skipped.append(where)
+                elif entry.is_dir(follow_symlinks=False):
+                    (target / where).mkdir(exist_ok=True)
+                    walk(path, where)
+                elif where not in NOT_COPIED:
+                    with open(entry.path, "rb") as reader:
+                        final = platform.final_path(reader.fileno())
+                        if os.fstat(reader.fileno()).st_nlink > 1 or \
+                                not os.path.normcase(final).startswith(base + os.sep):
+                            skipped.append(where)
+                            continue
+                        with open(str(target / where), "wb") as writer:
+                            shutil.copyfileobj(reader, writer)
+
+        walk(source, "")
+        return skipped
+
+    def _copy_state(self, source: Path) -> None:
+        super()._copy_state(source)
+        self._log_size = self._agent_log_size()
+
+    def _agent_log_size(self) -> int:
+        try:
+            return (self.state_dir / "agent.log").stat().st_size
+        except OSError:
+            return 0
+
+    def repoint_dropins(self) -> None:
+        pass
+
+    def _agent_healthy(self) -> bool:
+        """选手登录着：看新日志有没有写、启动器有没有记崩溃。没登录：任务起不来，只验程序跑得动。"""
+        before = getattr(self, "_log_size", 0)
+        crash = self.state_dir / "crash.log"
+        for _attempt in range(20):
+            if crash.exists():
+                return False
+            if self._agent_log_size() != before:
+                time.sleep(HEALTHY_SECONDS)
+                return not crash.exists()
+            time.sleep(1)
+        script = self.prefix / CURRENT_LINK / LAUNCHER_NAME
+        return self.config_path.is_file() and run(
+            [self._python, "-X", "utf8", "-E", "-s", str(script), "--help"], check=False) == 0
 
     # ---------------------------------------------------------------- #
     # 卸载

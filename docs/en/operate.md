@@ -50,8 +50,8 @@ Wants=network-online.target
 
 [Service]
 User=syncoj
-WorkingDirectory=/opt/syncoj-server
-ExecStart=/opt/syncoj-server/.venv/bin/algogauge-server serve --host 0.0.0.0
+WorkingDirectory=/opt/algogauge-server
+ExecStart=/opt/algogauge-server/.venv/bin/algogauge-server serve --host 0.0.0.0
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=on-failure
 
@@ -65,7 +65,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now algogauge-server
 
 - `AmbientCapabilities` lets an ordinary account bind port 80. Without it only the public port is off; the admin interface works.
 - The program directory and the data directory must belong to this account, otherwise 「系统更新」 (System update) cannot install new versions.
-- Set environment variables as `Environment=ALGOGAUGE_DATA_ROOT=/srv/syncoj`, one per line.
+- Set environment variables as `Environment=ALGOGAUGE_DATA_ROOT=/srv/algogauge`, one per line.
 
 ### Deploying on the internet
 
@@ -81,7 +81,7 @@ The server runs on a cloud machine; exam machines, judge workers and teachers re
 3. Use these lines in the systemd unit, then restart the server:
 
 ```ini
-ExecStart=/opt/syncoj-server/.venv/bin/algogauge-server serve --host 127.0.0.1 --public-url https://exam.example.com
+ExecStart=/opt/algogauge-server/.venv/bin/algogauge-server serve --host 127.0.0.1 --public-url https://exam.example.com
 Environment=ALGOGAUGE_PUBLIC_PORT=8080
 Environment=ALGOGAUGE_DISCOVERY=false
 Environment=ALGOGAUGE_ANNOUNCE=false
@@ -149,7 +149,7 @@ Before 0.17.0 the names began with `SYNCOJ_`. Those still work, and a notice at 
 | Variable | Default | Description |
 |---|---|---|
 | `ALGOGAUGE_DATA_ROOT` | `runtime/server` | Data directory |
-| `ALGOGAUGE_BACKUP_DIR` | `backups/` in the data directory | Backups go to `syncoj-backups/` inside this directory, which must exist and be writable by the server's account → see “Backup and restore” |
+| `ALGOGAUGE_BACKUP_DIR` | `backups/` in the data directory | Backups go to `algogauge-backups/` inside this directory, which must exist and be writable by the server's account → see “Backup and restore” |
 | `ALGOGAUGE_KEY_DIR` | `.key/` inside a source checkout | Key directory |
 | `ALGOGAUGE_RELEASE_KEY` | `<key directory>/release-key.pem`, if it exists | Private key that signs releases; takes precedence over the key directory |
 | `ALGOGAUGE_PUBLIC_URL` | empty | Same as `--public-url`; usually not needed |
@@ -389,8 +389,8 @@ By default there is one automatic backup a day at 3:00, and 7 are kept. If the s
 By default to `<data directory>/backups/`, on the same disk as the data. That protects against deleting something by mistake, not against a broken disk. To use another disk:
 
 ```bash
-sudo mkdir -p /mnt/backup/syncoj && sudo chown <server account> /mnt/backup/syncoj
-ALGOGAUGE_BACKUP_DIR=/mnt/backup/syncoj algogauge-server serve …     # with systemd use Environment=
+sudo mkdir -p /mnt/backup/algogauge && sudo chown <server account> /mnt/backup/algogauge
+ALGOGAUGE_BACKUP_DIR=/mnt/backup/algogauge algogauge-server serve …     # with systemd use Environment=
 ```
 
 ⚠️ **Backups contain keys.** Whoever has the release private key can sign upgrades that contestant machines accept.
@@ -399,6 +399,7 @@ ALGOGAUGE_BACKUP_DIR=/mnt/backup/syncoj algogauge-server serve …     # with sy
 - On a disk that cannot restrict permissions (exFAT or FAT USB drives, some network drives), data is backed up as usual but keys are left out, and the interface and audit log say so. Use a file system with permissions, such as ext4 or xfs.
 - Backups are not encrypted. Before taking one out of the room or putting it on storage others manage, turn off 「包含密钥」 (Include keys) or encrypt it yourself.
 - Copy the whole directory and keep the permissions: `rsync -a` or `cp -a`. The backups share `objects/`, so one alone cannot be restored.
+- Before 0.17.0 the backup directory was named `syncoj-backups/`. It can still be listed and restored from, and the next backup renames it. Change the path in your own copy scripts.
 
 ### Restoring
 
@@ -412,7 +413,7 @@ algogauge-server backup restore <backup name> --yes   # restore, after stopping 
 To restore on a new server, install AlgoGauge (no `init` needed), copy the backup directory over, then:
 
 ```bash
-algogauge-server backup restore --from /path/to/syncoj-backups --yes
+algogauge-server backup restore --from /path/to/algogauge-backups --yes
 ```
 
 Use the same `--data-root` and `ALGOGAUGE_KEY_DIR` / `ALGOGAUGE_RELEASE_KEY` as `serve`, and run it as the server's account.
@@ -489,7 +490,7 @@ algogauge-server contest list
 
 # Shared enrolment keys (shown only once)
 algogauge-server bootstrap-key issue --label "2025 room image" --expires-days 30 \
-    --out /srv/syncoj/bootstrap.key      # also writes a file only root can read
+    --out /srv/algogauge/bootstrap.key      # also writes a file only root can read
 algogauge-server bootstrap-key list
 algogauge-server bootstrap-key pending      # unpaired machines, with the time left on their codes
 algogauge-server bootstrap-key revoke --id 1
@@ -523,8 +524,8 @@ systemctl status algogauge-agent --no-pager -l | head -20
 systemctl status algogauge-agent-enroll.service --no-pager -l | head -20
 journalctl -u algogauge-agent -n 50 --no-pager
 journalctl -u algogauge-agent-enroll.service -n 50 --no-pager
-sudo tail -n 100 /var/lib/syncoj/agent.log
-sudo ls -l /etc/algogauge/ /var/lib/syncoj/
+sudo tail -n 100 /var/lib/algogauge/agent.log
+sudo ls -l /etc/algogauge/ /var/lib/algogauge/
 df -h /; systemctl show algogauge-agent -p NRestarts -p ExecMainStatus -p User
 ```
 
@@ -545,14 +546,14 @@ df -h /; systemctl show algogauge-agent -p NRestarts -p ExecMainStatus -p User
 Run one cycle in the foreground:
 
 ```bash
-sudo -u <agent account> /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
+sudo -u <agent account> /usr/bin/python3 -E -s /opt/algogauge/current/run_agent.py \
     --config /etc/algogauge/agent.ini --verbose --once
 ```
 
 Only check the configuration (prints the keys that are wrong):
 
 ```bash
-sudo -u <agent account> /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
+sudo -u <agent account> /usr/bin/python3 -E -s /opt/algogauge/current/run_agent.py \
     --config /etc/algogauge/agent.ini --check
 ```
 

@@ -475,11 +475,11 @@ def render_admin_units(
 ) -> Tuple[str, str]:
     """root 管理单元：``(<service 文本>, <path 文本>)``。
 
-    Agent 以选手账号、``NoNewPrivileges=yes`` 运行，写不进 ``/opt/syncoj``，也不能
+    Agent 以选手账号、``NoNewPrivileges=yes`` 运行，写不进 ``/opt/algogauge``，也不能
     提权。需要 root 的两件事 —— **切换已验签的升级**、**按管理端授权卸载** ——
     由它把请求写进 ``<状态目录>/handoff/request.json``，path 单元看到文件就触发这个
     oneshot：``install.py --admin-handoff``（就是安装器本身，放在
-    ``/usr/lib/syncoj/``、升级不替换），按不可信输入读请求、自己再验一遍签名，
+    ``/usr/lib/algogauge/``、升级不替换），按不可信输入读请求、自己再验一遍签名，
     然后走与装机 / 卸载完全相同的代码路径。没有 sudoers、没有辅助脚本。
     """
     request = _posix(Path(state_dir) / HANDOFF_DIRNAME / HANDOFF_REQUEST)

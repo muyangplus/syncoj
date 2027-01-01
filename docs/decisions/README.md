@@ -47,3 +47,4 @@
 | [ADR-0024](ADR-0024-admin-login.md) | 管理端登录：本机免密、记住设备、过网前加密，不做手机验证码 |
 | [ADR-0025](ADR-0025-rename-algogauge.md) | 改名“算衡 AlgoGauge”，机器认的名字保留 `syncoj` |
 | [ADR-0026](ADR-0026-rename-config-env-token.md) | 配置目录、环境变量、令牌前缀改名，旧的自动搬或照样认 |
+| [ADR-0027](ADR-0027-rename-directories.md) | 程序与数据目录改名，重跑安装命令时自动搬，搬不成退回 |

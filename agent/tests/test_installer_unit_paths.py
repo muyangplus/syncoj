@@ -46,9 +46,9 @@ PATH_DIRECTIVES = (
 
 def unit_of(installer_module, **overrides) -> str:
     args = dict(
-        prefix=Path("/opt/syncoj"),
+        prefix=Path("/opt/algogauge"),
         config_path=Path("/etc/algogauge/agent.ini"),
-        state_dir=Path("/var/lib/syncoj"),
+        state_dir=Path("/var/lib/algogauge"),
         # 故意给"选手的代码/桌面目录"，而且它们在真机上不存在
         deploy_root="/home/student/exam",
         scan_roots="/home/student/code,/srv/other",
@@ -64,9 +64,9 @@ def unit_of(installer_module, **overrides) -> str:
 
 def enroll_unit_of(installer_module) -> str:
     return installer_module.render_enroll_unit(
-        admin_script=Path("/usr/lib/syncoj/install.py"),
+        admin_script=Path("/usr/lib/algogauge/install.py"),
         config_path=Path("/etc/algogauge/agent.ini"),
-        state_dir=Path("/var/lib/syncoj"),
+        state_dir=Path("/var/lib/algogauge"),
         run_user="noi",
         python="/usr/bin/python3",
     )
@@ -102,7 +102,7 @@ def test_白名单只有带减号的_家目录与安装器自建目录(installer
     text = unit_of(installer_module)
     lines = [line for line in text.splitlines() if line.startswith("ReadWritePaths=")]
     assert lines == [
-        "ReadWritePaths=-/home/noi -/opt/syncoj -/var/lib/syncoj"
+        "ReadWritePaths=-/home/noi -/opt/algogauge -/var/lib/algogauge"
     ], lines
     # 单元里不能出现字面量 `~`（systemd 不展开它）
     assert "~" not in text
@@ -175,8 +175,8 @@ def test_重启上限在_Unit_段(installer_module) -> None:
 
 def test_注册单元的路径白名单也带减号(installer_module) -> None:
     text = enroll_unit_of(installer_module)
-    assert "ReadWritePaths=-/var/lib/syncoj" in text
-    assert "ReadWritePaths=/var/lib/syncoj" not in text
+    assert "ReadWritePaths=-/var/lib/algogauge" in text
+    assert "ReadWritePaths=/var/lib/algogauge" not in text
 
 
 def test_不放开_AF_UNIX(installer_module) -> None:
@@ -239,8 +239,8 @@ def test_provision_那个_oneshot_单元不带_Restart(installer_module) -> None
 def test_没给家目录时按账号解析成绝对路径(installer_module) -> None:
     """不给 home 时由安装器按 pwd 解析（查不到按 /home/<账号>），单元里绝不出现 %h。"""
     args = dict(
-        prefix=Path("/opt/syncoj"), config_path=Path("/etc/algogauge/agent.ini"),
-        state_dir=Path("/var/lib/syncoj"), deploy_root="", scan_roots="",
+        prefix=Path("/opt/algogauge"), config_path=Path("/etc/algogauge/agent.ini"),
+        state_dir=Path("/var/lib/algogauge"), deploy_root="", scan_roots="",
         run_user="no-such-user-xyz", python="/usr/bin/python3",
         unit_dir=Path("/etc/systemd/system"), helper_dir=Path("/usr/local/lib/syncoj"),
     )

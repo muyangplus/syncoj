@@ -4263,6 +4263,11 @@
             "title": "Bundle",
             "type": "string"
           },
+          "contest_running": {
+            "default": false,
+            "title": "Contest Running",
+            "type": "boolean"
+          },
           "installer": {
             "title": "Installer",
             "type": "string"

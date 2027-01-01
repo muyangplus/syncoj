@@ -66,7 +66,9 @@ if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Vers
 # ProgramW6432：在 32 位 PowerShell 里 ProgramFiles 指向 (x86)
 $ProgramFilesDir = $env:ProgramW6432
 if (-not $ProgramFilesDir) { $ProgramFilesDir = $env:ProgramFiles }
-$Root = Join-Path $ProgramFilesDir 'SyncOJ\agent'
+$Root = Join-Path $ProgramFilesDir 'AlgoGauge\agent'
+# 0.17.0 之前的安装目录（ADR-0027）：由安装器搬过来
+$LegacyRoot = Join-Path $ProgramFilesDir 'SyncOJ\agent'
 $PythonDir = Join-Path $Root 'python'
 $PythonExe = Join-Path $PythonDir 'python.exe'
 $PythonStamp = Join-Path $PythonDir '.syncoj-sha256'
@@ -76,6 +78,12 @@ $Server = $Server.TrimEnd('/')
 
 # ---- 卸载 ----
 if ($Uninstall) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Root 'admin\install.py'))) {
+        # 还没搬过的机器
+        $Root = $LegacyRoot
+        $PythonDir = Join-Path $Root 'python'
+        $PythonExe = Join-Path $PythonDir 'python.exe'
+    }
     $script = Join-Path $Root 'admin\install.py'
     if (-not (Test-Path -LiteralPath $PythonExe) -or -not (Test-Path -LiteralPath $script)) {
         Say '这台机器上没有装 Agent，什么都没做'
@@ -121,7 +129,12 @@ try {
     if ($installed -ne $PythonSha256) {
         $zip = Join-Path $Work $PythonFile
         $ready = $false
-        if ($PythonZip) {
+        $legacyStamp = Join-Path $LegacyRoot 'python\.syncoj-sha256'
+        $reuse = (Test-Path -LiteralPath $legacyStamp) -and
+            ((Get-Content -LiteralPath $legacyStamp -Raw).Trim() -eq $PythonSha256)
+        if ($reuse) {
+            # 旧目录里就是同一份：复制过来，不用下载
+        } elseif ($PythonZip) {
             Copy-Item -LiteralPath $PythonZip -Destination $zip
             if ((Get-Sha256 $zip) -ne $PythonSha256) { Fail "$PythonZip 不是官方的 $PythonFile（sha256 不对）" }
             $ready = $true
@@ -141,10 +154,14 @@ try {
                 Write-Host '    sha256 不对，换下一个来源' -ForegroundColor Yellow
             }
         }
-        if (-not $ready) { Fail "下载不到 $PythonFile。在别处下载后用 -PythonZip 指定" }
+        if (-not $ready -and -not $reuse) { Fail "下载不到 $PythonFile。在别处下载后用 -PythonZip 指定" }
         $fresh = Join-Path $Work 'python'
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $fresh)
+        if ($reuse) {
+            Copy-Item -Recurse -LiteralPath (Join-Path $LegacyRoot 'python') -Destination $fresh
+        } else {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [IO.Compression.ZipFile]::ExtractToDirectory($zip, $fresh)
+        }
         [IO.File]::WriteAllText((Join-Path $fresh '.syncoj-sha256'), $PythonSha256)
         if (Test-Path -LiteralPath $PythonDir) {
             # 换 Python 要先停下正在用它的进程（没有任务时 schtasks 会报错，不要紧）
@@ -183,5 +200,13 @@ try {
     $code = $LASTEXITCODE
 } finally {
     Remove-Item -Recurse -Force -LiteralPath $Work -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath (Join-Path $Root 'admin\install.py'))) {
+        # 没装成，或者这次还装在旧目录：新目录里只有刚放的 Python，不留
+        Remove-Item -Recurse -Force -LiteralPath $Root -ErrorAction SilentlyContinue
+        $parent = Split-Path -Parent $Root
+        if ((Test-Path -LiteralPath $parent) -and -not (Get-ChildItem -Force -LiteralPath $parent)) {
+            Remove-Item -Force -LiteralPath $parent -ErrorAction SilentlyContinue
+        }
+    }
 }
 exit $code

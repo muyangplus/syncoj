@@ -135,6 +135,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="（由 Agent 单元的 ExecStartPre=+ 调用）启动计数，新版本反复起不来就切回上一版",
     )
     layout.add_argument(
+        "--recover-relocation", action="store_true",
+        help="（开机时由恢复单元调用）处理断在中间的目录搬迁：退回旧目录，或删完旧目录",
+    )
+    layout.add_argument(
         "--helper-dir", default=None,
         help="远程卸载辅助脚本目录（默认 %s；测试与定制用）" % HELPER_DIR,
     )
@@ -228,7 +232,7 @@ def resolve_bootstrap_key(options: argparse.Namespace, report: Reporter) -> Opti
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    # 钉死 umask：安装器以 root 跑，建出来的 /opt/syncoj、/etc/algogauge、/usr/lib/syncoj
+    # 钉死 umask：安装器以 root 跑，建出来的 /opt/algogauge、/etc/algogauge、/usr/lib/algogauge
     # 只在少数地方显式 chmod，其余靠 umask。调用方的 umask 可能是 0（docker exec、
     # 某些镜像构建器、cloud-init）—— 在 systemd 245 容器冒烟里实测装出来的是 0777，
     # 选手能替换 root 管理单元信任的公钥与代码，等于提权。进程内调用（测试）结束后还原。
@@ -286,6 +290,14 @@ def _main(argv: Optional[List[str]] = None) -> int:
             return installer.admin_handoff()
         except InstallError as exc:
             print("\n管理单元处理失败：%s" % exc, file=sys.stderr)
+            return EXIT_ERROR
+
+    if args.recover_relocation:
+        try:
+            installer_class(args, report).resume_relocation()
+            return EXIT_OK
+        except (InstallError, OSError) as exc:
+            print("\n恢复目录失败：%s" % exc, file=sys.stderr)
             return EXIT_ERROR
 
     if args.uninstall:

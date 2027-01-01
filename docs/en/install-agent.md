@@ -42,7 +42,7 @@ bootstrap.key ─credential─▶ 配对码.txt on the desktop ─code─▶ bou
 To read the pairing code:
 
 ```bash
-python3 /opt/syncoj/current/run_agent.py --config /etc/algogauge/agent.ini --pair-code
+python3 /opt/algogauge/current/run_agent.py --config /etc/algogauge/agent.ini --pair-code
 ```
 
 ### Restored snapshots and clones
@@ -105,7 +105,7 @@ python3 install.py --from-server --server http://x --dry-run
 | `--force-config` | off | Overwrite an existing `agent.ini`, losing manual changes |
 | `--upgrade-mode` | policy in the package, otherwise `apply` | `off` / `stage` / `apply` |
 | `--public-key` | — | Path of the release signing public key; signatures are checked only if given |
-| `--prefix` / `--config-dir` / `--state-dir` / `--unit-dir` | `/opt/syncoj` / `/etc/algogauge` / `/var/lib/syncoj` / `/etc/systemd/system` | Layout |
+| `--prefix` / `--config-dir` / `--state-dir` / `--unit-dir` | `/opt/algogauge` / `/etc/algogauge` / `/var/lib/algogauge` / `/etc/systemd/system` | Layout |
 | `--dry-run` / `--quiet` / `--skip-user` / `--skip-service` / `--skip-python-check` | off | Behaviour switches |
 | `--uninstall` / `--yes` / `--keep-user` / `--keep-state` | off | Uninstalling, see “Uninstalling the agent” |
 
@@ -168,7 +168,7 @@ curl -fsSL http://10.0.0.1:8000/api/v1/agent/install/bootstrap.sh \
 
 The server downloads Python the first time a machine asks for it and then passes it on. If the server has no internet access, put `python-3.13.7-embed-amd64.zip` (the Windows embeddable package from python.org) into `<data directory>/cache/python/` on the server.
 
-| Location (under `C:\Program Files\SyncOJ\agent\`) | Contents |
+| Location (under `C:\Program Files\AlgoGauge\agent\`) | Contents |
 |---|---|
 | `state\agent.log`, `state\crash.log` | Agent log; the reason when it fails to start |
 | `log\enroll.log`, `log\admin.log`, `log\guard.log` | Last enrolment; upgrade and uninstall; rollback |
@@ -179,7 +179,7 @@ The server downloads Python the first time a machine asks for it and then passes
 | No pairing code on the desktop | The contestant account must be signed in; read `state\agent.log` and `state\crash.log` |
 | The machine is not listed under 「机器配对」 | Read `log\enroll.log`; it retries every 5 minutes, or run `schtasks /run /tn "AlgoGauge Agent Enroll"` as administrator |
 | `agent.ini` was edited by hand | Run `schtasks /end /tn "AlgoGauge Agent"` as administrator; the agent starts again within a minute |
-| Antivirus software blocks it | Add `C:\Program Files\SyncOJ` to the trusted locations |
+| Antivirus software blocks it | Add `C:\Program Files\AlgoGauge` to the trusted locations |
 
 ⚠️ A contestant signed in as an administrator can change or stop the agent. Use a standard account for the exam.
 
@@ -191,7 +191,7 @@ Installation, upgrade, rollback of a broken version and uninstallation are teste
 
 | Unit | Runs as | Purpose |
 |---|---|---|
-| `algogauge-agent-enroll.service` | root, oneshot; enabled and run once during installation | Runs `/usr/lib/syncoj/install.py --provision` (the agent code shipped with the installer, not the code in the release directory): exchanges `/etc/algogauge/bootstrap.key` for a machine credential, writes it to the state directory and gives it to the agent's account. Retries up to 5 times, 30 seconds apart |
+| `algogauge-agent-enroll.service` | root, oneshot; enabled and run once during installation | Runs `/usr/lib/algogauge/install.py --provision` (the agent code shipped with the installer, not the code in the release directory): exchanges `/etc/algogauge/bootstrap.key` for a machine credential, writes it to the state directory and gives it to the agent's account. Retries up to 5 times, 30 seconds apart |
 | `algogauge-agent.service` | the agent's account | Reads only the credential; waits if there is none; never reads the key |
 | `algogauge-agent-admin.path` / `.service` | root | Handles upgrade switches and remote uninstall requests |
 
@@ -207,7 +207,7 @@ On machines installed before 0.15.0 the units are named `syncoj-agent*` (「Sync
    systemctl status algogauge-agent-enroll.service --no-pager -l
    journalctl -u algogauge-agent-enroll.service -n 30 --no-pager
    journalctl -u algogauge-agent -n 30 --no-pager
-   sudo tail -n 40 /var/lib/syncoj/agent.log
+   sudo tail -n 40 /var/lib/algogauge/agent.log
    ```
 
 2. Fix the cause using the table below.
@@ -278,7 +278,7 @@ Placeholders, how `{desktop}` is detected and how to write `agent.ini` → see [
 ## Layout after installation
 
 ```text
-/opt/syncoj/
+/opt/algogauge/
 ├── releases/
 │   ├── 0.1.0/                   one directory per version
 │   │   ├── run_agent.py         ← systemd ExecStart
@@ -286,16 +286,25 @@ Placeholders, how `{desktop}` is detected and how to write `agent.ini` → see [
 │   └── 0.1.1/...
 └── current -> releases/0.1.1    symbolic link, switched atomically
 
-/etc/algogauge/agent.ini            configuration (never overwritten if present; before 0.17.0 it was in /etc/syncoj, and running the install command again moves it)
+/etc/algogauge/agent.ini            configuration (never overwritten if present)
 /etc/algogauge/bootstrap.key        shared enrolment key
 /etc/algogauge/release-key.pub.json trust anchor for upgrades
-/var/lib/syncoj/                 credential, hash cache, log, partial downloads
-/usr/lib/syncoj/                 code of the root admin unit
-/etc/xdg/autostart/syncoj-desktop.desktop
+/var/lib/algogauge/                 credential, hash cache, log, partial downloads
+/usr/lib/algogauge/                 code of the root admin unit
+/etc/xdg/autostart/algogauge-desktop.desktop
                                  desktop helper: opens the contestant page and programs after login
 ```
 
 ⚠️ With a manual installation in a single directory, `upgrade.mode = apply` fails.
+
+### Moving from the old directories
+
+Machines installed before 0.17.0 use directories named `syncoj` (`/opt/syncoj`, `/etc/syncoj`, `/var/lib/syncoj`, `/usr/lib/syncoj`; on Windows `C:\Program Files\SyncOJ\agent`). They keep working and upgrading without a move. To switch to the new names, run the install command again outside a contest:
+
+- The credential, pairing, key, log and your edits to `agent.ini` move along; no new pairing is needed.
+- The old directories are deleted only after the agent runs steadily in the new ones. If it does not start, the machine goes back to the old directories, keeps running, and the install command reports an error. After a power cut, the next boot goes back by itself.
+- Nothing moves while a contest is running, when disk space is short, or with `--skip-service`; the machine stays in the old directories and the command says why.
+- Old paths in your own scripts, monitoring or antivirus exceptions are yours to change.
 
 ## Running the installer again
 
@@ -401,12 +410,14 @@ sudo rm -f /etc/systemd/system/algogauge-agent.service \
 sudo systemctl daemon-reload
 sudo systemctl disable --now algogauge-agent-admin.path
 sudo rm -f /etc/systemd/system/algogauge-agent-admin.path /etc/systemd/system/algogauge-agent-admin.service
-sudo rm -rf /usr/lib/syncoj                     # code of the root admin unit
+sudo rm -rf /usr/lib/algogauge                     # code of the root admin unit
 sudo rm -f /etc/sudoers.d/syncoj-uninstall      # sudoers rule of old versions
 sudo rm -rf /usr/local/lib/syncoj               # remote uninstall script of old versions
-sudo rm -rf /opt/syncoj /etc/algogauge             # program, configuration, enrolment key, trust anchor
-sudo rm -rf /var/lib/syncoj                     # ⚠️ credential and log; delete only if you need no record
+sudo rm -rf /opt/algogauge /etc/algogauge             # program, configuration, enrolment key, trust anchor
+sudo rm -rf /var/lib/algogauge                     # ⚠️ credential and log; delete only if you need no record
 ```
+
+On a machine whose directories have not moved yet, use `syncoj` in place of `algogauge` in these directories.
 
 Do not delete the agent's account: by default it is the contestant's login account.
 
@@ -415,10 +426,10 @@ Do not delete the agent's account: by default it is the contestant's login accou
 ```bash
 systemctl status algogauge-agent          # process state
 journalctl -u algogauge-agent -n 100      # output during systemd startup
-tail -f /var/lib/syncoj/agent.log      # agent log (rotated)
-/usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
+tail -f /var/lib/algogauge/agent.log      # agent log (rotated)
+/usr/bin/python3 -E -s /opt/algogauge/current/run_agent.py \
     --config /etc/algogauge/agent.ini --check      # only check the configuration
-/usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
+/usr/bin/python3 -E -s /opt/algogauge/current/run_agent.py \
     --config /etc/algogauge/agent.ini --once       # run one cycle in the foreground
 ```
 

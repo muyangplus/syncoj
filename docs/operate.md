@@ -50,8 +50,8 @@ Wants=network-online.target
 
 [Service]
 User=syncoj
-WorkingDirectory=/opt/syncoj-server
-ExecStart=/opt/syncoj-server/.venv/bin/algogauge-server serve --host 0.0.0.0
+WorkingDirectory=/opt/algogauge-server
+ExecStart=/opt/algogauge-server/.venv/bin/algogauge-server serve --host 0.0.0.0
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=on-failure
 
@@ -65,7 +65,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now algogauge-server
 
 - `AmbientCapabilities`：普通账号绑 80 端口要它；没有时只是公开端口关闭，管理端照常。
 - 程序目录与数据目录都要归这个账号，否则「系统更新」装不了新版本。
-- 环境变量写成 `Environment=ALGOGAUGE_DATA_ROOT=/srv/syncoj`，每个一行。
+- 环境变量写成 `Environment=ALGOGAUGE_DATA_ROOT=/srv/algogauge`，每个一行。
 
 ### 部署到公网
 
@@ -81,7 +81,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now algogauge-server
 3. systemd 单元里换成下面几行，重启服务端：
 
 ```ini
-ExecStart=/opt/syncoj-server/.venv/bin/algogauge-server serve --host 127.0.0.1 --public-url https://exam.example.com
+ExecStart=/opt/algogauge-server/.venv/bin/algogauge-server serve --host 127.0.0.1 --public-url https://exam.example.com
 Environment=ALGOGAUGE_PUBLIC_PORT=8080
 Environment=ALGOGAUGE_DISCOVERY=false
 Environment=ALGOGAUGE_ANNOUNCE=false
@@ -149,7 +149,7 @@ server {
 | 环境变量 | 默认 | 说明 |
 |---|---|---|
 | `ALGOGAUGE_DATA_ROOT` | `runtime/server` | 数据目录 |
-| `ALGOGAUGE_BACKUP_DIR` | 数据目录下的 `backups/` | 备份放到这个目录下的 `syncoj-backups/`；目录要已存在且服务端账号可写 → 见「备份与恢复」 |
+| `ALGOGAUGE_BACKUP_DIR` | 数据目录下的 `backups/` | 备份放到这个目录下的 `algogauge-backups/`；目录要已存在且服务端账号可写 → 见「备份与恢复」 |
 | `ALGOGAUGE_KEY_DIR` | 源码仓库内为 `.key/` | 密钥目录 |
 | `ALGOGAUGE_RELEASE_KEY` | `<密钥目录>/release-key.pem`（存在才用） | 发布签名私钥，优先于密钥目录 |
 | `ALGOGAUGE_PUBLIC_URL` | 空 | 同 `--public-url`，一般不用设 |
@@ -389,8 +389,8 @@ python3 agent/packaging/build_bundle.py --out dist/algogauge-agent-<版本>.tar.
 默认在 `<数据目录>/backups/`，与数据同一块盘：防误删，不防磁盘损坏。换到另一块盘：
 
 ```bash
-sudo mkdir -p /mnt/backup/syncoj && sudo chown <服务端账号> /mnt/backup/syncoj
-ALGOGAUGE_BACKUP_DIR=/mnt/backup/syncoj algogauge-server serve …     # systemd 用 Environment=
+sudo mkdir -p /mnt/backup/algogauge && sudo chown <服务端账号> /mnt/backup/algogauge
+ALGOGAUGE_BACKUP_DIR=/mnt/backup/algogauge algogauge-server serve …     # systemd 用 Environment=
 ```
 
 ⚠️ **备份里有密钥**：拿到发布签名私钥就能签出考试机接受的升级包。
@@ -399,6 +399,7 @@ ALGOGAUGE_BACKUP_DIR=/mnt/backup/syncoj algogauge-server serve …     # systemd
 - 盘上收不紧权限时（exFAT / FAT 的 U 盘、部分网络盘）照常备份数据，但不放密钥，界面与审计里会写明。用 ext4、xfs 等有权限位的文件系统。
 - 备份没有加密。要带出机房或放到别人管的存储上时，先关掉「包含密钥」，或自己加密。
 - 拷走时整个目录一起拷，并保留权限：`rsync -a` 或 `cp -a`。各份备份共用 `objects/`，单独一份不能恢复。
+- 0.17.0 之前的备份目录叫 `syncoj-backups/`，照常能列出、能恢复，下次备份时自动改名；自己定时拷走它的脚本要改路径。
 
 ### 恢复
 
@@ -412,7 +413,7 @@ algogauge-server backup restore <备份名> --yes         # 停掉服务端后�
 恢复到新服务器：装好算衡（不必 `init`），把备份目录拷过去，再：
 
 ```bash
-algogauge-server backup restore --from /拷到的位置/syncoj-backups --yes
+algogauge-server backup restore --from /拷到的位置/algogauge-backups --yes
 ```
 
 `--data-root`、`ALGOGAUGE_KEY_DIR` / `ALGOGAUGE_RELEASE_KEY` 与 `serve` 用的一致，并用服务端账号运行。
@@ -489,7 +490,7 @@ algogauge-server contest list
 
 # 统一注册密钥（明文只显示一次）
 algogauge-server bootstrap-key issue --label "2025 机房镜像" --expires-days 30 \
-    --out /srv/syncoj/bootstrap.key      # 同时写成 root 只读文件
+    --out /srv/algogauge/bootstrap.key      # 同时写成 root 只读文件
 algogauge-server bootstrap-key list
 algogauge-server bootstrap-key pending      # 未配对的机器（含配对码剩余时间）
 algogauge-server bootstrap-key revoke --id 1
@@ -523,8 +524,8 @@ systemctl status algogauge-agent --no-pager -l | head -20
 systemctl status algogauge-agent-enroll.service --no-pager -l | head -20
 journalctl -u algogauge-agent -n 50 --no-pager
 journalctl -u algogauge-agent-enroll.service -n 50 --no-pager
-sudo tail -n 100 /var/lib/syncoj/agent.log
-sudo ls -l /etc/algogauge/ /var/lib/syncoj/
+sudo tail -n 100 /var/lib/algogauge/agent.log
+sudo ls -l /etc/algogauge/ /var/lib/algogauge/
 df -h /; systemctl show algogauge-agent -p NRestarts -p ExecMainStatus -p User
 ```
 
@@ -545,14 +546,14 @@ df -h /; systemctl show algogauge-agent -p NRestarts -p ExecMainStatus -p User
 前台跑一轮：
 
 ```bash
-sudo -u <运行账号> /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
+sudo -u <运行账号> /usr/bin/python3 -E -s /opt/algogauge/current/run_agent.py \
     --config /etc/algogauge/agent.ini --verbose --once
 ```
 
 只校验配置（打印出错的键）：
 
 ```bash
-sudo -u <运行账号> /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
+sudo -u <运行账号> /usr/bin/python3 -E -s /opt/algogauge/current/run_agent.py \
     --config /etc/algogauge/agent.ini --check
 ```
 

@@ -101,10 +101,10 @@ C、C++ 不用设置评测机。另外三种要做两件事：
 官方压缩包先走国内镜像，再直连 GitHub，下载后核对内容。都连不上时，在别的电脑上下载日志里写的那个文件，拷到评测机的某个目录，然后运行：
 
 ```bash
-sudo python3 /opt/syncoj-judge/algogauge-judge.pyz setup-env install kotlin --from <目录>
+sudo python3 /opt/algogauge-judge/algogauge-judge.pyz setup-env install kotlin --from <目录>
 ```
 
-Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\algogauge-judge.pyz" setup-env install java --from <目录>`。装完点「重新检测」。
+Windows 上以管理员身份运行 `python "$env:ProgramData\AlgoGauge\judge\algogauge-judge.pyz" setup-env install java --from <目录>`。装完点「重新检测」。
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="images/judge-environment-dark.png"><img alt="环境管理：每台评测机装了哪些编译器与版本" src="images/judge-environment-light.png" width="800"></picture>
 
@@ -166,12 +166,16 @@ Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\algog
 
    | 那台机器 | 多久后 | 删掉什么 |
    |---|---|---|
-   | Linux | 几秒 | 单元 `algogauge-judge`、`algogauge-judge-setup`，「环境管理」装的 Kotlin，`/opt/syncoj-judge`、`/etc/algogauge-judge`、`/var/cache/syncoj-judge`，账号 `syncoj-judge` / `syncoj-judge-run` |
-   | Windows | 2 分钟内 | 计划任务「AlgoGauge Judge」「AlgoGauge Judge Setup」「AlgoGauge Judge Cleanup」，`%ProgramData%\SyncOJ\judge`（含「环境管理」装的环境） |
+   | Linux | 几秒 | 单元 `algogauge-judge`、`algogauge-judge-setup`，「环境管理」装的 Kotlin，`/opt/algogauge-judge`、`/etc/algogauge-judge`、`/var/cache/algogauge-judge`，账号 `syncoj-judge` / `syncoj-judge-run` |
+   | Windows | 2 分钟内 | 计划任务「AlgoGauge Judge」「AlgoGauge Judge Setup」「AlgoGauge Judge Cleanup」，`%ProgramData%\AlgoGauge\judge`（含「环境管理」装的环境） |
    | 本机评测机（没在跑） | 立即 | 这一行与 `<数据目录>/judge-local` |
 
-   离线或旧版本评测机上不可用：到那台机器上手动卸载（Linux `sudo /opt/syncoj-judge/uninstall.sh`；Windows 以管理员运行 `%ProgramData%\SyncOJ\judge\uninstall.ps1`），再回来「吊销」。
+   离线或旧版本评测机上不可用：到那台机器上手动卸载（Linux `sudo /opt/algogauge-judge/uninstall.sh`；Windows 以管理员运行 `%ProgramData%\AlgoGauge\judge\uninstall.ps1`），再回来「吊销」。
 6. 「更多」→「吊销」→ 输入名称确认。预期：令牌立即失效，它正在评的任务立即回到队列。评测机程序留在那台机器上（之后连不上服务端，日志一直报 401）。
+
+### 从旧目录搬过来
+
+0.17.0 之前装的评测机，目录名是 `syncoj-judge`（Windows 是 `%ProgramData%\SyncOJ\judge`），不搬也照常用。在比赛之外重跑一次安装命令就搬到新目录：编译环境、缓存都带过去，新的起不来就退回旧目录。有场次在进行或空间不够时不搬，仍装在旧目录。
 
 ### 暂停全部评测
 

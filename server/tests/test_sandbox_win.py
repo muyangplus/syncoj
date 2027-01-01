@@ -114,15 +114,15 @@ def test_工作目录根_非ASCII时退到ASCII目录() -> None:
     temp = r"C:\Users\张三\AppData\Local\Temp"
     # 没给 base：系统临时目录含中文 → 跳过它
     assert sw.box_root_candidates(None, env, temp) == [
-        r"C:\ProgramData\SyncOJ\judge\boxes", "D:\\syncoj-judge-boxes",
+        r"C:\ProgramData\AlgoGauge\judge\boxes", "D:\\algogauge-judge-boxes",
     ]
     # base 是 ASCII：排第一
     assert sw.box_root_candidates(r"E:\boxes", env, temp)[0] == r"E:\boxes"
     # base 含中文：跳过；环境变量覆盖排在 ProgramData 之前
     roots = sw.box_root_candidates(r"C:\评测\boxes", dict(env, ALGOGAUGE_JUDGE_BOXES=r"F:\b"), temp)
-    assert roots == [r"F:\b", r"C:\ProgramData\SyncOJ\judge\boxes", "D:\\syncoj-judge-boxes"]
-    # 什么都没有时退到 C:\syncoj-judge-boxes；全都只留 ASCII
-    assert sw.box_root_candidates(None, {}, temp) == ["C:\\syncoj-judge-boxes"]
+    assert roots == [r"F:\b", r"C:\ProgramData\AlgoGauge\judge\boxes", "D:\\algogauge-judge-boxes"]
+    # 什么都没有时退到 C:\algogauge-judge-boxes；全都只留 ASCII
+    assert sw.box_root_candidates(None, {}, temp) == ["C:\\algogauge-judge-boxes"]
     assert sw.ascii_safe(r"C:\Temp") and not sw.ascii_safe("C:\\Users\\Zoë")
 
 

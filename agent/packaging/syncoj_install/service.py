@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .constants import (
     ADMIN_SCRIPT_NAME, AUTOSTART_DIR, AUTOSTART_FILENAME, DEFAULT_UNIT_DIR, ENROLL_UNIT_FILENAME,
-    LEGACY_SERVICE_NAME, LEGACY_UNIT_FILENAMES, SERVICE_NAME,
+    LEGACY_AUTOSTART_FILENAME, LEGACY_SERVICE_NAME, LEGACY_UNIT_FILENAMES, SERVICE_NAME,
 )
 from .render import render_autostart, render_enroll_unit, render_unit
 from .system import _posix, _read_text_or_none, _service_active, _which, _write_text_file, run
@@ -74,6 +74,12 @@ class ServiceSteps:
             self.report.skip("跳过桌面助手（--skip-service）")
             return
         path = self.autostart_path
+        legacy = path.with_name(LEGACY_AUTOSTART_FILENAME)
+        if legacy.is_file():
+            if self.report.dry_run:
+                self.report.plan("删除 %s" % legacy)
+            else:
+                legacy.unlink()  # 两份都在的话，登录一次会起两个助手
         text = render_autostart(self.prefix, self.config_path, self.options.python or "/usr/bin/python3")
         if _read_text_or_none(path) == text:
             self.report.skip("自动启动项已是最新: %s" % path)

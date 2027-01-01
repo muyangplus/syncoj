@@ -304,7 +304,7 @@ class AdminSteps:
         """Agent 每次启动前（``ExecStartPre=+``，root）调一次：数启动次数，必要时回滚。
 
         曾经由 Agent 自己在启动时做，但它以选手账号运行、写不进属 root 的
-        ``/opt/syncoj`` —— 真机上回滚从来没生效过。状态文件格式与 Agent 那份相同
+        ``/opt/algogauge`` —— 真机上回滚从来没生效过。状态文件格式与 Agent 那份相同
         （``upgrade.py`` 的 ``UpgradeState``），开发机上安装根可写时仍由 Agent 自己处理。
         """
         state = _load_upgrade_state(self.prefix)

@@ -39,7 +39,7 @@ from typing import Any, Callable, Dict, FrozenSet, Iterable, Iterator, List, Opt
 from sqlalchemy.orm import Session
 
 from .. import __version__, keys
-from ..config import Settings
+from ..config import BACKUP_DIRNAME, LEGACY_BACKUP_DIRNAME, Settings
 from ..migrations import LATEST_VERSION
 from ..models import EventLog, RuntimeSetting, iso_utc, utcnow
 from ..timeutil import display_offset_minutes
@@ -161,6 +161,7 @@ def _prepare_root(settings: Settings) -> Path:
         # 不替人建：多半是那块盘没挂上，建出来就悄悄写进系统盘了
         raise BackupError("备份目录 %s 不存在，检查磁盘有没有挂上" % settings.backup_dir)
     try:
+        root = _adopt_legacy_root(root)
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
             os.chmod(str(root), 0o700)
@@ -170,6 +171,37 @@ def _prepare_root(settings: Settings) -> Path:
     except OSError as exc:
         raise BackupError("备份目录 %s 不能写：%s" % (root, exc))
     return root
+
+
+def _adopt_legacy_root(root: Path) -> Path:
+    """``syncoj-backups/`` 改名成 ``algogauge-backups/``（ADR-0027）。拿着备份锁时调用。
+
+    退回旧版本备份过的话两个都在：内容文件先并过来、快照后并，断在中间时每份快照都还完整，
+    下次接着并。改不了名就照旧用旧的。"""
+    if root.name not in (BACKUP_DIRNAME, LEGACY_BACKUP_DIRNAME):
+        return root
+    current, legacy = root.with_name(BACKUP_DIRNAME), root.with_name(LEGACY_BACKUP_DIRNAME)
+    if not legacy.is_dir():
+        return current
+    try:
+        if not current.exists():
+            legacy.rename(current)
+            return current
+        for path in list(_walk(legacy / OBJECTS)):
+            target = current / path.relative_to(legacy)
+            if not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(str(path), str(target) + PARTIAL)
+                os.replace(str(target) + PARTIAL, str(target))
+        for path in _snapshots(legacy):
+            if not (current / path.name).exists():
+                path.rename(current / path.name)
+        if not _snapshots(legacy):
+            shutil.rmtree(str(legacy))
+    except OSError as exc:
+        log.warning("备份目录 %s 没能并进 %s：%s", legacy, current, exc)
+        return current if current.exists() else legacy
+    return current
 
 
 def _inside(path: Path, parent: Path) -> bool:

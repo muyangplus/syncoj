@@ -50,6 +50,18 @@ def is_link(path: Path) -> bool:
     return os.path.islink(str(path)) or has_reparse_point(info)
 
 
+def final_path(fd: int) -> str:
+    """打开着的文件真正的路径，链接与联接都已解析。问不到返回空串。"""
+    import ctypes
+    import msvcrt
+
+    buffer = ctypes.create_unicode_buffer(32768)
+    handle = ctypes.c_void_p(msvcrt.get_osfhandle(fd))  # type: ignore[attr-defined]
+    length = ctypes.windll.kernel32.GetFinalPathNameByHandleW(handle, buffer, len(buffer), 0)  # type: ignore[attr-defined]
+    text = buffer.value if 0 < length < len(buffer) else ""
+    return text[4:] if text.startswith("\\\\?\\") else text
+
+
 # --------------------------------------------------------------------------- #
 # 账号
 # --------------------------------------------------------------------------- #

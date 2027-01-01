@@ -69,6 +69,7 @@ from ..services import (
 )
 from ..services import tick as tick_service
 from ..services.ratelimit import RateLimitExceeded
+from ..services.self_update import contest_reason
 from .deps import (
     AgentIdentity,
     MachineIdentity,
@@ -351,12 +352,14 @@ def install_ledger(request: Request, ctx: AppContext = Depends(get_ctx)) -> Inst
     client_ip = request.client.host if request.client else ""
     with ctx.db.session() as session:
         row = _installable_release(session)
+        contest_running = contest_reason(session) is not None
         if row is None:
             raise ApiError(
                 404,
                 "install_unavailable",
                 "这台服务端还没有铺开任何 Agent 版本。装机入口只发已铺开的版本 ——"
                 "在管理界面「Agent 发布」里选一个版本点「铺开」之后再来。",
+                details={"contest_running": contest_running},  # 拿着离线包装机的也要知道
             )
         return InstallLedgerOut(
             version=row.version,
@@ -369,6 +372,7 @@ def install_ledger(request: Request, ctx: AppContext = Depends(get_ctx)) -> Inst
             installer=INSTALL_INSTALLER_PATH,
             bootstrap=INSTALL_BOOTSTRAP_PATH,
             bootstrap_ps1=INSTALL_BOOTSTRAP_PS1_PATH,
+            contest_running=contest_running,
             server=(discovery.describe_advertised_url(ctx, client_ip)
                     if client_ip == "::1" or client_ip.startswith("127.") else None),
             **install_policy.build_install_policy(

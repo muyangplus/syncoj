@@ -101,10 +101,10 @@ Where each item comes from:
 Official archives are downloaded from mirrors in China first, then directly from GitHub, and their content is verified. If none can be reached, download the file named in the log on another computer, copy it to a folder on the worker, then run:
 
 ```bash
-sudo python3 /opt/syncoj-judge/algogauge-judge.pyz setup-env install kotlin --from <folder>
+sudo python3 /opt/algogauge-judge/algogauge-judge.pyz setup-env install kotlin --from <folder>
 ```
 
-On Windows, run `python "$env:ProgramData\SyncOJ\judge\algogauge-judge.pyz" setup-env install java --from <folder>` as administrator. Then click 「重新检测」.
+On Windows, run `python "$env:ProgramData\AlgoGauge\judge\algogauge-judge.pyz" setup-env install java --from <folder>` as administrator. Then click 「重新检测」.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../images/judge-environment-dark.png"><img alt="Environment page: compilers and versions on each judge worker" src="../images/judge-environment-light.png" width="800"></picture>
 
@@ -166,12 +166,16 @@ Command-line options of `algogauge-judge` → see section 6 of [`../reference/ju
 
    | Machine | After | What is removed |
    |---|---|---|
-   | Linux | A few seconds | The units `algogauge-judge` and `algogauge-judge-setup`; Kotlin installed from 「环境管理」; `/opt/syncoj-judge`, `/etc/algogauge-judge`, `/var/cache/syncoj-judge`; the accounts `syncoj-judge` and `syncoj-judge-run` |
-   | Windows | Up to 2 minutes | The scheduled tasks 「AlgoGauge Judge」, 「AlgoGauge Judge Setup」 and 「AlgoGauge Judge Cleanup」; `%ProgramData%\SyncOJ\judge`, including everything installed from 「环境管理」 |
+   | Linux | A few seconds | The units `algogauge-judge` and `algogauge-judge-setup`; Kotlin installed from 「环境管理」; `/opt/algogauge-judge`, `/etc/algogauge-judge`, `/var/cache/algogauge-judge`; the accounts `syncoj-judge` and `syncoj-judge-run` |
+   | Windows | Up to 2 minutes | The scheduled tasks 「AlgoGauge Judge」, 「AlgoGauge Judge Setup」 and 「AlgoGauge Judge Cleanup」; `%ProgramData%\AlgoGauge\judge`, including everything installed from 「环境管理」 |
    | Local worker, not running | At once | This row and `<data directory>/judge-local` |
 
-   Not available for offline or old workers: uninstall by hand on that machine (Linux `sudo /opt/syncoj-judge/uninstall.sh`; Windows, as administrator, `%ProgramData%\SyncOJ\judge\uninstall.ps1`), then come back and click 「吊销」 (Revoke).
+   Not available for offline or old workers: uninstall by hand on that machine (Linux `sudo /opt/algogauge-judge/uninstall.sh`; Windows, as administrator, `%ProgramData%\AlgoGauge\judge\uninstall.ps1`), then come back and click 「吊销」 (Revoke).
 6. 「更多」 → 「吊销」 (Revoke) → type the name to confirm. Expected: the token stops working at once and the worker's current tasks go back to the queue. The program stays on that machine; it can no longer connect, and its log keeps reporting 401.
+
+### Moving from the old directories
+
+Workers installed before 0.17.0 use directories named `syncoj-judge` (`%ProgramData%\SyncOJ\judge` on Windows) and keep working without a move. Run the install command again outside a contest to move them: the compilers and the cache go along, and if the new one does not start, the worker goes back to the old directories. Nothing moves while a contest is running or when disk space is short.
 
 ### Pausing all judging
 

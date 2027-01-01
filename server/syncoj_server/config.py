@@ -15,6 +15,9 @@ from typing import Optional
 from . import keys
 from .services import runtime_settings
 
+BACKUP_DIRNAME = "algogauge-backups"
+LEGACY_BACKUP_DIRNAME = "syncoj-backups"
+
 __all__ = ["Settings", "default_settings"]
 
 
@@ -113,7 +116,7 @@ class Settings:
     data_root: Path = field(default_factory=lambda: _env_path("ALGOGAUGE_DATA_ROOT", "runtime/server"))
 
     #: 备份放哪（§7.7）。``None`` = 数据目录下的 ``backups/``；设了就放进它下面的
-    #: ``syncoj-backups/``（那块盘可能还有别的东西，不去改它顶层的权限）。
+    #: ``algogauge-backups/``（那块盘可能还有别的东西，不去改它顶层的权限）。
     #: 只能用环境变量设：备份里有密钥，不让管理端把它写到任意路径。
     backup_dir: Optional[Path] = field(default_factory=lambda: _env_opt_path("ALGOGAUGE_BACKUP_DIR"))
 
@@ -333,7 +336,11 @@ class Settings:
 
     @property
     def backup_root(self) -> Path:
-        return self.backup_dir / "syncoj-backups" if self.backup_dir else self.data_root / "backups"
+        if not self.backup_dir:
+            return self.data_root / "backups"
+        current, legacy = self.backup_dir / BACKUP_DIRNAME, self.backup_dir / LEGACY_BACKUP_DIRNAME
+        # 旧名字的目录到下次备份时才改名（services/backup.py），在那之前照旧读它
+        return legacy if legacy.is_dir() and not current.exists() else current
 
     @property
     def log_root(self) -> Path:

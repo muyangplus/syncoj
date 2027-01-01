@@ -346,7 +346,7 @@ def test_老配置里的_mode_off_在默认策略下不会被改(installer, inst
     """
     instance = installer()
     seed_release(instance)
-    old = "[upgrade]\nmode = off\ninstall_root = /opt/syncoj\n"
+    old = "[upgrade]\nmode = off\ninstall_root = /opt/algogauge\n"
     path = seed_config(instance, old)
     # 包带了"apply"策略，但已有的配置不随包更新
     instance.install_policy = policy_for(

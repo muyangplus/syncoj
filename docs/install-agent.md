@@ -42,7 +42,7 @@ bootstrap.key  ──换凭据──▶  桌面「配对码.txt」 ──读码/
 查看配对码：
 
 ```bash
-python3 /opt/syncoj/current/run_agent.py --config /etc/algogauge/agent.ini --pair-code
+python3 /opt/algogauge/current/run_agent.py --config /etc/algogauge/agent.ini --pair-code
 ```
 
 ### 快照还原与克隆
@@ -105,7 +105,7 @@ python3 install.py --from-server --server http://x --dry-run
 | `--force-config` | 关 | 覆盖已有 `agent.ini`（会丢失手工修改） |
 | `--upgrade-mode` | 包内策略，否则 `apply` | `off` / `stage` / `apply` |
 | `--public-key` | — | 发布签名公钥路径；给了才验签 |
-| `--prefix` / `--config-dir` / `--state-dir` / `--unit-dir` | `/opt/syncoj` / `/etc/algogauge` / `/var/lib/syncoj` / `/etc/systemd/system` | 布局 |
+| `--prefix` / `--config-dir` / `--state-dir` / `--unit-dir` | `/opt/algogauge` / `/etc/algogauge` / `/var/lib/algogauge` / `/etc/systemd/system` | 布局 |
 | `--dry-run` / `--quiet` / `--skip-user` / `--skip-service` / `--skip-python-check` | 关 | 行为开关 |
 | `--uninstall` / `--yes` / `--keep-user` / `--keep-state` | 关 | 卸载，见「卸载 Agent」 |
 
@@ -168,7 +168,7 @@ Windows 10 / 11 的 64 位版。自带一份 Python，不登记、不改 PATH，
 
 Python 由服务端第一次被问到时下载，之后转发给每台机器。服务端不通外网时，把 `python-3.13.7-embed-amd64.zip`（python.org 的 Windows embeddable package）放到服务端的 `<数据目录>/cache/python/`。
 
-| 位置（`C:\Program Files\SyncOJ\agent\` 下） | 内容 |
+| 位置（`C:\Program Files\AlgoGauge\agent\` 下） | 内容 |
 |---|---|
 | `state\agent.log`、`state\crash.log` | Agent 日志；起不来时的原因 |
 | `log\enroll.log`、`log\admin.log`、`log\guard.log` | 最近一次注册；升级与卸载；回滚 |
@@ -179,7 +179,7 @@ Python 由服务端第一次被问到时下载，之后转发给每台机器。�
 | 桌面没有配对码 | 选手账号要登录着；看 `state\agent.log`、`state\crash.log` |
 | 机器不出现在「机器配对」 | 看 `log\enroll.log`；每 5 分钟自动再试，或以管理员运行 `schtasks /run /tn "AlgoGauge Agent Enroll"` |
 | 手工改过 `agent.ini` | 以管理员运行 `schtasks /end /tn "AlgoGauge Agent"`，一分钟内自动重新起来 |
-| 杀毒软件拦截 | 把 `C:\Program Files\SyncOJ` 加进信任 |
+| 杀毒软件拦截 | 把 `C:\Program Files\AlgoGauge` 加进信任 |
 
 ⚠️ 选手用管理员账号登录时，拦不住他改动或结束 Agent。考试账号用普通用户。
 
@@ -191,7 +191,7 @@ Python 由服务端第一次被问到时下载，之后转发给每台机器。�
 
 | 单元 | 身份 | 作用 |
 |---|---|---|
-| `algogauge-agent-enroll.service` | root，oneshot；安装时 enable 并立即运行一次 | 运行 `/usr/lib/syncoj/install.py --provision`（安装器自带的 Agent 代码，不执行发布目录里的）：读 `/etc/algogauge/bootstrap.key` 换本机凭据，写入状态目录并 chown 给运行账号；失败最多重试 5 次、间隔 30 秒 |
+| `algogauge-agent-enroll.service` | root，oneshot；安装时 enable 并立即运行一次 | 运行 `/usr/lib/algogauge/install.py --provision`（安装器自带的 Agent 代码，不执行发布目录里的）：读 `/etc/algogauge/bootstrap.key` 换本机凭据，写入状态目录并 chown 给运行账号；失败最多重试 5 次、间隔 30 秒 |
 | `algogauge-agent.service` | 运行账号 | 只读凭据；无凭据时等待，不读密钥 |
 | `algogauge-agent-admin.path` / `.service` | root | 处理升级切换与远程卸载请求 |
 
@@ -207,7 +207,7 @@ Python 由服务端第一次被问到时下载，之后转发给每台机器。�
    systemctl status algogauge-agent-enroll.service --no-pager -l
    journalctl -u algogauge-agent-enroll.service -n 30 --no-pager
    journalctl -u algogauge-agent -n 30 --no-pager
-   sudo tail -n 40 /var/lib/syncoj/agent.log
+   sudo tail -n 40 /var/lib/algogauge/agent.log
    ```
 
 2. 按下表修复根因。
@@ -278,7 +278,7 @@ journalctl -u algogauge-agent -n 30     # 第一行打印实际扫描目录
 ## 安装后的布局
 
 ```text
-/opt/syncoj/
+/opt/algogauge/
 ├── releases/
 │   ├── 0.1.0/                   每个版本一份
 │   │   ├── run_agent.py         ← systemd ExecStart
@@ -286,16 +286,25 @@ journalctl -u algogauge-agent -n 30     # 第一行打印实际扫描目录
 │   └── 0.1.1/...
 └── current -> releases/0.1.1    原子切换的软链
 
-/etc/algogauge/agent.ini            配置（已存在时不覆盖；0.17.0 之前装的在 /etc/syncoj，重跑安装命令时搬过来）
+/etc/algogauge/agent.ini            配置（已存在时不覆盖）
 /etc/algogauge/bootstrap.key        统一注册密钥
 /etc/algogauge/release-key.pub.json 升级信任锚
-/var/lib/syncoj/                 凭据、哈希缓存、日志、未完成的下载
-/usr/lib/syncoj/                 root 管理单元代码
-/etc/xdg/autostart/syncoj-desktop.desktop
+/var/lib/algogauge/                 凭据、哈希缓存、日志、未完成的下载
+/usr/lib/algogauge/                 root 管理单元代码
+/etc/xdg/autostart/algogauge-desktop.desktop
                                  桌面助手：选手登录后替管理端打开考生页与程序
 ```
 
 ⚠️ 手工部署成单一目录时 `upgrade.mode = apply` 失败。
+
+### 从旧目录搬过来
+
+0.17.0 之前装的机器，目录名是 `syncoj`（`/opt/syncoj`、`/etc/syncoj`、`/var/lib/syncoj`、`/usr/lib/syncoj`；Windows 是 `C:\Program Files\SyncOJ\agent`）。不搬也照常用、照常自动升级。要换成新名字，在比赛之外重跑一次安装命令：
+
+- 凭据、配对、密钥、日志、手改过的 `agent.ini` 都带过去，不用重新配对。
+- 新目录里的 Agent 跑稳之后才删旧目录；起不来就退回旧目录继续运行，安装命令报错。中途断电，下次开机自动退回。
+- 有场次在进行、磁盘空间不够或用了 `--skip-service` 时不搬，仍装在旧目录并说明原因。
+- 自己的脚本、监控、杀毒软件白名单里写了旧路径的，要自己改。
 
 ## 幂等性
 
@@ -401,12 +410,14 @@ sudo rm -f /etc/systemd/system/algogauge-agent.service \
 sudo systemctl daemon-reload
 sudo systemctl disable --now algogauge-agent-admin.path
 sudo rm -f /etc/systemd/system/algogauge-agent-admin.path /etc/systemd/system/algogauge-agent-admin.service
-sudo rm -rf /usr/lib/syncoj                     # root 管理单元代码
+sudo rm -rf /usr/lib/algogauge                     # root 管理单元代码
 sudo rm -f /etc/sudoers.d/syncoj-uninstall      # 旧版本的 sudoers 规则
 sudo rm -rf /usr/local/lib/syncoj               # 旧版本的远程卸载脚本
-sudo rm -rf /opt/syncoj /etc/algogauge             # 程序、配置、统一注册密钥、升级信任锚
-sudo rm -rf /var/lib/syncoj                     # ⚠️ 凭据与日志，确认无需留档后再删
+sudo rm -rf /opt/algogauge /etc/algogauge             # 程序、配置、统一注册密钥、升级信任锚
+sudo rm -rf /var/lib/algogauge                     # ⚠️ 凭据与日志，确认无需留档后再删
 ```
+
+还没搬目录的机器，上面的 `algogauge` 目录换成 `syncoj`。
 
 不要删除运行账号（默认即选手登录账号）。
 
@@ -415,10 +426,10 @@ sudo rm -rf /var/lib/syncoj                     # ⚠️ 凭据与日志，确�
 ```bash
 systemctl status algogauge-agent          # 进程状态
 journalctl -u algogauge-agent -n 100      # systemd 启动期输出
-tail -f /var/lib/syncoj/agent.log      # Agent 日志（自动轮转）
-/usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
+tail -f /var/lib/algogauge/agent.log      # Agent 日志（自动轮转）
+/usr/bin/python3 -E -s /opt/algogauge/current/run_agent.py \
     --config /etc/algogauge/agent.ini --check      # 只校验配置
-/usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
+/usr/bin/python3 -E -s /opt/algogauge/current/run_agent.py \
     --config /etc/algogauge/agent.ini --once       # 前台跑一轮
 ```
 

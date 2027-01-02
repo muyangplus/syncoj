@@ -253,13 +253,14 @@ For operations such as changing scores, deleting, publishing scores, operating c
       "title": "录入成绩",
       "players": {"total": 1, "items": ["S001"]},
       "problems": {"total": 1, "items": ["sum"]},
-      "changes": ["成绩：30/100 → 99/100"]
+      "changes": ["成绩：30/100 → 99/100"],
+      "changes_total": 1
     }
   }
 }
 ```
 
-- `summary.title` is always there; the others appear only when they have something to say. `contests` (contest identifiers), `players` (contestant numbers, never names), `problems` (problem identifiers) and `machines` (machine names) are `{"total", "items"}`: `items` has at most 50 entries, `total` is the real number. `counts` maps a thing to how many. `changes` lists the changes, at most 50. `confirm_text` is the name typed in the request.
+- `summary.title` is always there; the others appear only when they have something to say. `contests` (contest identifiers), `players` (contestant numbers, never names), `problems` (problem identifiers) and `machines` (machine names) are `{"total", "items"}`: `items` has at most 50 entries, `total` is the real number. `counts` maps a thing to how many. `changes` lists the changes, at most 50; `changes_total` is the real number. `confirm_text` is the name typed in the request.
 - A code is valid for one hour and for one use, and only for the same token and an identical request: method, path, parameters and body. Uploaded files are compared by content. A server restart voids it.
 - If the request differs, if what would be changed has changed since, or if the code has expired or was used: 409 `confirmation_changed`, with `details` as above holding the **new** scope and code. Show it to a person again; do not retry automatically.
 - Endpoints that ask for a name to be typed exactly (`confirm` and similar) ask tokens for it too.

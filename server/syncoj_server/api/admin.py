@@ -196,6 +196,7 @@ class AdminIdentity:
         listed = list(changes)
         if listed:
             summary["changes"] = listed[:MAX_LISTED]
+            summary["changes_total"] = len(listed)
         if typed is not None:
             summary["confirm_text"] = typed
         self._confirmations.require(

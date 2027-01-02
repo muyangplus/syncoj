@@ -241,10 +241,21 @@ export async function download(path: string, filename: string): Promise<void> {
   saveBlob(blob, filename)
 }
 
-/** 把二进制响应当成文本读回来。代码正文查看器用它。 */
+/**
+ * 把二进制响应当成文本读回来。代码正文查看器用它。
+ *
+ * 先 UTF-8 再 GB18030，与服务端 `services/code_text.py` 同一口径；都不是就报错，不用替换字符凑合。
+ */
 export async function fetchText(path: string): Promise<string> {
-  const response = await fetchRaw(path)
-  return response.text()
+  const bytes = await (await fetchRaw(path)).arrayBuffer()
+  for (const encoding of ['utf-8', 'gb18030']) {
+    try {
+      return new TextDecoder(encoding, { fatal: true }).decode(bytes)
+    } catch {
+      /* 换下一种 */
+    }
+  }
+  throw new ApiError(0, '认不出文字编码（不是 UTF-8 或 GBK），请下载后查看', 'encoding_unknown')
 }
 
 /** 导出/下载的响应可能带 `Content-Disposition`，优先用服务端给的文件名。 */

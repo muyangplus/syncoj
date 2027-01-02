@@ -167,6 +167,8 @@ ERROR_CODES = {
     "no_signing_key": "这台服务端没有发布签名私钥",
     "no_public_url": "这台服务端还不知道自己的对外地址",
     "payload_too_large": "内容太大了",
+    #: 按行显示代码（§12.17）：不是 UTF-8 也不是 GBK，不拿替换字符凑合
+    "encoding_unknown": "认不出这份代码的文字编码",
     #: 服务端磁盘快写满（§7.8）：占空间的上传先拒掉，余量留给选手代码
     "disk_full": "服务端磁盘空间不足",
     "internal_error": "服务端出错了，请看服务端日志",

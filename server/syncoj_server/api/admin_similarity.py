@@ -27,6 +27,7 @@ from ..schemas import (
 )
 from ..services import contest_time, similarity_jobs
 from ..services.code_similarity import matching_lines
+from ..services.code_text import decode_or_fail
 from .admin import AdminIdentity, require_admin
 from .deps import PageParams, get_ctx
 
@@ -190,9 +191,10 @@ def get_similarity_pair(
     texts = []
     for source in sources:
         try:
-            texts.append(ctx.blobs.path_for(source.sha256).read_bytes().decode("utf-8", "replace"))
+            data = ctx.blobs.path_for(source.sha256).read_bytes()
         except OSError:
             raise ApiError(404, "not_found", "代码已被删除：%s" % source.path)
+        texts.append(decode_or_fail(data, source.path))
     lines = matching_lines(
         texts[0], sources[0].suffix, texts[1], sources[1].suffix, set(report.common[pair.problem]),
     )

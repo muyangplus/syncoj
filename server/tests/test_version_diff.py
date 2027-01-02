@@ -51,6 +51,17 @@ def test_版本不存在或过大(client, admin_headers, contest, enrolled, diff
     assert diff(ids[sha256_of(V1)], ids[sha256_of(big)]).status_code == 413
 
 
+def test_GBK代码正常显示_认不出编码就说明(client, admin_headers, contest, enrolled, diff) -> None:
+    gbk, unknown = "int a; // 点数\n".encode("gbk"), b"int a; // \xff\xfe\n"
+    for data in (V1, gbk, unknown):
+        submit(client, enrolled, {PATH: data})
+    ids = version_ids(client, admin_headers, contest)
+    assert diff(ids[sha256_of(V1)], ids[sha256_of(gbk)]).json()["target_lines"] == ["int a; // 点数"]
+    failed = diff(ids[sha256_of(V1)], ids[sha256_of(unknown)])
+    assert (failed.status_code, failed.json()["code"]) == (422, "encoding_unknown")
+    assert PATH in failed.json()["detail"]
+
+
 def test_别的场次的版本拿不到(client, admin_headers, contest, enrolled) -> None:
     submit(client, enrolled, {PATH: V1})
     version = list(version_ids(client, admin_headers, contest).values())[0]

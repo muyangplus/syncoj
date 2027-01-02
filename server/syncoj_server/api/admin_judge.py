@@ -64,6 +64,7 @@ from ..security import hash_token, new_token
 from ..storage import BlobTooLarge
 from ..services import builtin_judge, discovery, disk, judge_dist, judge_workers, smart_judge, std_verify, time_factors
 from ..services.self_update import contest_reason
+from ..services.code_text import decode_or_fail
 from ..services.judge import SCAN_LOCK, scan_contest_results
 from .admin import (
     AdminIdentity,
@@ -598,7 +599,7 @@ def get_judge_task_source(
     """这个评测任务评的那份代码（按任务记下的 sha256 从内容存储取；只读，≤ 1 MB）。
 
     明细里按行显示、把预检 / 风险标注的行高亮。还没选定代码（排队中）或内容已被清掉时 404，
-    超过 1 MB 时 413。
+    超过 1 MB 时 413，认不出文字编码时 422 ``encoding_unknown``。
     """
     with ctx.db.session() as session:
         task, _ = _load_task(session, contest_id, task_id, allow_verify=True)
@@ -609,7 +610,7 @@ def get_judge_task_source(
     size = blob.stat().st_size
     if size > MAX_SOURCE_VIEW_BYTES:
         raise ApiError(413, "payload_too_large", "代码 %d KB，超过 1 MB 不在页面上显示" % (size // 1024))
-    content = blob.read_bytes().decode("utf-8", "replace")
+    content = decode_or_fail(blob.read_bytes(), path)
     return JudgeSourceOut(task_id=task_id, path=path, sha256=sha256, size=size, content=content)
 
 

@@ -155,6 +155,39 @@ def test_交互_选手看不到interactor与答案(tmp_path) -> None:
     assert outcome.status == "AC", outcome
 
 
+#: 选手与 interactor 谁先出错；「紧跟」的两例里两边只差几毫秒（一方读到 EOF 才结束）
+ORDER_CASES = [
+    ("选手先退出_判错", "return 1;", "int x=ouf.readInt();quitf(_ok,\"%d\",x);", "RE"),
+    ("选手先退出_判部分分", "puts(\"1\");return 1;", "ouf.readInt();quitp(0.5,\"half\");", "PA"),
+    ("选手先退出_交互器失败", "return 1;", "if(ouf.seekEof())quitf(_fail,\"boom\");", "RE"),
+    ("选手先退出_交互器崩溃", "return 1;", "if(ouf.seekEof())abort();", "RE"),
+    ("交互器先判错_选手紧跟退出", "int x;if(scanf(\"%d\",&x)!=1)return 1;", "quitf(_wa,\"no\");", "WA"),
+    ("交互器先失败_选手紧跟退出", "int x;if(scanf(\"%d\",&x)!=1)return 1;", "quitf(_fail,\"boom\");", "SE"),
+]
+
+
+def order_sources(user: str, inter: str):
+    return ("#include <cstdio>\nint main(){%s}\n" % user,
+            "#include \"testlib.h\"\nint main(int argc,char**argv){registerInteraction(argc,argv);%s}\n" % inter)
+
+
+def order_statuses(run) -> set:
+    """各测试点的状态；评测机自己的问题是抛异常，记成 SE。"""
+    try:
+        return {case.status for case in run().cases}
+    except sandbox.SandboxError:
+        return {"SE"}
+
+
+@needs_gcc
+@pytest.mark.parametrize("user, inter, expected", [item[1:] for item in ORDER_CASES], ids=[item[0] for item in ORDER_CASES])
+def test_交互_先发生的先判(tmp_path, user, inter, expected) -> None:
+    code, interactor = order_sources(user, inter)
+    files = {"%d.in" % number: "1\n" for number in range(1, 6)}
+    files["interactor.cpp"] = interactor
+    assert order_statuses(lambda: judge(tmp_path, code, files, problem_type="interactive")) == {expected}
+
+
 @needs_gcc
 def test_交互加checker(tmp_path) -> None:
     check = r'''#include "testlib.h"
@@ -190,10 +223,26 @@ def _rr(status, sig=None, code=0, cpu=0.0):
     (_rr("OK"), _rr("RE", 13, None), "user", False, None, "WA"),
     (_rr("OK"), _rr("RE", None, 3), "user", False, "fail", "SE"),
     (_rr("OK"), _rr("OK"), "interactor", False, "ok", "AC"),
+    # 选手先以非 0 退出：interactor 随后判错、出错、卡住都是后果
+    (_rr("RE", None, 1), _rr("RE", None, 1), "user", False, "wa", "RE"),
+    (_rr("RE", None, 1), _rr("RE", None, 2), "user", False, "pe", "RE"),
+    (_rr("RE", None, 1), _rr("RE", None, 3), "user", False, "fail", "RE"),
+    (_rr("RE", None, 1), _rr("RE", 11, None), "user", False, None, "RE"),
+    (_rr("RE", None, 1), _rr("RE", 13, None), "user", False, None, "RE"),
+    (_rr("RE", None, 1), _rr("TLE"), "user", True, None, "RE"),
+    (_rr("RE", None, 1), _rr("OK"), "user", False, "ok", "RE"),
+    (_rr("RE", None, 1), _rr("RE", None, 7), "user", False, "partial", "PA"),
+    # interactor 先结束的不变
+    (_rr("RE", None, 1), _rr("RE", None, 1), "interactor", False, "wa", "WA"),
+    (_rr("RE", None, 1), _rr("RE", None, 3), "interactor", False, "fail", "SE"),
+    (_rr("RE", None, 1), _rr("RE", 11, None), "interactor", False, None, "SE"),
+    # 选手超时、正常结束的不变
+    (_rr("TLE", None, 1, 2.0), _rr("RE", None, 1), "user", False, "wa", "TLE"),
+    (_rr("OK"), _rr("RE", None, 1), "user", False, "wa", "WA"),
     (_rr("OK"), _rr("RE", None, 7), "interactor", False, "partial", "PA"),
 ])
 def test_交互判定表(user, inter, first, grace, kind, expected) -> None:
-    pair = interact.PairResult(user, inter, first, grace, 0, 1.0)
+    pair = interact.PairResult(user, inter, first, grace, 0, 1.0, first == "user")
     result = None if kind is None else verdict.Verdict(kind, {"ok": 1.0, "partial": 0.5}.get(kind, 0.0), "m")
     if expected == "SE":
         with pytest.raises(sandbox.SandboxError):

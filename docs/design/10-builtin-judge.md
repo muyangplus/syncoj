@@ -179,22 +179,24 @@ algogauge-server（服务端账号）      algogauge-judge worker（专用账号
 - **评测侧工作目录（trusted box）**：checker、interactor、grader 在它里面编译与运行，选手 box 里只有 `prog`。出题人程序的编译产物读进评测机内存，每次运行前清空、放入，运行完再清空。isolate：另一个 box（`--trusted-box-id`，默认 `--box-id + 500`，并发位依次 +1；启动时校验在 0..999 且与选手 box 号段不重叠，同机各 worker 的号段不能重叠）；rlimit：再建一个 0700 目录，**同一运行账号**（只给开发自测，交互题运行期间选手程序理论上能读到它）；winjob：另一个目录，标 Medium + 禁止读上 / 写上，出题人程序以评测机令牌运行，低完整性的选手程序打不开。
 - **双向管道**（`judging/interact.py`）：选手 stdout → interactor stdin，interactor stdout → 选手 stdin；父进程两边都起来后关掉自己手上的四个管道端。interactor 以 `interactor in.txt tout.txt ans.txt` 运行，stderr 写进评测侧文件。rlimit 的中间层在 exec 前恢复 SIGPIPE 默认处理（Python 启动时忽略了它）。isolate 不加 `--stdin/--stdout`（直接继承管道）、选手程序的标准错误与 isolate 自己的输出一起进管道，由后台线程读空；Python / JVM 与 interactor 加 `--stderr` 写文件；墙钟 + 10 秒仍没结束由宿主侧杀掉记 SE。winjob 不支持（不报能力）。
 - **限制**：选手 CPU = 时限、墙钟 = 2 × 时限 + 1 秒、单进程；interactor CPU = `interactor_time_factor`（默认 2，1..10）× 时限（至少 1 秒）、墙钟 = 选手墙钟 + 2 秒、内存 `interactor_memory_mb`（默认 max(2 × 内存限制, 256) MB）。选手结束后给 interactor 2 秒收尾，到时杀掉。时间、内存只报选手的，interactor 用时另记 `interactor_time_ms`。
-- **判定表**（`interact.decide`，自上而下取第一条；U = 选手，I = interactor，V = I 的 testlib 判定；“I 先结束”要比 U 早 0.2 秒以上，选手被杀后 interactor 读到 EOF 不算先判）：
+- **判定表**（`interact.decide`，自上而下取第一条；U = 选手，I = interactor，V = I 的 testlib 判定；“I 先结束”要比 U 早 0.2 秒以上，选手被杀后 interactor 读到 EOF 不算先判；“U 先结束”不留余量，比沙箱自己记的结束时刻，它记在管道关闭之前，所以因为对方退出才退出的一定排在后面）：
 
   | # | 条件 | 结果 |
   |---|---|---|
   | 1 | 任一方沙箱出错 | SE |
-  | 2 | U 正常结束，I 超限 / 被 SIGPIPE 以外的信号杀 / 收尾超时 | SE |
-  | 3 | I 先结束且 V 为 WA / PE / PA，U 是 TLE / MLE / OLE / RE / SIGPIPE | 按 V |
-  | 4 | U TLE | TLE（CPU 没用满写「空闲超时，检查 fflush」） |
-  | 5 | U MLE / OLE | 同 |
-  | 6 | U 被 SIGPIPE 以外的信号杀 | RE |
-  | 7 | U 收到 SIGPIPE | V = ok 判 RE「交互结束后仍在输出」；V 为 WA / PE / PA 按 V；否则 SE |
-  | 8 | U 正常结束，I 被 SIGPIPE 杀 | WA「程序提前结束」 |
-  | 9 | V 是 FAIL 或读不出 | SE |
-  | 10 | V 为 ok / PA 且数据包有 checker | 在评测侧再跑 `chk in tout ans`，比例取两者较小 |
-  | 11 | 其余 | 按 V（U 退出码非 0 而 V = ok 判 RE） |
+  | 2 | U 先结束、退出码非 0 且没有信号，I 没有正常给出 PA | RE |
+  | 3 | U 正常结束或退出码非 0，I 超限 / 被 SIGPIPE 以外的信号杀 / 收尾超时 | SE |
+  | 4 | I 先结束且 V 为 WA / PE / PA，U 是 TLE / MLE / OLE / RE / SIGPIPE | 按 V |
+  | 5 | U TLE | TLE（CPU 没用满写「空闲超时，检查 fflush」） |
+  | 6 | U MLE / OLE | 同 |
+  | 7 | U 被 SIGPIPE 以外的信号杀 | RE |
+  | 8 | U 收到 SIGPIPE | V = ok 判 RE「交互结束后仍在输出」；V 为 WA / PE / PA 按 V；否则 SE |
+  | 9 | U 正常结束或退出码非 0，I 被 SIGPIPE 杀 | WA「程序提前结束」 |
+  | 10 | V 是 FAIL 或读不出 | SE |
+  | 11 | V 为 ok / PA 且数据包有 checker | 在评测侧再跑 `chk in tout ans`，比例取两者较小 |
+  | 12 | 其余 | 按 V（U 退出码非 0 而 V = ok 判 RE） |
 
+- 第 2 条是先发生的先判：选手程序出错退出后，interactor 读到 EOF 判错或自己出错，都是后果。反过来，interactor 先出错、选手随后以非 0 退出的仍是 SE，不算到选手头上。
 - isolate 下两个 box 同时开 `--cg`、box 继承管道 fd 由 CI 的 isolate 那一路用真 isolate 验证（`tests/test_sandbox_isolate.py`）。交互题评测时 CPU 负载翻倍，worker 并发建议不超过核数的一半。
 
 ## 12.16 评测状态

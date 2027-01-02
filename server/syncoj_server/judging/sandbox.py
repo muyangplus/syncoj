@@ -292,7 +292,7 @@ class _StderrDrain:
 #: 自己的几 MB。管道在 exec 之前关掉，选手程序写不到它。
 #: 每个测试点都要起一次，所以不导入 ``json`` / ``signal``：光这两个就占去一半启动时间。
 _SHIM = r"""
-import os, sys, _signal
+import os, sys, time, _signal
 report = int(sys.argv[1])
 argv = sys.argv[2:]
 pid = os.fork()
@@ -305,7 +305,7 @@ if pid == 0:
     except OSError:
         os._exit(127)
 _, status, usage = os.wait4(pid, 0)
-os.write(report, b"%d %.6f %d" % (status, usage.ru_utime + usage.ru_stime, usage.ru_maxrss))
+os.write(report, b"%d %.6f %d %.9f" % (status, usage.ru_utime + usage.ru_stime, usage.ru_maxrss, time.monotonic()))
 """
 
 
@@ -500,6 +500,9 @@ class Running:
     """:meth:`Sandbox.spawn` 起来、还在跑的程序。``finished_at`` 是它结束的时刻（monotonic）。"""
 
     finished_at: Optional[float] = None
+    #: 沙箱自己记的结束时刻，``wait()`` 之后才有，只能与同一种沙箱的另一次运行比先后。
+    #: 它记在管道关闭之前：对方读到 EOF 才结束的，一定比这一方晚；``finished_at`` 受线程调度影响，差几毫秒时不准
+    ended_at: Optional[float] = None
 
     def wait(self, timeout: Optional[float] = None) -> Optional[RunResult]:  # pragma: no cover - 接口
         raise NotImplementedError
@@ -575,8 +578,10 @@ class _RlimitRun(Running):
         try:
             fields = self.report.split()
             status, cpu, maxrss = int(fields[0]), float(fields[1]), int(fields[2])
+            self.ended_at = float(fields[3])
         except (ValueError, IndexError):
             if self.killed.is_set():
+                self.ended_at = self.finished_at
                 cpu = limits.cpu_seconds if self.cpu_at_kill is None else self.cpu_at_kill
                 self._result = RunResult(OLE if output_full else TLE, None, signal.SIGKILL, cpu, wall, 0, escaped=escaped)
                 return self._result
@@ -861,6 +866,7 @@ class _IsolateRun(Running):
             raise SandboxError("isolate 超过墙钟 %.0f 秒仍未结束，被评测机杀掉" % self.HOST_GRACE)
         try:
             meta = parse_isolate_meta(self.meta_path.read_text(encoding="utf-8"))
+            self.ended_at = self.meta_path.stat().st_mtime_ns / 1e9  # isolate 退出前最后写它
         except OSError:
             detail = self._stderr.head.decode("utf-8", "replace").strip()[:500]
             raise SandboxError("isolate 没有写 meta（退出码 %s）：%s" % (self.proc.returncode, detail))

@@ -205,17 +205,78 @@ class Sandbox:
 
 def _classify(
     *, killed_by_wall: bool, cpu: float, limits: Limits, memory: int,
-    exit_code: Optional[int], sig: Optional[int],
+    exit_code: Optional[int], sig: Optional[int], output_full: bool = False, finished: bool = False,
 ) -> str:
-    if killed_by_wall or cpu > limits.cpu_seconds or sig == getattr(signal, "SIGXCPU", -1):
-        return TLE
-    if sig == getattr(signal, "SIGXFSZ", -1):
+    """判定结果状态：OLE > TLE > MLE > RE（docs/design/10-builtin-judge.md「超限判定的顺序」）。
+
+    ``output_full``：有输出文件写到了上限。忽略 ``SIGXFSZ`` 的程序（Python 默认就是）收不到信号，
+    写失败后自己退出或一直重试，只能从文件大小看出来；没超时又自己正常跑完的（``finished``）不算。
+    """
+    timed_out = killed_by_wall or cpu > limits.cpu_seconds or sig == getattr(signal, "SIGXCPU", -1)
+    if sig == getattr(signal, "SIGXFSZ", -1) or (output_full and (timed_out or not finished)):
         return OLE
+    if timed_out:
+        return TLE
     if memory > limits.memory_bytes:
         return MLE
     if sig is not None or (exit_code or 0) != 0:
         return RE
     return OK
+
+
+def _file_sizes(folder: Path) -> Dict[str, int]:
+    """工作目录第一层各普通文件的大小（不跟随符号链接）。"""
+    sizes = {}  # type: Dict[str, int]
+    try:
+        for entry in os.scandir(str(folder)):
+            if entry.is_file(follow_symlinks=False):
+                sizes[entry.name] = entry.stat(follow_symlinks=False).st_size
+    except OSError:
+        pass
+    return sizes
+
+
+class _OutputWatch:
+    """运行前后各看一次工作目录，判断有没有输出文件写到上限。
+
+    只认这次运行写出来的：输入文件、程序本身可以比输出上限大。标准错误不算输出。"""
+
+    def __init__(self, folder: Path, limit: int, stderr: Optional[str]) -> None:
+        self._folder = folder
+        self._limit = limit
+        self._stderr = stderr
+        self._before = _file_sizes(folder)
+
+    def full(self) -> bool:
+        return any(
+            size >= self._limit and name != self._stderr and self._before.get(name) != size
+            for name, size in _file_sizes(self._folder).items()
+        )
+
+
+class _StderrDrain:
+    """在后台把管道读空，只留开头：选手程序可以往标准错误写几个 GB。
+
+    用管道而不是文件：文件受输出上限（``RLIMIT_FSIZE``）约束，调试输出多的程序会被误判成 OLE。"""
+
+    def __init__(self, stream, keep: int = 4096) -> None:
+        self._stream = stream
+        self._keep = keep
+        self.head = b""
+        self._thread = threading.Thread(target=self._drain, daemon=True)
+        self._thread.start()
+
+    def _drain(self) -> None:
+        with self._stream:
+            while True:
+                chunk = self._stream.read1(64 * 1024)
+                if not chunk:
+                    return
+                self.head += chunk[:self._keep - len(self.head)]
+
+    def join(self, timeout: Optional[float] = None) -> None:
+        """等读完。逃出去的子进程可能还占着管道：要给 ``timeout``，别一直等。"""
+        self._thread.join(timeout)
 
 
 # --------------------------------------------------------------------------- #
@@ -237,7 +298,8 @@ argv = sys.argv[2:]
 pid = os.fork()
 if pid == 0:
     os.close(report)
-    _signal.signal(_signal.SIGPIPE, _signal.SIG_DFL)  # Python 启动时忽略了 SIGPIPE，exec 前恢复
+    _signal.signal(_signal.SIGPIPE, _signal.SIG_DFL)  # Python 启动时忽略了这两个，exec 前恢复：
+    _signal.signal(_signal.SIGXFSZ, _signal.SIG_DFL)  # 不恢复的话，输出超限时选手程序收不到信号
     try:
         os.execvp(argv[0], argv)
     except OSError:
@@ -376,6 +438,7 @@ class RlimitSandbox(Sandbox):
                 return os.fdopen(open_existing(self.workdir / name), mode)
             return os.fdopen(create_fresh(self.workdir / name, 0o644, self._owner()), mode)
 
+        watch = _OutputWatch(self.workdir, limits.output_bytes, stderr)
         files = [
             None if stdin_fd is not None else open_or_null(stdin, "rb"),
             None if stdout_fd is not None else open_or_null(stdout, "wb"),
@@ -406,7 +469,7 @@ class RlimitSandbox(Sandbox):
             if handle is not None:
                 handle.close()
         strays = self._kill_strays if kill_strays is None else kill_strays
-        return _RlimitRun(proc, report_read, limits, since, started, uid if strays else None)
+        return _RlimitRun(proc, report_read, limits, since, started, uid if strays else None, watch)
 
     def reap_strays(self, since: Optional[int]) -> int:
         """清掉运行账号在 ``since`` 之后起的进程（交互题两边都结束后统一清）。"""
@@ -450,12 +513,13 @@ class Running:
 
 class _RlimitRun(Running):
     def __init__(self, proc, report_read: int, limits: Limits, since: Optional[int], started: float,
-                 stray_uid: Optional[int]) -> None:
+                 stray_uid: Optional[int], watch: _OutputWatch) -> None:
         self.proc = proc
         self.limits = limits
         self.since = since
         self.started = started
         self.stray_uid = stray_uid
+        self._watch = watch
         self.killed = threading.Event()
         #: 被墙钟杀掉那一刻选手程序已用的 CPU 时间（读不到为 None）：区分"算超时"与"空等"
         self.cpu_at_kill: Optional[float] = None
@@ -507,24 +571,25 @@ class _RlimitRun(Running):
             escaped = kill_processes_since(self.stray_uid, self.since, exclude_pgid=self.proc.pid)
         wall = (self.finished_at or time.monotonic()) - self.started
         limits = self.limits
+        output_full = self._watch.full()
         try:
             fields = self.report.split()
             status, cpu, maxrss = int(fields[0]), float(fields[1]), int(fields[2])
         except (ValueError, IndexError):
             if self.killed.is_set():
                 cpu = limits.cpu_seconds if self.cpu_at_kill is None else self.cpu_at_kill
-                self._result = RunResult(TLE, None, signal.SIGKILL, cpu, wall, 0, escaped=escaped)
+                self._result = RunResult(OLE if output_full else TLE, None, signal.SIGKILL, cpu, wall, 0, escaped=escaped)
                 return self._result
             raise SandboxError("沙箱中间层没有报回结果（退出码 %s）" % self.proc.returncode)
         memory = maxrss * 1024
         sig = os.WTERMSIG(status) if os.WIFSIGNALED(status) else None
         code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else None
+        finished = code == 0 and not self.killed.is_set()
         verdict = _classify(
             killed_by_wall=self.killed.is_set(), cpu=cpu, limits=limits, memory=memory,
-            exit_code=code, sig=sig,
+            exit_code=code, sig=sig, output_full=output_full, finished=finished,
         )
-        self._result = RunResult(verdict, code, sig, cpu, wall, memory, escaped=escaped,
-                                 finished=code == 0 and not self.killed.is_set())
+        self._result = RunResult(verdict, code, sig, cpu, wall, memory, escaped=escaped, finished=finished)
         return self._result
 
 
@@ -607,16 +672,6 @@ def runtime_dirs(program: str, root: str = "/etc") -> List[str]:
             if name.startswith("java-") and os.path.isdir(os.path.join(root, name))]
 
 
-def _read_head(stream, limit: int = 4096) -> bytes:
-    """读到流结束，只留前 ``limit`` 字节。"""
-    head = b""
-    while True:
-        chunk = stream.read(64 * 1024)
-        if not chunk:
-            return head
-        head += chunk[:limit - len(head)]
-
-
 class IsolateSandbox(Sandbox):
     """IOI isolate。``--cg`` 打开时用 cgroup 记内存（更准，需要 isolate 配好 cgroup）。"""
 
@@ -688,19 +743,25 @@ class IsolateSandbox(Sandbox):
         except FileNotFoundError:
             pass
         command = self._command(argv, limits, stdin, stdout, stderr, meta_path)
+        watch = self._watch(limits, stderr)
         # 没重定向的标准流由程序直接继承：stderr 里既有 isolate 自己的话，也有选手程序写的
         # （可以有几 GB、也可以不是 UTF-8），边读边丢，只留开头
         proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        with proc:
-            head = _read_head(proc.stderr)
+        output = _StderrDrain(proc.stderr)
+        proc.wait()
+        output.join()
         try:
             meta = parse_isolate_meta(meta_path.read_text(encoding="utf-8"))
         except OSError:
-            detail = head.decode("utf-8", "replace").strip()[:500]
+            detail = output.head.decode("utf-8", "replace").strip()[:500]
             raise SandboxError("isolate 没有写 meta（退出码 %d）：%s" % (proc.returncode, detail))
-        return self._result_from_meta(meta, limits)
+        return self._result_from_meta(meta, limits, watch.full())
 
-    def _result_from_meta(self, meta: Dict[str, str], limits: Limits) -> RunResult:
+    def _watch(self, limits: Limits, stderr: Optional[str]) -> _OutputWatch:
+        # --fsize 以 KB 为单位，向下取整
+        return _OutputWatch(self.workdir, max(1, limits.output_bytes // 1024) * 1024, stderr)
+
+    def _result_from_meta(self, meta: Dict[str, str], limits: Limits, output_full: bool = False) -> RunResult:
         cpu = float(meta.get("time", "0") or 0)
         wall = float(meta.get("time-wall", "0") or 0)
         memory_kb = int(meta.get("cg-mem") or meta.get("max-rss") or 0)
@@ -712,12 +773,13 @@ class IsolateSandbox(Sandbox):
             return RunResult(SE, exit_code, sig, cpu, wall, memory_kb * 1024, message)
         if meta.get("cg-oom-killed"):
             return RunResult(MLE, exit_code, sig, cpu, wall, memory_kb * 1024, message)
+        # 超了时限但自己跑完的，isolate 也报 TO、不写 exitcode；被它杀掉的才有 killed。
+        # 超时后因信号结束的（输出写满）同样只报 TO，看不出信号，所以超时时要另看输出文件大小
+        finished = "killed" not in meta and sig is None and not exit_code
         verdict = _classify(
             killed_by_wall=(status == "TO"), cpu=cpu, limits=limits, memory=memory_kb * 1024,
-            exit_code=exit_code, sig=sig,
+            exit_code=exit_code, sig=sig, output_full=output_full, finished=finished,
         )
-        # 超了时限但自己跑完的，isolate 也报 TO、不写 exitcode；被它杀掉的才有 killed
-        finished = "killed" not in meta and sig is None and not exit_code
         return RunResult(verdict, exit_code, sig, cpu, wall, memory_kb * 1024, message, finished=finished)
 
     def peer(self) -> "IsolateSandbox":
@@ -733,38 +795,37 @@ class IsolateSandbox(Sandbox):
     def spawn(self, argv, limits, *, stdin=None, stdout=None, stderr=None, stdin_fd=None, stdout_fd=None,
               kill_strays: Optional[bool] = None) -> "Running":
         """起一个程序、不等它结束（交互题两边同时跑）。标准输入 / 输出直接继承给 isolate（不写
-        ``--stdin`` / ``--stdout``），程序的 stderr 写进 box 里的文件；isolate 自己的输出写进
-        meta 目录下的日志文件，不用管道（管道写满会把 isolate 卡住）。"""
+        ``--stdin`` / ``--stdout``）；``stderr`` 给了名字就写进 box 里的文件，没给就与 isolate 自己的
+        输出一起进管道，由后台线程读空（没人读的话管道写满会把 isolate 卡住）。"""
         self._spawned += 1
         meta_path = self._meta_dir / ("meta-%d.txt" % self._spawned)
-        log_path = self._meta_dir / ("isolate-%d.log" % self._spawned)
         command = self._command(argv, limits, None if stdin_fd is not None else stdin,
                                 None if stdout_fd is not None else stdout, stderr, meta_path)
-        log = open(str(log_path), "wb")
+        watch = self._watch(limits, stderr)
         try:
             proc = subprocess.Popen(
                 command,
                 stdin=stdin_fd if stdin_fd is not None else subprocess.DEVNULL,
                 stdout=stdout_fd if stdout_fd is not None else subprocess.DEVNULL,
-                stderr=log, close_fds=True,
+                stderr=subprocess.PIPE, close_fds=True,
             )
         except OSError as exc:
             raise SandboxError("isolate 起不来：%s" % exc)
-        finally:
-            log.close()
-        return _IsolateRun(self, proc, limits, meta_path, log_path)
+        return _IsolateRun(self, proc, limits, meta_path, watch)
 
 
 class _IsolateRun(Running):
     #: isolate 自己的墙钟之外再等这么久，还不结束就由宿主侧杀掉、记 SE
     HOST_GRACE = 10.0
 
-    def __init__(self, box: "IsolateSandbox", proc, limits: Limits, meta_path: Path, log_path: Path) -> None:
+    def __init__(self, box: "IsolateSandbox", proc, limits: Limits, meta_path: Path,
+                 watch: _OutputWatch) -> None:
         self.box = box
         self.proc = proc
         self.limits = limits
         self.meta_path = meta_path
-        self.log_path = log_path
+        self._output = watch
+        self._stderr = _StderrDrain(proc.stderr)
         self.started = time.monotonic()
         self.forced = False
         self._result: Optional[RunResult] = None
@@ -795,17 +856,15 @@ class _IsolateRun(Running):
         if self._result is not None:
             return self._result
         self._thread.join()
+        self._stderr.join(2)
         if self.forced:
             raise SandboxError("isolate 超过墙钟 %.0f 秒仍未结束，被评测机杀掉" % self.HOST_GRACE)
         try:
             meta = parse_isolate_meta(self.meta_path.read_text(encoding="utf-8"))
         except OSError:
-            try:
-                detail = self.log_path.read_text(encoding="utf-8", errors="replace").strip()[:500]
-            except OSError:
-                detail = ""
+            detail = self._stderr.head.decode("utf-8", "replace").strip()[:500]
             raise SandboxError("isolate 没有写 meta（退出码 %s）：%s" % (self.proc.returncode, detail))
-        self._result = self.box._result_from_meta(meta, self.limits)
+        self._result = self.box._result_from_meta(meta, self.limits, self._output.full())
         return self._result
 
 

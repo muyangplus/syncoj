@@ -113,9 +113,9 @@ def decide(pair: PairResult, verdict: Optional[Verdict], has_checker: bool) -> T
     if user_ok and inter_broken:
         raise sb.SandboxError("interactor 没有正常结束（%s%s）" % (
             inter.status, "，选手结束后 %d 秒仍未退出" % GRACE_SECONDS if pair.grace_killed else ""))
-    # 3：interactor 先判了错，选手随后超时 / 出错 / 写断管道 —— 以 interactor 为准
+    # 3：interactor 先判了错，选手随后超时 / 超内存 / 超输出 / 出错 / 写断管道 —— 以 interactor 为准
     if (pair.first == INTERACTOR and kind in (WA, PE, PARTIAL)
-            and (user.status in (sb.TLE, sb.RE) or user_pipe)):
+            and user.status in (sb.TLE, sb.MLE, sb.OLE, sb.RE)):
         return _by_verdict(verdict) + (False,)
     # 4、5、6：选手自己的超限与运行错误
     if user.status == sb.TLE:

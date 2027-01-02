@@ -556,6 +556,7 @@ def test_请求变了_数据变了_过期了都要重新确认(world: World, mon
     changed = _score(world, headers, 60, code).json()
     assert changed["code"] == "confirmation_changed"
     assert changed["details"]["summary"]["changes"] == ["成绩：10/100 → 60/100"]
+    assert changed["details"]["summary"]["changes_total"] == 1
 
     later = utcnow() + confirmations.TTL
     monkeypatch.setattr(confirmations, "utcnow", lambda: later)

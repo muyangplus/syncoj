@@ -361,6 +361,62 @@ def test_isolate_meta解析() -> None:
     assert box._result_from_meta({"status": "XX", "message": "x"}, limits).status == "SE"
     assert box._result_from_meta({"cg-oom-killed": "1", "status": "SG", "exitsig": "9"}, limits).status == "MLE"
     assert box._result_from_meta({"status": "SG", "exitsig": "25"}, limits).status == "OLE"
+    # 输出超限先于超时；忽略信号的程序看文件大小，自己正常跑完的不算
+    late = {"status": "SG", "exitsig": "25", "time": "1.2"}
+    assert box._result_from_meta(late, limits).status == "OLE"
+    assert box._result_from_meta({"status": "TO", "killed": "1", "time": "1.2"}, limits, True).status == "OLE"
+    assert box._result_from_meta({"status": "RE", "exitcode": "1"}, limits, True).status == "OLE"
+    assert box._result_from_meta({"exitcode": "0"}, limits, True).status == "OK"
+    # 内存申请失败要有证据：只说"接近限制"的崩溃还是 RE
+    crash = {"status": "SG", "exitsig": "6", "max-rss": str(63 << 10)}
+    assert box._result_from_meta(crash, limits).status == "RE"
+    found = box._result_from_meta(crash, limits, False, sandbox.BAD_ALLOC + b"\n  what():  std::bad_alloc\n")
+    assert (found.status, found.message) == ("MLE", "内存分配失败（std::bad_alloc）")
+
+
+LIMIT_CASES = [
+    ("单次大申请", "std::vector<int>v(1<<28);printf(\"%d\",v[5]);", "MLE"),
+    ("vector翻倍", "std::vector<long long>v;for(long long i=0;;i++)v.push_back(i);", "MLE"),
+    ("用满后崩溃", "size_t n=60u<<20;char*p=(char*)malloc(n);memset(p,1,n);abort();", "RE"),
+    ("一直输出", "for(;;)puts(\"0123456789012345678901234567890123456789\");", "OLE"),
+    ("超时后输出", "while(clock()<CLOCKS_PER_SEC*35/100);for(;;)puts(\"0123456789012345678901234567890123456789\");", "OLE"),
+    ("忽略信号", "signal(SIGXFSZ,SIG_IGN);for(;;)puts(\"0123456789012345678901234567890123456789\");", "OLE"),
+    ("大量调试输出", "std::string s(1<<20,'x');for(int i=0;i<80;i++)fwrite(s.data(),1,s.size(),stderr);"
+                     "int a,b;scanf(\"%d%d\",&a,&b);printf(\"%d\\n\",a+b);", "AC"),
+    ("调试输出后申请失败", "std::string s(1<<20,'x');for(int i=0;i<80;i++)fwrite(s.data(),1,s.size(),stderr);"
+                           "std::vector<int>v(1<<28);printf(\"%d\",v[5]);", "MLE"),
+]
+
+
+def limit_program(body: str) -> str:
+    return ("#include <cstdio>\n#include <cstdlib>\n#include <cstring>\n#include <csignal>\n#include <ctime>\n"
+            "#include <string>\n#include <vector>\nint main(){%s}\n" % body)
+
+
+@needs_gcc
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="rlimit 后端")
+@pytest.mark.parametrize("body, expected", [item[1:] for item in LIMIT_CASES], ids=[item[0] for item in LIMIT_CASES])
+def test_输出超限与内存申请失败(tmp_path, body, expected) -> None:
+    """调试输出 80 MB，超过 1 MB 的输出上限也不算：标准错误走管道，不受文件大小限制。"""
+    outcome = judge(tmp_path, limit_program(body), ab_data(tmp_path), time_limit_ms=300,
+                    memory_limit_mb=64, output_limit_mb=1, compile_flags="-O0")
+    assert {case.status for case in outcome.cases} == {expected}, outcome.cases
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="rlimit 后端")
+def test_python输出超限() -> None:
+    # 不放在 tmp_path 下：它的上级目录 nobody 进不去，Python 找不到脚本
+    box = sandbox.RlimitSandbox(run_as="nobody" if os.geteuid() == 0 else None)
+    try:
+        box.put("a.py", b"while True: print('0123456789' * 1000)\n")
+        limits = sandbox.Limits(2.0, 5.0, 256 << 20, 1 << 20)
+        assert box.run(["python3", "a.py"], limits, stdout="out.txt").status == "OLE"
+        # 输入比输出上限大不算；标准错误写满也不算输出
+        box.put("in.txt", b"x" * (2 << 20))
+        box.put("b.py", b"import sys\nsys.stderr.write('x' * (2 << 20))\n")
+        assert box.run(["python3", "b.py"], limits, stdin="in.txt", stdout="out.txt", stderr="err.txt").status != "OLE"
+    finally:
+        box.close()
 
 
 @needs_gcc

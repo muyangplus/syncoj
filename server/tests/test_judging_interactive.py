@@ -178,6 +178,11 @@ def _rr(status, sig=None, code=0, cpu=0.0):
     (_rr("TLE", 9, None, 1.0), _rr("RE", None, 1), "interactor", False, "wa", "WA"),
     (_rr("TLE", 9, None, 1.0), _rr("OK"), "user", False, "ok", "TLE"),
     (_rr("MLE"), _rr("OK"), "user", False, "ok", "MLE"),
+    # interactor 先给了部分分：选手之后怎么结束的都不影响
+    (_rr("MLE", 6, None), _rr("RE", None, 7), "interactor", False, "partial", "PA"),
+    (_rr("OLE", 25, None), _rr("RE", None, 7), "interactor", False, "partial", "PA"),
+    (_rr("RE", 6, None), _rr("RE", None, 7), "interactor", False, "partial", "PA"),
+    (_rr("OLE", 25, None), _rr("OK"), "user", False, "partial", "OLE"),
     (_rr("RE", 11, None), _rr("OK"), "user", False, "ok", "RE"),
     (_rr("RE", 13, None), _rr("OK"), "interactor", False, "ok", "RE"),
     (_rr("RE", 13, None), _rr("RE", None, 1), "interactor", False, "wa", "WA"),

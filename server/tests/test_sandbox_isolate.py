@@ -20,6 +20,7 @@ import pytest
 
 from syncoj_server.judging import runner, sandbox
 from syncoj_server.judging.buildcache import BuildCache
+from test_judging_runner import LIMIT_CASES, limit_program
 
 REQUIRED = os.environ.get("ALGOGAUGE_REQUIRE_ISOLATE") == "1"
 CGROUPS = os.environ.get("ALGOGAUGE_ISOLATE_CGROUPS") == "1"
@@ -102,6 +103,37 @@ def test_超时_超内存_运行错误(judge) -> None:
            "if(!p)return 1;memset(p,1,1<<20);}}\n")
     assert judge(big, memory_limit_mb=64).status in ("MLE", "RE")
     assert judge("int main(){return 3;}\n").status == "RE"
+
+
+@pytest.mark.parametrize("body, expected", [item[1:] for item in LIMIT_CASES], ids=[item[0] for item in LIMIT_CASES])
+def test_输出超限与内存申请失败(judge, body, expected) -> None:
+    outcome = judge(limit_program(body), time_limit_ms=300, memory_limit_mb=64, output_limit_mb=1, compile_flags="-O0")
+    assert {case.status for case in outcome.cases} == {expected}, show(outcome)
+
+
+def test_python输出超限(judge) -> None:
+    outcome = judge("while True: print('0123456789' * 1000)\n", name="ab.py", time_limit_ms=2000, output_limit_mb=1)
+    assert outcome.status == "OLE", show(outcome)
+
+
+@pytest.mark.parametrize("body, expected", [
+    ("std::string s(1<<20,'x');for(int i=0;i<80;i++)fwrite(s.data(),1,s.size(),stderr);"
+     "int a,b;scanf(\"%d%d\",&a,&b);printf(\"%d\\n\",a+b);fflush(stdout);", "AC"),
+    ("std::vector<int>v(1<<28);printf(\"%d\",v[5]);", "MLE"),
+], ids=["大量调试输出", "申请失败"])
+def test_交互题_调试输出与内存申请失败(judge, body, expected) -> None:
+    outcome = judge(limit_program(body), {"interactor.cpp": INTERACTOR}, problem_type="interactive",
+                    memory_limit_mb=64, output_limit_mb=1, compile_flags="-O0")
+    assert outcome.status == expected, show(outcome)
+
+
+def test_交互题_先给部分分再申请失败_保留部分分(judge) -> None:
+    partial = INTERACTOR.replace('quitf(_ok,"interacted")', 'quitp(0.5,"half")')
+    body = ("int a,b;scanf(\"%d%d\",&a,&b);printf(\"%d\\n\",a+b);fflush(stdout);"
+            "clock_t t=clock();while(clock()-t<CLOCKS_PER_SEC*6/10);std::vector<int>v(1<<28);printf(\"%d\",v[5]);")
+    outcome = judge(limit_program(body), {"interactor.cpp": partial}, problem_type="interactive",
+                    time_limit_ms=2000, memory_limit_mb=64, compile_flags="-O0")
+    assert (outcome.status, outcome.score) == ("PA", 50), show(outcome)
 
 
 def test_栈限制_设了才限(judge) -> None:

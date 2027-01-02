@@ -113,16 +113,16 @@ def decide(pair: PairResult, verdict: Optional[Verdict], has_checker: bool) -> T
     if user_ok and inter_broken:
         raise sb.SandboxError("interactor 没有正常结束（%s%s）" % (
             inter.status, "，选手结束后 %d 秒仍未退出" % GRACE_SECONDS if pair.grace_killed else ""))
-    # 3：interactor 先判了错，选手随后超时 / 出错 / 写断管道 —— 以 interactor 为准
+    # 3：interactor 先判了错，选手随后超时 / 超内存 / 超输出 / 出错 / 写断管道 —— 以 interactor 为准
     if (pair.first == INTERACTOR and kind in (WA, PE, PARTIAL)
-            and (user.status in (sb.TLE, sb.RE) or user_pipe)):
+            and user.status in (sb.TLE, sb.MLE, sb.OLE, sb.RE)):
         return _by_verdict(verdict) + (False,)
     # 4、5、6：选手自己的超限与运行错误
     if user.status == sb.TLE:
         idle = user.cpu_seconds < pair.user_cpu_limit
         return "TLE", 0.0, "空闲超时（等待交互时没有输出，检查是否 fflush）" if idle else "", False
     if user.status in (sb.MLE, sb.OLE):
-        return user.status, 0.0, "", False
+        return user.status, 0.0, user.message if user.status == sb.MLE else "", False
     if user.status == sb.RE and user.signal is not None and not user_pipe:
         return "RE", 0.0, "被信号 %d 终止" % user.signal, False
     # 7：选手写已关闭的管道

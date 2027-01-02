@@ -107,7 +107,10 @@ def test_超时_超内存_运行错误(judge) -> None:
 
 @pytest.mark.parametrize("body, expected", [item[1:] for item in LIMIT_CASES], ids=[item[0] for item in LIMIT_CASES])
 def test_输出超限与内存申请失败(judge, body, expected) -> None:
-    outcome = judge(limit_program(body), time_limit_ms=300, memory_limit_mb=64, output_limit_mb=1, compile_flags="-O0")
+    # isolate 每秒查一次用时，超过 300 ms 就杀。机器忙时「超时后输出」可能还没开始输出就被杀，那样判 TLE 是对的；
+    # 放宽到 450 ms 才杀，保证它一定写得到上限
+    outcome = judge(limit_program(body), time_limit_ms=300, memory_limit_mb=64, output_limit_mb=1,
+                    compile_flags="-O0", retest_percent=50)
     assert {case.status for case in outcome.cases} == {expected}, show(outcome)
 
 

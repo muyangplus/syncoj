@@ -299,7 +299,7 @@ Placeholders, how `{desktop}` is detected and how to write `agent.ini` → see [
 
 ### Moving from the old directories
 
-Machines installed before 0.17.0 use directories named `syncoj` (`/opt/syncoj`, `/etc/syncoj`, `/var/lib/syncoj`, `/usr/lib/syncoj`; on Windows `C:\Program Files\SyncOJ\agent`). They keep working and upgrading without a move. To switch to the new names, run the install command again outside a contest:
+Machines installed before 0.17.0 use directories named `syncoj` (`/opt/syncoj`, `/etc/syncoj`, `/var/lib/syncoj`, `/usr/lib/syncoj`; on Windows `C:\Program Files\SyncOJ\agent`). They keep working and upgrading without a move. To switch to the new names, first build and roll out 0.17.0 or later under 「Agent 发布」 (Agent releases), then run the install command again outside a contest:
 
 - The credential, pairing, key, log and your edits to `agent.ini` move along; no new pairing is needed.
 - The old directories are deleted only after the agent runs steadily in the new ones. If it does not start, the machine goes back to the old directories, keeps running, and the install command reports an error. After a power cut, the next boot goes back by itself.

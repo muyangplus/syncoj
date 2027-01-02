@@ -44,6 +44,11 @@ algogauge-server（服务端账号）      algogauge-judge worker（专用账号
 - 否决 `systemd-run` 后端：统计单次运行的 CPU 时间与峰值内存需绕路；有 root 的机器直接装 isolate。
 - 工作目录里的文件一律先删同名条目再 `O_CREAT|O_EXCL|O_NOFOLLOW` 新建、属主与权限经 fd 设置，读输出 `O_NOFOLLOW|O_NONBLOCK` 且只读普通文件：选手程序换成符号链接 / FIFO 也带不走评测机（可能是 root）的权限。rlimit 以 `--run-as` 运行时，每次运行后杀掉该账号在本次运行开始之后起的全部进程（`setsid` 逃出进程组的也算）。
 - 计时：**CPU 时间**判 TLE；墙钟只作硬上限（时限的 2 倍 + 1 秒），防 sleep 卡死。内存取峰值常驻集，isolate 开 `--cgroups` 时取 cgroup 峰值。`rlimit` 后端经一层 shim 取选手程序自己的 rusage（Linux 的 `ru_maxrss` 跨 exec 保留，直接从 worker fork 会把 worker 的内存算到选手头上）。
+- **超限判定的顺序**：OLE > TLE > MLE > RE，取第一个符合的；isolate 开 `--cgroups` 时因内存不足被系统结束的先判 MLE。
+  - OLE：收到 `SIGXFSZ`；或没有正常跑完、且有输出文件写到了上限。后一条管忽略这个信号的程序，Python 默认就忽略。标准错误不算输出。rlimit 的中间层在 exec 前恢复 `SIGXFSZ` 的默认处理，否则选手程序会继承 Python 的“忽略”。
+  - MLE：峰值超过限制；或 C++ 因 `std::bad_alloc` 中止，依据是标准错误末尾那句话。`malloc` 返回空指针后访问、全局数组开得过大，没有可靠的依据，仍是 RE。
+  - 否决在 Linux 上照搬 Windows 的“崩溃且峰值达到限制的 90%”：没申请到的内存不计入峰值，256 MB 的限制下 `vector` 翻倍失败时峰值只有 132 MB，查不出来；正常用到 244 MB 后访问非法地址的程序反而会判成 MLE。Windows 保留这条规则，所以同一份代码在两个平台上显示的错误类型可能不同。
+  - C / C++ 的标准错误走管道，由评测机读空，只留开头和末尾各 4 KB。不写文件：文件受输出上限约束，调试输出多的程序会被误判 OLE。
 - 一个 worker 默认一次评一个任务；`--slots N` 并发评 N 个（各占一个 box，§12.10），或起多个 worker（各用不同 `--box-id`；rlimit 下要各用不同的 `--run-as` 账号）。
 - 平台守卫：Linux 只认 `isolate` / `rlimit`，Windows 只认 `winjob`（默认），其余组合启动即报错。
 - `winjob`：自己调 `CreateProcessW`（`CREATE_SUSPENDED`）→ `AssignProcessToJobObject` → `ResumeThread`，程序进 Job 前不执行任何指令；否决 `subprocess.Popen` + 未公开的 `NtResumeProcess`（Popen 不给主线程句柄）。继承句柄用 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` 限定为标准输入输出三个；限进程数时以 `DETACHED_PROCESS` 启动（否则 conhost.exe 占掉 Job 的活动进程名额），编译用不限进程数、限整个 Job CPU 与内存的 Job。CPU 取 Job 记账的用户 + 内核时间；内存取峰值提交量；墙钟超限 `TerminateJobObject`；运行中轮询工作目录增长判 OLE。崩溃（NTSTATUS / `abort()`）且峰值已达内存限制 90% 记 MLE（Job 挡住的分配不计入峰值）。编译加 `-static`（不依赖 MinGW 的 DLL）、`-Wl,--stack=<内存限制>`（对齐 Linux 栈不限）与 `-pipe`。
@@ -172,7 +177,7 @@ algogauge-server（服务端账号）      algogauge-judge worker（专用账号
 ## 12.15 评测侧工作目录与双进程交互
 
 - **评测侧工作目录（trusted box）**：checker、interactor、grader 在它里面编译与运行，选手 box 里只有 `prog`。出题人程序的编译产物读进评测机内存，每次运行前清空、放入，运行完再清空。isolate：另一个 box（`--trusted-box-id`，默认 `--box-id + 500`，并发位依次 +1；启动时校验在 0..999 且与选手 box 号段不重叠，同机各 worker 的号段不能重叠）；rlimit：再建一个 0700 目录，**同一运行账号**（只给开发自测，交互题运行期间选手程序理论上能读到它）；winjob：另一个目录，标 Medium + 禁止读上 / 写上，出题人程序以评测机令牌运行，低完整性的选手程序打不开。
-- **双向管道**（`judging/interact.py`）：选手 stdout → interactor stdin，interactor stdout → 选手 stdin；父进程两边都起来后关掉自己手上的四个管道端。interactor 以 `interactor in.txt tout.txt ans.txt` 运行，stderr 写进评测侧文件。rlimit 的中间层在 exec 前恢复 SIGPIPE 默认处理（Python 启动时忽略了它）。isolate 不加 `--stdin/--stdout`（直接继承管道）、加 `--stderr`，isolate 自己的输出写日志文件而不是管道；墙钟 + 10 秒仍没结束由宿主侧杀掉记 SE。winjob 不支持（不报能力）。
+- **双向管道**（`judging/interact.py`）：选手 stdout → interactor stdin，interactor stdout → 选手 stdin；父进程两边都起来后关掉自己手上的四个管道端。interactor 以 `interactor in.txt tout.txt ans.txt` 运行，stderr 写进评测侧文件。rlimit 的中间层在 exec 前恢复 SIGPIPE 默认处理（Python 启动时忽略了它）。isolate 不加 `--stdin/--stdout`（直接继承管道）、选手程序的标准错误与 isolate 自己的输出一起进管道，由后台线程读空；Python / JVM 与 interactor 加 `--stderr` 写文件；墙钟 + 10 秒仍没结束由宿主侧杀掉记 SE。winjob 不支持（不报能力）。
 - **限制**：选手 CPU = 时限、墙钟 = 2 × 时限 + 1 秒、单进程；interactor CPU = `interactor_time_factor`（默认 2，1..10）× 时限（至少 1 秒）、墙钟 = 选手墙钟 + 2 秒、内存 `interactor_memory_mb`（默认 max(2 × 内存限制, 256) MB）。选手结束后给 interactor 2 秒收尾，到时杀掉。时间、内存只报选手的，interactor 用时另记 `interactor_time_ms`。
 - **判定表**（`interact.decide`，自上而下取第一条；U = 选手，I = interactor，V = I 的 testlib 判定；“I 先结束”要比 U 早 0.2 秒以上，选手被杀后 interactor 读到 EOF 不算先判）：
 
@@ -180,7 +185,7 @@ algogauge-server（服务端账号）      algogauge-judge worker（专用账号
   |---|---|---|
   | 1 | 任一方沙箱出错 | SE |
   | 2 | U 正常结束，I 超限 / 被 SIGPIPE 以外的信号杀 / 收尾超时 | SE |
-  | 3 | I 先结束且 V 为 WA / PE / PA，U 是 TLE / RE / SIGPIPE | 按 V |
+  | 3 | I 先结束且 V 为 WA / PE / PA，U 是 TLE / MLE / OLE / RE / SIGPIPE | 按 V |
   | 4 | U TLE | TLE（CPU 没用满写「空闲超时，检查 fflush」） |
   | 5 | U MLE / OLE | 同 |
   | 6 | U 被 SIGPIPE 以外的信号杀 | RE |
@@ -225,6 +230,7 @@ algogauge-server（服务端账号）      algogauge-judge worker（专用账号
 - `GET …/judge/versions/diff?base=&target=`：给两版全文与不同的行段，界面并排显示，未改动的长段折叠。只读。
 - 两版必须是同一名选手的；比两个人的代码用代码相似度（§13.2）。
 - 换行符统一后再比，只差 CRLF / LF 的显示「只有换行符不同」。
+- 文字编码先按 UTF-8 读，不行再按 GB18030，都不是就回 422 `encoding_unknown`，界面提示下载后查看；不用替换字符代替，否则乱码看不出是谁的问题。评测明细的源码、代码相似度对照、「代码台账」的查看同一口径（`services/code_text.py`、前端 `fetchText`）。
 - 单个文件超过 512 KB 或 10000 行不比（413）：在服务端用标准库 `difflib` 现算，要保证时间有界。
 
 ## 12.18 标程验题
@@ -256,7 +262,7 @@ algogauge-server（服务端账号）      algogauge-judge worker（专用账号
 - **JVM 与限制**：JVM 预留的地址空间远大于实际用量，地址空间上限放宽，超没超内存照旧按峰值常驻集判。堆上限比内存限制小一截（最多 64 MB）留给 JVM 自己，否则堆涨到上限还没回收就被判超内存。`-Xss` 取栈限制，没设就取内存限制，最多 1 GB。
 - **线程**：允许最多 64 个，JVM 要用，Python 选手也常开线程加大递归栈。内核把线程与进程一起计数，所以 isolate 下这三种语言能建子进程，仍关在 box 里；时间按 isolate 的口径算。
 - **`/etc/java-*`**：Debian / Ubuntu 的 JDK 把 `jvm.cfg` 与安全配置放在这里，isolate 下运行 `java` / `javac` 时只读挂进去。
-- **运行错误的说明**取标准错误里的异常那一行（C / C++ 仍是信号或退出码）；`MemoryError`、`OutOfMemoryError` 记 MLE。
+- **运行错误的说明**取标准错误里的异常那一行（C / C++ 仍是信号或退出码）；`MemoryError`、`OutOfMemoryError` 记 MLE（C++ 的 `std::bad_alloc` 见前面“超限判定的顺序”）。
 - **结果复用**：这三种语言的 `judge_key` 带上语言，先存成 `a.py` 再改名 `a.cpp` 的同一份内容不会复用旧结果。
 - 函数交互题的 grader 只有 C / C++，这三种语言交上来记 CE。
 

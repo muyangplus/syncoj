@@ -217,14 +217,15 @@ def _classify(
     """判定结果状态与说明：OLE > TLE > MLE > RE（docs/design/10-builtin-judge.md「超限判定的顺序」）。
 
     ``output_full``：有输出文件写到了上限。忽略 ``SIGXFSZ`` 的程序（Python 默认就是）收不到信号，
-    写失败后自己退出或一直重试，只能从文件大小看出来；自己正常跑完的（``finished``）不算。
+    写失败后自己退出或一直重试，只能从文件大小看出来；没超时又自己正常跑完的（``finished``）不算。
 
     内存申请失败要有证据才判 MLE，不看"峰值接近限制"：没申请到的那块不计入峰值，``vector`` 翻倍失败时
     峰值常常只有限制的一半，而内存用得多的普通崩溃却会被误判。
     """
-    if sig == getattr(signal, "SIGXFSZ", -1) or (output_full and not finished):
+    timed_out = killed_by_wall or cpu > limits.cpu_seconds or sig == getattr(signal, "SIGXCPU", -1)
+    if sig == getattr(signal, "SIGXFSZ", -1) or (output_full and (timed_out or not finished)):
         return OLE, ""
-    if killed_by_wall or cpu > limits.cpu_seconds or sig == getattr(signal, "SIGXCPU", -1):
+    if timed_out:
         return TLE, ""
     if memory > limits.memory_bytes:
         return MLE, ""
@@ -791,7 +792,8 @@ class IsolateSandbox(Sandbox):
             return RunResult(SE, exit_code, sig, cpu, wall, memory_kb * 1024, message)
         if meta.get("cg-oom-killed"):
             return RunResult(MLE, exit_code, sig, cpu, wall, memory_kb * 1024)
-        # 超了时限但自己跑完的，isolate 也报 TO、不写 exitcode；被它杀掉的才有 killed
+        # 超了时限但自己跑完的，isolate 也报 TO、不写 exitcode；被它杀掉的才有 killed。
+        # 超时后因信号结束的（输出写满）同样只报 TO，看不出信号，所以超时时要另看输出文件大小
         finished = "killed" not in meta and sig is None and not exit_code
         verdict, note = _classify(
             killed_by_wall=(status == "TO"), cpu=cpu, limits=limits, memory=memory_kb * 1024,

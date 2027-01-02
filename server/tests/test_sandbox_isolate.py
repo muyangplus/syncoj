@@ -114,6 +114,23 @@ def test_输出超限与内存申请失败(judge, body, expected) -> None:
     assert {case.status for case in outcome.cases} == {expected}, show(outcome)
 
 
+def test_超时后输出写满_报告里看不出信号也判OLE(tmp_path) -> None:
+    box = sandbox.IsolateSandbox(box_id=7)
+    try:
+        source = tmp_path / "late.cpp"
+        source.write_text(limit_program(dict((item[0], item[1]) for item in LIMIT_CASES)["超时后输出"]), encoding="utf-8")
+        built = runner._compile(box, source, ".cpp", runner.ProblemConfig(ident="ab"))
+        box.clean()
+        box.put("prog", built.data, 0o755)
+        config = runner.ProblemConfig("ab", time_limit_ms=300, output_limit_mb=1, retest_percent=50)
+        result = box.run(["./prog"], runner._user_limits(config), stdout="out.txt")
+        print((box._meta_dir / "meta.txt").read_text(encoding="utf-8"))
+        print("输出 %d 字节" % (box.workdir / "out.txt").stat().st_size)
+        assert result.status == "OLE", result
+    finally:
+        box.close()
+
+
 def test_python输出超限(judge) -> None:
     outcome = judge("while True: print('0123456789' * 1000)\n", name="ab.py", time_limit_ms=2000, output_limit_mb=1)
     assert outcome.status == "OLE", show(outcome)

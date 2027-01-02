@@ -45,7 +45,7 @@ algogauge-server（服务端账号）      algogauge-judge worker（专用账号
 - 工作目录里的文件一律先删同名条目再 `O_CREAT|O_EXCL|O_NOFOLLOW` 新建、属主与权限经 fd 设置，读输出 `O_NOFOLLOW|O_NONBLOCK` 且只读普通文件：选手程序换成符号链接 / FIFO 也带不走评测机（可能是 root）的权限。rlimit 以 `--run-as` 运行时，每次运行后杀掉该账号在本次运行开始之后起的全部进程（`setsid` 逃出进程组的也算）。
 - 计时：**CPU 时间**判 TLE；墙钟只作硬上限（时限的 2 倍 + 1 秒），防 sleep 卡死。内存取峰值常驻集，isolate 开 `--cgroups` 时取 cgroup 峰值。`rlimit` 后端经一层 shim 取选手程序自己的 rusage（Linux 的 `ru_maxrss` 跨 exec 保留，直接从 worker fork 会把 worker 的内存算到选手头上）。
 - **超限判定的顺序**：OLE > TLE > MLE > RE，取第一个符合的；isolate 开 `--cgroups` 时因内存不足被系统结束的先判 MLE。
-  - OLE：收到 `SIGXFSZ`；或没有正常跑完、且有输出文件写到了上限。后一条管忽略这个信号的程序，Python 默认就忽略。标准错误不算输出。rlimit 的中间层在 exec 前恢复 `SIGXFSZ` 的默认处理，否则选手程序会继承 Python 的“忽略”。
+  - OLE：收到 `SIGXFSZ`；或超时或没有正常跑完、且有输出文件写到了上限。后一条管忽略这个信号的程序，Python 默认就忽略。isolate 对超时后因信号结束的程序只报超时、不报信号，也靠它认出来。标准错误不算输出。rlimit 的中间层在 exec 前恢复 `SIGXFSZ` 的默认处理，否则选手程序会继承 Python 的“忽略”。
   - MLE：峰值超过限制；或 C++ 因 `std::bad_alloc` 中止，依据是标准错误末尾那句话。`malloc` 返回空指针后访问、全局数组开得过大，没有可靠的依据，仍是 RE。
   - 否决在 Linux 上照搬 Windows 的“崩溃且峰值达到限制的 90%”：没申请到的内存不计入峰值，256 MB 的限制下 `vector` 翻倍失败时峰值只有 132 MB，查不出来；正常用到 244 MB 后访问非法地址的程序反而会判成 MLE。Windows 保留这条规则，所以同一份代码在两个平台上显示的错误类型可能不同。
   - C / C++ 的标准错误走管道，由评测机读空，只留开头和末尾各 4 KB。不写文件：文件受输出上限约束，调试输出多的程序会被误判 OLE。

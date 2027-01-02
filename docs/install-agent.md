@@ -299,7 +299,7 @@ journalctl -u algogauge-agent -n 30     # 第一行打印实际扫描目录
 
 ### 从旧目录搬过来
 
-0.17.0 之前装的机器，目录名是 `syncoj`（`/opt/syncoj`、`/etc/syncoj`、`/var/lib/syncoj`、`/usr/lib/syncoj`；Windows 是 `C:\Program Files\SyncOJ\agent`）。不搬也照常用、照常自动升级。要换成新名字，在比赛之外重跑一次安装命令：
+0.17.0 之前装的机器，目录名是 `syncoj`（`/opt/syncoj`、`/etc/syncoj`、`/var/lib/syncoj`、`/usr/lib/syncoj`；Windows 是 `C:\Program Files\SyncOJ\agent`）。不搬也照常用、照常自动升级。要换成新名字，先在「Agent 发布」里构建并铺开 0.17.0 或更新的版本，再在比赛之外重跑一次安装命令：
 
 - 凭据、配对、密钥、日志、手改过的 `agent.ini` 都带过去，不用重新配对。
 - 新目录里的 Agent 跑稳之后才删旧目录；起不来就退回旧目录继续运行，安装命令报错。中途断电，下次开机自动退回。

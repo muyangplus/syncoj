@@ -50,6 +50,7 @@
 6. 远程操作（§7.12）在真桌面环境与真 Windows 考试机上的表现。
 7. Windows 服务端换 IP 后的自动重连（Linux 上测过）。
 8. 在「系统更新」里从官网下载并装完一次：官网的安装包下载和验签试过，整个过程没走过。
+9. 重跑安装命令搬目录（[ADR-0027](../decisions/ADR-0027-rename-directories.md)）在真机上的表现：真机断电、Windows 考试机有选手登录时（CI 只有容器与 Windows Server）。
 
 选手代码目录的规范位置是产品决定（默认运行账号的 `~/Desktop` 下），见 [`00-decisions.md`](00-decisions.md) 与 [`04-server.md`](04-server.md) §4.5。
 

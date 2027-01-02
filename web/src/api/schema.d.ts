@@ -1283,7 +1283,7 @@ export interface paths {
          * @description 这个评测任务评的那份代码（按任务记下的 sha256 从内容存储取；只读，≤ 1 MB）。
          *
          *     明细里按行显示、把预检 / 风险标注的行高亮。还没选定代码（排队中）或内容已被清掉时 404，
-         *     超过 1 MB 时 413。
+         *     超过 1 MB 时 413，认不出文字编码时 422 ``encoding_unknown``。
          */
         get: operations["get_judge_task_source_api_v1_admin_contests__contest_id__judge_tasks__task_id__source_get"];
         put?: never;
@@ -1353,7 +1353,7 @@ export interface paths {
          * @description 两版代码的全文与不同的行。只差换行符的行不算不同。
          *
          *     两版必须是同一名选手的（比两个人的代码用「代码相似度」）。文件过大 413，内容已不在
-         *     服务端 410。
+         *     服务端 410，认不出文字编码 422 ``encoding_unknown``。
          */
         get: operations["diff_source_versions_api_v1_admin_contests__contest_id__judge_versions_diff_get"];
         put?: never;

@@ -1511,7 +1511,7 @@ class JudgeSourceOut(_Base):
     path: Optional[str] = None
     sha256: str
     size: int
-    #: UTF-8 解码（坏字节替换）后的全文
+    #: 全文。按 UTF-8、GB18030 的顺序解码，都不是时接口回 422 ``encoding_unknown``
     content: str
 
 

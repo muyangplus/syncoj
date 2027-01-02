@@ -52,7 +52,7 @@ def diff_source_versions(
     """两版代码的全文与不同的行。只差换行符的行不算不同。
 
     两版必须是同一名选手的（比两个人的代码用「代码相似度」）。文件过大 413，内容已不在
-    服务端 410。
+    服务端 410，认不出文字编码 422 ``encoding_unknown``。
     """
     with ctx.db.session() as session:
         versions = [session.get(SourceVersion, version_id) for version_id in (base, target)]
@@ -62,6 +62,7 @@ def diff_source_versions(
         if player is None or player.contest_id != contest_id or versions[1].player_id != player.id:
             raise ApiError(404, "not_found", "这个版本不在本场次，或不是同一名选手的")
         hashes = [version.sha256 for version in versions]
+        path = versions[0].rel_path
     sides: List[List[str]] = []
     for sha256 in hashes:
         blob = ctx.blobs.path_for(sha256)
@@ -69,7 +70,7 @@ def diff_source_versions(
             data = blob.read_bytes() if blob.stat().st_size <= code_diff.MAX_BYTES else None
         except OSError:
             raise ApiError(410, "gone", "这一版代码的内容已不在服务端")
-        lines = code_diff.split_lines(data) if data is not None else None
+        lines = code_diff.split_lines(data, path) if data is not None else None
         if lines is None or len(lines) > code_diff.MAX_LINES:
             raise ApiError(413, "payload_too_large", "文件太大，不能对比（上限 %d KB、%d 行）" % (
                 code_diff.MAX_BYTES // 1024, code_diff.MAX_LINES))

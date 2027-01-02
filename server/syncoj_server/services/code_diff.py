@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from difflib import SequenceMatcher
-from typing import List, Tuple
+from typing import List, Optional, Tuple
+
+from .code_text import decode_or_fail
 
 __all__ = ["MAX_BYTES", "MAX_LINES", "changes", "split_lines"]
 
@@ -12,9 +14,9 @@ MAX_BYTES = 512 * 1024
 MAX_LINES = 10000
 
 
-def split_lines(data: bytes) -> List[str]:
-    """按行切开，不带行末。换行符统一：只差 CRLF / LF 的两版没有任何改动行。"""
-    text = data.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
+def split_lines(data: bytes, name: Optional[str] = None) -> List[str]:
+    """按行切开，不带行末。换行符统一：只差 CRLF / LF 的两版没有任何改动行。认不出编码时抛 422。"""
+    text = decode_or_fail(data, name).replace("\r\n", "\n").replace("\r", "\n")
     lines = text.split("\n")
     if lines and lines[-1] == "":
         lines.pop()

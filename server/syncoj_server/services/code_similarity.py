@@ -21,6 +21,8 @@ import zlib
 from collections import Counter
 from typing import Any, Dict, List, Sequence, Set, Tuple
 
+from .code_text import decode
+
 __all__ = [
     "LANGUAGE_OF", "MAX_CODE_BYTES", "MAX_PAIRS", "MIN_SIMILARITY",
     "compare_problem", "fingerprints", "matching_lines", "tokenize",
@@ -241,10 +243,14 @@ def main() -> int:
         for item in problem["files"]:
             try:
                 with open(item["path"], "rb") as handle:
-                    text = handle.read(MAX_CODE_BYTES).decode("utf-8", "replace")
+                    data = handle.read(MAX_CODE_BYTES)
             except OSError:
                 unreadable.append(item["id"])
                 continue
+            # 显示时用同一个 decode，行号才对得上；认不出编码的照样比（算法只看记号）
+            text = decode(data)
+            if text is None:
+                text = data.decode("utf-8", "replace")
             files.append({"id": item["id"], "text": text, "suffix": item["suffix"]})
         result = compare_problem(files)
         result.update(ident=problem["ident"], unreadable=unreadable)

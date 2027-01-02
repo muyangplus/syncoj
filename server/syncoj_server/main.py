@@ -197,6 +197,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     _install_public_port_gate(app)
     _install_agent_body_limits(app)
     _remember_public_url(app, ctx)
+    _forbid_framing(app)
 
     @app.exception_handler(PathValidationError)
     async def _path_error(request: Request, exc: PathValidationError) -> JSONResponse:
@@ -290,6 +291,31 @@ def _remember_public_url(app: FastAPI, ctx: AppContext) -> None:
         return middleware
 
     app.add_middleware(capture_host)
+
+
+def _forbid_framing(app: FastAPI) -> None:
+    """所有响应都不许别的网页放进框架里（§6.5）：管理端被套在别人的页面里，点的是什么自己看不出来。
+
+    两个头都发：``frame-ancestors`` 是现行标准，考试机上的旧浏览器认 ``X-Frame-Options``。
+    """
+    extra = [(b"content-security-policy", b"frame-ancestors 'none'"), (b"x-frame-options", b"DENY")]
+
+    def add_headers(inner: ASGIApp) -> ASGIApp:
+        async def middleware(scope: Scope, receive: Receive, send: Send) -> None:
+            if scope["type"] != "http":
+                await inner(scope, receive, send)
+                return
+
+            async def with_headers(message: Message) -> None:
+                if message["type"] == "http.response.start":
+                    message = dict(message, headers=list(message.get("headers") or []) + extra)
+                await send(message)
+
+            await inner(scope, receive, with_headers)
+
+        return middleware
+
+    app.add_middleware(add_headers)
 
 
 def _is_loopback_host(host: str) -> bool:

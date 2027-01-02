@@ -89,7 +89,7 @@ Authorization: Bearer algogauge_…
 ### `GET /healthz`
 
 ```json
-{"ok": true, "version": "0.17.0", "integration_api": 1}
+{"ok": true, "version": "0.18.0", "integration_api": 1}
 ```
 
 `integration_api` 缺失 = 这台服务端太旧，没有访问令牌。`ok` 为 `false` = 数据库不可用。
@@ -253,13 +253,14 @@ curl -H "Authorization: Bearer $TOKEN" -F "file=@contest.zip" \
       "title": "录入成绩",
       "players": {"total": 1, "items": ["S001"]},
       "problems": {"total": 1, "items": ["sum"]},
-      "changes": ["成绩：30/100 → 99/100"]
+      "changes": ["成绩：30/100 → 99/100"],
+      "changes_total": 1
     }
   }
 }
 ```
 
-- `summary.title` 一定有，其余没有内容就不出现：`contests`（场次标识）、`players`（考号，不含姓名）、`problems`（题目标识）、`machines`（机器名）都是 `{"total", "items"}`，`items` 最多 50 个，`total` 是实际数量；`counts` 是“什么 → 多少”；`changes` 是逐条的改动，最多 50 条；`confirm_text` 是请求里原样输入的名称。
+- `summary.title` 一定有，其余没有内容就不出现：`contests`（场次标识）、`players`（考号，不含姓名）、`problems`（题目标识）、`machines`（机器名）都是 `{"total", "items"}`，`items` 最多 50 个，`total` 是实际数量；`counts` 是“什么 → 多少”；`changes` 是逐条的改动，最多 50 条，`changes_total` 是实际条数；`confirm_text` 是请求里原样输入的名称。
 - 确认码一小时有效、只能用一次，只认原来那枚令牌和一模一样的请求：方法、路径、参数、正文都要相同，上传的文件按内容核对。服务端重启后作废。
 - 请求变了、会被改的内容在这期间变了，或确认码过期、用过：409 `confirmation_changed`，`details` 同上，是**新的**影响范围和确认码。重新给人看，不要自动重试。
 - 接口原来要求原样输入名称的（`confirm` 等参数），令牌也照样要传。

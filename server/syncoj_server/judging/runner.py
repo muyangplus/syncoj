@@ -807,8 +807,6 @@ def _traditional_case(box, trusted: _Trusted, archive, data: Testdata, case: Cas
     elif run.status == "RE":
         item.message = describe_exit_code(run.exit_code)
         _explain(box, program, item)
-    elif run.status == sb.MLE:
-        item.message = run.message
     return item, run, run.escaped
 
 

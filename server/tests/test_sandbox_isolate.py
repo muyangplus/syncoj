@@ -106,7 +106,7 @@ def test_超时_超内存_运行错误(judge) -> None:
 
 
 @pytest.mark.parametrize("body, expected", [item[1:] for item in LIMIT_CASES], ids=[item[0] for item in LIMIT_CASES])
-def test_输出超限与内存申请失败(judge, body, expected) -> None:
+def test_输出超限(judge, body, expected) -> None:
     # isolate 每秒查一次用时，超过 300 ms 就杀。机器忙时「超时后输出」可能还没开始输出就被杀，那样判 TLE 是对的；
     # 放宽到 450 ms 才杀，保证它一定写得到上限
     outcome = judge(limit_program(body), time_limit_ms=300, memory_limit_mb=64, output_limit_mb=1,
@@ -139,18 +139,18 @@ def test_python输出超限(judge) -> None:
 @pytest.mark.parametrize("body, expected", [
     ("std::string s(1<<20,'x');for(int i=0;i<80;i++)fwrite(s.data(),1,s.size(),stderr);"
      "int a,b;scanf(\"%d%d\",&a,&b);printf(\"%d\\n\",a+b);fflush(stdout);", "AC"),
-    ("std::vector<int>v(1<<28);printf(\"%d\",v[5]);", "MLE"),
-], ids=["大量调试输出", "申请失败"])
-def test_交互题_调试输出与内存申请失败(judge, body, expected) -> None:
+    ("std::string s(80<<20,'x');printf(\"%d\",s[5]);", "MLE"),
+], ids=["大量调试输出", "超内存"])
+def test_交互题_调试输出与超内存(judge, body, expected) -> None:
     outcome = judge(limit_program(body), {"interactor.cpp": INTERACTOR}, problem_type="interactive",
                     memory_limit_mb=64, output_limit_mb=1, compile_flags="-O0")
     assert outcome.status == expected, show(outcome)
 
 
-def test_交互题_先给部分分再申请失败_保留部分分(judge) -> None:
+def test_交互题_先给部分分再超内存_保留部分分(judge) -> None:
     partial = INTERACTOR.replace('quitf(_ok,"interacted")', 'quitp(0.5,"half")')
     body = ("int a,b;scanf(\"%d%d\",&a,&b);printf(\"%d\\n\",a+b);fflush(stdout);"
-            "clock_t t=clock();while(clock()-t<CLOCKS_PER_SEC*6/10);std::vector<int>v(1<<28);printf(\"%d\",v[5]);")
+            "clock_t t=clock();while(clock()-t<CLOCKS_PER_SEC*6/10);std::string s(80<<20,'x');printf(\"%d\",s[5]);")
     outcome = judge(limit_program(body), {"interactor.cpp": partial}, problem_type="interactive",
                     time_limit_ms=2000, memory_limit_mb=64, compile_flags="-O0")
     assert (outcome.status, outcome.score) == ("PA", 50), show(outcome)

@@ -122,7 +122,7 @@ def decide(pair: PairResult, verdict: Optional[Verdict], has_checker: bool) -> T
         idle = user.cpu_seconds < pair.user_cpu_limit
         return "TLE", 0.0, "空闲超时（等待交互时没有输出，检查是否 fflush）" if idle else "", False
     if user.status in (sb.MLE, sb.OLE):
-        return user.status, 0.0, user.message if user.status == sb.MLE else "", False
+        return user.status, 0.0, "", False
     if user.status == sb.RE and user.signal is not None and not user_pipe:
         return "RE", 0.0, "被信号 %d 终止" % user.signal, False
     # 7：选手写已关闭的管道

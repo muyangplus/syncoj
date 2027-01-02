@@ -27,6 +27,8 @@ If the exam is postponed, change only the contest's start time; the password mov
 
 ⚠️ The zip password stops casual peeking. It is not strong encryption → see [ADR-0011](../decisions/ADR-0011-zipcrypto-not-aes.md) (Chinese).
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/deploys-dark.png"><img alt="File delivery: available files, and how many machines each delivery has reached" src="../images/deploys-light.png" width="800"></picture>
+
 ## Pre-exam check
 
 「开考前检查」 (Pre-exam check) refreshes every 8 seconds and lists only what is wrong. Work through it until it says 「全部通过」 (All passed).
@@ -41,6 +43,8 @@ If the exam is postponed, change only the contest's start time; the password mov
 | 缺数据包 / 标程未通过的题 (missing data package, failing reference solution) | 「评测」 (Judging) → 「题目」 (Problems) → see [`judge.md`](judge.md) |
 
 The check only informs you. It never blocks the start.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/preflight-dark.png"><img alt="Pre-exam check: machines that are offline or short of disk" src="../images/preflight-light.png" width="800"></picture>
 
 ## Starting and ending
 
@@ -101,9 +105,7 @@ For a machine that lost its network or broke, when the code can only be copied o
 - 「没有选手登录桌面」 (Nobody is logged in to the desktop) although the contestant is logged in: the machine was set up by an older installer. Run the install command again, then log out and back in.
 - On Windows, 「已打开」 only means the request was handed to the system. Look at the screen to be sure.
 
-This page is available from 0.14.0:
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="../images/beta-machine-actions-dark.png"><img alt="Remote actions page" src="../images/beta-machine-actions-light.png" width="800"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/machine-actions-dark.png"><img alt="Remote actions page" src="../images/machine-actions-light.png" width="800"></picture>
 
 ## Importing scores from another judge
 
@@ -128,6 +130,7 @@ Where each system expects the code, and which files are supported → see sectio
 
 - You can publish only after the contest has ended and the last contestant with extra time is done.
 - ⚠️ Everyone shares one contestant page password: a contestant who knows it and someone else's player number can see that person's scores too.
+- If the dialog warns 「考生页关掉了登录或「我的成绩」，考生查不到成绩」 (sign-in or "My scores" is off, so contestants cannot see scores): in 「场次管理」 (Contests) → 「考生页设置」 (Contestant page settings), turn on 「准考证号登录」 (Player number sign-in) and 「我的成绩」 (My scores).
 - If you rejudge or change a score after publishing, contestants see the new one. Reopening the contest withdraws the scores automatically.
 
 To print score sheets: 「成绩」 → 「打印」 (Print). Choose one sheet for everyone or one per person, optionally by group. The print dialog can also save a PDF.

@@ -326,13 +326,13 @@ def advertised_url_with_source(
     为什么要这一半：现场第一个问题永远是"这台服务端认为自己是哪个地址"，
     而"从哪来的"决定了它有多可信（显式配置 > 内核反推 > 教师浏览器用过的那条）。
     日志里只写一个 URL，运维没法判断该不该信它、要不要改用
-    ``SYNCOJ_PUBLIC_URL`` 固定下来。
+    ``ALGOGAUGE_PUBLIC_URL`` 固定下来。
 
     返回值第二段是给人看的一句中文；没有地址时是 ``"还没有"``。
     """
     configured = (ctx.settings.public_url or "").strip()
     if configured:
-        return configured.rstrip("/"), "显式配置（SYNCOJ_PUBLIC_URL / --public-url）"
+        return configured.rstrip("/"), "显式配置（ALGOGAUGE_PUBLIC_URL / --public-url）"
 
     if peer_ip:
         local = local_address_for(peer_ip)
@@ -376,7 +376,7 @@ def describe_advertised_url(ctx: AppContext, peer_ip: Optional[str] = None) -> O
 
     三条来源，**按可信度**排，不按方便程度排：
 
-    1. **显式配置**（``SYNCOJ_PUBLIC_URL`` / ``serve --public-url``）—— 操作员说的
+    1. **显式配置**（``ALGOGAUGE_PUBLIC_URL`` / ``serve --public-url``）—— 操作员说的
        话最权威，也最不容易出错。
     2. **从请求来源反推的本机地址**（内核告诉我们的路由）—— 这条是**客户端伪造
        不了**的，而且多网卡时会给出"从那一侧真的可达"的那个地址。
@@ -418,7 +418,7 @@ async def run_discovery_responder(ctx: AppContext) -> None:
     """
     settings = ctx.settings
     if not settings.discovery_enabled:
-        log.info("局域网发现已关闭（SYNCOJ_DISCOVERY=0）")
+        log.info("局域网发现已关闭（ALGOGAUGE_DISCOVERY=0）")
         return
     if ctx.signing_key is None:
         # 没有私钥就没法签，也就没法防"谁都能冒充服务端" —— 那就不要开着这个端口。

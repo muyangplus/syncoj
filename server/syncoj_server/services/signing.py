@@ -9,7 +9,7 @@
 
 ::
 
-    python -m syncoj_server.cli genkey --out /etc/syncoj/release-key.pem
+    python -m syncoj_server.cli genkey --out /etc/algogauge/release-key.pem
 
 解析同时兼容 PKCS#1 与 PKCS#8 —— OpenSSL 3.0 起 ``openssl rsa`` 默认输出
 PKCS#8，而老版本输出 PKCS#1，两边都得能读，否则换个 openssl 版本就崩。

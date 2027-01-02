@@ -46,11 +46,11 @@ export default defineConfig({
     // 这样"开发能跑、上线跨域报错"这类问题不会出现。
     proxy: {
       '/api': {
-        target: process.env.SYNCOJ_API || 'http://127.0.0.1:8000',
+        target: process.env.ALGOGAUGE_API || 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
       '/healthz': {
-        target: process.env.SYNCOJ_API || 'http://127.0.0.1:8000',
+        target: process.env.ALGOGAUGE_API || 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
     },

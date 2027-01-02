@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 算衡 AlgoGauge（原名 SyncOJ）是考场用的「在线同步评测」系统：考试机上的静默 Agent 回收代码、接收下发文件；
 服务端落盘到 `source/<场次>/<选手编号>/` 供 LemonLime / Arbiter 读取，并扫描评测结果回写成绩。
-命令与服务名是 `algogauge-*`；目录、Python 包名、`SYNCOJ_*` 与协议标识仍是 `syncoj`，不要改（ADR-0025）。仓库里的文档、注释、提交信息都是中文 —— 新写的也用中文。
+命令、服务名与目录都是 `algogauge`，环境变量是 `ALGOGAUGE_*`（ADR-0026、ADR-0027）；Python 包名、协议标识、系统账号仍是 `syncoj`，不要改（ADR-0025）。仓库里的文档、注释、提交信息都是中文 —— 新写的也用中文。
 
 ## 常用命令
 
@@ -73,6 +73,8 @@ python scripts/release.py versions                               # 四处版本�
   一致性由 `test_path_validation_parity` 守住。不要让一方复用另一方。
 - **对外稳定接口**（`docs/reference/integration-api.md`：场次列表、导入 preview / apply、`/healthz`）：改动同步那份文档，
   并写进 `CHANGELOG.md` 的「对外接口」；`server/tests/test_integration_api.py` 守字段清单与令牌能调的接口。
+- **新的管理端接口要归类**：在 `services/access_tokens.py` 写进 `ACTIONS` 或 `CLOSED`，会删改重要数据的在提交前调 `admin.confirm(...)`，
+  再跑 `python server/tools/dump_token_endpoints.py` 重新生成 `docs/reference/token-endpoints.md`（`test_token_permissions.py` 守着）。
 - **前端类型绝不手写**：改服务端模型后重新生成 `openapi.json` 与 `schema.d.ts` 并一起提交。
 - **文档守卫**（`server/tests/test_docs.py`）：`docs/**` 下每个文件都要列进 `docs/README.md` 清单；
   任何 md/代码里的 `§X.Y` 引用必须能落到某份设计文档的标题上；根 `README.md` ≤ 40 行、`DESIGN.md` ≤ 60 行。

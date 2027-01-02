@@ -18,6 +18,7 @@ from .constants import (
 )
 from .handoff import _clear_upgrade_state
 from .keys import KeySteps
+from .legacy import LegacyLayoutSteps
 from .policy import InstallPolicy
 from .release import ReleaseSteps
 from .remove import RemoveSteps
@@ -25,13 +26,14 @@ from .report import InstallError, Reporter
 from .service import ServiceSteps
 from .source import SourceSteps
 from .system import (
-    _is_posix_platform, _is_root, _posix, _python_ok, _user_exists, _write_text_file,
+    _is_posix_platform, _is_root, _posix, _python_ok, _read_text_or_none, _user_exists, _write_text_file,
     default_run_user, own_by_root, run,
 )
 
 
 class Installer(
-    SourceSteps, ReleaseSteps, ConfigSteps, KeySteps, ServiceSteps, AdminSteps, RemoveSteps
+    SourceSteps, ReleaseSteps, LegacyLayoutSteps, ConfigSteps, KeySteps, ServiceSteps, AdminSteps,
+    RemoveSteps
 ):
     def __init__(self, options: argparse.Namespace, report: Reporter) -> None:
         self.options = options
@@ -123,11 +125,12 @@ class Installer(
 
     def _user_created_by_installer(self) -> Optional[str]:
         """安装器记录下来的"我建过的账号"；没有记录返回 ``None``（当"不是我建的"）。"""
-        try:
-            text = self._created_user_marker().read_text(encoding="utf-8").strip()
-        except (OSError, UnicodeDecodeError):
-            return None
-        return text or None
+        old = self.legacy_dirs().get("state_dir")
+        for folder in (self.state_dir, old):
+            text = _read_text_or_none(folder / CREATED_USER_MARKER_FILENAME) if folder else None
+            if text and text.strip():
+                return text.strip()
+        return None
 
     # ---------------------------------------------------------------- #
     # 前置检查
@@ -377,6 +380,7 @@ class Installer(
 
     def _run(self) -> int:
         self.preflight()
+        self.resume_relocation()
         # 先把包拿到手、验完，再动这台机器。下载失败、校验和不对、拿错了包都停在这里，
         # 不会留下建了账号和目录、却没有 Agent 的半成品。
         source = self.fetch_bundle()
@@ -385,7 +389,27 @@ class Installer(
         # agent.ini 的哪些键能更新、以及写进去的 upgrade.mode 是多少。
         self.install_policy = self.load_install_policy(source)
 
+        self.settle_layout()
         self.ensure_user()
+        try:
+            self.begin_relocation()  # 在建空目录、写新身份之前：机器身份与密钥要沿用旧的
+            self._apply(source)
+            self.confirm_relocation()
+        except BaseException as exc:
+            # 账已经记下才有东西可退；没记下时机器还没动过
+            if not self.relocating or not self._journal_path.is_file():
+                raise
+            self.roll_back_relocation()
+            raise InstallError("%s。已退回旧目录，机器照原来的样子运行" % (exc or type(exc).__name__))
+        self.finish_relocation()
+        # 老安装留下的 sudoers 规则与自卸载脚本：root 管理单元接手之后它们只剩风险。
+        # 放在搬完之后：退回旧目录时旧版本还要用它们
+        if not self.report.dry_run and _is_posix_platform():
+            self._uninstall_remote_helper()
+        return self._receipt()
+
+    def _apply(self, source: Path) -> None:
+        """往机器上装：从建目录到把服务拉起来。"""
         self.ensure_dirs()
 
         # 权威机器身份要在 Agent **第一次跑之前**写好：它会优先读这个而不是自己
@@ -415,12 +439,11 @@ class Installer(
         self.install_enroll_unit(has_bootstrap_key=has_bootstrap_key)
         self.install_admin_unit()
         self.install_autostart()
-        # 老安装留下的 sudoers 规则与自卸载脚本：root 管理单元接手之后它们只剩风险
-        if not self.report.dry_run and _is_posix_platform():
-            self._uninstall_remote_helper()
         self.retire_legacy_service()
+        self.repoint_dropins()
         self.start_service()
 
+    def _receipt(self) -> int:
         self.report.section("完成")
         if self.report.dry_run:
             self.report.note("以上为计划，未做任何改动（--dry-run）")

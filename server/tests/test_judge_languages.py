@@ -194,11 +194,20 @@ def test_脚本预检_动态文件名只预警_构造的源码不拖慢() -> Non
     import time
 
     for language in ("python", "java", "kotlin"):
-        for piece in ("'", '"""', "/*", "\\", "import ", "from os import ", "new File(", "{", "final "):
+        for piece in ("'", '"""', "/*", "\\", "import ", "from os import ", "new File(", "{", "final ",
+                      "class A{void main(){}}"):
             started = time.monotonic()
             precheck.check_source((piece * (200000 // len(piece))).encode(), language=language)
             languages.java_entry(piece * (200000 // len(piece)))
             assert time.monotonic() - started < 5, (language, piece)
+
+    # package 后面一大串空白、没有分号；很多个都带 main 的类
+    started = time.monotonic()
+    for blank in (" ", "\t", "\n"):
+        assert languages.java_entry("package" + blank * 200000) == ("Main.java", None)
+    many = "".join("class C%d{static void main(String[] a){}}" % i for i in range(20000))
+    assert languages.java_entry("package  a . b ;" + many) == ("C0.java", "a.b.C0")
+    assert time.monotonic() - started < 5
 
 
 # ------------------------------------------------------------- 收哪些语言 ---- #

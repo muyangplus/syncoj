@@ -72,14 +72,14 @@ const commands = computed(() => {
       label: 'Linux',
       hint: 'root',
       text: item.linux_command,
-      uninstall: 'sudo /opt/syncoj-judge/uninstall.sh',
+      uninstall: 'sudo /opt/algogauge-judge/uninstall.sh',
     },
     {
       key: 'windows',
       label: 'Windows',
       hint: '管理员 PowerShell',
       text: item.windows_command,
-      uninstall: '& "$env:ProgramData\\SyncOJ\\judge\\uninstall.ps1"',
+      uninstall: '& "$env:ProgramData\\AlgoGauge\\judge\\uninstall.ps1"',
     },
   ]
 })

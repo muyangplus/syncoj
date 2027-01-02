@@ -186,8 +186,10 @@ class SourceSteps:
         signature = str(ledger.get("signature") or "").strip()
         key_path = self.options.public_key
         if not key_path:
-            installed = self.config_dir / PUBLIC_KEY_FILENAME
-            key_path = str(installed) if installed.is_file() else None
+            # 这一步在搬配置目录之前：老机器的信任锚还在旧目录里，不能当成没有
+            folders = [self.config_dir, self.legacy_config_dir()]
+            installed = [folder / PUBLIC_KEY_FILENAME for folder in folders if folder is not None]
+            key_path = next((str(path) for path in installed if path.is_file()), None)
         if not key_path:
             self.report.warn(
                 "包**未验签**：机器上没有发布公钥，只校验了 sha256（它来自同一台服务端，"

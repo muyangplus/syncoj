@@ -194,7 +194,7 @@ def test_admin_port_is_injected_for_the_install_command(workdir: Path) -> None:
     """装机命令里那个地址要指向 **API 端口**，不是这一页恰好在的那个端口。
 
     命令里那个地址会被写进机器、从此长期用下去，而公开端口是个"方便用的"端口、
-    可以关掉（``SYNCOJ_PUBLIC_PORT=0``）。两者混同的后果是：教师在 80 端口那一页
+    可以关掉（``ALGOGAUGE_PUBLIC_PORT=0``）。两者混同的后果是：教师在 80 端口那一页
     装出来的那批机器，将来全都找不着服务端。
     """
     app = make_app(workdir, public_port=80)
@@ -312,7 +312,7 @@ def test_serve_degrades_when_public_port_is_privileged(
 
     err = capsys.readouterr().err
     assert "CAP_NET_BIND_SERVICE" in err
-    assert "SYNCOJ_PUBLIC_PORT" in err
+    assert "ALGOGAUGE_PUBLIC_PORT" in err
 
 
 def test_serve_does_not_gate_when_public_port_is_the_admin_port(

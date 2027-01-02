@@ -4,7 +4,7 @@
 
 ## 背景
 
-- Agent 以选手账号运行（[ADR-0010](ADR-0010-run-user-owns-path-templates.md)）；卸载要删的 `/opt/syncoj`、`/etc/syncoj`（含统一注册密钥）、systemd 单元**都属 root**。
+- Agent 以选手账号运行（[ADR-0010](ADR-0010-run-user-owns-path-templates.md)）；卸载要删的 `/opt/algogauge`、`/etc/algogauge`（含统一注册密钥）、systemd 单元**都属 root**。
 - 机器与管理端之间是**不可信链路**（局域网，以及机器上的该账号本人）；未签名的“卸载”指令可被任何人伪造。
 
 ## 决定
@@ -21,7 +21,7 @@
 - “选手不能自行卸载”由**令牌只在教师点过之后才存在**保证。
 - 实现：服务端 `server/syncoj_server/services/uninstall.py`。
 
-**执行**：root 管理单元。Agent（选手账号、`NoNewPrivileges=yes`）收到令牌后把 `{"kind": "uninstall", "token": …}` 写进 `<状态目录>/handoff/request.json`（目录 0700、属运行账号）；`syncoj-agent-admin.path`（`PathExists=`）触发 root oneshot `syncoj-agent-admin.service`，执行 `/usr/lib/syncoj/install.py --admin-handoff`：
+**执行**：root 管理单元。Agent（选手账号、`NoNewPrivileges=yes`）收到令牌后把 `{"kind": "uninstall", "token": …}` 写进 `<状态目录>/handoff/request.json`（目录 0700、属运行账号）；`algogauge-agent-admin.path`（`PathExists=`）触发 root oneshot `algogauge-agent-admin.service`，执行 `/usr/lib/algogauge/install.py --admin-handoff`：
 
 1. 经 `O_NOFOLLOW` / `dir_fd` 打开交接目录与请求（运行账号可把 `handoff` 换成符号链接），限长、只认普通文件，读到先删请求（读不了的请求也挪走，防止 `PathExists=` 反复触发）；
 2. 用安装器里那份独立验签实现验令牌：签名、`kind`/`v`、本机 `machine_uuid`、有效期；

@@ -18,7 +18,7 @@ At the top of 「工作台」 (Dashboard), 「考试流程」 (Exam flow) shows 
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../images/dashboard-dark.png"><img alt="Dashboard" src="../images/dashboard-light.png" width="800"></picture>
 
-The 「快捷操作」 (Quick actions) menu in the top bar and the Ctrl/⌘+K command palette offer: call machines, pair by code, install command, new contest, deliver a file, judge all problems, rescan scores, export scores as CSV.
+The 「快捷操作」 (Quick actions) menu in the top bar and the Ctrl/⌘+K command palette offer: call machines, pair by code, install command, new contest, contestant page settings, deliver a file, judge all problems, rescan scores, export scores as CSV.
 
 ## Running a contest
 
@@ -43,7 +43,7 @@ The 「快捷操作」 (Quick actions) menu in the top bar and the Ctrl/⌘+K co
 7. Install the agent → see [`install-agent.md`](install-agent.md):
 
    ```bash
-   algogauge-server bootstrap-key issue --out /etc/syncoj/bootstrap.key
+   algogauge-server bootstrap-key issue --out /etc/algogauge/bootstrap.key
    ```
 
    Put the key into the image, readable by root only, and boot the machines. Expected: a file named 「配对码.txt」 (pairing code) appears on every desktop.
@@ -87,13 +87,13 @@ When a machine enters a contest, it uses its binding in **that contest's default
 | Port | Serves | Used by |
 |---|---|---|
 | `serve --port` (default **8000**) | Admin interface, the whole API, `/docs` | Teachers |
-| `SYNCOJ_PUBLIC_PORT` (default **80**) | Only `/install` and `/player`; the admin interface, `/docs` and `/openapi.json` return 404 | Contestant machines, at `http://<server>/` |
+| `ALGOGAUGE_PUBLIC_PORT` (default **80**) | Only `/install` and `/player`; the admin interface, `/docs` and `/openapi.json` return 404 | Contestant machines, at `http://<server>/` |
 
 | Setting | Effect |
 |---|---|
-| `SYNCOJ_PUBLIC_PORT=0` | Turns the public port off |
-| `SYNCOJ_PUBLIC_PORT=` (empty) | Counts as not set: port 80 |
-| A service account that may not bind port 80 | The public port is off, the admin port works. Fix it with `AmbientCapabilities=CAP_NET_BIND_SERVICE`, or use an unprivileged port such as `SYNCOJ_PUBLIC_PORT=8080` |
+| `ALGOGAUGE_PUBLIC_PORT=0` | Turns the public port off |
+| `ALGOGAUGE_PUBLIC_PORT=` (empty) | Counts as not set: port 80 |
+| A service account that may not bind port 80 | The public port is off, the admin port works. Fix it with `AmbientCapabilities=CAP_NET_BIND_SERVICE`, or use an unprivileged port such as `ALGOGAUGE_PUBLIC_PORT=8080` |
 
 → See [`../design/05-api-and-frontend.md`](../design/05-api-and-frontend.md) §5.7 (Chinese).
 
@@ -136,5 +136,7 @@ Signing in with a player number, for machines whose agent is not running or whos
 - With sign-in or 「我的成绩」 (My scores) off, contestants cannot see their scores even after you publish them.
 
 → API: see [`../reference/player-api.md`](../reference/player-api.md) (Chinese).
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/player-settings-dark.png"><img alt="Contestant page settings: switches, and what appears in what order (everything turned on here)" src="../images/player-settings-light.png" width="800"></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../images/player-dark.png"><img alt="Contestant page: countdown, announcement, delivered files, and collected code (shown only when turned on)" src="../images/player-light.png" width="800"></picture>

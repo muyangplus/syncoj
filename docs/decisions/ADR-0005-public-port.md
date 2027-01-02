@@ -9,14 +9,14 @@
 
 ## 决定
 
-服务端**默认再开一个监听**（`SYNCOJ_PUBLIC_PORT`，默认 80）：
+服务端**默认再开一个监听**（`ALGOGAUGE_PUBLIC_PORT`，默认 80）：
 
 | 端口 | 上面有什么 |
 |---|---|
 | `--port`（默认 8000） | 全部：管理界面 + 三套 API + `/docs` |
-| `SYNCOJ_PUBLIC_PORT`（默认 80） | 只有 `/install` 与 `/player`；管理端、`/docs`、`/openapi.json`、`/healthz` 一律 404 |
+| `ALGOGAUGE_PUBLIC_PORT`（默认 80） | 只有 `/install` 与 `/player`；管理端、`/docs`、`/openapi.json`、`/healthz` 一律 404 |
 
-- `SYNCOJ_PUBLIC_PORT=0` 关掉第二个监听（`0` 是哨兵：留空等于没设，会退回 80）。
+- `ALGOGAUGE_PUBLIC_PORT=0` 关掉第二个监听（`0` 是哨兵：留空等于没设，会退回 80）。
 - 门禁是**黑名单**（挡 `/api/v1/admin`、`/docs`、`/redoc`、`/openapi.json`、`/healthz`）。
 - 被挡接口回 **404 不回 403**。
 - “是否来自公开端口”由服务端**启动时**写进 `app.state.public_port`，判据是真的在该端口监听，不是配置数字。

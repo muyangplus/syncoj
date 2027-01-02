@@ -62,7 +62,7 @@ def events(app, category: str) -> List[Tuple[str, str, Optional[int]]]:
 def test_令牌走完一键发布_明文只出现一次_留审计(client, admin_headers, contest, app) -> None:
     issued = issue(client, admin_headers, [contest["id"]])
     token = issued["token"]
-    assert token.startswith("syncoj_") and issued["contest_ids"] == [contest["id"]] and issued["status"] == "active"
+    assert token.startswith("algogauge_") and issued["contest_ids"] == [contest["id"]] and issued["status"] == "active"
     headers = bearer(token)
 
     listed = client.get("%s/contests" % ADMIN, headers=headers).json()
@@ -127,13 +127,24 @@ def test_吊销_过期_签发人停用后都不能用(client, admin_headers, con
     with app.state.ctx.db.session() as session:
         session.get(AccessToken, expired["id"]).expires_at = utcnow() - timedelta(seconds=1)
     assert status(expired["token"]) == (401, "access_token_expired")
-    assert status("syncoj_nope") == (401, "access_token_invalid")
+    assert status("algogauge_nope") == (401, "access_token_invalid")
 
     live = issue(client, admin_headers, days=None)
     assert live["expires_at"] is None and status(live["token"])[0] == 200
     with app.state.ctx.db.session() as session:
         session.execute(select(Admin)).scalar_one().is_active = False
     assert status(live["token"]) == (401, "access_token_invalid")
+
+
+def test_旧前缀的令牌照常能用(client, admin_headers, contest, app) -> None:
+    """0.17.0 换了前缀（ADR-0026）。库里只有哈希，已经发出去的改不了名。"""
+    issued = issue(client, admin_headers)
+    old = "syncoj_" + "x" * 43
+    with app.state.ctx.db.session() as session:
+        session.get(AccessToken, issued["id"]).token_hash = hash_token(old)
+    assert client.get("%s/contests" % ADMIN, headers=bearer(old)).status_code == 200
+    assert client.get("%s/contests" % ADMIN, headers=bearer(issued["token"])).status_code == 401
+    assert client.get("%s/contests" % ADMIN, headers=bearer("syncoj_nope")).json()["code"] == "access_token_invalid"
 
 
 def test_签发要明说范围和有效期(client, admin_headers, contest) -> None:
@@ -379,7 +390,7 @@ def test_工作台启动命令_能改_留空恢复默认_改动进审计日志(c
     assert len(rows) == 2 and "npx oi-workbench@next panel" in rows[0]
 
 
-@pytest.mark.parametrize("command", ["a\nb", "x" * 301, "npx w panel --token syncoj_abc"])
+@pytest.mark.parametrize("command", ["a\nb", "x" * 301, "npx w panel --token algogauge_abc"])
 def test_工作台启动命令_多行_太长_带令牌都拒绝(client: TestClient, admin_headers: dict, command: str) -> None:
     response = client.put("%s/settings/workbench" % ADMIN, json={"command": command}, headers=admin_headers)
     assert response.status_code == 400, response.text

@@ -69,7 +69,7 @@ def _find_tests(root: Path, pattern: str) -> List[Path]:
 
 
 def _jobs_default() -> int:
-    env = (os.environ.get("SYNCOJ_TEST_JOBS") or "").strip()
+    env = (os.environ.get("ALGOGAUGE_TEST_JOBS") or "").strip()
     if env.isdigit() and int(env) > 0:
         return int(env)
     cpu = os.cpu_count() or 4
@@ -127,11 +127,11 @@ def _run_one(
 def _basetemp_dir():
     """每个文件的 basetemp 根目录。
 
-    默认用系统临时目录（跑完就删）。设了 ``SYNCOJ_TEST_TMP`` 就用它、**不删** ——
+    默认用系统临时目录（跑完就删）。设了 ``ALGOGAUGE_TEST_TMP`` 就用它、**不删** ——
     排查某个失败用例时，`tmp_path` 里留下的现场（建出来的库、包、日志）比回放的
     stdout 有用得多。
     """
-    keep = (os.environ.get("SYNCOJ_TEST_TMP") or "").strip()
+    keep = (os.environ.get("ALGOGAUGE_TEST_TMP") or "").strip()
     if keep:
         # **必须绝对化**：子进程的 cwd 是 `server/`，相对路径在那里会被重新解释，
         # 于是 basetemp 指到一个不存在的目录、每个用例的 setup 全炸。

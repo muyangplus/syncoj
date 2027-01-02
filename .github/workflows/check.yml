@@ -48,7 +48,7 @@ concurrency:
 env:
   PYTHONIOENCODING: utf-8
   PYTHONUTF8: "1"
-  SYNCOJ_TEST_JOBS: "4"
+  ALGOGAUGE_TEST_JOBS: "4"
 
 jobs:
   py38:
@@ -71,7 +71,7 @@ jobs:
       # 3.8 只能装到较老的 pydantic，生成结果有无害差异（如 additionalProperties）。
       - name: 全量检查（不含前端与 OpenAPI 对账）
         env:
-          SYNCOJ_SKIP_OPENAPI_PARITY: "1"
+          ALGOGAUGE_SKIP_OPENAPI_PARITY: "1"
         run: ./scripts/check.sh --skip-web --skip openapi
 
   latest:
@@ -119,6 +119,7 @@ jobs:
           test ! -e /etc/sudoers.d/syncoj-uninstall
           test ! -e /usr/local/lib/syncoj
           test ! -e /usr/lib/syncoj
+          test ! -e /usr/lib/algogauge
 
   systemd245:
     name: systemd 冒烟（Ubuntu ${{ matrix.ubuntu }} 容器）
@@ -195,8 +196,8 @@ jobs:
       - name: isolate 测试（真编译、真运行；含 --cg）
         working-directory: server
         env:
-          SYNCOJ_REQUIRE_ISOLATE: "1"
-          SYNCOJ_ISOLATE_CGROUPS: "1"
+          ALGOGAUGE_REQUIRE_ISOLATE: "1"
+          ALGOGAUGE_ISOLATE_CGROUPS: "1"
         run: python -m pytest -v -rsP tests/test_sandbox_isolate.py
 
   windows-agent:
@@ -254,7 +255,7 @@ jobs:
       - name: winjob 测试（含真编译、真运行）
         working-directory: server
         env:
-          SYNCOJ_REQUIRE_WINJOB: "1"
+          ALGOGAUGE_REQUIRE_WINJOB: "1"
         run: python -m pytest -v -rsP tests/test_sandbox_win.py
       # 枚举网卡、绑到某块网卡上广播，Windows 与 Linux 走的是两条路
       - name: 服务端换 IP 后评测机找回来

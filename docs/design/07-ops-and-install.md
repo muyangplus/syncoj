@@ -16,6 +16,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 - 已装则原地升级，未装则全量安装；重复执行结果一致。
 - 凭据丢失自动重新 enroll，配对关系不受影响（服务端按 `machine_uuid` / 硬件指纹认回，不依赖机器上的文件）。
 - **先验包、后动机器**：下载、校验和、归档内容、版本号、安装策略都在建账号和目录之前定下来，包有问题时机器上什么都不改；`--dry-run` 报本地包的真实版本与「跳过 / 覆盖」。否决单独一套计划对象：各步骤本来就幂等，中途失败重跑即可。
+- **旧名字的目录**（`/opt/syncoj` 等，0.17.0 之前装的）在 `syncoj_install/legacy.py` 里搬：记账 → 停旧的 → 复制 → 照常安装 → 新的连续跑稳 10 秒 → 删旧的；任何一步失败按账退回，断电由开机运行的恢复单元接着处理。什么时候不搬、为什么不直接改名，见 [ADR-0027](../decisions/ADR-0027-rename-directories.md)。
 - 离线包 = tar.gz（`syncoj_agent/` + `run_agent.py` 启动器，**不含安装器**；systemd 单元与 `agent.ini` 由安装器现场生成），不需要 pip 与网络。
 - 在线自举 = `bootstrap.sh` 取回 `install.py`，再拉 tar.gz、对照台账校验 sha256，走同一条路径。
 
@@ -39,16 +40,16 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 | 环节 | 行为 |
 |---|---|
 | `algogauge-server init` | 缺哪把建哪把，**已有的绝不覆盖、绝不轮换**；打印找到/创建了什么 |
-| 服务端加载私钥 | `.key/release-key.pem` **存在**就用；`SYNCOJ_RELEASE_KEY` 覆盖一切 |
+| 服务端加载私钥 | `.key/release-key.pem` **存在**就用；`ALGOGAUGE_RELEASE_KEY` 覆盖一切 |
 | 打包 Agent | `.key/release-key.pub.json` 存在就内嵌进包，并让机器配置指向它 |
 | 统一注册密钥 | 装机时从 `.key/bootstrap.key` 带进镜像；`init` 已把哈希写进库，开箱可用 |
 
 - **门槛是“文件存在”**：有则生效，无则保持原样（无私钥不提供升级，无公钥打不带公钥的包）。否决“缺失即启动失败”：干净的 `git clone` 会起不来；“升级整体关闭”是安全可用状态。
 - **注册密钥看“哈希是否已在库里登记”，不看文件**：`db reset` 只删库、不动 `.key/`，会出现“文件在、哈希没了”（注册报「密钥无效」）；`init` **补登记**，**已吊销的不恢复**。
-- **配置项须有测试证明被读到**（ADR-0014）：`Settings.release_signing_key` 曾被声明两遍、后者静默覆盖前者，`SYNCOJ_RELEASE_KEY` 从未生效而全部测试仍绿。
-- 测试用 autouse 夹具以 `SYNCOJ_KEY_DIR` 把密钥目录钉到临时目录，避免 `Settings()` 读到开发者真实的 `.key/`。
+- **配置项须有测试证明被读到**（ADR-0014）：`Settings.release_signing_key` 曾被声明两遍、后者静默覆盖前者，`ALGOGAUGE_RELEASE_KEY` 从未生效而全部测试仍绿。
+- 测试用 autouse 夹具以 `ALGOGAUGE_KEY_DIR` 把密钥目录钉到临时目录，避免 `Settings()` 读到开发者真实的 `.key/`。
 
-> ⚠️ 取舍：私钥放在仓库相对路径，持有该 checkout 即可签出考试机接受的升级包。`.key/` 由**两道** `gitignore`（目录自带 + 根目录）挡住。生产部署把密钥放到仅服务端账号可读的目录，用 `SYNCOJ_RELEASE_KEY` / `SYNCOJ_KEY_DIR` 指定。
+> ⚠️ 取舍：私钥放在仓库相对路径，持有该 checkout 即可签出考试机接受的升级包。`.key/` 由**两道** `gitignore`（目录自带 + 根目录）挡住。生产部署把密钥放到仅服务端账号可读的目录，用 `ALGOGAUGE_RELEASE_KEY` / `ALGOGAUGE_KEY_DIR` 指定。
 
 ## 7.2 「发布当前版本」：从界面构建并发版
 
@@ -98,7 +99,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 **服务端的对外地址**（否决枚举网卡：多网卡时会挑错），按可信度取：
 
-1. `SYNCOJ_PUBLIC_URL` / `serve --public-url`：操作员显式配置。
+1. `ALGOGAUGE_PUBLIC_URL` / `serve --public-url`：操作员显式配置。
 2. **从请求来源反推的本机地址**（内核选出的出口网卡）：客户端无法伪造；多网卡时给出该侧真实可达的地址。
 3. 教师浏览器用过的非回环 `Host`：可伪造，只记**成功**请求，排在推导之后。
 4. 请求来自本机（教师在服务端上打开 `localhost`）时，默认出口网卡的地址。只为给出能用的装机命令；多网卡时可能不对，机器装好后仍会自己找。
@@ -114,11 +115,11 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 ## 7.4 远程卸载：管理端点一下，机器自己清干净
 
-前提：Agent 以选手账号运行（../design/00-decisions.md §0），卸载要删的 `/opt/syncoj`、`/etc/syncoj`（含统一注册密钥）、systemd 单元都属 root；授权须经得起不可信链路（局域网与机器上的该账号本人）。
+前提：Agent 以选手账号运行（../design/00-decisions.md §0），卸载要删的 `/opt/algogauge`、`/etc/algogauge`（含统一注册密钥）、systemd 单元都属 root；授权须经得起不可信链路（局域网与机器上的该账号本人）。
 
 | 要求 | 做法 |
 |---|---|
-| 选手**伪造不出来** | 服务端用发布签名私钥签令牌，机器用**已有的升级信任锚**（`/etc/syncoj/release-key.pub.json`）验签。否决第二套信任链：多一把密钥多一处铺设、轮换与出错点 |
+| 选手**伪造不出来** | 服务端用发布签名私钥签令牌，机器用**已有的升级信任锚**（`/etc/algogauge/release-key.pub.json`）验签。否决第二套信任链：多一把密钥多一处铺设、轮换与出错点 |
 | **搬不到别的机器** | payload 绑本机 `machine_uuid`（以 root 拥有、选手改不动的那份为准），机器逐字比对 |
 | **不会一直有效** | 15 分钟有效期；`kind` / `v` 防止被当成别的用途的令牌 |
 
@@ -138,7 +139,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 2. **全量检查**：以 `workflow_call` 复用 `check.yml`（py38 / 最新 Python + 前端 / root / systemd 245 冒烟），任一路不过不发。
 3. **构建**（`scripts/release.py build`）：`algogauge-<版本>.tar.gz`（`git archive` + 预构建 `web/dist`，解开后 `pip install -e server`）、内容相同的 `syncoj-<版本>.tar.gz`（只给 0.14.0 及以前的自更新用，ADR-0025）、`algogauge-agent-<版本>.tar.gz`（可复现的 Agent 离线包）、独立的 `install.py`、`bootstrap.sh` 与 `bootstrap.ps1`、`SHA256SUMS`。产物 mtime 取提交时间，同一提交逐字节相同。
 4. **升级演练**（`scripts/rehearse_update.py`）：装上一个正式版，建库、写数据，用它自己的「系统更新」升到刚打好的包，再确认版本号与数据。上一版没有自更新时把新包改成 0.0.1 当旧版本。`check.yml` 里也自己升自己跑一次。
-5. **签名清单**（`scripts/release.py sign`）：`release.signed.json`，私钥取自 secret `SYNCOJ_UPDATE_SIGNING_KEY`，公钥在 `server/syncoj_server/release_keys.json`。仓库里有公钥而没给私钥、或两者对不上时不发。
+5. **签名清单**（`scripts/release.py sign`）：`release.signed.json`，私钥取自 secret `ALGOGAUGE_UPDATE_SIGNING_KEY`，公钥在 `server/syncoj_server/release_keys.json`。仓库里有公钥而没给私钥、或两者对不上时不发。
 6. **发布**：`gh release create`；说明 = `CHANGELOG.md` 里这一版的一节 + 分界线 `<!-- syncoj:deploy -->` + 部署命令 + 自动生成的变更列表。对账时没有这一节就不发。
 7. **推到官网**：只推正式版，没配 secret 或没推成都不影响发版；`push-site.yml` 手动补推。操作见 [`../release.md`](../release.md)「推到官网」。
 
@@ -177,6 +178,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 - **先库后文件**：内容总是先落盘再记进库，所以先做数据库快照（SQLite 在线备份），快照引用的内容此刻都在盘上。快照过不了 `quick_check` 就算失败，不挤掉旧备份。
 - **同盘硬链接、异盘拷贝**：blob 从不原地改写，可以链接；`source/`、`judge_result/` 会被就地改，一律拷贝（内容相同的仍只存一份）。
 - **做完才改名**：先写 `.partial/`，完整后改名；没有备份引用的内容随后清掉，有一份清单读不出来就不清。
+- **旧名字的目录** `syncoj-backups/`：没有新的就照旧读它，下次备份时改名；两个都在就把旧的并过来（先内容后快照）。
 - **节奏**：每分钟看一次。到点且没有场次进行（`contest_reason`，与自更新同一判据）才跑；场次结束后立即补一份（欠着的标记是数据目录里的 `.backup-owed`，重启后照样补）；最多推迟 24 小时，防止忘了结束的场次让备份停掉。失败每小时重试，同一原因只记一条审计。
 - **恢复**：命令行、服务端停着（`serve` 期间持有 `<数据目录>/.serve.lock`）。逐个文件核对 sha256 → 在 `.restore-new/` 拼好 → 旧数据改名进 `before-restore-<时间>/` → 新数据改名换入；任一步失败全部换回。清单里的路径按不可信处理。
 - 备份目录只能用环境变量指定，管理端不提供下载：里面有签名私钥。
@@ -211,7 +213,7 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 | Linux | Windows |
 |---|---|
-| `/opt/syncoj`、`/etc/syncoj`、`/var/lib/syncoj`、`/usr/lib/syncoj` | `%ProgramFiles%\SyncOJ\agent` 下的 `app`、`etc`、`state`、`admin`；另有 `python`、`log` |
+| `/opt/algogauge`、`/etc/algogauge`、`/var/lib/algogauge`、`/usr/lib/algogauge` | `%ProgramFiles%\AlgoGauge\agent` 下的 `app`、`etc`、`state`、`admin`；另有 `python`、`log` |
 | `algogauge-agent.service` | 计划任务「AlgoGauge Agent」：选手账号、登录后运行；每分钟触发一次，已在跑就忽略，崩了由此补起 |
 | `algogauge-agent-enroll.service` | 「AlgoGauge Agent Enroll」：SYSTEM，开机与每 5 分钟，没有凭据才注册 |
 | `algogauge-agent-admin.path` / `.service` | 「AlgoGauge Agent Admin」：SYSTEM，每分钟由 `cmd.exe` 看一眼请求在不在，在才起 Python |
@@ -220,8 +222,8 @@ python3 install.py --uninstall [--yes] [--dry-run]           # 卸载
 
 - **Python 从哪来**：先问服务端 `/install/python-embed.zip`（服务端第一次被问到时下载、缓存），再试国内镜像与 python.org，都核对 sha256。服务端下载失败后 5 分钟内不再试：接口不鉴权，不能让外人催着它反复连外网。
 - **SYSTEM 会进选手可写的目录，而建目录联接不需要特权**：`state`、`state\handoff`、`state\upgrade` 各放一个选手删不掉的占位文件（非空目录变不成联接），选手也没有这三个目录本身的删除权。请求与升级包读之前再查一遍不是链接、限长，验签照旧由 SYSTEM 自己做。
-- **放 Program Files 而不是 ProgramData**：后者允许普通用户建目录，选手可以在装机之前先建好 `SyncOJ` 目录当它的主人。
-- **选手用管理员账号登录时**：他能改任何东西，上面几条挡不住；升级、回滚仍走 SYSTEM 任务（启动器设 `SYNCOJ_HANDOFF_ONLY`），行为一致。
+- **放 Program Files 而不是 ProgramData**：后者允许普通用户建目录，选手可以在装机之前先建好 `AlgoGauge` 目录当它的主人。
+- **选手用管理员账号登录时**：他能改任何东西，上面几条挡不住；升级、回滚仍走 SYSTEM 任务（启动器设 `ALGOGAUGE_HANDOFF_ONLY`），行为一致。
 - **目录链接换不成原子的**：Windows 的改名不能覆盖目录链接，切换是“先删旧的、再改名”；断电断在中间时管理任务下一分钟接着做完。
 - **卸载**：正在运行的 Python 删不掉自己，由管理任务的最后一步（`cmd.exe`）删目录、再删掉管理任务自己。
 - **防火墙**：放行 `pythonw.exe` 收 UDP。不放行的话，Windows 会在选手桌面上弹询问框。

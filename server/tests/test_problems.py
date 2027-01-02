@@ -326,7 +326,7 @@ def test_default_pattern_is_reported_back(
 ) -> None:
     """没配模式时，接口要把**实际生效的模式模板**回给前端。
 
-    前端推不出这个值 —— 它是可配置的（``SYNCOJ_DEFAULT_FILE_PATTERN``）。
+    前端推不出这个值 —— 它是可配置的（``ALGOGAUGE_DEFAULT_FILE_PATTERN``）。
     让前端自己猜默认值，改配置那天界面就会显示错。
 
     返回的是**模板**（占位符原样保留）而不是展开后的 ``p1/**``：

@@ -1,8 +1,8 @@
 #!/bin/bash
-# 算衡评测机卸载（Linux + systemd，§12.10）。install.sh 把它写到 /opt/syncoj-judge/uninstall.sh
+# 算衡评测机卸载（Linux + systemd，§12.10）。install.sh 把它写到 /opt/algogauge-judge/uninstall.sh
 # （root 所有，0755，别人改不了）。
 #
-#   sudo /opt/syncoj-judge/uninstall.sh       手动卸载；幂等，装了一半、卸了一半都能再跑
+#   sudo /opt/algogauge-judge/uninstall.sh    手动卸载；幂等，装了一半、卸了一半都能再跑
 #
 # 内部用法：
 #   --if-requested   单元的 ExecStopPost=+（以 root 执行）：评测机告别服务端后在缓存目录写了标记
@@ -10,24 +10,33 @@
 #                    临时单元、2 秒后以 --now 跑这个脚本
 #   --now            真正的卸载步骤（手动运行时不带参数也走这里）
 #
-# 删除：systemd 单元 algogauge-judge（停止、禁用、删单元文件）、/opt/syncoj-judge、/etc/syncoj-judge、
-# /var/cache/syncoj-judge、账号 syncoj-judge / syncoj-judge-run，「环境管理」装的 Kotlin。
+# 删除：systemd 单元 algogauge-judge（停止、禁用、删单元文件）、/opt/algogauge-judge、/etc/algogauge-judge、
+# /var/cache/algogauge-judge（以及 0.17.0 之前叫 syncoj-judge 的同名目录）、账号 syncoj-judge / syncoj-judge-run，「环境管理」装的 Kotlin。
 # 不动 isolate 与包管理器装的 Python、g++、JDK。
 # 标记文件只看在不在，不读内容。
 
 set -uo pipefail
 
 # 只给测试用：把下面所有路径挪到一个临时根目录下（root 的 sudo / systemd 环境里不会有它）
-ROOT="${SYNCOJ_JUDGE_ROOT:-}"
+ROOT="${ALGOGAUGE_JUDGE_ROOT:-}"
 SERVICE=algogauge-judge
 # 0.15.0 之前的服务名：装过旧版的机器上一并删
 LEGACY=syncoj-judge
-INSTALL_DIR="$ROOT/opt/syncoj-judge"
-CONF_DIR="$ROOT/etc/syncoj-judge"
-CACHE_DIR="$ROOT/var/cache/syncoj-judge"
+INSTALL_DIR="$ROOT/opt/algogauge-judge"
+CONF_DIR="$ROOT/etc/algogauge-judge"
+CACHE_DIR="$ROOT/var/cache/algogauge-judge"
+ENV_DIR="$ROOT/usr/local/lib/algogauge-judge"
+# 0.17.0 之前的目录：没搬过的机器上还在用它们
+LEGACY_CONF_DIR="$ROOT/etc/syncoj-judge"
+LEGACY_INSTALL_DIR="$ROOT/opt/syncoj-judge"
+LEGACY_CACHE_DIR="$ROOT/var/cache/syncoj-judge"
+LEGACY_ENV_DIR="$ROOT/usr/local/lib/syncoj-judge"
 UNIT_DIR="$ROOT/etc/systemd/system"
-ENV_DIR="$ROOT/usr/local/lib/syncoj-judge"
 KOTLIN_LINK="$ROOT/usr/local/bin/kotlinc"
+[ -e "$INSTALL_DIR/uninstall.sh" ] || {
+    INSTALL_DIR="$LEGACY_INSTALL_DIR"
+    CACHE_DIR="$LEGACY_CACHE_DIR"
+}
 MARKER="$CACHE_DIR/.uninstall-requested"
 ACCOUNTS="syncoj-judge syncoj-judge-run"
 SELF="$INSTALL_DIR/uninstall.sh"
@@ -42,7 +51,7 @@ if_requested() {
     fi
     say "评测机已告别服务端：2 秒后由临时单元 $SERVICE-uninstall 卸载"
     local extra=()
-    [ -z "$ROOT" ] || extra=(--setenv="SYNCOJ_JUDGE_ROOT=$ROOT")
+    [ -z "$ROOT" ] || extra=(--setenv="ALGOGAUGE_JUDGE_ROOT=$ROOT")
     if systemd-run --unit="$SERVICE-uninstall" --description="AlgoGauge judge uninstall" \
         --on-active=2 --timer-property=RemainAfterElapse=no ${extra[@]+"${extra[@]}"} "$SELF" --now; then
         exit 0
@@ -72,11 +81,12 @@ uninstall_now() {
         systemctl reset-failed "$SERVICE.service" >/dev/null 2>&1 || true
     fi
     say "已删除服务 $SERVICE"
-    rm -rf -- "$INSTALL_DIR" "$CONF_DIR" "$CACHE_DIR"
+    rm -rf -- "$INSTALL_DIR" "$CONF_DIR" "$CACHE_DIR" \
+        "$LEGACY_INSTALL_DIR" "$LEGACY_CONF_DIR" "$LEGACY_CACHE_DIR"
     case "$(readlink "$KOTLIN_LINK" 2>/dev/null)" in
-        /usr/local/lib/syncoj-judge/*) rm -f -- "$KOTLIN_LINK" ;;
+        /usr/local/lib/algogauge-judge/*|/usr/local/lib/syncoj-judge/*) rm -f -- "$KOTLIN_LINK" ;;
     esac
-    rm -rf -- "$ENV_DIR"
+    rm -rf -- "$ENV_DIR" "$LEGACY_ENV_DIR"
     say "已删除 $INSTALL_DIR、$CONF_DIR、$CACHE_DIR"
     for account in $ACCOUNTS; do
         if id "$account" >/dev/null 2>&1; then

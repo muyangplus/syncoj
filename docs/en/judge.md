@@ -101,10 +101,12 @@ Where each item comes from:
 Official archives are downloaded from mirrors in China first, then directly from GitHub, and their content is verified. If none can be reached, download the file named in the log on another computer, copy it to a folder on the worker, then run:
 
 ```bash
-sudo python3 /opt/syncoj-judge/algogauge-judge.pyz setup-env install kotlin --from <folder>
+sudo python3 /opt/algogauge-judge/algogauge-judge.pyz setup-env install kotlin --from <folder>
 ```
 
-On Windows, run `python "$env:ProgramData\SyncOJ\judge\algogauge-judge.pyz" setup-env install java --from <folder>` as administrator. Then click 「重新检测」.
+On Windows, run `python "$env:ProgramData\AlgoGauge\judge\algogauge-judge.pyz" setup-env install java --from <folder>` as administrator. Then click 「重新检测」.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../images/judge-environment-dark.png"><img alt="Environment page: compilers and versions on each judge worker" src="../images/judge-environment-light.png" width="800"></picture>
 
 ## Testing the data with a reference solution
 
@@ -148,7 +150,7 @@ These results never count as scores. Contestants cannot see the reference soluti
    | 冷却 (cooldown) | 300 | 600 when workers are short |
    | 队列倍数 (queue factor) | 20 | 5–10 with a single one-slot worker and more than 50 contestants |
 2. To judge one person or one problem: choose the problem and the contestant in the 「任务」 card → 「评测 / 重测」. To really run it instead of reusing a result, tick 「不复用已有结果」 (Do not reuse results).
-3. To see how a score changed: 「成绩」 → the 「版本与分数」 (Versions and scores) icon in the contestant column (small charts for all problems), or a cell's details → 「版本」 (Versions), or 「版本」 in a row of 「评测」 → 「评测记录」. Click a point or a table row to select a version.
+3. To see how a score changed: 「成绩」 → the 「版本与分数」 (Versions and scores) icon in the contestant column (small charts for all problems), or a cell's details → 「版本」 (Versions), or 「版本」 in a row of 「评测」 → 「评测记录」. Click a point or a table row to select a version. 「下载」 (Download) saves the code of that version, judged or not.
 4. To rejudge an old version: 「重测」 (Rejudge) in its row. Expected: the result appears in the chart and in 「评测记录」 with the trigger “old version”. The score matrix does not change.
 5. To use the score of a particular version: 「采用」 (Use) in its row → confirm. Expected: the cell in the matrix takes that version's score, and the version table marks it 「计入成绩」 (Counts). If the score in the cell was entered by hand, clear it in 「成绩」 first.
 
@@ -164,12 +166,16 @@ Command-line options of `algogauge-judge` → see section 6 of [`../reference/ju
 
    | Machine | After | What is removed |
    |---|---|---|
-   | Linux | A few seconds | The units `algogauge-judge` and `algogauge-judge-setup`; Kotlin installed from 「环境管理」; `/opt/syncoj-judge`, `/etc/syncoj-judge`, `/var/cache/syncoj-judge`; the accounts `syncoj-judge` and `syncoj-judge-run` |
-   | Windows | Up to 2 minutes | The scheduled tasks 「AlgoGauge Judge」, 「AlgoGauge Judge Setup」 and 「AlgoGauge Judge Cleanup」; `%ProgramData%\SyncOJ\judge`, including everything installed from 「环境管理」 |
+   | Linux | A few seconds | The units `algogauge-judge` and `algogauge-judge-setup`; Kotlin installed from 「环境管理」; `/opt/algogauge-judge`, `/etc/algogauge-judge`, `/var/cache/algogauge-judge`; the accounts `syncoj-judge` and `syncoj-judge-run` |
+   | Windows | Up to 2 minutes | The scheduled tasks 「AlgoGauge Judge」, 「AlgoGauge Judge Setup」 and 「AlgoGauge Judge Cleanup」; `%ProgramData%\AlgoGauge\judge`, including everything installed from 「环境管理」 |
    | Local worker, not running | At once | This row and `<data directory>/judge-local` |
 
-   Not available for offline or old workers: uninstall by hand on that machine (Linux `sudo /opt/syncoj-judge/uninstall.sh`; Windows, as administrator, `%ProgramData%\SyncOJ\judge\uninstall.ps1`), then come back and click 「吊销」 (Revoke).
+   Not available for offline or old workers: uninstall by hand on that machine (Linux `sudo /opt/algogauge-judge/uninstall.sh`; Windows, as administrator, `%ProgramData%\AlgoGauge\judge\uninstall.ps1`), then come back and click 「吊销」 (Revoke).
 6. 「更多」 → 「吊销」 (Revoke) → type the name to confirm. Expected: the token stops working at once and the worker's current tasks go back to the queue. The program stays on that machine; it can no longer connect, and its log keeps reporting 401.
+
+### Moving from the old directories
+
+Workers installed before 0.17.0 use directories named `syncoj-judge` (`%ProgramData%\SyncOJ\judge` on Windows) and keep working without a move. Run the install command again outside a contest to move them: the compilers and the cache go along, and if the new one does not start, the worker goes back to the old directories. Nothing moves while a contest is running or when disk space is short.
 
 ### Pausing all judging
 
@@ -230,5 +236,5 @@ Export: 「评测」 → 「题目」 card → 「导出」 (Export) → choose 
 
 ⚠️ The workbench runs local code without a sandbox. Do not install it on the exam server.
 
-- A token issued here can only list contests and import problems. For several contests or another program, use 「访问令牌」 → 「签发」 (Issue) → see [`reference/integration-api.md`](reference/integration-api.md).
+- A token issued here can only list contests and import problems. For several contests or another program, see [Access tokens for other programs](operate.md#access-tokens-for-other-programs).
 - You can edit the start command in the dialog; leave it empty to restore the default.

@@ -18,7 +18,7 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="images/dashboard-dark.png"><img alt="工作台" src="images/dashboard-light.png" width="800"></picture>
 
-顶栏「快捷操作」菜单与 Ctrl/⌘+K 命令面板：召集机器、按码配对、装机命令、新建场次、下发文件、评测全部题目、重扫成绩、导出成绩 CSV。
+顶栏「快捷操作」菜单与 Ctrl/⌘+K 命令面板：召集机器、按码配对、装机命令、新建场次、考生页设置、下发文件、评测全部题目、重扫成绩、导出成绩 CSV。
 
 ## 开考流程
 
@@ -43,7 +43,7 @@
 7. 装 Agent（→ 见 [`install-agent.md`](install-agent.md)）：
 
    ```bash
-   algogauge-server bootstrap-key issue --out /etc/syncoj/bootstrap.key
+   algogauge-server bootstrap-key issue --out /etc/algogauge/bootstrap.key
    ```
 
    把密钥放进镜像（root 只读）→ 机器开机。预期：每台机器桌面出现「配对码.txt」。
@@ -87,13 +87,13 @@
 | 端口 | 内容 | 使用者 |
 |---|---|---|
 | `serve --port`（默认 **8000**） | 管理界面、全部 API、`/docs` | 教师 |
-| `SYNCOJ_PUBLIC_PORT`（默认 **80**） | 仅 `/install` 与 `/player`；管理端、`/docs`、`/openapi.json` 均 404 | 考场机器（地址 `http://<服务端>/`） |
+| `ALGOGAUGE_PUBLIC_PORT`（默认 **80**） | 仅 `/install` 与 `/player`；管理端、`/docs`、`/openapi.json` 均 404 | 考场机器（地址 `http://<服务端>/`） |
 
 | 设置 | 效果 |
 |---|---|
-| `SYNCOJ_PUBLIC_PORT=0` | 关闭公开端口 |
-| `SYNCOJ_PUBLIC_PORT=`（空） | 视为未设，用 80 |
-| 专用账号绑不上 80 | 公开端口降级关闭，管理端口照常；修法二选一：`AmbientCapabilities=CAP_NET_BIND_SERVICE`，或 `SYNCOJ_PUBLIC_PORT=8080` 等非特权端口 |
+| `ALGOGAUGE_PUBLIC_PORT=0` | 关闭公开端口 |
+| `ALGOGAUGE_PUBLIC_PORT=`（空） | 视为未设，用 80 |
+| 专用账号绑不上 80 | 公开端口降级关闭，管理端口照常；修法二选一：`AmbientCapabilities=CAP_NET_BIND_SERVICE`，或 `ALGOGAUGE_PUBLIC_PORT=8080` 等非特权端口 |
 
 → 见 [`design/05-api-and-frontend.md §5.7`](design/05-api-and-frontend.md)。
 
@@ -136,5 +136,7 @@
 - 关掉登录或「我的成绩」后，公布了成绩考生也查不到。
 
 → 接口见 [`reference/player-api.md`](reference/player-api.md)。
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/player-settings-dark.png"><img alt="考生页设置：总开关，以及显示哪些内容、按什么顺序（图中全部打开）" src="images/player-settings-light.png" width="800"></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="images/player-dark.png"><img alt="考生页：倒计时、公告、下发文件，以及打开后才显示的已收到的代码" src="images/player-light.png" width="800"></picture>

@@ -101,10 +101,12 @@ C、C++ 不用设置评测机。另外三种要做两件事：
 官方压缩包先走国内镜像，再直连 GitHub，下载后核对内容。都连不上时，在别的电脑上下载日志里写的那个文件，拷到评测机的某个目录，然后运行：
 
 ```bash
-sudo python3 /opt/syncoj-judge/algogauge-judge.pyz setup-env install kotlin --from <目录>
+sudo python3 /opt/algogauge-judge/algogauge-judge.pyz setup-env install kotlin --from <目录>
 ```
 
-Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\algogauge-judge.pyz" setup-env install java --from <目录>`。装完点「重新检测」。
+Windows 上以管理员身份运行 `python "$env:ProgramData\AlgoGauge\judge\algogauge-judge.pyz" setup-env install java --from <目录>`。装完点「重新检测」。
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/judge-environment-dark.png"><img alt="环境管理：每台评测机装了哪些编译器与版本" src="images/judge-environment-light.png" width="800"></picture>
 
 ## 考前用标程验题
 
@@ -148,7 +150,7 @@ Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\algog
    | 冷却 | 300 | 评测机吃紧时 600 |
    | 队列倍数 | 20 | 单台单并发评测机、50 人以上的场次 5–10 |
 2. 只评一个人 / 一道题：「任务」卡片选题目与选手 →「评测 / 重测」；要真跑不复用，勾「不复用已有结果」。
-3. 看分数变化：「成绩」→ 选手列「版本与分数」图标（全部题目小图），或格子明细 →「版本」；「评测」→「评测记录」行「版本」。点图上的点或表格行选中版本。
+3. 看分数变化：「成绩」→ 选手列「版本与分数」图标（全部题目小图），或格子明细 →「版本」；「评测」→「评测记录」行「版本」。点图上的点或表格行选中版本；「下载」取那一版代码，没评测过的也行。
 4. 重测过去的版本：版本表该行「重测」。预期：结果出现在分数变化图与「评测记录」（触发 = 历史版本），成绩矩阵不变。
 5. 改用某个版本的成绩：该行「采用」→ 确认。预期：矩阵该格换成那一版的分数，版本表标「计入成绩」。手工录入的格子先在「成绩」清除再采用。
 
@@ -164,12 +166,16 @@ Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\algog
 
    | 那台机器 | 多久后 | 删掉什么 |
    |---|---|---|
-   | Linux | 几秒 | 单元 `algogauge-judge`、`algogauge-judge-setup`，「环境管理」装的 Kotlin，`/opt/syncoj-judge`、`/etc/syncoj-judge`、`/var/cache/syncoj-judge`，账号 `syncoj-judge` / `syncoj-judge-run` |
-   | Windows | 2 分钟内 | 计划任务「AlgoGauge Judge」「AlgoGauge Judge Setup」「AlgoGauge Judge Cleanup」，`%ProgramData%\SyncOJ\judge`（含「环境管理」装的环境） |
+   | Linux | 几秒 | 单元 `algogauge-judge`、`algogauge-judge-setup`，「环境管理」装的 Kotlin，`/opt/algogauge-judge`、`/etc/algogauge-judge`、`/var/cache/algogauge-judge`，账号 `syncoj-judge` / `syncoj-judge-run` |
+   | Windows | 2 分钟内 | 计划任务「AlgoGauge Judge」「AlgoGauge Judge Setup」「AlgoGauge Judge Cleanup」，`%ProgramData%\AlgoGauge\judge`（含「环境管理」装的环境） |
    | 本机评测机（没在跑） | 立即 | 这一行与 `<数据目录>/judge-local` |
 
-   离线或旧版本评测机上不可用：到那台机器上手动卸载（Linux `sudo /opt/syncoj-judge/uninstall.sh`；Windows 以管理员运行 `%ProgramData%\SyncOJ\judge\uninstall.ps1`），再回来「吊销」。
+   离线或旧版本评测机上不可用：到那台机器上手动卸载（Linux `sudo /opt/algogauge-judge/uninstall.sh`；Windows 以管理员运行 `%ProgramData%\AlgoGauge\judge\uninstall.ps1`），再回来「吊销」。
 6. 「更多」→「吊销」→ 输入名称确认。预期：令牌立即失效，它正在评的任务立即回到队列。评测机程序留在那台机器上（之后连不上服务端，日志一直报 401）。
+
+### 从旧目录搬过来
+
+0.17.0 之前装的评测机，目录名是 `syncoj-judge`（Windows 是 `%ProgramData%\SyncOJ\judge`），不搬也照常用。在比赛之外重跑一次安装命令就搬到新目录：编译环境、缓存都带过去，新的起不来就退回旧目录。有场次在进行或空间不够时不搬，仍装在旧目录。
 
 ### 暂停全部评测
 
@@ -230,5 +236,5 @@ Windows 上以管理员身份运行 `python "$env:ProgramData\SyncOJ\judge\algog
 
 ⚠️ 工作台直接运行本地代码、没有沙箱，不要装在考试服务器上。
 
-- 这里签发的令牌只能列场次和导入题目。要给多个场次或别的程序用，走「访问令牌」→「签发」→ 见 [`reference/integration-api.md`](reference/integration-api.md)。
+- 这里签发的令牌只能列场次和导入题目。要给多个场次或别的程序用 → 见 [`operate.md`](operate.md)「给外部程序签发访问令牌」。
 - 启动命令可以在弹窗里改，留空恢复默认。

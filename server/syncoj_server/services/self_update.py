@@ -91,8 +91,9 @@ DEFAULTS: Dict[str, Any] = {
 MODES = ("off", "download", "auto")
 CHANNELS = ("stable", "beta")
 PROXY_MODES = ("auto", "direct", "mirror", "http")
-#: 官网上的官方正式版（没有测试版）。每条连接限 128 KB/s
-SITE_URL = "https://www.muyangplus.top/dl/syncoj/release/"
+#: 官网上的官方正式版（没有测试版）。每条连接限 128 KB/s。
+#: 0.16.0 及以前写死的是 ``/dl/syncoj/release/``，官网同时提供同一份文件，停了它们就收不到官网的更新
+SITE_URL = "https://www.muyangplus.top/dl/algogauge/release/"
 
 CHECK_INTERVAL = timedelta(hours=24)
 #: 上次检查或下载失败时

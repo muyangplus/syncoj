@@ -26,11 +26,11 @@ If a contest is running, save the contest first: replacing a machine, giving ext
    | What fails | Log |
    |---|---|
    | Server | The window running `algogauge-server serve`; for a systemd service, `journalctl -u algogauge-server -n 100 --no-pager` |
-   | Contestant machine | `journalctl -u algogauge-agent -n 100 --no-pager` and `/var/lib/syncoj/agent.log` |
+   | Contestant machine | `journalctl -u algogauge-agent -n 100 --no-pager` and `/var/lib/algogauge/agent.log` |
    | Contestant machine that cannot enroll | `journalctl -u algogauge-agent-enroll.service -n 100 --no-pager` |
    | Judge worker on the server itself | `logs/judge-local.log` in the data directory |
    | Linux judge worker | `journalctl -u algogauge-judge -n 100 --no-pager` |
-   | Windows judge worker | `%ProgramData%\SyncOJ\judge\judge.log` |
+   | Windows judge worker | `%ProgramData%\AlgoGauge\judge\judge.log` |
    | Admin interface or contestant page | Press F12 in the browser and copy the red errors under “Console” |
 
 3. Write down the page you started from, what you clicked in order, what you expected and what you saw. If it can be repeated, say whether it happens every time or only sometimes.

@@ -93,7 +93,7 @@ class IdentitySteps:
         （见 docs/reference/protocol.md §1）。密钥缺失或读不出来时把下一步动作说清楚 ——
         而不是笼统地说"注册失败"。
         """
-        key_path = self.config.bootstrap_key_file or "/etc/syncoj/bootstrap.key"
+        key_path = self.config.bootstrap_key_file or "/etc/algogauge/bootstrap.key"
         bootstrap_key = read_bootstrap_key(self.config.bootstrap_key_file)
         if bootstrap_key is None:
             raise ConfigError(

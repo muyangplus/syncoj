@@ -68,7 +68,7 @@ bootstrap.key ──换凭据──▶   桌面「配对码.txt」 ──读码/
 
 - 第二行不按“注册失败”处理：否则 Agent 反复重注册，每次注册换新配对码，教师刚读到的码失效。
 - 未配对收到 `403` 不清 token、不重注册（凭据有效、无归属）；只有 `401` 表示凭据失效。
-- `bootstrap.key` 只给 root 读（`/etc/syncoj/bootstrap.key`，0600）；不放 `agent.ini`（选手账号可读，泄露即无限注册）。Agent 本体只读凭据，不读密钥。
+- `bootstrap.key` 只给 root 读（`/etc/algogauge/bootstrap.key`，0600）；不放 `agent.ini`（选手账号可读，泄露即无限注册）。Agent 本体只读凭据，不读密钥。
 
 ## 3.5 systemd unit
 
@@ -82,8 +82,8 @@ StartLimitBurst=5              # 必须在 [Unit]：写在 [Service] 会被当�
 
 [Service]
 Type=simple
-ExecStartPre=-+/usr/bin/python3 -E -s /usr/lib/syncoj/install.py --boot-guard …   # root 跑启动守卫
-ExecStart=/usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py --config /etc/syncoj/agent.ini
+ExecStartPre=-+/usr/bin/python3 -E -s /usr/lib/algogauge/install.py --boot-guard …   # root 跑启动守卫
+ExecStart=/usr/bin/python3 -E -s /opt/algogauge/current/run_agent.py --config /etc/algogauge/agent.ini
 StandardOutput=null            # 静默：不往终端/日志设备写任何东西
 StandardError=journal
 Restart=always                 # 卸载由 root 管理单元先 stop 再删，意外的 0 退出也要拉起来
@@ -105,7 +105,7 @@ MemoryMax=200M
 CPUQuota=25%
 IOSchedulingClass=idle
 NoNewPrivileges=yes
-ReadWritePaths=-/home/noi -/opt/syncoj -/var/lib/syncoj
+ReadWritePaths=-/home/noi -/opt/algogauge -/var/lib/algogauge
 
 [Install]
 WantedBy=multi-user.target
@@ -120,17 +120,17 @@ User=root
 ExecStart=/bin/sh -c '...(最多 5 次、间隔 30 秒，每次失败打一句可操作的收尾话)...'
 TimeoutStartSec=…              # 几次尝试加网络超时可能超过默认 90s，别让 systemd 中途杀掉
 ProtectSystem=strict
-ReadWritePaths=-/var/lib/syncoj
+ReadWritePaths=-/var/lib/algogauge
 ```
 
 与常规写法不同之处：
 
 - **`Restart=always`**：卸载由 root 管理单元先 stop 再删，意外的 0 退出也拉起；反复起不来的上限交给 `StartLimit*`。
 - **装机与升级拉起服务前先 `systemctl reset-failed`**：启动计数从零数起。systemd 255 起 `daemon-reload` 不再顺带清零（245 / 249 会），5 分钟内装机又升级时，坏版本会先撞上 `StartLimitBurst`，启动守卫来不及回滚。
-- **启动守卫 `ExecStartPre=-+`**：每次启动前以 root（`+`）计数，新版本连续 2 次（`MAX_BOOT_ATTEMPTS`）未报平稳即把 `current` 切回上一版并记进 `rolled-back.json`；守卫失败不挡启动（`-`）。平稳 = Agent 跑过几轮心跳（含未配对时的）后经交接目录报 `healthy`，由 root 清掉计数；回滚过的版本 root 拒绝再切、Agent 不再下载，免得“切过去、崩、回滚”循环。由 root 执行：Agent 无权写属 root 的 `/opt/syncoj`。
+- **启动守卫 `ExecStartPre=-+`**：每次启动前以 root（`+`）计数，新版本连续 2 次（`MAX_BOOT_ATTEMPTS`）未报平稳即把 `current` 切回上一版并记进 `rolled-back.json`；守卫失败不挡启动（`-`）。平稳 = Agent 跑过几轮心跳（含未配对时的）后经交接目录报 `healthy`，由 root 清掉计数；回滚过的版本 root 拒绝再切、Agent 不再下载，免得“切过去、崩、回滚”循环。由 root 执行：Agent 无权写属 root 的 `/opt/algogauge`。
 - **切换版本退出码 75**：自更新激活或守卫回滚后 Agent 退出、由 systemd 拉起新代码。否决 exit 0：旧单元 `on-failure` 不重启 exit 0，铺开即停摆。新单元 `SuccessExitStatus=75` 不显示 failed、`RestartForceExitStatus=75` 保证重启。常量 `main.EXIT_RESTART` 与 `install.py:AGENT_EXIT_RESTART` 由测试对账。
 - **不写 `Group=`**：交给 NSS 解析主组；写死会在主组与账号名不同的机器上报 `217/GROUP`。
-- **`NoNewPrivileges=yes`**：需要 root 的两件事（切换已验签的升级、按授权卸载）由 Agent 写进 `<状态目录>/handoff/request.json`；**root 管理单元**（`algogauge-agent-admin.path` 触发 `algogauge-agent-admin.service`，执行 `/usr/lib/syncoj/install.py --admin-handoff`，升级时不替换）no-follow 读取、自行验签，走装机 / 卸载同一条路。见 [ADR-0012](../decisions/ADR-0012-remote-uninstall-authorization.md)、[ADR-0008](../decisions/ADR-0008-systemd-unit-hardening.md)。
+- **`NoNewPrivileges=yes`**：需要 root 的两件事（切换已验签的升级、按授权卸载）由 Agent 写进 `<状态目录>/handoff/request.json`；**root 管理单元**（`algogauge-agent-admin.path` 触发 `algogauge-agent-admin.service`，执行 `/usr/lib/algogauge/install.py --admin-handoff`，升级时不替换）no-follow 读取、自行验签，走装机 / 卸载同一条路。见 [ADR-0012](../decisions/ADR-0012-remote-uninstall-authorization.md)、[ADR-0008](../decisions/ADR-0008-systemd-unit-hardening.md)。
 - **`ReadWritePaths=` 每条带 `-`**：路径不存在时跳过；不带则报 `226/NAMESPACE`。共三条：运行账号家目录（安装时解析的绝对路径；否决 `%h`：系统单元里是 `/root`，见 [ADR-0007](../decisions/ADR-0007-unit-path-whitelist.md)）、安装根（自更新写 `releases/`）、状态目录（日志、凭据、哈希缓存）。
 - **不列 `deploy_root` / `scan.roots` 的具体值**：可选、真机上可能不存在，默认都在家目录下；多列一条多一次 226 风险。
 - **注册单元不用 `Restart=`**：oneshot 的重启策略在各版本 systemd 上行为不一致；重试由 ExecStart 的 shell 循环计数，并把手工恢复命令打进日志。

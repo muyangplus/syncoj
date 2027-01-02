@@ -15,6 +15,9 @@ from typing import Optional
 from . import keys
 from .services import runtime_settings
 
+BACKUP_DIRNAME = "algogauge-backups"
+LEGACY_BACKUP_DIRNAME = "syncoj-backups"
+
 __all__ = ["Settings", "default_settings"]
 
 
@@ -97,7 +100,7 @@ def _default_file_pattern() -> str:
     执行，哪天有人在 ``services/__init__`` 里 import 领域模块，就会变成一条
     难查的循环导入。
     """
-    override = os.environ.get("SYNCOJ_DEFAULT_FILE_PATTERN")
+    override = os.environ.get("ALGOGAUGE_DEFAULT_FILE_PATTERN")
     if override:
         return override
     from .services.matching import DEFAULT_PATTERN
@@ -110,12 +113,12 @@ class Settings:
     """服务端全部可调参数。"""
 
     # ---- 存储 ----
-    data_root: Path = field(default_factory=lambda: _env_path("SYNCOJ_DATA_ROOT", "runtime/server"))
+    data_root: Path = field(default_factory=lambda: _env_path("ALGOGAUGE_DATA_ROOT", "runtime/server"))
 
     #: 备份放哪（§7.7）。``None`` = 数据目录下的 ``backups/``；设了就放进它下面的
-    #: ``syncoj-backups/``（那块盘可能还有别的东西，不去改它顶层的权限）。
+    #: ``algogauge-backups/``（那块盘可能还有别的东西，不去改它顶层的权限）。
     #: 只能用环境变量设：备份里有密钥，不让管理端把它写到任意路径。
-    backup_dir: Optional[Path] = field(default_factory=lambda: _env_opt_path("SYNCOJ_BACKUP_DIR"))
+    backup_dir: Optional[Path] = field(default_factory=lambda: _env_opt_path("ALGOGAUGE_BACKUP_DIR"))
 
     # ---- 密钥 ----
     #: 密钥目录（仓库里的 ``.key/``）。解析规则见 :mod:`syncoj_server.keys` ——
@@ -123,7 +126,7 @@ class Settings:
     key_dir: Optional[Path] = field(default_factory=keys.key_dir)
     #: 发布签名私钥（PEM/DER/JSON）。
     #:
-    #: ``SYNCOJ_RELEASE_KEY`` 最优先；否则退回 ``<key_dir>/release-key.pem``
+    #: ``ALGOGAUGE_RELEASE_KEY`` 最优先；否则退回 ``<key_dir>/release-key.pem``
     #: （**只在文件真的存在时**）。两者都没有 → ``None`` → 服务端不提供任何升级，
     #: 而没有签名的包 Agent 一律拒绝 —— 这是刻意的安全默认值。
     release_signing_key: Optional[Path] = field(
@@ -164,7 +167,7 @@ class Settings:
     #: 支持 ``{ident}`` / ``{title}`` 占位符，以及 glob 通配符：
     #:   *  不跨 /；  **  跨 /；  ?  单字符；  [abc] 字符类
     #:
-    #: 环境变量 ``SYNCOJ_DEFAULT_FILE_PATTERN`` 可覆盖。
+    #: 环境变量 ``ALGOGAUGE_DEFAULT_FILE_PATTERN`` 可覆盖。
     default_file_pattern: str = field(default_factory=_default_file_pattern)
 
     # ---- 状态落库 ----
@@ -181,20 +184,20 @@ class Settings:
     #: 本机评测机（§12.10）用 rlimit 后端、且服务端以 root 运行时，选手程序换成这个账号跑。
     #: 装了 isolate 时用不到它；服务端不是 root 时也用不到（以服务端账号跑）。
     judge_local_run_as: str = field(
-        default_factory=lambda: _env_opt_str("SYNCOJ_JUDGE_LOCAL_RUN_AS") or "nobody"
+        default_factory=lambda: _env_opt_str("ALGOGAUGE_JUDGE_LOCAL_RUN_AS") or "nobody"
     )
 
     # ---- 自更新 ----
     #: 发布包大小上限。签名私钥见上面的 ``release_signing_key`` —— 它**只能有
     #: 一处定义**：这个 dataclass 曾经把同一个字段声明了两遍（一次读环境变量、
-    #: 一次写死 None），后者静默覆盖前者，于是 ``SYNCOJ_RELEASE_KEY`` 完全不
+    #: 一次写死 None），后者静默覆盖前者，于是 ``ALGOGAUGE_RELEASE_KEY`` 完全不
     #: 起作用，而"自更新为什么开不起来"在代码里怎么看都像是配好了。
     max_release_size: int = 256 * 1024 * 1024
 
     # ---- 管理界面 ----
     #: 前端构建产物目录（web/dist）。存在则由本进程托管，不存在就只提供 API。
     #: 单进程托管省掉一个 Caddy/nginx —— 本机部署场景下少一个组件就少一处故障点。
-    web_dist: Optional[Path] = field(default_factory=lambda: _env_opt_path("SYNCOJ_WEB_DIST") or _guess_web_dist())
+    web_dist: Optional[Path] = field(default_factory=lambda: _env_opt_path("ALGOGAUGE_WEB_DIST") or _guess_web_dist())
 
     # ---- 对外地址与局域网发现 ----
     #:
@@ -205,7 +208,7 @@ class Settings:
     #: 那台机器打开界面，那个地址就是通的）。两者都没有时**什么都不做** ——
     #: 退化成 ``127.0.0.1`` 是最坏的一种，因为 50 台机器会各自找自己，
     #: 而现象是"注册不上"，没人会想到去看服务端配置。
-    public_url: Optional[str] = field(default_factory=lambda: _env_opt_str("SYNCOJ_PUBLIC_URL"))
+    public_url: Optional[str] = field(default_factory=lambda: _env_opt_str("ALGOGAUGE_PUBLIC_URL"))
 
     #: HTTP 监听端口。**由 ``serve --port`` 写入**，用来在没配 ``public_url`` 时
     #: 拼出要广播的地址。放在 Settings 里是因为应答器跑在后台任务里，
@@ -224,18 +227,18 @@ class Settings:
     #: ⚠️ 80 是特权端口：服务端跑在专用账号下时绑不上。由 ``serve`` 负责尝试，
     #: **绑不上就降级**（管理端口照常），并打印两种修法（CAP_NET_BIND_SERVICE 或换端口）。
     public_port: Optional[int] = field(
-        default_factory=lambda: _env_opt_int("SYNCOJ_PUBLIC_PORT", 80)
+        default_factory=lambda: _env_opt_int("ALGOGAUGE_PUBLIC_PORT", 80)
     )
 
     #: 是否应答局域网里的发现探测。关掉它不影响任何别的功能。
     discovery_enabled: bool = field(
-        default_factory=lambda: _env_bool("SYNCOJ_DISCOVERY", True)
+        default_factory=lambda: _env_bool("ALGOGAUGE_DISCOVERY", True)
     )
 
     #: 发现用的 UDP 端口。**固定**是最重要的性质：机器上不能预置任何配置，
     #: 所以两边都得知道往哪个端口喊。可以改，但改了就要整间机房一起改。
     discovery_port: int = field(
-        default_factory=lambda: _env_int("SYNCOJ_DISCOVERY_PORT", 45871)
+        default_factory=lambda: _env_int("ALGOGAUGE_DISCOVERY_PORT", 45871)
     )
 
     #: 同一个来源 IP 每秒最多应答几次。UDP 应答器是个**无状态反射点**，
@@ -245,11 +248,11 @@ class Settings:
     #: 服务端主动通告（§11）：周期性地在局域网里喊"我在这儿"，机器听到后
     #: 到那个地址上做挑战应答再切换。关掉它不影响别的功能（机器仍会自己问）。
     announce_enabled: bool = field(
-        default_factory=lambda: _env_bool("SYNCOJ_ANNOUNCE", True)
+        default_factory=lambda: _env_bool("ALGOGAUGE_ANNOUNCE", True)
     )
     #: 通告发往的 UDP 端口（机器在听）。与发现端口一样**固定**，改就要整间机房一起改。
     announce_port: int = field(
-        default_factory=lambda: _env_int("SYNCOJ_ANNOUNCE_PORT", 45872)
+        default_factory=lambda: _env_int("ALGOGAUGE_ANNOUNCE_PORT", 45872)
     )
     #: 挑战应答端点（不鉴权、要做一次 RSA 签名）按来源 IP 每秒最多几次
     whoami_per_ip_per_second: int = 5
@@ -261,7 +264,7 @@ class Settings:
     #: **必须与 ``services.discovery.MIN_PROBE_BYTES`` 相等**（有测试盯着）：
     #: 探测填到 640、而这里要求 1024 的话，现象是"完全没人应答"。
     discovery_min_probe_bytes: int = field(
-        default_factory=lambda: _env_int("SYNCOJ_DISCOVERY_MIN_PROBE", 640)
+        default_factory=lambda: _env_int("ALGOGAUGE_DISCOVERY_MIN_PROBE", 640)
     )
 
     # ---- 认证 ----
@@ -333,7 +336,11 @@ class Settings:
 
     @property
     def backup_root(self) -> Path:
-        return self.backup_dir / "syncoj-backups" if self.backup_dir else self.data_root / "backups"
+        if not self.backup_dir:
+            return self.data_root / "backups"
+        current, legacy = self.backup_dir / BACKUP_DIRNAME, self.backup_dir / LEGACY_BACKUP_DIRNAME
+        # 旧名字的目录到下次备份时才改名（services/backup.py），在那之前照旧读它
+        return legacy if legacy.is_dir() and not current.exists() else current
 
     @property
     def log_root(self) -> Path:

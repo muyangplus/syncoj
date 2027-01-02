@@ -1,6 +1,6 @@
 """root 管理单元：Agent 把升级 / 卸载请求放进交接目录，root oneshot 处理。
 
-Agent 以选手账号、``NoNewPrivileges=yes`` 运行，写不进 ``/opt/syncoj``，也不能提权。
+Agent 以选手账号、``NoNewPrivileges=yes`` 运行，写不进 ``/opt/algogauge``，也不能提权。
 需要 root 的两件事 —— 切换已验签的升级、按管理端授权卸载 —— 由
 ``install.py --admin-handoff`` 处理。这里钉住：
 
@@ -120,15 +120,15 @@ def result_of(lay: Layout) -> dict:
 
 def test_管理单元盯交接目录里的请求文件(installer_module) -> None:
     service, path_unit = installer_module.render_admin_units(
-        "/usr/bin/python3", Path("/usr/lib/syncoj/install.py"), Path("/var/lib/syncoj"),
-        ["--prefix", "/opt/syncoj", "--user", "noi"],
+        "/usr/bin/python3", Path("/usr/lib/algogauge/install.py"), Path("/var/lib/algogauge"),
+        ["--prefix", "/opt/algogauge", "--user", "noi"],
     )
-    assert "PathExists=/var/lib/syncoj/handoff/request.json" in path_unit
+    assert "PathExists=/var/lib/algogauge/handoff/request.json" in path_unit
     assert "Unit=algogauge-agent-admin.service" in path_unit
     assert "Type=oneshot" in service
     assert (
-        "ExecStart=/usr/bin/python3 -E -s /usr/lib/syncoj/install.py --admin-handoff "
-        "--prefix /opt/syncoj --user noi"
+        "ExecStart=/usr/bin/python3 -E -s /usr/lib/algogauge/install.py --admin-handoff "
+        "--prefix /opt/algogauge --user noi"
     ) in service
     assert "User=" not in service, "管理单元以 root 运行"
 
@@ -372,8 +372,8 @@ def test_单元以root跑启动守卫_失败不挡启动(installer_module, tmp_p
     if command is None:
         pytest.skip("非 POSIX")
     text = installer_module.render_unit(
-        prefix=Path("/opt/syncoj"), config_path=Path("/etc/syncoj/agent.ini"),
-        state_dir=Path("/var/lib/syncoj"), deploy_root="{desktop}",
+        prefix=Path("/opt/algogauge"), config_path=Path("/etc/algogauge/agent.ini"),
+        state_dir=Path("/var/lib/algogauge"), deploy_root="{desktop}",
         scan_roots="{desktop}/{player_no}", run_user="noi", python="/usr/bin/python3",
         boot_guard=command,
     )

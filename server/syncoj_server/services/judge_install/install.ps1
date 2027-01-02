@@ -11,7 +11,7 @@
     -Slots N          同时评几个任务（默认 1）
     -Python PATH      python.exe 路径（默认自动找 py -3 / python / python3，需要 3.8 或更新）
     -InstallPython    没有 Python 时不询问，直接下载安装（python.org 官方安装包，为所有用户安装）
-    -InstallDir DIR   安装目录（默认 %ProgramData%\SyncOJ\judge）
+    -InstallDir DIR   安装目录（默认 %ProgramData%\AlgoGauge\judge）
 
 幂等：重复运行 = 换令牌 / 换参数 / 升级评测机程序，然后重启计划任务。
 
@@ -51,15 +51,17 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 # 服务端发脚本时换成自己的地址与评测机程序的 sha256；从仓库里直接跑时占位符原样留着，视为没有
-$EmbeddedServer = '__SYNCOJ_SERVER__'
-$PyzSha256 = '__SYNCOJ_PYZ_SHA256__'
-if ($EmbeddedServer -like '__SYNCOJ_*__') { $EmbeddedServer = '' }
-if ($PyzSha256 -like '__SYNCOJ_*__') { $PyzSha256 = '' }
+$EmbeddedServer = '__ALGOGAUGE_SERVER__'
+$PyzSha256 = '__ALGOGAUGE_PYZ_SHA256__'
+if ($EmbeddedServer -like '__ALGOGAUGE_*__') { $EmbeddedServer = '' }
+if ($PyzSha256 -like '__ALGOGAUGE_*__') { $PyzSha256 = '' }
+# 服务端有场次在进行（或马上开始）时改成 $true
+$ContestRunning = $false
 
 $TaskName = 'AlgoGauge Judge'
 $CleanupTaskName = 'AlgoGauge Judge Cleanup'
 $SetupTaskName = 'AlgoGauge Judge Setup'
-# 0.15.0 之前的任务名与程序文件名（ADR-0025）：重跑时停掉、删掉。安装目录不改名
+# 0.15.0 之前的任务名与程序文件名（ADR-0025）：重跑时停掉、删掉
 $LegacyTaskNames = @('SyncOJ Judge Setup', 'SyncOJ Judge', 'SyncOJ Judge Cleanup')
 # 按 SID 授权与指定账号，不依赖系统语言
 $LocalServiceSid = 'S-1-5-19'
@@ -68,6 +70,7 @@ $LocalService = $LocalServiceSidObject.Translate([Security.Principal.NTAccount])
 
 function Fail([string]$Message) {
     Write-Host "错误：$Message" -ForegroundColor Red
+    Undo-Move
     exit 1
 }
 function Say([string]$Message) { Write-Host "==> $Message" }
@@ -79,6 +82,49 @@ function Stop-Leftover([string]$Program) {
         Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($Program, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
+
+$AllTasks = @($SetupTaskName, $TaskName, $CleanupTaskName) + $LegacyTaskNames
+# 搬目录之前的任务定义；$Moved 为真时失败要退回去
+$SavedTasks = @{}
+$Moved = $false
+
+# rmdir /s 不跟随目录联接（junction），Remove-Item -Recurse 在 PowerShell 5.1 上会
+function Remove-Tree([string]$Path) {
+    for ($i = 0; $i -lt 3 -and (Test-Path -LiteralPath $Path); $i++) {
+        if ($i) { Start-Sleep -Seconds 2 }
+        & cmd.exe /d /c "rmdir /s /q `"$Path`" 2>nul" | Out-Null
+    }
+    $parent = Split-Path -Parent $Path
+    if ((Test-Path -LiteralPath $parent) -and -not (Get-ChildItem -Force -LiteralPath $parent)) {
+        Remove-Item -Force -LiteralPath $parent -ErrorAction SilentlyContinue
+    }
+}
+
+# 搬到一半失败：任务换回原来的定义、起旧的、删新目录
+function Undo-Move {
+    if (-not $script:Moved) { return }
+    $script:Moved = $false
+    $ErrorActionPreference = 'Continue'
+    Warn "没有装成：退回旧目录 $LegacyDir"
+    foreach ($name in $AllTasks) {
+        if (-not (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue)) { continue }
+        Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+    }
+    Stop-Leftover (Join-Path $InstallDir 'algogauge-judge.pyz')
+    # 先放回旧的再删新的：断在中间也有一个能开机启动的
+    foreach ($name in $SavedTasks.Keys) { Register-ScheduledTask -TaskName $name -Xml $SavedTasks[$name] -Force | Out-Null }
+    foreach ($name in $AllTasks) {
+        if (-not $SavedTasks.ContainsKey($name)) {
+            Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
+        }
+    }
+    foreach ($name in @($TaskName, $LegacyTaskNames[1])) {
+        if ($SavedTasks.ContainsKey($name)) { Start-ScheduledTask -TaskName $name }
+    }
+    Remove-Tree $InstallDir
+    Warn '已退回旧目录，评测机照原来的样子运行'
+}
+trap { Undo-Move; break }
 
 # LOCAL SERVICE 能不能读这个文件：看 ACL 里有没有给 LOCAL SERVICE / Users / Authenticated Users / Everyone 读与执行
 function Test-LocalServiceCanRead([string]$Path) {
@@ -105,7 +151,14 @@ $identity = New-Object Security.Principal.WindowsPrincipal([Security.Principal.W
 if (-not $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Fail '需要管理员权限：右键「以管理员身份运行」PowerShell 后重试'
 }
-if (-not $InstallDir) { $InstallDir = Join-Path $env:ProgramData 'SyncOJ\judge' }
+# 0.17.0 之前的安装目录（ADR-0027）：搬到新目录，新的跑稳了才删，起不来就退回去
+$LegacyDir = Join-Path $env:ProgramData 'SyncOJ\judge'
+$HasLegacy = $false
+if (-not $InstallDir) {
+    $InstallDir = Join-Path $env:ProgramData 'AlgoGauge\judge'
+    $HasLegacy = (Test-Path -LiteralPath (Join-Path $LegacyDir 'install.json')) -or
+        (Test-Path -LiteralPath (Join-Path $LegacyDir 'token'))
+}
 # 清理任务经 cmd.exe 判断标记在不在：路径里的 % 会被 cmd 展开
 if ($InstallDir.Contains('%')) { Fail "安装目录不能含 %：$InstallDir" }
 
@@ -181,7 +234,7 @@ if (-not $PythonExe -and -not $Python) {
     if (-not $InstallPython) {
         Warn '没有找到 Python 3.8 或更新'
         try { $answer = Read-Host "下载安装 Python $PythonVersion（为所有用户）？[y/N]" } catch { $answer = '' }
-        $InstallPython = $answer -match '^(y|yes)$'
+        $InstallPython = "$answer" -match '^(y|yes)$'
     }
     if ($InstallPython) { $PythonExe = Install-Python }
 }
@@ -191,10 +244,38 @@ if (-not (Test-LocalServiceCanRead $PythonExe)) {
     Warn "LOCAL SERVICE 可能读不到 $PythonExe（装在某个用户的目录下？）：评测机会起不来。重装 Python 时选「为所有用户安装」（Install for all users），或用 -Python 指定那份"
 }
 
+# ---- 搬不搬目录 ----
+$Moving = $false
+if ($HasLegacy) {
+    foreach ($name in $AllTasks) {
+        if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
+            $xml = Export-ScheduledTask -TaskName $name
+            if ($xml.IndexOf($LegacyDir, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $SavedTasks[$name] = $xml }
+        }
+    }
+    # 没有任务指着旧目录：上次没删干净，这次装好后顺手删
+    if ($SavedTasks.Count) {
+        $stay = ''
+        $need = (Get-ChildItem -LiteralPath $LegacyDir -Recurse -Force -File -ErrorAction SilentlyContinue |
+            Measure-Object -Property Length -Sum).Sum
+        $free = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($InstallDir))).AvailableFreeSpace
+        if ($free -lt $need + 64MB) { $stay = '磁盘空间不够' }
+        if ($ContestRunning) { $stay = '服务端有场次正在进行' }
+        if ($stay) {
+            Warn "${stay}：这次仍装在旧目录 $LegacyDir，以后再跑一次安装命令就会搬"
+            $InstallDir = $LegacyDir
+            $HasLegacy = $false
+        } else {
+            $Moving = $true
+        }
+    }
+}
+
 # ---- 编译器（MinGW g++）----
 $gpp = Get-Command g++ -ErrorAction SilentlyContinue
 if (-not $gpp) {
-    if (-not (Test-Path (Join-Path $InstallDir 'env\mingw64\bin\g++.exe'))) {
+    $envHome = if ($Moving) { $LegacyDir } else { $InstallDir }
+    if (-not (Test-Path (Join-Path $envHome 'env\mingw64\bin\g++.exe'))) {
         Warn '没有 g++（MinGW-w64）：装好之前不领任务。到管理端「评测」→「环境管理」里装'
     }
 } else {
@@ -248,31 +329,48 @@ if ($PyzSha256) {
 & $PythonExe $Tmp --help | Out-Null
 if ($LASTEXITCODE -ne 0) { Remove-Item -Force $Tmp; Fail '下载的评测机程序跑不起来' }
 
-$existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-if ($existing) {
-    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 1
-}
-foreach ($name in $LegacyTaskNames) {
-    if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
-        Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
-        Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
-        Say "已删除旧计划任务「$name」"
+# 从这里开始动正在用的：失败要退回去
+if ($Moving) {
+    Say "把 $LegacyDir 搬到 $InstallDir"
+    $Moved = $true
+    # 上一次远程卸载没做完留下的标记会让清理任务把旧目录整个删掉
+    foreach ($name in @('.uninstall-requested', '.setup-requested')) {
+        Remove-Item -Force -LiteralPath (Join-Path $LegacyDir "cache\$name") -ErrorAction SilentlyContinue
     }
 }
-$LegacyPyz = Join-Path $InstallDir 'syncoj-judge.pyz'
-Stop-Leftover $Pyz
-Stop-Leftover $LegacyPyz
+foreach ($name in $AllTasks) {
+    if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+    }
+}
 Start-Sleep -Seconds 1
+$LegacyPyz = Join-Path $InstallDir 'syncoj-judge.pyz'
+foreach ($program in @($Pyz, $LegacyPyz, (Join-Path $LegacyDir 'algogauge-judge.pyz'), (Join-Path $LegacyDir 'syncoj-judge.pyz'))) {
+    Stop-Leftover $program
+}
+Start-Sleep -Seconds 1
+if ($Moving) {
+    # 装好的编译环境、装过什么的记录、数据包缓存；程序、令牌、任务都是新写的。权限继承新目录
+    foreach ($name in @('env', 'cache')) {
+        $from = Join-Path $LegacyDir $name
+        if (-not (Test-Path -LiteralPath $from)) { continue }
+        & robocopy.exe $from (Join-Path $InstallDir $name) /E /XJ /R:2 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { Fail "复制 $from 失败（robocopy $LASTEXITCODE）" }
+    }
+    foreach ($name in @('env.json', 'setup.json')) {
+        $from = Join-Path $LegacyDir $name
+        if (Test-Path -LiteralPath $from) { Copy-Item -Force -LiteralPath $from -Destination $InstallDir }
+    }
+}
 if (Test-Path -LiteralPath $LegacyPyz) { Remove-Item -Force -LiteralPath $LegacyPyz -ErrorAction SilentlyContinue }
 Move-Item -Force -Path $Tmp -Destination $Pyz
 
 # ---- 卸载脚本与安装清单 ----
 # 卸载脚本由服务端发脚本时嵌进下面的 here-string；从仓库里直接跑时占位符原样留着，取旁边那份
 $UninstallScript = @'
-__SYNCOJ_UNINSTALL_PS1__
+__ALGOGAUGE_UNINSTALL_PS1__
 '@
-if ($UninstallScript.Trim() -eq ('__SYNCOJ_' + 'UNINSTALL_PS1__')) {
+if ($UninstallScript.Trim() -eq ('__ALGOGAUGE_' + 'UNINSTALL_PS1__')) {
     $localUninstaller = Join-Path $PSScriptRoot 'uninstall.ps1'
     if (-not (Test-Path -LiteralPath $localUninstaller)) { Fail '缺少卸载脚本（从服务端下载 install.ps1 再跑）' }
     $UninstallScript = [IO.File]::ReadAllText($localUninstaller)
@@ -372,6 +470,15 @@ Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Se
     -Principal $principal -Description 'AlgoGauge judge worker' -Force | Out-Null
 Start-ScheduledTask -TaskName $TaskName
 
+# 旧名字的任务：新的注册好了才删，两步之间断电也还有一个能开机启动的
+foreach ($name in $LegacyTaskNames) {
+    if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
+        Say "已删除旧计划任务「$name」"
+    }
+}
+
 # ---- 清理任务（SYSTEM）：评测机以 LOCAL SERVICE 运行，删不了计划任务与安装目录 ----
 # 平常只是 cmd.exe 判断一下文件在不在（不起 PowerShell，评测机 CPU 不受打扰）；在了才执行 uninstall.ps1
 $cleanupArgs = "/d /c if exist `"$Marker`" %SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe " +
@@ -403,9 +510,16 @@ if ($SetupAllowed) {
         -Settings $setupSettings -Principal $cleanupPrincipal -Description 'AlgoGauge judge environment setup' -Force | Out-Null
 }
 
-Start-Sleep -Seconds 3
+Start-Sleep -Seconds $(if ($Moved) { 12 } else { 3 })
 $state = (Get-ScheduledTask -TaskName $TaskName).State
 if ("$state" -eq 'Running') {
+    $Moved = $false
+    if ($HasLegacy -and (Test-Path -LiteralPath $LegacyDir)) {
+        Remove-Tree $LegacyDir
+        Remove-Tree (Join-Path $env:SystemDrive '\syncoj-judge-boxes')
+        if (Test-Path -LiteralPath $LegacyDir) { Warn "没能删干净旧目录 ${LegacyDir}：里面的已经不用了，可以手工删" }
+        else { Say "已删除旧目录 $LegacyDir" }
+    }
     Say "评测机已启动：后端 $Backend，并发 $Slots，服务端 $Server"
     Say "日志：$LogFile"
     Say "卸载：以管理员身份运行 $UninstallPs1"

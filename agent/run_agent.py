@@ -3,7 +3,7 @@
 
 存在的唯一理由
 --------------
-``python3 /opt/syncoj/current/syncoj_agent/main.py`` **跑不起来**：``main.py``
+``python3 /opt/algogauge/current/syncoj_agent/main.py`` **跑不起来**：``main.py``
 用的是包内相对导入（``from . import __version__``），直接当脚本执行会报
 ``ImportError: attempted relative import with no known parent package``。
 
@@ -17,7 +17,7 @@
 
 发布布局::
 
-    /opt/syncoj/current/          <- 指向 releases/<版本>/ 的软链
+    /opt/algogauge/current/          <- 指向 releases/<版本>/ 的软链
     ├── run_agent.py              <- 本文件，systemd 的 ExecStart 指向它
     └── syncoj_agent/
         ├── __init__.py

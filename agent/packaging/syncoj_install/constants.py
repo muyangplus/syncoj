@@ -22,17 +22,31 @@ REPO_ROOT = _repo_root()
 
 if os.name == "nt":
     # 放在 Program Files 下而不是 ProgramData：后者允许普通用户建目录，选手可以在装机之前
-    # 先建好 SyncOJ 目录、从此当它的主人；Program Files 默认就只有管理员能写
+    # 先建好 AlgoGauge 目录、从此当它的主人；Program Files 默认就只有管理员能写
     WINDOWS_ROOT = Path(
         os.environ.get("ProgramW6432") or os.environ.get("ProgramFiles") or r"C:\Program Files"
-    ) / "SyncOJ" / "agent"
+    ) / "AlgoGauge" / "agent"
     DEFAULT_PREFIX = WINDOWS_ROOT / "app"
     DEFAULT_CONFIG_DIR = WINDOWS_ROOT / "etc"
     DEFAULT_STATE_DIR = WINDOWS_ROOT / "state"
+    DEFAULT_ADMIN_DIR = WINDOWS_ROOT / "admin"
+    LEGACY_WINDOWS_ROOT = WINDOWS_ROOT.parent.parent / "SyncOJ" / "agent"
+    LEGACY_PREFIX = LEGACY_WINDOWS_ROOT / "app"
+    LEGACY_CONFIG_DIR = LEGACY_WINDOWS_ROOT / "etc"
+    LEGACY_STATE_DIR = LEGACY_WINDOWS_ROOT / "state"
+    LEGACY_ADMIN_DIR = LEGACY_WINDOWS_ROOT / "admin"
 else:
-    DEFAULT_PREFIX = Path("/opt/syncoj")
-    DEFAULT_CONFIG_DIR = Path("/etc/syncoj")
-    DEFAULT_STATE_DIR = Path("/var/lib/syncoj")
+    DEFAULT_PREFIX = Path("/opt/algogauge")
+    DEFAULT_CONFIG_DIR = Path("/etc/algogauge")
+    DEFAULT_STATE_DIR = Path("/var/lib/algogauge")
+    #: 管理单元执行的代码放这里：安装器把**自己**拷过去，升级**不替换**它
+    #: （升级包里只有 Agent，没有安装器）。只用标准库。
+    DEFAULT_ADMIN_DIR = Path("/usr/lib/algogauge")
+    #: 0.17.0 之前的目录（ADR-0026、ADR-0027）。重跑安装器时搬走，卸载时也一并删
+    LEGACY_PREFIX = Path("/opt/syncoj")
+    LEGACY_CONFIG_DIR = Path("/etc/syncoj")
+    LEGACY_STATE_DIR = Path("/var/lib/syncoj")
+    LEGACY_ADMIN_DIR = Path("/usr/lib/syncoj")
 DEFAULT_DEPLOY_ROOT = "{desktop}"
 DEFAULT_SCAN_ROOT = "{desktop}/{player_no}"
 DEFAULT_SCAN_PREFIX = "none"
@@ -50,9 +64,8 @@ UNIT_FILENAME = SERVICE_NAME + ".service"
 #: 交接目录，path 单元触发这个 root oneshot 去处理（ADR-0012）。
 ADMIN_UNIT_FILENAME = SERVICE_NAME + "-admin.service"
 ADMIN_PATH_UNIT_FILENAME = SERVICE_NAME + "-admin.path"
-#: 管理单元执行的代码放这里：安装器把**自己**拷过去，升级**不替换**它
-#: （升级包里只有 Agent，没有安装器）。只用标准库。
-DEFAULT_ADMIN_DIR = WINDOWS_ROOT / "admin" if os.name == "nt" else Path("/usr/lib/syncoj")
+#: 搬目录断在中间（断电）时，开机由它接着处理；平时不存在
+RELOCATE_UNIT_FILENAME = SERVICE_NAME + "-relocate.service"
 ADMIN_SCRIPT_NAME = "install.py"
 #: 状态目录下的交接目录与请求 / 回执文件名（Agent 那边有一份同名常量）
 HANDOFF_DIRNAME = "handoff"
@@ -66,7 +79,8 @@ _RELEASE_VERSION_SHAPE = r"^[0-9]+(?:\.[0-9]+)*(?:[-+][0-9A-Za-z]+(?:[.-][0-9A-Z
 BOOTSTRAP_KEY_FILENAME = "bootstrap.key"
 #: 选手登录桌面时自动启动的桌面助手（设计 §7.12）。装在系统目录，选手改不了
 AUTOSTART_DIR = Path("/etc/xdg/autostart")
-AUTOSTART_FILENAME = "syncoj-desktop.desktop"
+AUTOSTART_FILENAME = "algogauge-desktop.desktop"
+LEGACY_AUTOSTART_FILENAME = "syncoj-desktop.desktop"
 DEFAULT_UNIT_DIR = "/etc/systemd/system"
 #: 旧名字的单元，按停用顺序：触发器先停，免得它又把管理单元拉起来
 LEGACY_UNIT_FILENAMES = tuple(

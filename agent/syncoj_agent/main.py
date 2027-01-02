@@ -988,7 +988,7 @@ def _provision_hint(config: Optional[AgentConfig] = None) -> str:
     现场最贵的成本不是失败本身，而是**失败了却一个字都没有**（退出 2、journal
     空白，只能靠猜）。所以这条提示宁可啰嗦：说清去看哪个文件、怎么手工重试。
     """
-    key = "/etc/syncoj/bootstrap.key"
+    key = "/etc/algogauge/bootstrap.key"
     if config is not None and config.bootstrap_key_file is not None:
         key = str(config.bootstrap_key_file)
     return (

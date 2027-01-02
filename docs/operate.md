@@ -11,6 +11,7 @@
 | 让机器连上 | [机器怎么知道服务端在哪](#机器怎么知道服务端在哪) · [服务端换了 IP](#服务端换了-ip) · [心跳停了怎么排查](#心跳停了怎么排查) |
 | 换新版本 | [发一个 Agent 版本](#发一个-agent-版本) · [系统更新](#系统更新) |
 | 防丢数据 | [备份与恢复](#备份与恢复) · [服务端磁盘空间](#服务端磁盘空间) · [异常通知](#异常通知) |
+| 接别的程序 | [给外部程序签发访问令牌](#给外部程序签发访问令牌) |
 | 不用界面 | [命令行等价流程](#命令行等价流程) |
 
 ## 部署
@@ -31,7 +32,7 @@ python3 -m venv .venv && .venv/bin/pip install -e server
 |---|---|---|
 | `--host` | `127.0.0.1` | 监听地址 |
 | `--port` | `8000` | 管理端端口 |
-| `--public-url` | 空 | 一般不用填。考试机要经域名、端口映射或反向代理访问时才填，同 `SYNCOJ_PUBLIC_URL` |
+| `--public-url` | 空 | 一般不用填。考试机要经域名、端口映射或反向代理访问时才填，同 `ALGOGAUGE_PUBLIC_URL` |
 | `--log-level` | `info` | `critical` / `error` / `warning` / `info` / `debug` / `trace` |
 | `--quiet-access` | 关 | 关闭访问日志 |
 | `--rebuild-web` | 关 | 前端构建过期时先重新构建再启动（需要 npm） |
@@ -49,8 +50,8 @@ Wants=network-online.target
 
 [Service]
 User=syncoj
-WorkingDirectory=/opt/syncoj-server
-ExecStart=/opt/syncoj-server/.venv/bin/algogauge-server serve --host 0.0.0.0
+WorkingDirectory=/opt/algogauge-server
+ExecStart=/opt/algogauge-server/.venv/bin/algogauge-server serve --host 0.0.0.0
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=on-failure
 
@@ -64,7 +65,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now algogauge-server
 
 - `AmbientCapabilities`：普通账号绑 80 端口要它；没有时只是公开端口关闭，管理端照常。
 - 程序目录与数据目录都要归这个账号，否则「系统更新」装不了新版本。
-- 环境变量写成 `Environment=SYNCOJ_DATA_ROOT=/srv/syncoj`，每个一行。
+- 环境变量写成 `Environment=ALGOGAUGE_DATA_ROOT=/srv/algogauge`，每个一行。
 
 ### 部署到公网
 
@@ -80,10 +81,10 @@ sudo systemctl daemon-reload && sudo systemctl enable --now algogauge-server
 3. systemd 单元里换成下面几行，重启服务端：
 
 ```ini
-ExecStart=/opt/syncoj-server/.venv/bin/algogauge-server serve --host 127.0.0.1 --public-url https://exam.example.com
-Environment=SYNCOJ_PUBLIC_PORT=8080
-Environment=SYNCOJ_DISCOVERY=false
-Environment=SYNCOJ_ANNOUNCE=false
+ExecStart=/opt/algogauge-server/.venv/bin/algogauge-server serve --host 127.0.0.1 --public-url https://exam.example.com
+Environment=ALGOGAUGE_PUBLIC_PORT=8080
+Environment=ALGOGAUGE_DISCOVERY=false
+Environment=ALGOGAUGE_ANNOUNCE=false
 ```
 
 4. 装 [Caddy](https://caddyserver.com/docs/install)，`/etc/caddy/Caddyfile` 写成下面这样，再 `sudo systemctl reload caddy`。证书由它自动申请、续期。
@@ -143,25 +144,27 @@ server {
 
 ### 环境变量
 
+0.17.0 之前的名字以 `SYNCOJ_` 开头，照样生效，启动时提示改名；新旧都设了以新的为准。
+
 | 环境变量 | 默认 | 说明 |
 |---|---|---|
-| `SYNCOJ_DATA_ROOT` | `runtime/server` | 数据目录 |
-| `SYNCOJ_BACKUP_DIR` | 数据目录下的 `backups/` | 备份放到这个目录下的 `syncoj-backups/`；目录要已存在且服务端账号可写 → 见「备份与恢复」 |
-| `SYNCOJ_KEY_DIR` | 源码仓库内为 `.key/` | 密钥目录 |
-| `SYNCOJ_RELEASE_KEY` | `<密钥目录>/release-key.pem`（存在才用） | 发布签名私钥，优先于密钥目录 |
-| `SYNCOJ_PUBLIC_URL` | 空 | 同 `--public-url`，一般不用设 |
-| `SYNCOJ_PUBLIC_PORT` | `80` | 公开端口；`0` 关闭 → 见 [`quickstart.md`](quickstart.md)「两个端口」 |
-| `SYNCOJ_WEB_DIST` | 自动探测 `web/dist` | 前端产物目录；不存在则只提供 API |
-| `SYNCOJ_DISCOVERY` | `true` | 应答局域网发现探测 |
-| `SYNCOJ_DISCOVERY_PORT` | `45871` | 发现 UDP 端口 |
-| `SYNCOJ_DISCOVERY_MIN_PROBE` | `640` | 探测报文最小字节数 |
-| `SYNCOJ_ANNOUNCE` | `true` | 服务端主动通告 |
-| `SYNCOJ_ANNOUNCE_PORT` | `45872` | 通告 UDP 端口 |
-| `SYNCOJ_TZ` | `+08:00` | 界面显示用的时区：固定偏移（`+08:00` / `-05:30` / `+8`）、`UTC`，或 `Asia/Shanghai` 等中国时区别名；库里一律存 UTC |
-| `SYNCOJ_DEFAULT_FILE_PATTERN` | `{ident}/{ident}.cpp` | 题目未配代码路径时的默认 glob |
-| `SYNCOJ_JUDGE_LOCAL_RUN_AS` | `nobody` | 本机评测机用 rlimit 后端且服务端以 root 运行时，选手程序的运行账号 |
+| `ALGOGAUGE_DATA_ROOT` | `runtime/server` | 数据目录 |
+| `ALGOGAUGE_BACKUP_DIR` | 数据目录下的 `backups/` | 备份放到这个目录下的 `algogauge-backups/`；目录要已存在且服务端账号可写 → 见「备份与恢复」 |
+| `ALGOGAUGE_KEY_DIR` | 源码仓库内为 `.key/` | 密钥目录 |
+| `ALGOGAUGE_RELEASE_KEY` | `<密钥目录>/release-key.pem`（存在才用） | 发布签名私钥，优先于密钥目录 |
+| `ALGOGAUGE_PUBLIC_URL` | 空 | 同 `--public-url`，一般不用设 |
+| `ALGOGAUGE_PUBLIC_PORT` | `80` | 公开端口；`0` 关闭 → 见 [`quickstart.md`](quickstart.md)「两个端口」 |
+| `ALGOGAUGE_WEB_DIST` | 自动探测 `web/dist` | 前端产物目录；不存在则只提供 API |
+| `ALGOGAUGE_DISCOVERY` | `true` | 应答局域网发现探测 |
+| `ALGOGAUGE_DISCOVERY_PORT` | `45871` | 发现 UDP 端口 |
+| `ALGOGAUGE_DISCOVERY_MIN_PROBE` | `640` | 探测报文最小字节数 |
+| `ALGOGAUGE_ANNOUNCE` | `true` | 服务端主动通告 |
+| `ALGOGAUGE_ANNOUNCE_PORT` | `45872` | 通告 UDP 端口 |
+| `ALGOGAUGE_TZ` | `+08:00` | 界面显示用的时区：固定偏移（`+08:00` / `-05:30` / `+8`）、`UTC`，或 `Asia/Shanghai` 等中国时区别名；库里一律存 UTC |
+| `ALGOGAUGE_DEFAULT_FILE_PATTERN` | `{ident}/{ident}.cpp` | 题目未配代码路径时的默认 glob |
+| `ALGOGAUGE_JUDGE_LOCAL_RUN_AS` | `nobody` | 本机评测机用 rlimit 后端且服务端以 root 运行时，选手程序的运行账号 |
 
-⚠️ 改 `SYNCOJ_DISCOVERY_PORT` / `SYNCOJ_ANNOUNCE_PORT` 需整间机房 Agent 同步修改。
+⚠️ 改 `ALGOGAUGE_DISCOVERY_PORT` / `ALGOGAUGE_ANNOUNCE_PORT` 需整间机房 Agent 同步修改。
 
 ### 前端构建是否过期
 
@@ -193,19 +196,19 @@ server {
 | 环节 | 行为 |
 |---|---|
 | `algogauge-server init` | 缺哪把建哪把；已有的不覆盖、不轮换；输出建了 / 找到了什么 |
-| 服务端取私钥 | `SYNCOJ_RELEASE_KEY` > `.key/release-key.pem`；都没有则不提供升级 |
+| 服务端取私钥 | `ALGOGAUGE_RELEASE_KEY` > `.key/release-key.pem`；都没有则不提供升级 |
 | `build_bundle.py` | 默认打入 `.key/release-key.pub.json`（存在才用）；`--public-key` 路径错误时报错退出 |
 | `install.py` | 统一密钥：`--bootstrap-key` > `--bootstrap-key-file` > `.key/bootstrap.key`（存在才用）> 无；包内公钥落到机器配置目录，`agent.ini` 指向该副本 |
 | `algogauge-server db reset` | 服务端停着才能跑；只删库，不动 `.key/`；之后 `init` 补登记密钥哈希，已吊销的不恢复 |
 
-生产部署：用 `SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` 指向仅服务端账号可读的目录。
+生产部署：用 `ALGOGAUGE_KEY_DIR` / `ALGOGAUGE_RELEASE_KEY` 指向仅服务端账号可读的目录。
 
 ⚠️ 持有 `.key/release-key.pem` 即可签出考试机接受的升级包 → 见 [`design/07-ops-and-install.md`](design/07-ops-and-install.md)。
 
 手工生成发布密钥对：
 
 ```bash
-algogauge-server genkey --out /etc/syncoj/release-key.pem   # 公钥默认同目录 .pub.json；--bits 默认 2048；--force 覆盖
+algogauge-server genkey --out /etc/algogauge/release-key.pem   # 公钥默认同目录 .pub.json；--bits 默认 2048；--force 覆盖
 ```
 
 ## 登录管理端与忘记密码
@@ -280,7 +283,7 @@ sudo python3 install.py --bundle ./x.tar.gz --no-discover                 # 禁�
 
 | 优先级 | 来源 |
 |---|---|
-| 1 | `SYNCOJ_PUBLIC_URL` / `serve --public-url` |
+| 1 | `ALGOGAUGE_PUBLIC_URL` / `serve --public-url` |
 | 2 | 请求来源反推的本机地址 |
 | 3 | 管理界面访问过的非回环 `Host` |
 | 4 | 请求来自服务端本机（用 `localhost` 打开管理界面）时，默认出口网卡的地址 |
@@ -291,11 +294,11 @@ sudo python3 install.py --bundle ./x.tar.gz --no-discover                 # 禁�
 - 启动日志：`对外地址: http://…（显式配置）` 或 `对外地址: 还没有`；后者正常，此时向局域网通告本机各网卡的地址；首次从局域网打开管理界面时补打 `对外地址: http://10.0.0.5:8000（来源：…）`。
 - `GET /healthz` 的 `public_url`（无则 `null`）。
 
-考试机要经域名、端口映射或反向代理访问服务端时，用 `SYNCOJ_PUBLIC_URL` 写明那个地址。⚠️ 不要在里面写会变的 IP：换了 IP 之后，考试机与评测机会一直去连旧地址。
+考试机要经域名、端口映射或反向代理访问服务端时，用 `ALGOGAUGE_PUBLIC_URL` 写明那个地址。⚠️ 不要在里面写会变的 IP：换了 IP 之后，考试机与评测机会一直去连旧地址。
 
 ### 服务端换了 IP
 
-服务端监听 `0.0.0.0`、没有设 `SYNCOJ_PUBLIC_URL` / `--public-url` 时不用重启，也不用改配置：
+服务端监听 `0.0.0.0`、没有设 `ALGOGAUGE_PUBLIC_URL` / `--public-url` 时不用重启，也不用改配置：
 
 | 谁 | 会怎样 |
 |---|---|
@@ -312,7 +315,7 @@ sudo python3 install.py --bundle ./x.tar.gz --no-discover                 # 禁�
 | 现象 | 处理 |
 |---|---|
 | 机器开 ufw / 交换机隔离广播 | 通告无效，依赖 Agent 主动发现；或装机时 `--discover-address <服务端>` 单播 |
-| 不需要通告 | `SYNCOJ_ANNOUNCE=false` |
+| 不需要通告 | `ALGOGAUGE_ANNOUNCE=false` |
 
 发现应答不大于探测：探测短于 640 字节不应答，地址过长时不应答。
 
@@ -332,7 +335,7 @@ python3 agent/packaging/build_bundle.py --out dist/algogauge-agent-<版本>.tar.
 | 拒绝情况 | 现象 | 处理 |
 |---|---|---|
 | 提交的版本号 ≠ `agent/syncoj_agent/__init__.py` 的 `__version__` | 409，报出两个版本号 | 改版本号 |
-| 缺私钥或公钥 | 拒绝构建 | 补 `.key/` 或设 `SYNCOJ_RELEASE_KEY` |
+| 缺私钥或公钥 | 拒绝构建 | 补 `.key/` 或设 `ALGOGAUGE_RELEASE_KEY` |
 | 服务端无 `agent/` 源码（pip 安装的实例） | 「发布当前版本」不可用 | 用「上传新版本」上传离线包 |
 
 附带密钥与「高级选项」→ 见 [`install-agent.md`](install-agent.md)「发版时附带统一注册密钥（可选）」。
@@ -361,7 +364,7 @@ python3 agent/packaging/build_bundle.py --out dist/algogauge-agent-<版本>.tar.
 | 现象 | 处理 |
 |---|---|
 | 「不能在这里安装：程序目录是 git 检出」 | `git pull` 后 `pip install -e server` 和 `algogauge-server build-web`，再重启。`main` 上可能是测试版，只要正式版就 `git fetch --tags` 后 `git checkout v<版本号>` |
-| 「数据目录在程序目录的 server 里」等 | 把数据或密钥移出会被替换的目录，用 `SYNCOJ_DATA_ROOT` / `SYNCOJ_KEY_DIR` 指过去 |
+| 「数据目录在程序目录的 server 里」等 | 把数据或密钥移出会被替换的目录，用 `ALGOGAUGE_DATA_ROOT` / `ALGOGAUGE_KEY_DIR` 指过去 |
 | 检查更新失败，直连不通 | 「来源」和「GitHub 镜像」用「自动」，或换一个镜像；来源是别的仓库时用 HTTP 代理 |
 | 「发布清单的签名不对」 | 换一个来源或镜像再试；直连 GitHub 也这样就不要安装，到仓库报告 |
 | 一直「自动更新已暂停」 | 考完的场次没有结束：在「场次管理」结束它，或填结束时间 |
@@ -386,8 +389,8 @@ python3 agent/packaging/build_bundle.py --out dist/algogauge-agent-<版本>.tar.
 默认在 `<数据目录>/backups/`，与数据同一块盘：防误删，不防磁盘损坏。换到另一块盘：
 
 ```bash
-sudo mkdir -p /mnt/backup/syncoj && sudo chown <服务端账号> /mnt/backup/syncoj
-SYNCOJ_BACKUP_DIR=/mnt/backup/syncoj algogauge-server serve …     # systemd 用 Environment=
+sudo mkdir -p /mnt/backup/algogauge && sudo chown <服务端账号> /mnt/backup/algogauge
+ALGOGAUGE_BACKUP_DIR=/mnt/backup/algogauge algogauge-server serve …     # systemd 用 Environment=
 ```
 
 ⚠️ **备份里有密钥**：拿到发布签名私钥就能签出考试机接受的升级包。
@@ -396,10 +399,12 @@ SYNCOJ_BACKUP_DIR=/mnt/backup/syncoj algogauge-server serve …     # systemd �
 - 盘上收不紧权限时（exFAT / FAT 的 U 盘、部分网络盘）照常备份数据，但不放密钥，界面与审计里会写明。用 ext4、xfs 等有权限位的文件系统。
 - 备份没有加密。要带出机房或放到别人管的存储上时，先关掉「包含密钥」，或自己加密。
 - 拷走时整个目录一起拷，并保留权限：`rsync -a` 或 `cp -a`。各份备份共用 `objects/`，单独一份不能恢复。
+- 0.17.0 之前的备份目录叫 `syncoj-backups/`，照常能列出、能恢复，下次备份时自动改名；自己定时拷走它的脚本要改路径。
 
 ### 恢复
 
 ```bash
+algogauge-server backup create                        # 立即备份一份，服务端不用停
 algogauge-server backup list                          # 列出备份
 algogauge-server backup restore                       # 校验最近一份，不改动任何文件
 algogauge-server backup restore <备份名> --yes         # 停掉服务端后恢复
@@ -408,10 +413,10 @@ algogauge-server backup restore <备份名> --yes         # 停掉服务端后�
 恢复到新服务器：装好算衡（不必 `init`），把备份目录拷过去，再：
 
 ```bash
-algogauge-server backup restore --from /拷到的位置/syncoj-backups --yes
+algogauge-server backup restore --from /拷到的位置/algogauge-backups --yes
 ```
 
-`--data-root`、`SYNCOJ_KEY_DIR` / `SYNCOJ_RELEASE_KEY` 与 `serve` 用的一致，并用服务端账号运行。
+`--data-root`、`ALGOGAUGE_KEY_DIR` / `ALGOGAUGE_RELEASE_KEY` 与 `serve` 用的一致，并用服务端账号运行。
 
 | 恢复之后 | 说明 |
 |---|---|
@@ -456,6 +461,25 @@ algogauge-server backup restore --from /拷到的位置/syncoj-backups --yes
 
 ⚠️ 拿到机器人地址的人就能往群里发消息。地址存在数据库里，备份里也有，外泄后在群里删掉这个机器人。
 
+## 给外部程序签发访问令牌
+
+出题工作台、成绩分析这类程序用访问令牌连服务端，不用管理员密码。
+
+1. 「评测」→「题目」卡片 →「访问令牌」→「签发」。
+2. 填名称，选场次，在「只读」「写入」「高风险」里逐项勾权限，只勾用得到的。默认只勾「导入题目」、只限当前场次。
+3. 选有效期：只含只读权限时默认 30 天，其余默认 7 天。
+4. 签发后复制令牌交给那个程序。预期：列表里多出一行「有效」。令牌只显示这一次。
+5. 不用了或泄漏了：该行「吊销」，立即失效。
+
+- 管名单库、考试机、评测机和系统设置的权限只能签发给「全部场次」。
+- 权限签发后不能改，要换就重新签发一枚。
+- 程序改成绩、删数据、公布成绩、操作考试机之前，会先拿到影响范围，再发一次才执行。⚠️ 服务端不知道有没有人看过，由那个程序负责给人确认。
+- 用过哪些接口、被拒的调用，都在「审计日志」的「访问令牌」分类里。
+
+每项权限能做什么、接口怎么调 → 见 [`reference/integration-api.md`](reference/integration-api.md)。
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/access-tokens-dark.png"><img alt="签发访问令牌：按只读、写入、高风险勾选权限" src="images/access-tokens-light.png" width="800"></picture>
+
 ## 命令行等价流程
 
 ```bash
@@ -466,7 +490,7 @@ algogauge-server contest list
 
 # 统一注册密钥（明文只显示一次）
 algogauge-server bootstrap-key issue --label "2025 机房镜像" --expires-days 30 \
-    --out /srv/syncoj/bootstrap.key      # 同时写成 root 只读文件
+    --out /srv/algogauge/bootstrap.key      # 同时写成 root 只读文件
 algogauge-server bootstrap-key list
 algogauge-server bootstrap-key pending      # 未配对的机器（含配对码剩余时间）
 algogauge-server bootstrap-key revoke --id 1
@@ -500,8 +524,8 @@ systemctl status algogauge-agent --no-pager -l | head -20
 systemctl status algogauge-agent-enroll.service --no-pager -l | head -20
 journalctl -u algogauge-agent -n 50 --no-pager
 journalctl -u algogauge-agent-enroll.service -n 50 --no-pager
-sudo tail -n 100 /var/lib/syncoj/agent.log
-sudo ls -l /etc/syncoj/ /var/lib/syncoj/
+sudo tail -n 100 /var/lib/algogauge/agent.log
+sudo ls -l /etc/algogauge/ /var/lib/algogauge/
 df -h /; systemctl show algogauge-agent -p NRestarts -p ExecMainStatus -p User
 ```
 
@@ -510,9 +534,9 @@ df -h /; systemctl show algogauge-agent -p NRestarts -p ExecMainStatus -p User
 | `226/NAMESPACE`，服务反复起不来 | `ReadWritePaths=` 含不存在的目录 | 升级到每条路径带 `-` 的版本 |
 | `统一密钥文件 … 读不出来` + exit 1 | 旧版 Agent 自己读 root 只读密钥 | 升级；新版由 `algogauge-agent-enroll.service` 注册 |
 | `Start request repeated too quickly` | systemd 重启额度用完 | 修根因后 `systemctl reset-failed algogauge-agent && systemctl start algogauge-agent` |
-| 注册单元 `HTTP 403 bootstrap_key_revoked` | 服务端不认机器上的密钥 | 重新签发 → 覆盖 `/etc/syncoj/bootstrap.key`（0600、属主 root）→ 重跑注册单元 |
-| 注册单元 `HTTP 409 machine_online` | 同一 `machine_uuid` 的机器还在线 | 原机重装：等它离线，自动重试；离线阈值调到 120 秒以上时要手工重跑注册单元。克隆机：删掉 `/etc/syncoj/machine_uuid` 与状态目录里的 `credential.json`、`machine_uuid` 后重跑安装器 |
-| 注册单元 `Permission denied: '/etc/syncoj/agent.ini'` | 老安装留下的 0600 配置，属主不是现在的运行账号 | 重跑安装器，再清限流状态 |
+| 注册单元 `HTTP 403 bootstrap_key_revoked` | 服务端不认机器上的密钥 | 重新签发 → 覆盖 `/etc/algogauge/bootstrap.key`（0600、属主 root）→ 重跑注册单元 |
+| 注册单元 `HTTP 409 machine_online` | 同一 `machine_uuid` 的机器还在线 | 原机重装：等它离线，自动重试；离线阈值调到 120 秒以上时要手工重跑注册单元。克隆机：删掉 `/etc/algogauge/machine_uuid` 与状态目录里的 `credential.json`、`machine_uuid` 后重跑安装器 |
+| 注册单元 `Permission denied: '/etc/algogauge/agent.ini'` | 老安装留下的 0600 配置，属主不是现在的运行账号 | 重跑安装器，再清限流状态 |
 | 服务在跑、日志安静、服务端无 tick | 无凭据，等待注册 | `systemctl status algogauge-agent-enroll` |
 | `activating (auto-restart)` | 起不来或起来就崩 | `journalctl -u algogauge-agent -n 50` |
 | 机器时间偏差大 | 配对码 / 令牌时效判断错误 | 校时（开 NTP） |
@@ -522,15 +546,15 @@ df -h /; systemctl show algogauge-agent -p NRestarts -p ExecMainStatus -p User
 前台跑一轮：
 
 ```bash
-sudo -u <运行账号> /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
-    --config /etc/syncoj/agent.ini --verbose --once
+sudo -u <运行账号> /usr/bin/python3 -E -s /opt/algogauge/current/run_agent.py \
+    --config /etc/algogauge/agent.ini --verbose --once
 ```
 
 只校验配置（打印出错的键）：
 
 ```bash
-sudo -u <运行账号> /usr/bin/python3 -E -s /opt/syncoj/current/run_agent.py \
-    --config /etc/syncoj/agent.ini --check
+sudo -u <运行账号> /usr/bin/python3 -E -s /opt/algogauge/current/run_agent.py \
+    --config /etc/algogauge/agent.ini --check
 ```
 
 ### 第三步：非故障的安静

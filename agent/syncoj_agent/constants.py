@@ -41,13 +41,15 @@ NETWORK_WARN_EVERY = 20
 HEALTHY_CYCLES_BEFORE_TRUST = 3
 
 #: root 管理单元的交接目录（状态目录下）与请求 / 回执文件名，与 install.py 同名常量
-#: 一致。Agent 以选手账号、NoNewPrivileges 运行，写不进 /opt/syncoj、也不能提权：
+#: 一致。Agent 以选手账号、NoNewPrivileges 运行，写不进 /opt/algogauge、也不能提权：
 #: 切换已验签的升级、按授权卸载，都是把请求放到这里，由 root 管理单元
 #: （install.py --admin-handoff）自己再验一遍后执行。曾经是 `sudo -n
 #: self_uninstall.sh` —— systemd 245 上隐式的 NoNewPrivileges 让它必然失败。
 HANDOFF_DIRNAME = "handoff"
 #: 设了它就不自己切换版本、不自己数启动次数，一律走交接目录（Windows 的启动器会设）
-HANDOFF_ONLY_ENV = "SYNCOJ_HANDOFF_ONLY"
+HANDOFF_ONLY_ENV = "ALGOGAUGE_HANDOFF_ONLY"
+#: 0.17.0 之前装的启动器设的是这个名字，自更新不换启动器
+LEGACY_HANDOFF_ONLY_ENV = "SYNCOJ_HANDOFF_ONLY"
 
 HANDOFF_REQUEST = "request.json"
 

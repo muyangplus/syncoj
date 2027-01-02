@@ -53,7 +53,9 @@ RECORD_NAME = "env.json"
 STATUS_NAME = "setup.json"
 MARKER_NAME = ".setup-requested"
 #: Linux 上 Kotlin 装在这里（沙箱只看得见 /usr 等目录），再链接到 /usr/local/bin/kotlinc
-LINUX_KOTLIN = Path("/usr/local/lib/syncoj-judge/kotlinc")
+LINUX_KOTLIN = Path("/usr/local/lib/algogauge-judge/kotlinc")
+#: 0.17.0 之前装在这里（ADR-0027）：重跑安装命令时搬走；没重跑的照用，更新、卸载时删掉
+LEGACY_LINUX_KOTLIN = Path("/usr/local/lib/syncoj-judge/kotlinc")
 LINUX_KOTLIN_LINK = Path("/usr/local/bin/kotlinc")
 
 #: 国内常用的 GitHub 加速镜像。评测机单独安装，不读服务端的线路清单。搬错或搬假都过不了 sha256
@@ -463,6 +465,16 @@ def _link_kotlin() -> None:
         link.unlink()
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(LINUX_KOTLIN / "bin" / "kotlinc")
+    _drop_legacy_kotlin()
+
+
+def _drop_legacy_kotlin() -> None:
+    if LEGACY_LINUX_KOTLIN.exists():
+        shutil.rmtree(str(LEGACY_LINUX_KOTLIN))
+        try:
+            LEGACY_LINUX_KOTLIN.parent.rmdir()
+        except OSError:
+            pass
 
 
 def _install(name: str, root: Optional[Path], local: Optional[Path], prepared: Dict[str, bool]) -> Dict[str, Any]:
@@ -488,6 +500,8 @@ def _update(name: str, entry: Dict[str, Any], root: Optional[Path], local: Optio
         return entry
     if entry.get("sha256") != archive.sha256:
         _install_archive(archive, _archive_target(name, root), local)
+        if not _windows():
+            _link_kotlin()
     return {"sha256": archive.sha256}
 
 
@@ -496,9 +510,11 @@ def _remove(name: str, entry: Dict[str, Any], root: Optional[Path]) -> None:
         _remove_packages(entry.get("packages") or [])
         return
     target = _archive_target(name, root)
-    if not _windows() and LINUX_KOTLIN_LINK.is_symlink() and os.readlink(
-            str(LINUX_KOTLIN_LINK)).startswith(str(target)):
-        LINUX_KOTLIN_LINK.unlink()
+    if not _windows():
+        if LINUX_KOTLIN_LINK.is_symlink() and os.readlink(
+                str(LINUX_KOTLIN_LINK)).startswith((str(target), str(LEGACY_LINUX_KOTLIN))):
+            LINUX_KOTLIN_LINK.unlink()
+        _drop_legacy_kotlin()
     if target.exists():
         shutil.rmtree(str(target))
 

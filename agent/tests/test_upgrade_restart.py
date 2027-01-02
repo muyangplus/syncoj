@@ -120,9 +120,9 @@ def test_单元模板认这个退出码(installer_module) -> None:
     """安装器是单文件分发、不能 import Agent 包，退出码在两边各写一份 —— 这里对账。"""
     assert installer_module.AGENT_EXIT_RESTART == main_module.EXIT_RESTART
     text = installer_module.render_unit(
-        prefix=Path("/opt/syncoj"),
-        config_path=Path("/etc/syncoj/agent.ini"),
-        state_dir=Path("/var/lib/syncoj"),
+        prefix=Path("/opt/algogauge"),
+        config_path=Path("/etc/algogauge/agent.ini"),
+        state_dir=Path("/var/lib/algogauge"),
         deploy_root="{desktop}",
         scan_roots="{desktop}/{player_no}",
         run_user="student",
@@ -147,7 +147,7 @@ def test_写不进安装根时不抛出_也不再每轮重下(agent, workdir: Pa
     monkeypatch.setattr(selfupdate_module, "verify_bundle", lambda *args: None)
 
     def denied(*args):
-        raise PermissionError(13, "Permission denied: /opt/syncoj/releases/.staging")
+        raise PermissionError(13, "Permission denied: /opt/algogauge/releases/.staging")
 
     monkeypatch.setattr(selfupdate_module, "stage_release", denied)
     # 这条测的是"自己往安装根里放"那条（开发机）路径的失败：假装安装根可写
@@ -237,7 +237,7 @@ def test_暂存时也拒绝_且什么都不落盘(workdir: Path) -> None:
 
 
 def test_安装根写不进时把验过签的包交给_root_管理单元(agent, workdir: Path, monkeypatch) -> None:
-    """真机上的常态：/opt/syncoj 属 root。Agent 不再自己切换，而是写一份交接请求。"""
+    """真机上的常态：/opt/algogauge 属 root。Agent 不再自己切换，而是写一份交接请求。"""
     import json
 
     agent.config.upgrade_mode = UpgradeMode.APPLY

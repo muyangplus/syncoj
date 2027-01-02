@@ -27,7 +27,7 @@
 
 ## 2. 访问令牌
 
-**签发**：「评测」→「题目」卡片 →「访问令牌」→「签发」→ 填名称、场次、权限、有效期。明文只显示这一次，形如 `syncoj_` 加 43 个字符。
+**签发**：「评测」→「题目」卡片 →「访问令牌」→「签发」→ 填名称、场次、权限、有效期。明文只显示这一次，形如 `algogauge_` 加 43 个字符；0.17.0 之前签发的以 `syncoj_` 开头，照常能用。
 
 「用 OI 工作台出题」是同一件事的快捷入口：只能导入题目、只限当前场次、默认 7 天，令牌名为「OI 工作台 · 场次名」，并显示启动命令与服务器地址（管理端端口）。出题人的电脑要能访问管理端端口；令牌不要写进命令行，会留在 shell 历史与进程列表里。
 
@@ -74,7 +74,7 @@ Content-Type: application/json
 **使用**：
 
 ```http
-Authorization: Bearer syncoj_…
+Authorization: Bearer algogauge_…
 ```
 
 - 只能调自己有权限的接口，其余一律 403 `forbidden`。
@@ -89,7 +89,7 @@ Authorization: Bearer syncoj_…
 ### `GET /healthz`
 
 ```json
-{"ok": true, "version": "0.16.0", "integration_api": 1}
+{"ok": true, "version": "0.17.0", "integration_api": 1}
 ```
 
 `integration_api` 缺失 = 这台服务端太旧，没有访问令牌。`ok` 为 `false` = 数据库不可用。

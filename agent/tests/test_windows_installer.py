@@ -151,7 +151,7 @@ def test_启动器在回滚期内记启动次数_起不来的原因落到文件(
     token = _upgrade_state(installer)
     _link(installer, "1.0.1")
     (installer.prefix / "releases" / "1.0.1" / "run_agent.py").write_text(
-        "import os, sys\nassert os.environ['SYNCOJ_HANDOFF_ONLY']\nsys.exit('起不来')\n", encoding="utf-8")
+        "import os, sys\nassert os.environ['ALGOGAUGE_HANDOFF_ONLY']\nsys.exit('起不来')\n", encoding="utf-8")
     launcher = installer.admin_dir / "launch.py"
     launcher.write_text(windows.LAUNCHER, encoding="utf-8")
     command = [sys.executable, "-E", "-s", str(launcher), str(installer.prefix), "agent.ini", str(installer.state_dir)]

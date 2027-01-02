@@ -25,7 +25,7 @@
 
 ``release.signed.json``（``sign`` 生成，不在 ``SHA256SUMS`` 里）
     服务端自更新认的签名清单：版本号、部署包 sha256、最近各版的更新内容。私钥在仓库的
-    Actions secret ``SYNCOJ_UPDATE_SIGNING_KEY``，公钥在 ``server/syncoj_server/release_keys.json``。
+    Actions secret ``ALGOGAUGE_UPDATE_SIGNING_KEY``，公钥在 ``server/syncoj_server/release_keys.json``。
     它与 Agent 的发布签名是两回事：那把私钥每台服务端各有一把。
 
 版本号的唯一来源是代码本身：``server/pyproject.toml``、``server/syncoj_server/__init__.py``、
@@ -70,7 +70,7 @@ VERSION_SOURCES = {
 VERSION_PATTERN = re.compile(r"^[0-9]+(\.[0-9]+){1,3}(-(alpha|beta|rc)[0-9]+)?$")
 
 RELEASE_KEYS = REPO_ROOT / "server" / "syncoj_server" / "release_keys.json"
-SIGNING_SECRET = "SYNCOJ_UPDATE_SIGNING_KEY"
+SIGNING_SECRET = "ALGOGAUGE_UPDATE_SIGNING_KEY"
 #: 与 ``services/self_update.py`` 的 ``MANIFEST_NAME`` / ``MANIFEST_TAG`` 一致
 MANIFEST_NAME = "release.signed.json"
 FORMER_NAME = "syncoj"

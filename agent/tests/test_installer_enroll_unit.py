@@ -25,9 +25,9 @@ AGENT_ROOT = REPO_ROOT / "agent"
 if str(AGENT_ROOT) not in sys.path:
     sys.path.insert(0, str(AGENT_ROOT))
 
-PREFIX = Path("/opt/syncoj")
-CONFIG = Path("/etc/syncoj/agent.ini")
-STATE = Path("/var/lib/syncoj")
+PREFIX = Path("/opt/algogauge")
+CONFIG = Path("/etc/algogauge/agent.ini")
+STATE = Path("/var/lib/algogauge")
 ENROLL_UNIT = "algogauge-agent-enroll.service"
 
 needs_sh = pytest.mark.skipif(shutil.which("sh") is None, reason="需要 POSIX sh")
@@ -35,7 +35,7 @@ needs_sh = pytest.mark.skipif(shutil.which("sh") is None, reason="需要 POSIX s
 
 def render(installer_module) -> str:
     return installer_module.render_enroll_unit(
-        admin_script=Path("/usr/lib/syncoj/install.py"),
+        admin_script=Path("/usr/lib/algogauge/install.py"),
         config_path=CONFIG,
         state_dir=STATE,
         run_user="noi",
@@ -87,7 +87,7 @@ def test_失败文案给出能直接抄的手工步骤(installer_module) -> None
     ):
         assert step in text, "失败文案里没有可执行的下一步：%s" % step
     assert "bootstrap.key" in text, "要提示去检查统一密钥"
-    assert "/etc/syncoj/agent.ini" in text, "要提示去检查配置"
+    assert "/etc/algogauge/agent.ini" in text, "要提示去检查配置"
 
 
 def test_单元自己算得清超时时间(installer_module) -> None:
@@ -125,8 +125,8 @@ def build_loop(installer_module, tmp: Path, ok_at: int) -> "tuple":
     text = render(installer_module)
     inner = inner_shell(text)
     real_command = (
-        "/usr/bin/python3 -E -s /usr/lib/syncoj/install.py "
-        "--provision --config /etc/syncoj/agent.ini --chown-to noi"
+        "/usr/bin/python3 -E -s /usr/lib/algogauge/install.py "
+        "--provision --config /etc/algogauge/agent.ini --chown-to noi"
     )
     assert real_command in inner, inner
     shell_script = tmp / "enroll.sh"

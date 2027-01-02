@@ -1,6 +1,6 @@
 # ADR-0025：改名“算衡 AlgoGauge”，命令一起换，机器认的名字保留 `syncoj`
 
-**状态**：已锁定（2027-01）
+**状态**：已锁定（2027-01）；环境变量、配置目录、令牌前缀已由 [ADR-0026](ADR-0026-rename-config-env-token.md) 改名，安装目录与数据目录已由 [ADR-0027](ADR-0027-rename-directories.md) 改名；2027-01 修订：官网下载目录也改名，已并入下文
 
 ## 背景
 
@@ -16,12 +16,13 @@
 | 命令与服务名 | 换成 `algogauge-server`、`algogauge-judge`；systemd 单元 `algogauge-agent*`、`algogauge-judge*`，计划任务「AlgoGauge …」。不留旧命令的别名 |
 | 已经装好的机器 | 服务端更新后第一次启动照旧命令抄一份新的，用新命令启动过才删旧的；考试机、评测机重跑安装命令时，新单元写好后停掉并删除旧单元。没重跑的照旧名字接着跑 |
 | 安装包 | `algogauge-<版本>.tar.gz`、`algogauge-agent-<版本>.tar.gz`；每次发布另附内容相同的 `syncoj-<版本>.tar.gz`，只给 0.14.0 及以前的自更新用 |
-| 不改 | Python 包名（含 pip 里的 `syncoj-server`）、安装目录与数据目录、系统账号、`SYNCOJ_*` 环境变量、`syncoj.db`、令牌前缀、题目包格式、局域网与签名报文里的标识、官网下载目录 |
+| 不改 | Python 包名（含 pip 里的 `syncoj-server`）、安装目录与数据目录、系统账号、`syncoj.db`、题目包格式、局域网与签名报文里的标识 |
+| 官网下载目录 | `/dl/algogauge/release/`；旧的 `/dl/syncoj/release/` 提供同一份文件，给 0.14.0 到 0.16.0 的自更新用 |
 | 钉钉通知 | 开头写“算衡 SyncOJ”：以前教人把自定义关键词设成 `SyncOJ` |
 
 ## 后果
 
-- 界面、文档和命令都叫算衡，目录、环境变量仍叫 `syncoj`。
+- 界面、文档和命令都叫算衡，程序目录与数据目录仍叫 `syncoj`。
 - 自己写的脚本、systemd 单元、计划任务里调用 `syncoj-server`、`syncoj-judge` 的要改：改成用新命令启动之后，旧命令就没了。
 - 自更新不改单元：只靠自更新的考试机服务名仍是 `syncoj-agent`，Agent 的提示按机器上实际的单元名写。
 - 名下不能再建叫 `syncoj` 的仓库：旧地址的跳转会失效，0.14.0 及以前的服务端收不到更新。

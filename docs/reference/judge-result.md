@@ -333,18 +333,18 @@ $p = Join-Path $env:TEMP algogauge-judge-install.ps1; iwr -UseBasicParsing http:
 
 | 安装脚本 | 装到 | 后端 | 可选参数 |
 |---|---|---|---|
-| `install.sh` | `/opt/syncoj-judge/algogauge-judge.pyz`、`/opt/syncoj-judge/uninstall.sh`（root 所有，0755）、`/opt/syncoj-judge/install.json`、`/etc/syncoj-judge/token`（0600）、systemd 单元 `algogauge-judge`（`ExecStopPost=+/opt/syncoj-judge/uninstall.sh --if-requested`）、`algogauge-judge-setup.path` / `.service`（root，环境管理） | 有 isolate 用 isolate（服务以账号 `syncoj-judge` 运行）；没有则询问后用 rlimit（服务以 root 运行，选手程序用账号 `syncoj-judge-run`） | `--server` / `--backend` / `--run-as` / `--slots` / `--yes`（没有 isolate 不询问） |
-| `install.ps1` | `%ProgramData%\SyncOJ\judge\`（`algogauge-judge.pyz`、`token`、`cache\`、`boxes\`、`judge.log`、`install.json`、`uninstall.ps1`（只有 SYSTEM / Administrators 可改）；目录不继承上级权限，令牌与 `cache\` 标 `NO_READ_UP`）、计划任务「AlgoGauge Judge」（开机启动、以 LOCAL SERVICE 运行、失败每分钟重启）、计划任务「AlgoGauge Judge Cleanup」（以 SYSTEM 运行，开机与每 2 分钟：`cache\.uninstall-requested` 在才执行 `uninstall.ps1 -IfRequested`）、计划任务「AlgoGauge Judge Setup」（SYSTEM，每分钟：`cache\.setup-requested` 在才执行环境操作；Python 不在 `Program Files` 下时用复制到 `python\` 的一份） | `winjob` | `-Server` / `-Backend` / `-Slots` / `-Python` / `-InstallPython`（没有 Python 时不询问，直接装官方安装包）/ `-InstallDir` |
+| `install.sh` | `/opt/algogauge-judge/algogauge-judge.pyz`、`/opt/algogauge-judge/uninstall.sh`（root 所有，0755）、`/opt/algogauge-judge/install.json`、`/etc/algogauge-judge/token`（0600）、systemd 单元 `algogauge-judge`（`ExecStopPost=+/opt/algogauge-judge/uninstall.sh --if-requested`）、`algogauge-judge-setup.path` / `.service`（root，环境管理） | 有 isolate 用 isolate（服务以账号 `syncoj-judge` 运行）；没有则询问后用 rlimit（服务以 root 运行，选手程序用账号 `syncoj-judge-run`） | `--server` / `--backend` / `--run-as` / `--slots` / `--yes`（没有 isolate 不询问） |
+| `install.ps1` | `%ProgramData%\AlgoGauge\judge\`（`algogauge-judge.pyz`、`token`、`cache\`、`boxes\`、`judge.log`、`install.json`、`uninstall.ps1`（只有 SYSTEM / Administrators 可改）；目录不继承上级权限，令牌与 `cache\` 标 `NO_READ_UP`）、计划任务「AlgoGauge Judge」（开机启动、以 LOCAL SERVICE 运行、失败每分钟重启）、计划任务「AlgoGauge Judge Cleanup」（以 SYSTEM 运行，开机与每 2 分钟：`cache\.uninstall-requested` 在才执行 `uninstall.ps1 -IfRequested`）、计划任务「AlgoGauge Judge Setup」（SYSTEM，每分钟：`cache\.setup-requested` 在才执行环境操作；Python 不在 `Program Files` 下时用复制到 `python\` 的一份） | `winjob` | `-Server` / `-Backend` / `-Slots` / `-Python` / `-InstallPython`（没有 Python 时不询问，直接装官方安装包）/ `-InstallDir` |
 
 - 两个脚本都幂等：重跑 = 换令牌 / 换参数 / 升级评测机程序并重启（并清掉上次没卸完留下的卸载标记）。
-- 手动卸载（幂等）：Linux `sudo /opt/syncoj-judge/uninstall.sh`；Windows 以管理员运行 `%ProgramData%\SyncOJ\judge\uninstall.ps1`。
+- 手动卸载（幂等）：Linux `sudo /opt/algogauge-judge/uninstall.sh`；Windows 以管理员运行 `%ProgramData%\AlgoGauge\judge\uninstall.ps1`。
 
 | 卸载脚本 | 删除 | 不动 |
 |---|---|---|
-| `uninstall.sh` | 停止并禁用 `algogauge-judge`、单元文件（`daemon-reload`）、`/opt/syncoj-judge`、`/etc/syncoj-judge`、`/var/cache/syncoj-judge`、账号 `syncoj-judge` / `syncoj-judge-run`、单元 `algogauge-judge-setup`、`/usr/local/lib/syncoj-judge`（「环境管理」装的 Kotlin） | isolate、包管理器装的 Python、g++、JDK |
+| `uninstall.sh` | 停止并禁用 `algogauge-judge`、单元文件（`daemon-reload`）、`/opt/algogauge-judge`、`/etc/algogauge-judge`、`/var/cache/algogauge-judge`、账号 `syncoj-judge` / `syncoj-judge-run`、单元 `algogauge-judge-setup`、`/usr/local/lib/algogauge-judge`（「环境管理」装的 Kotlin） | isolate、包管理器装的 Python、g++、JDK |
 | `uninstall.ps1` | 计划任务「AlgoGauge Judge」（连同进程）「AlgoGauge Judge Setup」「AlgoGauge Judge Cleanup」、整个安装目录（含「环境管理」装的 `env\`）（`rmdir /s`，不跟随目录联接） | Python、自己装的编译器 |
 
-- `uninstall.sh --if-requested`（单元的 `ExecStopPost=+`，root）：`/var/cache/syncoj-judge/.uninstall-requested` 不在时直接退出；在时 `systemd-run --unit=algogauge-judge-uninstall --on-active=2 … uninstall.sh --now` 脱离本单元再卸。
+- `uninstall.sh --if-requested`（单元的 `ExecStopPost=+`，root）：`/var/cache/algogauge-judge/.uninstall-requested` 不在时直接退出；在时 `systemd-run --unit=algogauge-judge-uninstall --on-active=2 … uninstall.sh --now` 脱离本单元再卸。
 - 卸载标记只判断在不在，内容不被读取或执行。
 - 前提：Python ≥ 3.8；脚本检查并提示。g++、JDK、Kotlin 装好评测机后在「环境管理」里装（见 [`../judge.md`](../judge.md)「管理评测环境」）；自己装的，Windows 上要在**系统** PATH 里。
 - `GET /judge/worker.pyz`：评测机程序（zipapp，只用标准库），`python3 algogauge-judge.pyz --server … --token-file …` 直接运行；装了 `server/` 包的机器上等价命令是 `algogauge-judge`。
@@ -366,7 +366,7 @@ algogauge-judge --server http://10.0.0.5:8000 --token-file token --backend isola
 | `--cgroups` | isolate 用 cgroup 记内存 |
 | `--isolate` | isolate 可执行文件路径（默认 `isolate`） |
 | `--run-as` | rlimit 后端以 root 运行时必填：选手程序的运行账号；`winjob` 不支持 |
-| `--cache-dir` | 数据包缓存目录（默认 `~/.cache/syncoj-judge`） |
+| `--cache-dir` | 数据包缓存目录（默认 `~/.cache/algogauge-judge`） |
 | `--box-dir` | `rlimit` / `winjob` 工作目录所在（默认系统临时目录；`winjob` 遇非 ASCII 路径自动换） |
 | `--poll` | 轮询间隔（默认 5 秒）；评测中也按它报状态 |
 | `--log-file` | 日志写到文件（默认 stderr） |
@@ -403,7 +403,7 @@ algogauge-judge --server http://10.0.0.5:8000 --token-file token --backend isola
 
 | `kind` | 评测机做的 | 之后谁来删 |
 |---|---|---|
-| `systemd` | 写 `/var/cache/syncoj-judge/.uninstall-requested`，退出码 0 | 单元的 `ExecStopPost=+uninstall.sh --if-requested`（root）→ `systemd-run` 临时单元 `algogauge-judge-uninstall` 2 秒后执行 `uninstall.sh --now` |
+| `systemd` | 写 `/var/cache/algogauge-judge/.uninstall-requested`，退出码 0 | 单元的 `ExecStopPost=+uninstall.sh --if-requested`（root）→ `systemd-run` 临时单元 `algogauge-judge-uninstall` 2 秒后执行 `uninstall.sh --now` |
 | `schtask` | 写 `cache\.uninstall-requested`，退出码 0 | 计划任务「AlgoGauge Judge Cleanup」（SYSTEM）2 分钟内执行 `uninstall.ps1` |
 | `local` | 不删 | 服务端告别时删 `<数据目录>/judge-local` |
 | 无 `install.json` | 删令牌文件（删得掉时）与缓存目录里自己写的文件，日志提示程序文件需手动删 | — |
@@ -426,7 +426,7 @@ algogauge-judge --server http://10.0.0.5:8000 --token-file token --backend isola
 | 接口 | 说明 |
 |---|---|
 | `GET /api/v1/admin/judge-local` | `supported`（非 Linux 为 `false`，`reason` = `仅 Linux`）/ `running` / `pid` / `backend` / `worker_id` / `started_at` / `exit_code` |
-| `POST /api/v1/admin/judge-local/start` | 以子进程运行 worker（连 `127.0.0.1:<管理端口>`）；有 isolate 用 isolate，否则 rlimit（服务端是 root 时选手程序以 `SYNCOJ_JUDGE_LOCAL_RUN_AS` 运行，默认 `nobody`）。令牌每次换新，写 `<数据目录>/judge-local/token`；日志 `<数据目录>/logs/judge-local.log`。已在运行则不动 |
+| `POST /api/v1/admin/judge-local/start` | 以子进程运行 worker（连 `127.0.0.1:<管理端口>`）；有 isolate 用 isolate，否则 rlimit（服务端是 root 时选手程序以 `ALGOGAUGE_JUDGE_LOCAL_RUN_AS` 运行，默认 `nobody`）。令牌每次换新，写 `<数据目录>/judge-local/token`；日志 `<数据目录>/logs/judge-local.log`。已在运行则不动 |
 | `POST /api/v1/admin/judge-local/stop` | SIGTERM：评完手上的任务后退出。服务端退出时一并停止 |
 
 - 平台与后端不匹配（如 Windows 上 `--backend isolate`）时启动即报错退出（退出码 2）。
@@ -435,7 +435,7 @@ algogauge-judge --server http://10.0.0.5:8000 --token-file token --backend isola
 
 - 前置：Python ≥ 3.8；MinGW-w64 的 `g++` 在 `PATH` 里（找不到记 SE「评测机上找不到 g++（MinGW-w64）」）。
 - 评测机以 LOCAL SERVICE 运行（install.ps1）；选手程序与 checker 以受限令牌（无特权）+ 低完整性级别运行：只能写工作目录，读不了令牌文件与数据包缓存（`NO_READ_UP`）与评测机进程内存；**能联网**，能读低完整性可读的文件。降权失败时退回评测机权限并在日志告警。
-- 工作目录的根须为纯 ASCII 路径（MinGW 限制），否则依次换到 `SYNCOJ_JUDGE_BOXES`、`%ProgramData%\SyncOJ\judge\boxes`、`%SystemDrive%\syncoj-judge-boxes`。
+- 工作目录的根须为纯 ASCII 路径（MinGW 限制），否则依次换到 `ALGOGAUGE_JUDGE_BOXES`、`%ProgramData%\AlgoGauge\judge\boxes`、`%SystemDrive%\algogauge-judge-boxes`。
 - 编译追加 `-pipe -static -Wl,--stack=<栈限制，没设就是内存限制>`，产物 `prog.exe`；checker 同样处理。
 - 与 Linux 评测环境的差异：
 

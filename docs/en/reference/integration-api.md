@@ -27,7 +27,7 @@ The API for **external programs** such as a problem-setting workbench or a score
 
 ## 2. Access tokens
 
-**Issuing**: 「评测」 (Judging) → 「题目」 (Problems) card → 「访问令牌」 (Access tokens) → 「签发」 (Issue) → enter a name, the contests, the permissions and how long it is valid. The token is shown only this once. It is `syncoj_` followed by 43 characters.
+**Issuing**: 「评测」 (Judging) → 「题目」 (Problems) card → 「访问令牌」 (Access tokens) → 「签发」 (Issue) → enter a name, the contests, the permissions and how long it is valid. The token is shown only this once. It is `algogauge_` followed by 43 characters; tokens issued before 0.17.0 begin with `syncoj_` and still work.
 
 「用 OI 工作台出题」 (Set problems with OI Workbench) is a shortcut for the same thing: the token can only import problems, covers only the current contest, is valid for 7 days by default and is named 「OI 工作台 · <contest name>」. It also shows the start command and the server address (admin port). The setter's computer must be able to reach the admin port. Do not put the token on a command line: it would stay in the shell history and the process list.
 
@@ -74,7 +74,7 @@ The endpoints behind each permission → see [`token-endpoints.md`](../../refere
 **Using**:
 
 ```http
-Authorization: Bearer syncoj_…
+Authorization: Bearer algogauge_…
 ```
 
 - A token works only for the endpoints it has permission for. Every other admin endpoint returns 403 `forbidden`.
@@ -89,7 +89,7 @@ Authorization: Bearer syncoj_…
 ### `GET /healthz`
 
 ```json
-{"ok": true, "version": "0.16.0", "integration_api": 1}
+{"ok": true, "version": "0.17.0", "integration_api": 1}
 ```
 
 If `integration_api` is missing, the server is too old to have access tokens. If `ok` is `false`, the database is unavailable.

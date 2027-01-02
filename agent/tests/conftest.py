@@ -217,7 +217,9 @@ def _installer_never_touches_the_host(installer_module, monkeypatch, request) ->
         monkeypatch.setattr(
             installer_module, "SUDOERS_PATH", root / "etc" / "sudoers.d" / "syncoj-uninstall"
         )
-        monkeypatch.setattr(installer_module, "DEFAULT_ADMIN_DIR", root / "usr" / "lib" / "syncoj")
+        monkeypatch.setattr(installer_module, "DEFAULT_ADMIN_DIR", root / "usr" / "lib" / "algogauge")
+        for name in ("LEGACY_PREFIX", "LEGACY_CONFIG_DIR", "LEGACY_STATE_DIR", "LEGACY_ADMIN_DIR"):
+            monkeypatch.setattr(installer_module, name, root / "legacy" / name.lower())
     # 开发机上跑过 `algogauge-server init` 就会有 <仓库>/.key/bootstrap.key，安装器从源码
     # 跑时会自动用它 —— 测试结果不能取决于开发者有没有初始化过服务端
     monkeypatch.setattr(

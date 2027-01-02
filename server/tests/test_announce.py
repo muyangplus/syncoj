@@ -149,7 +149,7 @@ def test_两个环境变量真的被读到(monkeypatch) -> None:
     """ADR-0014：配置项要有测试证明它真的被读到。"""
     from syncoj_server.config import Settings
 
-    monkeypatch.setenv("SYNCOJ_ANNOUNCE", "0")
-    monkeypatch.setenv("SYNCOJ_ANNOUNCE_PORT", "45999")
+    monkeypatch.setenv("ALGOGAUGE_ANNOUNCE", "0")
+    monkeypatch.setenv("ALGOGAUGE_ANNOUNCE_PORT", "45999")
     settings = Settings()
     assert settings.announce_enabled is False and settings.announce_port == 45999

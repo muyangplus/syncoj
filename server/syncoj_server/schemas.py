@@ -303,7 +303,7 @@ class TickRequest(_Base):
     cleanup_report: List[CleanupReport] = Field(default_factory=list, max_length=100)
     #: 桌面动作的回执（§7.12）。同样只在有回执时才带
     action_report: List[ActionReport] = Field(default_factory=list, max_length=100)
-    #: 这台机器上**有没有可用的发布公钥**（``/etc/syncoj/release-key.pub.json``，
+    #: 这台机器上**有没有可用的发布公钥**（``/etc/algogauge/release-key.pub.json``，
     #: 也就是升级信任锚）。
     #:
     #: 它只上报"在不在"，不含任何密钥内容：服务端要在下发卸载授权之前知道
@@ -3030,6 +3030,8 @@ class InstallLedgerOut(_Base):
     #: 装机命令该写的服务端地址。只在请求来自服务端本机时给：页面是用 localhost 打开的，
     #: 照抄到考试机上会连到考试机自己。其他时候为空，用打开页面的那个地址
     server: Optional[str] = None
+    #: 有场次正在进行。安装器据此不在比赛中搬目录（ADR-0027）；不说是哪一场
+    contest_running: bool = False
     #: 随这个包带下去的安装策略。空机器装机器时就要按它行动，所以它必须在这里 ——
     #: 机器不会去翻发布记录，而且装机入口刻意不鉴权，不能只给发布列表里的那份。
     #: 与包内 ``install_policy.json`` 里那两条**是同一份真相**
@@ -3373,7 +3375,7 @@ class MetaOut(_Base):
     IANA 名需要一整个时区数据库才能解释，那是浏览器上的第二个真相源。
     """
 
-    #: 显示时区相对 UTC 的偏移分钟数。默认 480（UTC+8），``SYNCOJ_TZ`` 可改。
+    #: 显示时区相对 UTC 的偏移分钟数。默认 480（UTC+8），``ALGOGAUGE_TZ`` 可改。
     display_utc_offset_minutes: int = 480
     #: 给人看的标识，例如 ``Asia/Shanghai（+08:00）`` 或 ``+08:00``
     display_timezone: str = "+08:00"

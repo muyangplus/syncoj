@@ -81,3 +81,27 @@ def test_只取回含有这些考号的场次(app, contest: dict) -> None:
         found = bindings.open_contests_with(session, [ContestStatus.RUNNING], {"X1", "X2"})
         assert [(row.slug, sorted(people)) for row, people in found] == [("a", ["X1", "X2"])]
         assert bindings.open_contests_with(session, [ContestStatus.RUNNING], set()) == []
+
+
+def test_全场一起来的请求与心跳排在同一条线程(client, app, admin_headers, contest, enrolled, monkeypatch) -> None:
+    """放默认线程池时，300 人同时刷新考生页会让心跳等 8 秒多（§4.3）。"""
+    import threading
+
+    ran_on = []
+    monkeypatch.setattr(app.state.ctx.db, "session", _recording(app.state.ctx.db.session, ran_on, threading))
+    client.get("/api/v1/player/context")
+    client.get("/api/v1/player/preview")
+    client.get("/api/v1/player/assets/1")
+    client.get("/api/v1/agent/assets/1", headers={"Authorization": "Bearer " + enrolled["token"]})
+    assert len(ran_on) >= 5
+    assert {name.rsplit("_", 1)[0] for name in ran_on} == {"tick"}
+
+
+def _recording(session, ran_on, threading):
+    def wrapped(*args, **kwargs):
+        name = threading.current_thread().name
+        if name.startswith(("tick", "AnyIO")):  # 后台任务（落库、扫描）也开会话，不算
+            ran_on.append(name)
+        return session(*args, **kwargs)
+
+    return wrapped

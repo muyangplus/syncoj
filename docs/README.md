@@ -29,10 +29,11 @@
 | [`exam-day.md`](exam-day.md) | 考前（复制场次、题面加密、开考前检查）、考中（延时、换机器、补交代码、座位图）、考后（公布成绩、打印、统计、清理考试机、归档） |
 | [`judge.md`](judge.md) | 自带评测：第一次评测、标程验题、自动评测与版本、评测机管理、风险筛选、题型与数据包、评测状态、导入导出、OI 工作台 |
 | [`install-agent.md`](install-agent.md) | 安装入口与参数、注册单元、运行身份、目录与下发、打包、卸载、排障 |
-| [`operate.md`](operate.md) | 服务端部署（内网、公网）与环境变量、`.key/`、对外地址与通告、发 Agent 版本、系统更新、备份与恢复、磁盘、异常通知、命令行、心跳排障 |
+| [`operate.md`](operate.md) | 服务端部署（内网、公网）与环境变量、`.key/`、对外地址与通告、发 Agent 版本、系统更新、备份与恢复、磁盘、异常通知、访问令牌、命令行、心跳排障 |
 | [`report-bug.md`](report-bug.md) | 报告 Bug：报到哪、报之前查什么、各处日志、贴出去之前去掉什么 |
 | [`release.md`](release.md) | 发布算衡到 GitHub Release、更新的签名密钥、systemd 冒烟 |
 | [`style.md`](style.md) | 文档规范：放哪、结构、用词、标点、自动检查 |
+| [`site-kit.md`](site-kit.md) | 项目介绍与素材：图标、功能与截图对照、中英文功能介绍 |
 
 ### 英文版（`docs/en/`）
 
@@ -72,7 +73,7 @@
 | [`design/03-agent.md`](design/03-agent.md) | Agent：主循环、扫描、注册、systemd unit、py38 清单（原 §3） |
 | [`design/04-server.md`](design/04-server.md) | 服务端：数据模型、写入、成绩回写、代码归题、注册配对、名单、迁移、归档；延时、换机恢复、复制场次、开考前检查、补交、座位图、选题、考后清理、删掉的代码（原 §4） |
 | [`design/05-api-and-frontend.md`](design/05-api-and-frontend.md) | 接口与前端：契约测试、信封、文案口径、删除语义、公开端口、定时下发（原 §5） |
-| [`design/06-security.md`](design/06-security.md) | 安全面、签名算法、信任边界（原 §6） |
+| [`design/06-security.md`](design/06-security.md) | 安全面、签名算法、信任边界、管理端登录、访问令牌（原 §6） |
 | [`design/07-ops-and-install.md`](design/07-ops-and-install.md) | 运维与装机：`.key/`、发布、安装策略、服务端发现、远程卸载、服务端自更新、整站备份、磁盘余量、异常通知（原 §7） |
 | [`design/08-milestones-and-open.md`](design/08-milestones-and-open.md) | 里程碑、待补信息、已知限制、否决的想法、推迟的事（原 §8 / §9 / §10） |
 | [`design/09-server-announce.md`](design/09-server-announce.md) | 服务端主动通告与挑战应答（§11） |
@@ -85,15 +86,20 @@ README、操作手册与项目主页用，发布包里不带（离线看文档�
 
 | 文件 | 画面 | 版本 |
 |---|---|---|
-| `dashboard-*.png` | 工作台：一场考试的八步各到哪了 | 0.15.0 |
-| `seats-*.png` | 座位图：离线、磁盘不足与没交齐的座位 | 0.15.0 |
-| `files-*.png` | 代码台账：自动收上来的代码，按题归好 | 0.15.0 |
-| `judge-*.png` | 评测：自带评测的题目与进度 | 0.15.0 |
-| `scores-*.png` | 成绩：每人每题的得分与评测状态 | 0.15.0 |
-| `score-stats-*.png` | 统计与排名：平均分与各题得分分布 | 0.15.0 |
-| `player-*.png` | 考生页：倒计时、公告、下发文件与已收到的代码（后一项默认不显示） | 0.15.0 |
-| `phone-player-*.png` | 手机上的考生页 | 0.15.0 |
-| `beta-machine-actions-*.png` | 远程操作：在考试机上打开考生页、启动程序 | 0.15.0 |
+| `dashboard-*.png` | 工作台：一场考试的八步各到哪了 | 0.16.0 |
+| `seats-*.png` | 座位图：离线、磁盘不足与没交齐的座位 | 0.16.0 |
+| `files-*.png` | 代码台账：自动收上来的代码，按题归好 | 0.16.0 |
+| `judge-*.png` | 评测：自带评测的题目与进度 | 0.16.0 |
+| `scores-*.png` | 成绩：每人每题的得分与评测状态 | 0.16.0 |
+| `score-stats-*.png` | 统计与排名：平均分与各题得分分布 | 0.16.0 |
+| `player-*.png` | 考生页：倒计时、公告、下发文件与已收到的代码（后一项默认不显示） | 0.16.0 |
+| `phone-player-*.png` | 手机上的考生页 | 0.16.0 |
+| `machine-actions-*.png` | 远程操作：在考试机上打开考生页、启动程序（原名 `beta-machine-actions-*.png`） | 0.16.0 |
+| `deploys-*.png` | 文件下发：可下发的文件与每次下发的进度 | 0.16.0 |
+| `preflight-*.png` | 开考前检查：离线与磁盘不足的机器 | 0.16.0 |
+| `judge-environment-*.png` | 环境管理：每台评测机的编译器与版本 | 0.16.0 |
+| `access-tokens-*.png` | 签发访问令牌：按只读、写入、高风险勾选权限 | 0.16.0 |
+| `player-settings-*.png` | 考生页设置：开关、显示内容与顺序 | 0.16.0 |
 
 ### 决策记录（ADR）
 
@@ -126,7 +132,9 @@ README、操作手册与项目主页用，发布包里不带（离线看文档�
 | [`decisions/ADR-0022-site-backup.md`](decisions/ADR-0022-site-backup.md) | 整站备份：内容共用一份、含密钥、恢复只走命令行 |
 | [`decisions/ADR-0023-windows-contestant-machines.md`](decisions/ADR-0023-windows-contestant-machines.md) | Windows 考试机：自带 Python、选手账号运行、计划任务代替 systemd |
 | [`decisions/ADR-0024-admin-login.md`](decisions/ADR-0024-admin-login.md) | 管理端登录：本机免密、记住设备、过网前加密，不做手机验证码 |
-| [`decisions/ADR-0025-rename-algogauge.md`](decisions/ADR-0025-rename-algogauge.md) | 改名“算衡 AlgoGauge”，命令、目录与协议标识保留 `syncoj` |
+| [`decisions/ADR-0025-rename-algogauge.md`](decisions/ADR-0025-rename-algogauge.md) | 改名“算衡 AlgoGauge”，包名与协议标识保留 `syncoj` |
+| [`decisions/ADR-0026-rename-config-env-token.md`](decisions/ADR-0026-rename-config-env-token.md) | 配置目录、环境变量、令牌前缀改名，旧的怎么接 |
+| [`decisions/ADR-0027-rename-directories.md`](decisions/ADR-0027-rename-directories.md) | 程序与数据目录改名，怎么搬、搬不成怎么退回 |
 
 ## 文档之间的关系
 
@@ -143,6 +151,7 @@ docs/README.md            本页
 ├── report-bug.md         报告 Bug
 ├── release.md            维护者：发布
 ├── style.md              文档规范
+├── site-kit.md           项目介绍与素材
 ├── images/               界面截图（模拟数据）
 ├── en/                   英文版（根目录另有 README.en.md）
 ├── reference/            字段与约定（改代码同步改）

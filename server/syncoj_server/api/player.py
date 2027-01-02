@@ -98,7 +98,7 @@ from ..security import verify_password
 from ..services import contest_time, player_page, player_tokens, score_publish
 from ..services.deploy import expand_dest_template
 from .attachments import blob_response
-from .deps import get_ctx, resolve_machine
+from .deps import get_ctx, resolve_machine, run_on
 
 __all__ = ["router", "TOKEN_HEADER"]
 
@@ -166,7 +166,7 @@ _BLOCKED_STATUS = {
 
 
 @router.get("/context", response_model=PlayerContextOut)
-def player_context(
+async def player_context(
     request: Request,
     x_player_token: Optional[str] = Header(
         default=None,
@@ -180,6 +180,10 @@ def player_context(
     带 ``X-Player-Token`` = 已登录的考生；不带 = 按来源 IP 自动匹配本机。
     自动匹配失败时回 403/404/409 人话，页面据此退到降级预览（``GET /preview``）。
     """
+    return await run_on(ctx.tick_executor, _context, request, x_player_token, ctx)
+
+
+def _context(request: Request, x_player_token: Optional[str], ctx: AppContext) -> PlayerContextOut:
     now = utcnow()
     with ctx.db.session() as session:
         page = _open_page(session)
@@ -193,7 +197,7 @@ def player_context(
 
 
 @router.get("/preview", response_model=PlayerPreviewOut)
-def player_preview(ctx: AppContext = Depends(get_ctx)) -> PlayerPreviewOut:
+async def player_preview(ctx: AppContext = Depends(get_ctx)) -> PlayerPreviewOut:
     """降级预览：当前在考的场次与面向全场的公告。**谁都能看，所以不含任何个人信息。**
 
     "在考" = 状态是 ``running`` / ``frozen``（不是这两个就不算，以后加的状态也一样），
@@ -203,6 +207,10 @@ def player_preview(ctx: AppContext = Depends(get_ctx)) -> PlayerPreviewOut:
     后面再列**已公布成绩**的场次（设了考生页密码的，刚公布的在前）：考完之后机器不再对应
     任何场次，考生只能从这里选场次登录。它们不带公告。
     """
+    return await run_on(ctx.tick_executor, _preview, ctx)
+
+
+def _preview(ctx: AppContext) -> PlayerPreviewOut:
     now = utcnow()
     with ctx.db.session() as session:
         page = _open_page(session)
@@ -315,7 +323,7 @@ def player_login(
 
 
 @router.get("/assets/{asset_id}")
-def player_download_asset(
+async def player_download_asset(
     asset_id: int,
     request: Request,
     x_player_token: Optional[str] = Header(default=None, max_length=256),
@@ -333,6 +341,14 @@ def player_download_asset(
     * 下发过、但不是给你（或已取消）→ 403
     * 内容已被清理 → 410
     """
+    sha256, filename = await run_on(ctx.tick_executor, _own_asset, asset_id, request, x_player_token, ctx)
+    return blob_response(ctx, sha256, Path(filename).name or filename)
+
+
+def _own_asset(
+    asset_id: int, request: Request, x_player_token: Optional[str], ctx: AppContext
+) -> Tuple[str, str]:
+    """下发给本人的这个文件的 ``(sha256, 文件名)``；不能给就抛错。"""
     with ctx.db.session() as session:
         page = _open_page(session)
         if not page.can_download:
@@ -376,7 +392,7 @@ def player_download_asset(
 
     if not ctx.blobs.path_for(sha256).is_file():
         raise ApiError(410, "gone", "这个文件的内容已经不在服务端了 —— 请找监考老师")
-    return blob_response(ctx, sha256, Path(filename).name or filename)
+    return sha256, filename
 
 
 # --------------------------------------------------------------------------- #
@@ -507,7 +523,7 @@ def _agent_by_ip(session: Session, ip: Optional[str]) -> Optional[Agent]:
         return None
     return session.execute(
         select(Agent)
-        .where(Agent.last_seen_ip == ip)
+        .where(Agent.last_seen_ip == ip, Agent.revoked_at.is_(None))
         .order_by(Agent.last_seen_at.desc().nullslast(), Agent.id.desc())
         .limit(1)
     ).scalar_one_or_none()

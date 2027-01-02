@@ -6335,6 +6335,11 @@ export interface components {
             bootstrap_ps1: string;
             /** Bundle */
             bundle: string;
+            /**
+             * Contest Running
+             * @default false
+             */
+            contest_running: boolean;
             /** Installer */
             installer: string;
             /** Key Id */

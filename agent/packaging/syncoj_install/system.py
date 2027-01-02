@@ -267,6 +267,15 @@ def _python_ok(python: str) -> bool:
         return False
 
 
+def unit_property(name: str, key: str) -> str:
+    """``systemctl show`` 里的一个值；问不到返回空串。"""
+    try:
+        completed = subprocess.run(["systemctl", "show", "-p", key, name], capture_output=True)
+    except OSError:
+        return ""
+    return completed.stdout.decode("utf-8", "replace").strip().partition("=")[2]
+
+
 def _service_active(name: str) -> bool:
     try:
         completed = subprocess.run(

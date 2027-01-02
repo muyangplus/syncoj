@@ -4,7 +4,7 @@
 目标机是 3.8.10。``configparser`` 从 Python 2 时代就在标准库里，零风险。
 
 配置来源优先级：配置文件 < 环境变量 < 命令行参数。
-环境变量用 ``SYNCOJ_`` 前缀，方便镜像预装时由部署脚本注入而不用改配置文件。
+环境变量用 ``ALGOGAUGE_`` 前缀，方便镜像预装时由部署脚本注入而不用改配置文件。
 """
 
 from __future__ import annotations
@@ -182,9 +182,9 @@ run_user =
 #
 # 绝对不要把密钥**内容**写进这个文件：agent.ini 对选手账号可读，
 # 学生读得到里面的每一个字节，而那把钥匙能注册整间机房。
-bootstrap_key_file = /etc/syncoj/bootstrap.key
+bootstrap_key_file = /etc/algogauge/bootstrap.key
 # 状态目录：存放凭据、哈希缓存、日志、未完成的下载
-state_dir = /var/lib/syncoj
+state_dir = /var/lib/algogauge
 # 本机标识。留空则读取 /etc/machine-id（推荐）
 machine_id =
 # 下发文件的落地根目录。
@@ -251,7 +251,7 @@ to_stderr = false
 # 无处可切、会直接失败。
 mode = apply
 # 安装根目录（installer 创建；手工部署时可留空）
-install_root = /opt/syncoj
+install_root = /opt/algogauge
 # 发布签名公钥。留空则任何升级都会被拒绝 —— 没有信任锚的签名毫无意义
 public_key =
 """
@@ -282,17 +282,17 @@ class AgentConfig:
     #: 那种情况下由 algogauge-agent-enroll.service 以 root 身份先换好凭据。
     #: **没有 enroll_code**：每选手注册码那条链路已被"机器永久绑定名单条目"取代。
     bootstrap_key_file: Optional[Path] = field(
-        default_factory=lambda: Path("/etc/syncoj/bootstrap.key")
+        default_factory=lambda: Path("/etc/algogauge/bootstrap.key")
     )
-    state_dir: Path = field(default_factory=lambda: Path("/var/lib/syncoj"))
+    state_dir: Path = field(default_factory=lambda: Path("/var/lib/algogauge"))
     machine_id: str = ""
 
     #: 权威机器身份文件（安装器以 root 写进配置目录，0644，选手改不动）。
     #: Agent **优先**读它；读不到才退回 `state_dir/machine_uuid`（见
     #: `state.resolve_machine_uuid`）。远程卸载的授权令牌绑的就是这个值，所以
-    #: 它的位置跟着配置文件所在的目录走，而不是写死 /etc/syncoj。
+    #: 它的位置跟着配置文件所在的目录走，而不是写死 /etc/algogauge。
     machine_uuid_file: Path = field(
-        default_factory=lambda: Path("/etc/syncoj/machine_uuid")
+        default_factory=lambda: Path("/etc/algogauge/machine_uuid")
     )
 
     #: 未配对时是否把配对码写到桌面（教师走过来读一眼）
@@ -330,7 +330,7 @@ class AgentConfig:
     #: * 有人显式写了 apply → 那是配置错误（想开升级却没给信任锚），启动就报。
     upgrade_mode_explicit: bool = False
     #: 安装根目录，内含 releases/<版本>/ 与 current 软链
-    install_root: Path = field(default_factory=lambda: Path("/opt/syncoj"))
+    install_root: Path = field(default_factory=lambda: Path("/opt/algogauge"))
     #: 发布签名公钥（JSON）。缺失时任何升级都会被拒绝 —— 没有信任锚就没有签名
     release_public_key: Optional[Path] = None
 
@@ -552,26 +552,30 @@ class AgentConfig:
         # 优先级：命令行给的账号（--chown-to）> 配置里记的运行账号 > 当前用户
         expand_as = (expand_for_user or "").strip() or run_user or None
 
+        # 没写就在配置文件旁边找：0.17.0 之前装的机器，配置目录还是 /etc/syncoj
+        default_key_file = (
+            str(Path(path).parent / "bootstrap.key") if path is not None else "/etc/algogauge/bootstrap.key"
+        )
+
         config = cls(
             server_url=(parser.get("server", "url", fallback="") or "").strip(),
             verify_tls=_as_bool(parser.get("server", "verify_tls", fallback="true"), True),
             ca_file=_opt_path(parser.get("server", "ca_file", fallback="")),
             bootstrap_key_file=_templated_path(
-                parser.get("agent", "bootstrap_key_file", fallback="/etc/syncoj/bootstrap.key")
-                or "/etc/syncoj/bootstrap.key",
+                parser.get("agent", "bootstrap_key_file", fallback="") or default_key_file,
                 user=expand_as,
             ),
             run_user=run_user,
             state_dir=Path(
-                parser.get("agent", "state_dir", fallback="/var/lib/syncoj").strip()
-                or "/var/lib/syncoj"
+                parser.get("agent", "state_dir", fallback="").strip()
+                or _default_dir("/var/lib/algogauge", "/var/lib/syncoj")
             ),
             machine_id=(parser.get("agent", "machine_id", fallback="") or "").strip(),
             # 权威机器身份跟着**配置文件所在目录**走（安装器就写在它旁边）
             machine_uuid_file=(
                 Path(path).parent / "machine_uuid"
                 if path is not None
-                else Path("/etc/syncoj/machine_uuid")
+                else Path("/etc/algogauge/machine_uuid")
             ),
             # {desktop} 在这里就展开（按运行账号探测家目录与桌面）；
             # {player_no} 要等注册后才展开
@@ -600,8 +604,8 @@ class AgentConfig:
                 path is not None and parser.has_option("upgrade", "mode")
             ),
             install_root=Path(
-                parser.get("upgrade", "install_root", fallback="/opt/syncoj").strip()
-                or "/opt/syncoj"
+                parser.get("upgrade", "install_root", fallback="").strip()
+                or _default_dir("/opt/algogauge", "/opt/syncoj")
             ),
             release_public_key=_opt_path(parser.get("upgrade", "public_key", fallback="")),
         )
@@ -628,6 +632,11 @@ class AgentConfig:
         _apply_env_overrides(config)
         config.state_dir = config.state_dir.expanduser()
         return config
+
+
+def _default_dir(current: str, legacy: str) -> str:
+    """配置里没写时的目录；还没搬过的机器上只有旧名字的那个（ADR-0027）。"""
+    return legacy if os.path.isdir(legacy) and not os.path.isdir(current) else current
 
 
 def _opt_path(raw: Optional[str]) -> Optional[Path]:
@@ -673,14 +682,27 @@ def _split_paths(raw: Optional[str]) -> List[str]:
 
 #: 环境变量覆盖表：env 名 -> 属性名
 _ENV_OVERRIDES = {
-    "SYNCOJ_SERVER_URL": "server_url",
-    "SYNCOJ_STATE_DIR": "state_dir",
-    "SYNCOJ_MACHINE_ID": "machine_id",
-    "SYNCOJ_CA_FILE": "ca_file",
+    "ALGOGAUGE_SERVER_URL": "server_url",
+    "ALGOGAUGE_STATE_DIR": "state_dir",
+    "ALGOGAUGE_MACHINE_ID": "machine_id",
+    "ALGOGAUGE_CA_FILE": "ca_file",
 }
 
 
+def _adopt_legacy_env() -> None:
+    """0.17.0 之前的变量名是 ``SYNCOJ_*``（ADR-0026）：照样生效，并提示改名。
+
+    它们写在镜像或单元的覆盖片段里，自更新改不到；不认就会连去配置文件里的旧地址。
+    """
+    for new in list(_ENV_OVERRIDES) + ["ALGOGAUGE_SCAN_ROOTS", "ALGOGAUGE_VERIFY_TLS", "ALGOGAUGE_LOG_STDERR"]:
+        old = "SYNCOJ_" + new[len("ALGOGAUGE_"):]
+        if old in os.environ and new not in os.environ:
+            os.environ[new] = os.environ[old]
+            log.warning("环境变量改名了：%s → %s，这次仍按旧名字的值运行，请改过来", old, new)
+
+
 def _apply_env_overrides(config: AgentConfig) -> None:
+    _adopt_legacy_env()
     for env_name, attr in _ENV_OVERRIDES.items():
         value = os.environ.get(env_name)
         if value is None or value == "":
@@ -690,7 +712,7 @@ def _apply_env_overrides(config: AgentConfig) -> None:
         else:
             setattr(config, attr, value)
 
-    roots = os.environ.get("SYNCOJ_SCAN_ROOTS")
+    roots = os.environ.get("ALGOGAUGE_SCAN_ROOTS")
     if roots:
         # 走和配置文件**同一条**模板展开路径。早先这里直接塞字符串进来，
         # 于是 validate() 会在 str 上调 .is_absolute() 直接崩掉 ——
@@ -702,6 +724,6 @@ def _apply_env_overrides(config: AgentConfig) -> None:
             for item in _split_paths(roots)
         ]
 
-    for env_name, attr in (("SYNCOJ_VERIFY_TLS", "verify_tls"), ("SYNCOJ_LOG_STDERR", "log_to_stderr")):
+    for env_name, attr in (("ALGOGAUGE_VERIFY_TLS", "verify_tls"), ("ALGOGAUGE_LOG_STDERR", "log_to_stderr")):
         if env_name in os.environ:
             setattr(config, attr, _as_bool(os.environ[env_name]))

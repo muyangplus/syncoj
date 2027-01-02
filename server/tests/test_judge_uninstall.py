@@ -346,10 +346,10 @@ def test_install_sh_带卸载脚本与ExecStopPost(client, tmp_path) -> None:
     assert '"kind": "systemd"' in body and 'MARKER="$CACHE_DIR/.uninstall-requested"' in body
     assert "chmod 0755 \"$UNINSTALL_TMP\"" in body and "chown root:root \"$UNINSTALL_TMP\"" in body
     # 卸载脚本原样嵌进 heredoc，占位符没了
-    start = body.index("<<'SYNCOJ_UNINSTALL_EOF'\n") + len("<<'SYNCOJ_UNINSTALL_EOF'\n")
-    end = body.index("\nSYNCOJ_UNINSTALL_EOF\n", start) + 1
+    start = body.index("<<'ALGOGAUGE_UNINSTALL_EOF'\n") + len("<<'ALGOGAUGE_UNINSTALL_EOF'\n")
+    end = body.index("\nALGOGAUGE_UNINSTALL_EOF\n", start) + 1
     assert body[start:end] == (TEMPLATES / "uninstall.sh").read_text(encoding="utf-8")
-    assert "\n__SYNCOJ_UNINSTALL_SH__\n" not in body
+    assert "\n__ALGOGAUGE_UNINSTALL_SH__\n" not in body
     if shutil.which("bash"):
         script = tmp_path / "install.sh"
         script.write_text(body, encoding="utf-8")
@@ -368,12 +368,12 @@ exit 0
 def fake_root(tmp_path):
     """临时根目录下装好的样子 + PATH 里假的 systemctl / systemd-run / userdel / id（只记调用）。"""
     root = tmp_path / "root"
-    for path in ("opt/syncoj-judge", "etc/syncoj-judge", "var/cache/syncoj-judge", "etc/systemd/system"):
+    for path in ("opt/algogauge-judge", "etc/syncoj-judge", "var/cache/algogauge-judge", "etc/systemd/system"):
         (root / path).mkdir(parents=True)
-    shutil.copy2(str(TEMPLATES / "uninstall.sh"), str(root / "opt/syncoj-judge/uninstall.sh"))
-    (root / "opt/syncoj-judge/algogauge-judge.pyz").write_bytes(b"pyz")
+    shutil.copy2(str(TEMPLATES / "uninstall.sh"), str(root / "opt/algogauge-judge/uninstall.sh"))
+    (root / "opt/algogauge-judge/algogauge-judge.pyz").write_bytes(b"pyz")
     (root / "etc/syncoj-judge/token").write_text("t", encoding="utf-8")
-    (root / "var/cache/syncoj-judge/abc.zip").write_bytes(b"zip")
+    (root / "var/cache/algogauge-judge/abc.zip").write_bytes(b"zip")
     (root / "etc/systemd/system/algogauge-judge.service").write_text("[Unit]\n", encoding="utf-8")
     (root / "etc/systemd/system/other.service").write_text("[Unit]\n", encoding="utf-8")
     bindir = tmp_path / "bin"
@@ -385,8 +385,8 @@ def fake_root(tmp_path):
         os.chmod(str(bindir / tool), 0o755)
 
     def run(*args):
-        env = {"PATH": "%s:/usr/bin:/bin" % bindir, "SYNCOJ_JUDGE_ROOT": str(root), "LANG": "C.UTF-8"}
-        result = subprocess.run(["bash", str(root / "opt/syncoj-judge/uninstall.sh")] + list(args), env=env,
+        env = {"PATH": "%s:/usr/bin:/bin" % bindir, "ALGOGAUGE_JUDGE_ROOT": str(root), "LANG": "C.UTF-8"}
+        result = subprocess.run(["bash", str(root / "opt/algogauge-judge/uninstall.sh")] + list(args), env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, timeout=30)
         calls = log.read_text(encoding="utf-8").splitlines()
         log.write_text("", encoding="utf-8")
@@ -400,28 +400,28 @@ def test_uninstall_sh_没有标记时什么都不做(fake_root) -> None:
     root, run = fake_root
     result, calls = run("--if-requested")
     assert result.returncode == 0 and calls == []
-    assert (root / "opt/syncoj-judge/algogauge-judge.pyz").exists()
+    assert (root / "opt/algogauge-judge/algogauge-judge.pyz").exists()
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="需要 bash")
 def test_uninstall_sh_有标记时脱离本单元_再真卸(fake_root) -> None:
     root, run = fake_root
-    (root / "var/cache/syncoj-judge/.uninstall-requested").write_text("任何内容都不执行 $(touch /x)", encoding="utf-8")
+    (root / "var/cache/algogauge-judge/.uninstall-requested").write_text("任何内容都不执行 $(touch /x)", encoding="utf-8")
     result, calls = run("--if-requested")
     assert result.returncode == 0, result.stdout
     runs = [call for call in calls if call.startswith("systemd-run ")]
     assert len(runs) == 1, calls
     assert "--unit=algogauge-judge-uninstall" in runs[0] and "--on-active=2" in runs[0]
-    assert runs[0].endswith("%s/opt/syncoj-judge/uninstall.sh --now" % root)
-    assert "--setenv=SYNCOJ_JUDGE_ROOT=%s" % root in runs[0]
-    assert (root / "opt/syncoj-judge").exists()  # 这一步只排期，不删
+    assert runs[0].endswith("%s/opt/algogauge-judge/uninstall.sh --now" % root)
+    assert "--setenv=ALGOGAUGE_JUDGE_ROOT=%s" % root in runs[0]
+    assert (root / "opt/algogauge-judge").exists()  # 这一步只排期，不删
 
     result, calls = run("--now")
     assert result.returncode == 0, result.stdout
     assert "systemctl disable --now algogauge-judge.service" in calls
     assert "systemctl daemon-reload" in calls
     assert "userdel syncoj-judge" in calls and "userdel syncoj-judge-run" in calls
-    for path in ("opt/syncoj-judge", "etc/syncoj-judge", "var/cache/syncoj-judge",
+    for path in ("opt/algogauge-judge", "etc/syncoj-judge", "var/cache/algogauge-judge",
                  "etc/systemd/system/algogauge-judge.service"):
         assert not (root / path).exists(), path
     assert (root / "etc/systemd/system/other.service").exists()
@@ -432,12 +432,12 @@ def test_uninstall_sh_手动运行_幂等(fake_root, tmp_path) -> None:
     root, _run = fake_root
     # 手动运行（不带参数）走 --now；脚本自己也会被删，所以拿一份副本跑第二遍
     copy = tmp_path / "uninstall-copy.sh"
-    shutil.copy2(str(root / "opt/syncoj-judge/uninstall.sh"), str(copy))
+    shutil.copy2(str(root / "opt/algogauge-judge/uninstall.sh"), str(copy))
     result, calls = _run()
     assert result.returncode == 0 and "评测机已卸载" in result.stdout
-    assert not (root / "opt/syncoj-judge").exists()
-    (root / "opt/syncoj-judge").mkdir()
-    shutil.copy2(str(copy), str(root / "opt/syncoj-judge/uninstall.sh"))
+    assert not (root / "opt/algogauge-judge").exists()
+    (root / "opt/algogauge-judge").mkdir()
+    shutil.copy2(str(copy), str(root / "opt/algogauge-judge/uninstall.sh"))
     result, calls = _run()
     assert result.returncode == 0 and "评测机已卸载" in result.stdout
 
@@ -464,7 +464,7 @@ def test_install_ps1_带卸载脚本与清理任务(client) -> None:
     # 卸载脚本原样嵌进 here-string
     uninstall_ps1 = (TEMPLATES / "uninstall.ps1").read_bytes()[3:].decode("utf-8")
     assert "@'\r\n" + uninstall_ps1 + "'@\r\n" in body
-    assert "__SYNCOJ_UNINSTALL_PS1__" not in body
+    assert "__ALGOGAUGE_UNINSTALL_PS1__" not in body
 
 
 def test_uninstall_ps1_BOM_CRLF_不读标记内容_不跟随联接() -> None:
@@ -484,7 +484,7 @@ def test_uninstall_ps1_BOM_CRLF_不读标记内容_不跟随联接() -> None:
 
 
 def test_卸载脚本不能提前结束嵌入它的heredoc(monkeypatch, tmp_path) -> None:
-    (tmp_path / "uninstall.sh").write_text("echo\nSYNCOJ_UNINSTALL_EOF\n", encoding="utf-8")
+    (tmp_path / "uninstall.sh").write_text("echo\nALGOGAUGE_UNINSTALL_EOF\n", encoding="utf-8")
     monkeypatch.setattr(judge_dist, "TEMPLATES", tmp_path)
     with pytest.raises(RuntimeError):
         judge_dist.uninstall_script("uninstall.sh")

@@ -96,6 +96,10 @@ class AppContext:
     #: 框架默认的 40 条线程上并不会更快，只会互相抢 —— 实测 16 路并发时的吞吐只有
     #: 逐个处理的三分之一，还把同时在跑的成绩矩阵一类查询饿到要等好几秒。
     #: 不并进默认线程池：那里跑着上传、打包等慢活，占满时心跳不该跟着停。
+    #:
+    #: 全场会在同一刻一起来的另外两种请求也排在这里：考生页取内容、取下发文件前的核对。
+    #: 300 个一起来时，放默认线程池心跳要等 8 秒多；另给一条线程还要互相抢，等 2 秒多；
+    #: 排在同一条上 2 秒上下。每个只有几毫秒，别把慢活放进来。
     tick_executor: ThreadPoolExecutor = field(
         default_factory=lambda: ThreadPoolExecutor(max_workers=1, thread_name_prefix="tick")
     )

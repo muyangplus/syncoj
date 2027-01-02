@@ -10,7 +10,8 @@ from typing import Optional, Tuple
 
 from .constants import (
     ADMIN_PATH_UNIT_FILENAME, ADMIN_SCRIPT_NAME, ADMIN_UNIT_FILENAME, BOOTSTRAP_KEY_FILENAME,
-    ENROLL_UNIT_FILENAME, EXIT_ERROR, EXIT_OK, LEGACY_UNIT_FILENAMES, MACHINE_UUID_FILENAME,
+    ENROLL_UNIT_FILENAME, EXIT_ERROR, EXIT_OK, HANDOFF_DIRNAME, LEGACY_AUTOSTART_FILENAME,
+    LEGACY_UNIT_FILENAMES, MACHINE_UUID_FILENAME,
     PUBLIC_KEY_FILENAME,
     SERVICE_NAME, UNINSTALL_CONFIG_MARKERS, UNINSTALL_PREFIX_MARKERS, UNINSTALL_STATE_MARKERS,
     UNIT_FILENAME,
@@ -162,6 +163,7 @@ class RemoveSteps:
         """
         self.report.section("卸载算衡 Agent")
         self._require_uninstall_confirmation()
+        self.resume_relocation()
 
         # 删目录之前先把"运行账号是不是我建的"读出来 —— 状态目录马上会被删掉。
         # 没有证据（老版本装的机器、或运行账号本来就是人的账号）→ 一律不删账号。
@@ -184,6 +186,7 @@ class RemoveSteps:
                 UNINSTALL_CONFIG_MARKERS,
             ),
             self._uninstall_state(),
+            self._remove_legacy_dirs(),
             self._remove_user(created_user),
         ):
             removed = removed or did
@@ -310,6 +313,23 @@ class RemoveSteps:
     def _delete_tree(path: Path) -> None:
         shutil.rmtree(str(path))
 
+    def _remove_legacy_dirs(self) -> "Tuple[bool, bool]":
+        """0.17.0 之前装、还没搬过的机器：东西还在旧名字的目录里。"""
+        removed = failed = False
+        for name, old in self.legacy_dirs().items():
+            label, markers = {
+                "prefix": ("旧安装根目录", UNINSTALL_PREFIX_MARKERS),
+                "config_dir": ("旧配置目录", UNINSTALL_CONFIG_MARKERS),
+                "state_dir": ("旧状态目录（含本机凭据与日志）", UNINSTALL_STATE_MARKERS + (HANDOFF_DIRNAME,)),
+                "admin_dir": ("旧 root 管理单元代码", (ADMIN_SCRIPT_NAME,)),
+            }[name]
+            if name == "state_dir" and self.options.keep_state:
+                self.report.skip("保留状态目录 %s（--keep-state）" % old)
+                continue
+            did, bad = self._remove_tree(old, label, markers)
+            removed, failed = removed or did, failed or bad
+        return removed, failed
+
     def _uninstall_state(self) -> "Tuple[bool, bool]":
         """状态目录：本机凭据与日志都在这里，``--keep-state`` 可以留下它。"""
         if self.options.keep_state:
@@ -376,17 +396,19 @@ class RemoveSteps:
             if dropins.is_dir() and not self.report.dry_run:
                 shutil.rmtree(str(dropins), ignore_errors=True)
         # 正在跑的助手随选手注销结束；它自己不删任何东西
-        if self.autostart_path.is_file():
+        for path in (self.autostart_path, self.autostart_path.with_name(LEGACY_AUTOSTART_FILENAME)):
+            if not path.is_file():
+                continue
             removed = True
             if self.report.dry_run:
-                self.report.plan("删除 %s" % self.autostart_path)
-            else:
-                try:
-                    self.autostart_path.unlink()
-                    self.report.action("已删除 %s" % self.autostart_path)
-                except OSError as exc:
-                    self.report.warn("删除 %s 失败：%s" % (self.autostart_path, exc))
-                    failed = True
+                self.report.plan("删除 %s" % path)
+                continue
+            try:
+                path.unlink()
+                self.report.action("已删除 %s" % path)
+            except OSError as exc:
+                self.report.warn("删除 %s 失败：%s" % (path, exc))
+                failed = True
         if removed and not self.report.dry_run and _which("systemctl"):
             run(["systemctl", "daemon-reload"], check=False)
             self.report.action("已执行 systemctl daemon-reload")

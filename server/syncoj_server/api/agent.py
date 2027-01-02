@@ -69,12 +69,14 @@ from ..services import (
 )
 from ..services import tick as tick_service
 from ..services.ratelimit import RateLimitExceeded
+from ..services.self_update import contest_reason
 from .deps import (
     AgentIdentity,
     MachineIdentity,
     Principal,
     get_ctx,
     require_agent,
+    require_download_agent,
     require_principal,
     require_tick_principal,
     require_upload_agent,
@@ -350,12 +352,14 @@ def install_ledger(request: Request, ctx: AppContext = Depends(get_ctx)) -> Inst
     client_ip = request.client.host if request.client else ""
     with ctx.db.session() as session:
         row = _installable_release(session)
+        contest_running = contest_reason(session) is not None
         if row is None:
             raise ApiError(
                 404,
                 "install_unavailable",
                 "这台服务端还没有铺开任何 Agent 版本。装机入口只发已铺开的版本 ——"
                 "在管理界面「Agent 发布」里选一个版本点「铺开」之后再来。",
+                details={"contest_running": contest_running},  # 拿着离线包装机的也要知道
             )
         return InstallLedgerOut(
             version=row.version,
@@ -368,6 +372,7 @@ def install_ledger(request: Request, ctx: AppContext = Depends(get_ctx)) -> Inst
             installer=INSTALL_INSTALLER_PATH,
             bootstrap=INSTALL_BOOTSTRAP_PATH,
             bootstrap_ps1=INSTALL_BOOTSTRAP_PS1_PATH,
+            contest_running=contest_running,
             server=(discovery.describe_advertised_url(ctx, client_ip)
                     if client_ip == "::1" or client_ip.startswith("127.") else None),
             **install_policy.build_install_policy(
@@ -504,9 +509,9 @@ def install_bootstrap(request: Request, ctx: AppContext = Depends(get_ctx)) -> R
     # 从机器上的 agent.ini 里猜）与**安装器的 sha256**（下载后对一遍再执行）。
     server = _embedded_server(request, ctx)
     script = path.read_text(encoding="utf-8")
-    script = script.replace('EMBEDDED_SERVER="__SYNCOJ_SERVER__"', 'EMBEDDED_SERVER="%s"' % server, 1)
+    script = script.replace('EMBEDDED_SERVER="__ALGOGAUGE_SERVER__"', 'EMBEDDED_SERVER="%s"' % server, 1)
     script = script.replace(
-        'INSTALLER_SHA256="__SYNCOJ_INSTALLER_SHA256__"',
+        'INSTALLER_SHA256="__ALGOGAUGE_INSTALLER_SHA256__"',
         'INSTALLER_SHA256="%s"' % hashlib.sha256(installer).hexdigest(),
         1,
     )
@@ -529,9 +534,9 @@ def install_bootstrap_ps1(request: Request, ctx: AppContext = Depends(get_ctx)) 
     except packaging.BuildError as exc:
         raise ApiError(404, "installer_unavailable", "自举脚本发不出去：%s" % exc.detail)
     script = path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
-    script = script.replace("$EmbeddedServer = '__SYNCOJ_SERVER__'",
+    script = script.replace("$EmbeddedServer = '__ALGOGAUGE_SERVER__'",
                             "$EmbeddedServer = '%s'" % _embedded_server(request, ctx), 1)
-    script = script.replace("$InstallerSha256 = '__SYNCOJ_INSTALLER_SHA256__'",
+    script = script.replace("$InstallerSha256 = '__ALGOGAUGE_INSTALLER_SHA256__'",
                             "$InstallerSha256 = '%s'" % hashlib.sha256(installer).hexdigest(), 1)
     return Response(
         # PowerShell 5.1 没有 BOM 时按本地代码页读，中文会让整个脚本解析失败
@@ -586,12 +591,24 @@ async def upload_file(
 
 
 @router.get("/assets/{asset_id}")
-def download_asset(
+async def download_asset(
     asset_id: int,
     request: Request,
     ctx: AppContext = Depends(get_ctx),
-    identity: AgentIdentity = Depends(require_agent),
+    identity: AgentIdentity = Depends(require_download_agent),
 ) -> Response:
+    response = _range_response(
+        await run_on(ctx.tick_executor, _deployed_blob, ctx, identity, asset_id), request
+    )
+    if response.status_code < 400:
+        # 下载期间 Agent 不发心跳：先记下"正忙"，发完再记一次，免得大文件下到一半被判离线
+        ctx.registry.note_download(identity.agent_id)
+        response.background = BackgroundTask(ctx.registry.note_download, identity.agent_id, done=True)
+    return response
+
+
+def _deployed_blob(ctx: AppContext, identity: AgentIdentity, asset_id: int) -> Path:
+    """下发给这个选手的那份内容在磁盘上的位置；没下发给他、内容不在了就抛错。"""
     with ctx.db.session() as session:
         asset = session.get(Asset, asset_id)
         if asset is None or asset.contest_id != identity.contest_id:
@@ -622,12 +639,7 @@ def download_asset(
     if expected_size and blob_path.stat().st_size != expected_size:
         raise HTTPException(status_code=500, detail="资源内容损坏，大小与台账不符")
 
-    response = _range_response(blob_path, request)
-    if response.status_code < 400:
-        # 下载期间 Agent 不发心跳：先记下"正忙"，发完再记一次，免得大文件下到一半被判离线
-        ctx.registry.note_download(identity.agent_id)
-        response.background = BackgroundTask(ctx.registry.note_download, identity.agent_id, done=True)
-    return response
+    return blob_path
 
 
 @router.get("/code/{sha256}")

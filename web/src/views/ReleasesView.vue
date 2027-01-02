@@ -410,13 +410,13 @@ const editSave = useMutation(
       />
       <el-descriptions :column="1" border>
         <el-descriptions-item label="生成密钥对">
-          <span class="mono">python -m syncoj_server.cli genkey --out /etc/syncoj/release-key.pem</span>
+          <span class="mono">python -m syncoj_server.cli genkey --out /etc/algogauge/release-key.pem</span>
         </el-descriptions-item>
         <el-descriptions-item label="服务端环境变量">
-          <span class="mono">SYNCOJ_RELEASE_KEY=/etc/syncoj/release-key.pem</span>（重启服务端）
+          <span class="mono">ALGOGAUGE_RELEASE_KEY=/etc/algogauge/release-key.pem</span>（重启服务端）
         </el-descriptions-item>
         <el-descriptions-item label="机器公钥">
-          <span class="mono">/etc/syncoj/release-key.pub.json</span> ·
+          <span class="mono">/etc/algogauge/release-key.pub.json</span> ·
           agent.ini <span class="mono">[upgrade] public_key</span>
         </el-descriptions-item>
         <el-descriptions-item v-if="status?.error" label="错误">

@@ -37,7 +37,7 @@ def render_config(
 
     ``bootstrap_key_file`` 必须写进去，而且必须指向**这次实际放密钥的位置**：
     它不再是"反正默认值就对"的东西 —— 自定义 ``--config-dir`` 时默认值
-    ``/etc/syncoj/bootstrap.key`` 会指到一个空的路径，表现是"装完起不来、
+    ``/etc/algogauge/bootstrap.key`` 会指到一个空的路径，表现是"装完起不来、
     日志说找不到统一密钥"，而密钥明明就在旁边。
 
     ``run_user`` 也**必须**写进去：``{home}`` / ``{desktop}`` 要按它展开，而
@@ -264,7 +264,7 @@ User=root
 # systemd 版本上行为不一致，而循环在哪都能跑，还能自己数清"试了几次"、把手工
 # 恢复的命令打出来。
 # （这段 shell 被单引号包着，所以里面不能再出现单引号。）
-ExecStart=/bin/sh -c 'attempt=1; while true; do %(python)s -E -s %(admin)s --provision --config %(config)s --chown-to %(user)s && exit 0; if [ "$attempt" -ge %(retries)d ]; then echo "算衡: 注册连续失败 $attempt 次，已达上限，不再重试。请检查 %(config)s 的 server_url、/etc/syncoj/bootstrap.key 和网络，然后手工再来一次：systemctl reset-failed %(enroll_unit)s; systemctl start %(enroll_unit)s（或者重跑 bootstrap.sh）。" >&2; exit 1; fi; echo "算衡: 注册第 $attempt 次失败，%(delay)d 秒后重试（最多 %(retries)d 次）" >&2; attempt=$((attempt + 1)); sleep %(delay)d; done'
+ExecStart=/bin/sh -c 'attempt=1; while true; do %(python)s -E -s %(admin)s --provision --config %(config)s --chown-to %(user)s && exit 0; if [ "$attempt" -ge %(retries)d ]; then echo "算衡: 注册连续失败 $attempt 次，已达上限，不再重试。请检查 %(config)s 的 server_url、/etc/algogauge/bootstrap.key 和网络，然后手工再来一次：systemctl reset-failed %(enroll_unit)s; systemctl start %(enroll_unit)s（或者重跑 bootstrap.sh）。" >&2; exit 1; fi; echo "算衡: 注册第 $attempt 次失败，%(delay)d 秒后重试（最多 %(retries)d 次）" >&2; attempt=$((attempt + 1)); sleep %(delay)d; done'
 StandardOutput=journal
 StandardError=journal
 # 几次尝试加上网络超时可能超过默认的 90s，显式放宽，别让 systemd 中途把它杀掉
@@ -475,11 +475,11 @@ def render_admin_units(
 ) -> Tuple[str, str]:
     """root 管理单元：``(<service 文本>, <path 文本>)``。
 
-    Agent 以选手账号、``NoNewPrivileges=yes`` 运行，写不进 ``/opt/syncoj``，也不能
+    Agent 以选手账号、``NoNewPrivileges=yes`` 运行，写不进 ``/opt/algogauge``，也不能
     提权。需要 root 的两件事 —— **切换已验签的升级**、**按管理端授权卸载** ——
     由它把请求写进 ``<状态目录>/handoff/request.json``，path 单元看到文件就触发这个
     oneshot：``install.py --admin-handoff``（就是安装器本身，放在
-    ``/usr/lib/syncoj/``、升级不替换），按不可信输入读请求、自己再验一遍签名，
+    ``/usr/lib/algogauge/``、升级不替换），按不可信输入读请求、自己再验一遍签名，
     然后走与装机 / 卸载完全相同的代码路径。没有 sudoers、没有辅助脚本。
     """
     request = _posix(Path(state_dir) / HANDOFF_DIRNAME / HANDOFF_REQUEST)

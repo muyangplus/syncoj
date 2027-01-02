@@ -400,8 +400,12 @@ def _export_manifest(rows) -> str:
 
 
 def _csv_cell(value: str) -> str:
-    """CSV 单元格转义。路径里出现逗号是完全可能的。"""
+    """CSV 单元格转义。路径里出现逗号是完全可能的。
+
+    文件名是选手起的：``=`` 一类开头的前面加一个单引号，表格软件才不会当公式算。"""
     text = str(value)
+    if text[:1] in tuple("=+-@\t\r"):
+        text = "'" + text
     if any(ch in text for ch in ',"\r\n'):
         return '"%s"' % text.replace('"', '""')
     return text

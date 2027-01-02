@@ -148,8 +148,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description="验一枚远程卸载授权令牌（令牌从 stdin 读）"
     )
-    parser.add_argument("--public-key", default="/etc/syncoj/release-key.pub.json")
-    parser.add_argument("--machine-uuid-file", default="/etc/syncoj/machine_uuid")
+    parser.add_argument("--public-key", default="/etc/algogauge/release-key.pub.json")
+    parser.add_argument("--machine-uuid-file", default="/etc/algogauge/machine_uuid")
     parser.add_argument("--now", type=float, default=None, help="当前 Unix 秒（测试用）")
     args = parser.parse_args(argv)
 

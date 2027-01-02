@@ -212,14 +212,47 @@ def test_可以不带密钥(site, settings) -> None:
 
 def test_环境变量指定备份目录_没挂上就报错(site, workdir, monkeypatch) -> None:
     where = workdir / "usb"
-    monkeypatch.setenv("SYNCOJ_BACKUP_DIR", str(where))
+    monkeypatch.setenv("ALGOGAUGE_BACKUP_DIR", str(where))
     configured = Settings()
     configured.data_root = site.settings.data_root
-    assert configured.backup_root == where / "syncoj-backups"
+    assert configured.backup_root == where / "algogauge-backups"
     with pytest.raises(backup.BackupError, match="有没有挂上"):
         make(configured)
     where.mkdir()
-    assert make(configured).parent == where / "syncoj-backups"
+    assert make(configured).parent == where / "algogauge-backups"
+
+
+def test_旧名字的备份目录照旧能读能恢复_下次备份时改名(site, settings, workdir) -> None:
+    settings.backup_dir = workdir / "usb"
+    settings.backup_dir.mkdir()
+    old = make(settings)
+    legacy, current = settings.backup_dir / "syncoj-backups", settings.backup_dir / "algogauge-backups"
+    current.rename(legacy)
+    assert settings.backup_root == legacy
+    assert [item["name"] for item in backup.list_backups(settings.backup_root)] == [old.name]
+    target = Settings(data_root=workdir / "restored")
+    manifest, problems = backup.verify(legacy / old.name)
+    assert problems == []
+    backup.restore(target, legacy / old.name, manifest)
+    assert contests(target.db_path) == ["mock-1"]
+
+    new = make(settings)
+    assert new.parent == settings.backup_root == current and not legacy.exists()
+    assert {item["name"] for item in backup.list_backups(current)} == {old.name, new.name}
+
+
+def test_两个备份目录都在时并成一个(site, settings, workdir) -> None:
+    """升级后备份过、退回旧版本又备份过。"""
+    settings.backup_dir = workdir / "usb"
+    settings.backup_dir.mkdir()
+    old = make(settings)
+    legacy, current = settings.backup_dir / "syncoj-backups", settings.backup_dir / "algogauge-backups"
+    current.rename(legacy)
+    current.mkdir()
+    new = make(settings)
+    assert not legacy.exists()
+    for name in (old.name, new.name):
+        assert backup.verify(current / name)[1] == []
 
 
 def test_备份目录不能放在代码目录里(site, settings) -> None:

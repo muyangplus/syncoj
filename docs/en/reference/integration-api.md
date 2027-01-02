@@ -89,7 +89,7 @@ Authorization: Bearer algogauge_…
 ### `GET /healthz`
 
 ```json
-{"ok": true, "version": "0.17.0", "integration_api": 1}
+{"ok": true, "version": "0.18.0", "integration_api": 1}
 ```
 
 If `integration_api` is missing, the server is too old to have access tokens. If `ok` is `false`, the database is unavailable.

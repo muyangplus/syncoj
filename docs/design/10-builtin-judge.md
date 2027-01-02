@@ -184,7 +184,7 @@ algogauge-server（服务端账号）      algogauge-judge worker（专用账号
   | # | 条件 | 结果 |
   |---|---|---|
   | 1 | 任一方沙箱出错 | SE |
-  | 2 | U 先结束、退出码非 0 且没有信号，I 没有正常给出 PA | RE |
+  | 2 | U 先结束、退出码非 0 且没有信号 | RE |
   | 3 | U 正常结束或退出码非 0，I 超限 / 被 SIGPIPE 以外的信号杀 / 收尾超时 | SE |
   | 4 | I 先结束且 V 为 WA / PE / PA，U 是 TLE / MLE / OLE / RE / SIGPIPE | 按 V |
   | 5 | U TLE | TLE（CPU 没用满写「空闲超时，检查 fflush」） |
@@ -196,7 +196,7 @@ algogauge-server（服务端账号）      algogauge-judge worker（专用账号
   | 11 | V 为 ok / PA 且数据包有 checker | 在评测侧再跑 `chk in tout ans`，比例取两者较小 |
   | 12 | 其余 | 按 V（U 退出码非 0 而 V = ok 判 RE） |
 
-- 第 2 条是先发生的先判：选手程序出错退出后，interactor 读到 EOF 判错或自己出错，都是后果。反过来，interactor 先出错、选手随后以非 0 退出的仍是 SE，不算到选手头上。
+- 第 2 条是先发生的先判：选手程序出错退出后，interactor 读到 EOF 判错、给部分分或自己出错，都是后果，不再看它的结论。反过来，interactor 先出错、选手随后以非 0 退出的仍是 SE，不算到选手头上。
 - isolate 下两个 box 同时开 `--cg`、box 继承管道 fd 由 CI 的 isolate 那一路用真 isolate 验证（`tests/test_sandbox_isolate.py`）。交互题评测时 CPU 负载翻倍，worker 并发建议不超过核数的一半。
 
 ## 12.16 评测状态

@@ -158,10 +158,11 @@ def test_交互_选手看不到interactor与答案(tmp_path) -> None:
 #: 选手与 interactor 谁先出错；「紧跟」的两例里两边只差几毫秒（一方读到 EOF 才结束）
 ORDER_CASES = [
     ("选手先退出_判错", "return 1;", "int x=ouf.readInt();quitf(_ok,\"%d\",x);", "RE"),
-    ("选手先退出_判部分分", "puts(\"1\");return 1;", "ouf.readInt();quitp(0.5,\"half\");", "PA"),
+    ("选手先退出_判部分分", "puts(\"1\");return 1;", "ouf.readInt();quitp(0.5,\"half\");", "RE"),
     ("选手先退出_交互器失败", "return 1;", "if(ouf.seekEof())quitf(_fail,\"boom\");", "RE"),
     ("选手先退出_交互器崩溃", "return 1;", "if(ouf.seekEof())abort();", "RE"),
     ("交互器先判错_选手紧跟退出", "int x;if(scanf(\"%d\",&x)!=1)return 1;", "quitf(_wa,\"no\");", "WA"),
+    ("交互器先给部分分_选手紧跟退出", "int x;if(scanf(\"%d\",&x)!=1)return 1;", "quitp(0.5,\"half\");", "PA"),
     ("交互器先失败_选手紧跟退出", "int x;if(scanf(\"%d\",&x)!=1)return 1;", "quitf(_fail,\"boom\");", "SE"),
 ]
 
@@ -231,9 +232,10 @@ def _rr(status, sig=None, code=0, cpu=0.0):
     (_rr("RE", None, 1), _rr("RE", 13, None), "user", False, None, "RE"),
     (_rr("RE", None, 1), _rr("TLE"), "user", True, None, "RE"),
     (_rr("RE", None, 1), _rr("OK"), "user", False, "ok", "RE"),
-    (_rr("RE", None, 1), _rr("RE", None, 7), "user", False, "partial", "PA"),
+    (_rr("RE", None, 1), _rr("RE", None, 7), "user", False, "partial", "RE"),
     # interactor 先结束的不变
     (_rr("RE", None, 1), _rr("RE", None, 1), "interactor", False, "wa", "WA"),
+    (_rr("RE", None, 1), _rr("RE", None, 7), "interactor", False, "partial", "PA"),
     (_rr("RE", None, 1), _rr("RE", None, 3), "interactor", False, "fail", "SE"),
     (_rr("RE", None, 1), _rr("RE", 11, None), "interactor", False, None, "SE"),
     # 选手超时、正常结束的不变

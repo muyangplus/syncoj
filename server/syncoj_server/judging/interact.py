@@ -112,9 +112,8 @@ def decide(pair: PairResult, verdict: Optional[Verdict], has_checker: bool) -> T
         or pair.grace_killed
     )
     kind = verdict.kind if verdict is not None else None
-    # 2：选手先以非 0 退出：先发生的先判，不看 interactor 随后判错还是自己出错；正常给出的部分分照旧
-    gave_partial = kind == PARTIAL and inter.signal is None and not inter_broken
-    if user.status == sb.RE and user.signal is None and pair.user_ended_first and not gave_partial:
+    # 2：选手先以非 0 退出：先发生的先判，不看 interactor 随后判错、给部分分还是自己出错
+    if user.status == sb.RE and user.signal is None and pair.user_ended_first:
         return "RE", 0.0, "退出码 %s" % user.exit_code, False
     # 3：选手正常结束而 interactor 超限、被信号杀或收尾超时 —— interactor 的问题
     if user_ok and inter_broken:

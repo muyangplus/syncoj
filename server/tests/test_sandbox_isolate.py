@@ -20,6 +20,7 @@ import pytest
 
 from syncoj_server.judging import runner, sandbox
 from syncoj_server.judging.buildcache import BuildCache
+from test_judging_interactive import ORDER_CASES, order_sources, order_statuses
 from test_judging_runner import LIMIT_CASES, limit_program
 
 REQUIRED = os.environ.get("ALGOGAUGE_REQUIRE_ISOLATE") == "1"
@@ -154,6 +155,13 @@ def test_交互题_先给部分分再超内存_保留部分分(judge) -> None:
     outcome = judge(limit_program(body), {"interactor.cpp": partial}, problem_type="interactive",
                     time_limit_ms=2000, memory_limit_mb=64, compile_flags="-O0")
     assert (outcome.status, outcome.score) == ("PA", 50), show(outcome)
+
+
+@pytest.mark.parametrize("user, inter, expected", [item[1:] for item in ORDER_CASES], ids=[item[0] for item in ORDER_CASES])
+def test_交互_先发生的先判(judge, user, inter, expected) -> None:
+    code, interactor = order_sources(user, inter)
+    for _ in range(5):  # 谁先结束只差几毫秒，多跑几遍看稳不稳
+        assert order_statuses(lambda: judge(code, {"interactor.cpp": interactor}, problem_type="interactive")) == {expected}
 
 
 def test_栈限制_设了才限(judge) -> None:

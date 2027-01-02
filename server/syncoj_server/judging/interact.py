@@ -40,6 +40,8 @@ class PairResult:
     escaped: int = 0
     #: 选手的 CPU 时限：TLE 时 CPU 没用满 = 空等（多半是没 fflush）
     user_cpu_limit: float = float("inf")
+    #: 选手确实比 interactor 早结束（按 ``Running.ended_at`` 比，不留余量）。分不清时为假，按原来的判
+    user_ended_first: bool = False
 
 
 def run_pair(
@@ -82,7 +84,8 @@ def run_pair(
     # 选手被杀之后 interactor 才读到 EOF：两边的结束时刻只差几毫秒，记录时刻还受线程调度影响。
     # 只有 interactor 明显先结束（差出 FIRST_MARGIN）才算它先判了
     first = INTERACTOR if (inter.finished_at or 0) + FIRST_MARGIN < (user.finished_at or 0) else USER
-    return PairResult(user_result, inter_result, first, grace_killed, escaped, user_limits.cpu_seconds)
+    return PairResult(user_result, inter_result, first, grace_killed, escaped, user_limits.cpu_seconds,
+                      (user.ended_at or 0) < (inter.ended_at or 0))
 
 
 def _by_verdict(verdict: Verdict) -> Tuple[str, float, str]:
@@ -109,15 +112,19 @@ def decide(pair: PairResult, verdict: Optional[Verdict], has_checker: bool) -> T
         or pair.grace_killed
     )
     kind = verdict.kind if verdict is not None else None
-    # 2：选手正常结束而 interactor 超限、被信号杀或收尾超时 —— interactor 的问题
+    # 2：选手先以非 0 退出：先发生的先判，不看 interactor 随后判错还是自己出错；正常给出的部分分照旧
+    gave_partial = kind == PARTIAL and inter.signal is None and not inter_broken
+    if user.status == sb.RE and user.signal is None and pair.user_ended_first and not gave_partial:
+        return "RE", 0.0, "退出码 %s" % user.exit_code, False
+    # 3：选手正常结束而 interactor 超限、被信号杀或收尾超时 —— interactor 的问题
     if user_ok and inter_broken:
         raise sb.SandboxError("interactor 没有正常结束（%s%s）" % (
             inter.status, "，选手结束后 %d 秒仍未退出" % GRACE_SECONDS if pair.grace_killed else ""))
-    # 3：interactor 先判了错，选手随后超时 / 超内存 / 超输出 / 出错 / 写断管道 —— 以 interactor 为准
+    # 4：interactor 先判了错，选手随后超时 / 超内存 / 超输出 / 出错 / 写断管道 —— 以 interactor 为准
     if (pair.first == INTERACTOR and kind in (WA, PE, PARTIAL)
             and user.status in (sb.TLE, sb.MLE, sb.OLE, sb.RE)):
         return _by_verdict(verdict) + (False,)
-    # 4、5、6：选手自己的超限与运行错误
+    # 5、6、7：选手自己的超限与运行错误
     if user.status == sb.TLE:
         idle = user.cpu_seconds < pair.user_cpu_limit
         return "TLE", 0.0, "空闲超时（等待交互时没有输出，检查是否 fflush）" if idle else "", False
@@ -125,23 +132,23 @@ def decide(pair: PairResult, verdict: Optional[Verdict], has_checker: bool) -> T
         return user.status, 0.0, "", False
     if user.status == sb.RE and user.signal is not None and not user_pipe:
         return "RE", 0.0, "被信号 %d 终止" % user.signal, False
-    # 7：选手写已关闭的管道
+    # 8：选手写已关闭的管道
     if user_pipe:
         if kind == OK:
             return "RE", 0.0, "交互结束后仍在输出", False
         if kind in (WA, PE, PARTIAL):
             return _by_verdict(verdict) + (False,)
         raise sb.SandboxError("interactor 报告自身失败：%s" % (verdict.message if verdict else "没有可读的结果"))
-    # 8：选手先结束，interactor 读到管道断开被杀
+    # 9：选手先结束，interactor 读到管道断开被杀
     if user_ok and inter.signal == SIGPIPE:
         return "WA", 0.0, "程序提前结束", False
-    # 9：interactor 没给出可认的结果
+    # 10：interactor 没给出可认的结果
     if kind is None or kind == FAIL:
         raise sb.SandboxError("interactor 报告自身失败：%s" % (verdict.message if verdict else "没有可读的结果"))
     if user.status == sb.RE:
         # 退出码非 0（没有信号）
         if kind == OK:
             return "RE", 0.0, "退出码 %s" % user.exit_code, False
-    # 10、11
+    # 11、12
     status, ratio, message = _by_verdict(verdict)
     return status, ratio, message, has_checker and kind in (OK, PARTIAL)
